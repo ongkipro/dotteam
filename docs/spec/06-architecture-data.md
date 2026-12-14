@@ -8,17 +8,17 @@ Use a modular monolith first; do not split independent services or rebuild the r
 
 ```mermaid
 flowchart TD
-  W[Desktop and mobile Web App] --> API[Authenticated API / application services]
-  C[CLI] --> API
-  M[MCP adapter] --> API
-  API --> AUTH[Identity and scoped permissions]
-  API --> DOMAIN[Domain services and validation]
-  DOMAIN --> DB[(Relational database)]
-  DOMAIN --> EVENT[Transactional outbox]
-  EVENT --> JOB[Workers / notifications / summaries]
-  DOMAIN --> PUB[Approved client snapshot]
-  PUB --> PAGE[No-login client renderer]
-  DOMAIN --> FILE[Protected object storage]
+  W["Desktop and mobile Web App"] --> API["Authenticated API / application services"]
+  C["CLI"] --> API
+  M["MCP adapter"] --> API
+  API --> AUTH["Identity and scoped permissions"]
+  API --> DOMAIN["Domain services and validation"]
+  DOMAIN --> DB[("Relational database")]
+  DOMAIN --> EVENT["Transactional outbox"]
+  EVENT --> JOB["Workers / notifications / summaries"]
+  DOMAIN --> PUB["Approved client snapshot"]
+  PUB --> PAGE["No-login client renderer"]
+  DOMAIN --> FILE["Protected object storage"]
 ```
 
 Public renderer accesses an allowlisted publication service, not arbitrary internal endpoints. Internal clients share state through API and database; no duplicate sync database. UI refresh via fetch/invalidation first, optional SSE or WebSocket later. Do not make real-time claims until implemented and tested.
@@ -32,11 +32,12 @@ Public renderer accesses an allowlisted publication service, not arbitrary inter
 | Public client page | Worker-controlled public snapshot routes; same UI tokens, independent landing layout |
 | UI | shadcn/ui, Tailwind, Lucide; Apple-inspired review layer |
 | DB | Cloudflare D1 (SQLite); Drizzle SQLite/D1 adapter |
-| Auth | Invite-only Better Auth candidate, verify Workers/D1 adapter and session behavior; optional Access for internal host only |
+| Auth | Invite-only Better Auth candidate using a supported D1 path; validate sessions, plugins and migrations on Workers; optional Access for internal host only |
 | Validation/contracts | Shared TypeScript schemas, e.g. Zod; versioned API |
 | Views | TanStack Table, React Flow, Recharts, Tiptap candidates |
 | Files | Private Cloudflare R2; Worker-mediated authorized access |
-| Jobs | D1 outbox + Cloudflare Queues; Cron Triggers; Workflows only when justified |
+| Jobs | D1 outbox + Cloudflare Queues when needed; bounded Cron dispatcher initially; Workflows only when justified |
+| Notifications | In-app inbox first; Cloudflare Email Service candidate for invitations and transactional messages, subject to account/plan verification |
 | Realtime | Durable Objects + WebSocket optional after fetch/invalidation baseline |
 | Cache | KV optional for non-authoritative data; never permissions or share-token revocation |
 | AI | Workers AI and AI Gateway optional; provider-independent business logic |
@@ -51,37 +52,73 @@ All hosted application components MUST run on Cloudflare. No external database o
 | Entity | Key relationships and attributes |
 |---|---|
 | Organization / BusinessUnit | Private org, optional multiple brands/units |
-| User / Membership | User, org status, invitation, identity; multiple team memberships |
+| User / Membership / Invitation | Verified identity; organization membership state; hashed, expiring, single-use invite; multiple team memberships |
+| Session / Credential | Principal, organization, scope, audience, issued/expiry/revocation state; secret material excluded from ordinary records |
 | Team / TeamMembership | Department, team role, user, scope |
 | Role / Grant | Subject type user/team/agent; allowed action, resource scope, constraints |
 | Client / Contact | Business records, approved external contact |
-| Project / ProjectTeam | Org/unit, owner, client optional, teams, brief, dates, health, visibility |
-| Milestone | Project, criteria, weight, baseline version, planned/actual dates, approved state |
-| Task / TaskDependency | Project/team, parent, owner, priority, status, criteria, estimate, dates, version |
+| Project / ProjectTeam | Org/unit, one accountable owner, optional client, participating teams, brief/dates; lifecycle, health and progress are separate fields |
+| Milestone | Project, criteria, positive weight, baseline version, planned/actual dates, verification actor/evidence/version |
+| Task / TaskDependency | Project/owning team, parent, nullable assignee for Backlog/triage or explicit reassignment; one accountable assignee before execution, optional collaborators, priority, workflow status, blocker relation, criteria, estimate, dates, version |
 | Checklist / Evidence | Task or milestone, verified state, source ref/hash |
+| TaskTemplate / Occurrence | Template/schedule/timezone, stable unique occurrence key, generated task; retries never duplicate an occurrence |
 | Update / Comment / Mention | Project/task context, author, visibility, period, thread, edits |
 | Blocker / Decision / Handover | Related project/task, owner, status, reason, acknowledgment |
 | WorkflowDefinition / Version / Run / Step | Node/edge graph, pinned version, transition and approvals |
-| Document / File / Attachment | Scope, version, object key, MIME, visibility, source refs |
-| Invoice / Expense / Payment / Budget | Project/client optional, currency, amount minor units, status, dates, approval |
-| Asset / Assignment / Maintenance / Renewal | Unit, custodian, lifecycle, audit, costs |
-| Notification / Preference | Recipient, authorized source, read state, channel |
+| Document / FileRevision / Attachment | Scope, immutable revision/key, MIME, size/hash, validation state, visibility, authorized parent, source refs |
+| Invoice / Expense / Payment / PaymentAllocation / Budget | Project/client optional, currency, integer amount, issue/approval state distinct from allocated payment state, dates, correction/reversal linkage |
+| Asset / Assignment / Maintenance / Renewal / Procurement | Unit, physical lifecycle separate from custody, non-overlapping individual assignment, subscription seats, receiving/cost links and history |
+| Idea / Request / ScopeChange / Goal | Scoped intake/decision, converted work reference, approved impact on versioned project baseline, goal period/target/actual/source |
+| Notification / Preference / DeliveryAttempt | Recipient, authorized source, read state, channel, dedup key, delivery state and retry metadata |
 | Agent / CredentialMetadata | Identity, scope, expiry, revoke; no raw secret |
-| PublicSnapshot / ShareLink | Project, publication version, allowed DTO, token hash, expiry and revocation |
-| AuditEvent / OutboxEvent | Actor, action, resource, request ID, version, time; redacted payload |
+| PublicSnapshot / ShareLink | Project, immutable publication/version/hash, source baseline/versions, allowed DTO, latest-published pointer; multiple independent token-hashed links with scope/expiry/revocation |
+| ClientActionGrant / ActionReceipt | Optional extension: snapshot/version, action scope, verified actor, expiry, single-use state, idempotency receipt; distinct from read-only link |
+| IntegrationConnection / ExternalMapping / ImportBatch | Scoped provider connection, external-to-internal record IDs, provenance; optional import mapping/preview, row outcome and rollback policy |
+| MutationReceipt / IntegrationReceipt | Principal/scope, request or provider event ID, payload digest, resource/version/result; deduplication and retry reconciliation |
+| AuditEvent / OutboxEvent | Actor, action, resource, request/mutation ID, version, time; redacted payload, dispatch status and consumer receipts |
 
-All core records have stable opaque IDs, organization scope where appropriate, created/updated timestamps, version and archive semantics. Foreign keys and unique constraints prevent orphan or duplicate mappings. Money stored as minor units with ISO currency; timestamps in UTC, display by user/org timezone (Asia/Jakarta candidate). Index scoped filters and deadlines; use pagination and bounded queries. Define deletion vs archive policy; audit append-only with access controls and retention.
+Mutable aggregates have stable opaque IDs, organization scope, created/updated timestamps, version and explicit archive semantics. Append-only audit/publication records retain their immutable creation/version identity rather than an editable history. Use foreign keys, scoped uniqueness and composite constraints or equivalent tested guards: an ID existing in the database is insufficient if its project, parent, team, client or organization does not match. Assignee/custodian must be active and eligible for the resource. Project/team sharing is explicit; joining one team does not grant another team's private records.
+
+Task workflow categories are Backlog, Ready, In progress, In review, Done and Canceled. Blocked is an orthogonal flag derived from linked unresolved blockers, not another completion category; see [02 Features](02-feature-specification.md) for transition rules. Project lifecycle is Draft, Active, On hold, Completed or Canceled; archive is a separate retention state. A project can be active while at risk, or completed while still awaiting a financial settlement. Never infer lifecycle from health color, payment state or percentage.
+
+Money is stored as integer minor units with ISO currency; avoid floating-point totals or combining currencies without an explicit reporting conversion policy. Distinguish a date-only deadline from an instant: store due dates as calendar dates with the owning timezone policy, and events as UTC instants. Display by user/org timezone (Asia/Jakarta proposed default). Preserve timezone and period boundaries in recurrence/report definitions. Index scoped filters and deadlines; use cursor pagination and bounded queries.
+
+## Identity, access and record lifecycle
+
+- Provision the first owner through a controlled bootstrap; no public endpoint may create an organization or active membership. Invite acceptance requires a valid invitation and proof of the intended identity, not only possession of an email-shaped string. The auth provider, login factors, recovery mechanism and exact expiry durations are Batch 00 decisions.
+- Membership states are invited, active, suspended and removed. Effective access requires active organization membership, an action grant, eligible resource scope and field permission. Positive grants can combine only inside their scope; explicit restrictions win. A team role is not an organization-wide role. The same check applies to list counts, linked-record pickers, search, export, notifications and agent reads.
+- Suspending/removing a user or reducing grants MUST take effect on the next authorization decision after the change commits. Check authoritative state even when a signed session/token is otherwise valid. Revoke sessions, refresh credentials and delegated grants as applicable; queued jobs revalidate the initiating actor and recipient when executed. Already returned/downloaded content cannot be recalled.
+- Transfer accountable project ownership, open approvals, tasks and asset custody during offboarding. Normal departure must not leave an active project without an eligible owner. Urgent security suspension still closes access immediately: place affected ownerless projects On hold with a needs-owner action until an authorized replacement is assigned; tasks/approvals show explicit reassignment needs. Never silently mark work done or rewrite historical authorship. Keep audit attribution after membership removal.
+- Archive preserves authorized history and disables routine project-work mutation/automation. Related financial settlements, asset returns and retention corrections follow their own authorized lifecycles; archiving never silently settles, retires or blocks these obligations. Project archive revokes active client shares by default. A manager may explicitly retain a frozen approved snapshot with expiry under the client policy; reopening a project does not silently reactivate old tokens. Permanent deletion requires retention/reference checks and an audited purge workflow.
+
+## File lifecycle and consistency across stores
+
+D1 and R2 are separate systems; a D1 batch does not commit object storage writes. Use a recoverable application lifecycle: reserve a scoped upload in D1, write a private immutable object revision, validate its size/type/hash and authorization, then attach the ready revision in a guarded D1 mutation. A failed upload never appears as delivered evidence. Orphan uploads have a bounded cleanup job; attachment records whose objects are unavailable show an explicit unavailable state.
+
+Publication pins immutable, approved file revisions. Replacing an internal attachment MUST NOT change a previously published deliverable. Download authorization checks both the caller/link and the allowed revision, never a raw object-key query parameter alone. Deletion tombstones references first and purges only after published references and recovery-retention requirements are resolved. Reconcile upload reservations, attachment manifests and R2 keys after failures or restores. See [08 Security](08-security-quality.md) for unsafe file types and [10 Cloudflare](10-cloudflare-platform.md) for recovery.
 
 ## State and consistency
 
 - Service methods enforce validation, authorization, workflow transitions and invariant checks for all transports.
-- Use optimistic concurrency (expectedVersion/ETag). On conflict return current authorized version and resolution guidance; never silently overwrite.
-- Use D1 prepared statements and atomic batch operations for domain mutation, audit and outbox. Guard version/scope in SQL and ensure a zero-row conditional update cannot emit a success audit/event; test rollback and conflicts. Do not assume a PostgreSQL-style interactive transaction API. Worker at-least-once delivery with idempotent consumers and retry/dead-letter state. Deduplicate provider event IDs.
+- Use the canonical expectedVersion command field for optimistic concurrency, as defined in [07 API/CLI/MCP](07-api-cli-mcp.md). On conflict return current authorized version and resolution guidance; never silently overwrite.
+- Use D1 prepared statements and an atomic batch for domain mutation, success audit, idempotency receipt and outbox. Guard expected version, scope and state in SQL. A conditional update affecting zero rows is not a SQL failure: gate every dependent write on the same successful mutation or enforce a tested database precondition that aborts the batch. Test that a conflict/revoked actor cannot create a success event, receipt or partial financial record. Do not assume a PostgreSQL-style interactive transaction API. Detailed platform behavior: [10 Cloudflare](10-cloudflare-platform.md).
+- A timeout/canceled client request is an unknown outcome, not proof that the write failed. Retry with the same idempotency key; the receipt binds principal, organization, operation and payload digest, returning the previously committed authorized result or a conflicting-key error. Do not blindly retry money, publication or approval with a new key.
+- Outbox delivery and queue consumption are retryable and deduplicated; record per-consumer delivery receipts and terminal failure state. Reconcile committed-but-not-dispatched events, acknowledge only after durable work, and reject stale/out-of-order effects using source versions. External delivery is not promised exactly once. Duplicate provider event IDs are scoped to their provider/integration.
 - Summaries use deterministic rules and query-time or versioned cached results, include computedAt, source records and filters. AI drafts are separate, optional, labeled and reviewable. Metrics engine functions without AI provider.
 - Progress baseline changes versioned, snapshot publication atomic. No raw live SQL from AI/CLI.
+- Finance allocation/correction writes enforce same organization/currency and non-overallocation under concurrent requests; approval alone never creates cash movement. Individually tracked assets allow one active custody assignment, and recurrence occurrence keys are unique inside their template/schedule scope. These invariants require database constraints or tested atomic guards, not only UI validation.
 - Backup strategy and restore drill before real business data; encrypt at rest/in transit as supported, secrets in environment/vault, not repository.
 - Search indexes and notifications enforce same scopes as source. Revoke access and invalidate private caches, active sessions and links as required.
+
+## Notifications, summaries and search
+
+The in-app inbox is the initial durable notification channel. Create notifications for assignment, mention, review request, blocker/handover, due-date escalation and publication failure using explicit subscriptions/preferences; avoid notifying every member on every task edit. Group repeated events and support read/unread, mute and digest preferences. Marking a notification read does not complete its source task. Recheck permission on inbox display and immediately before external delivery; redact titles/finance details from lock-screen/email previews by default.
+
+Email/push are delivery adapters, not the sole storage of an invitation or decision. Distinguish queued, provider-accepted, failed and confirmed delivery where supported; never display sent/delivered solely because a job was enqueued. Failed email does not erase an in-app update. No email/WhatsApp/Slack integration is provisioned by this specification; see the full-Cloudflare email gate in [10](10-cloudflare-platform.md).
+
+Every summary identifies scope, period/timezone, filters, source version/watermark and computed timestamp; missing/stale/partial data is visible. Search begins with bounded authorized D1 queries; evaluate a supported index only when needed. Never leak forbidden record titles, snippets, facet counts or autocomplete hints. Derived caches/indexes are rebuildable, and source authorization is rechecked at read time. [Acceptance and traceability](12-acceptance-and-traceability.md) owns measurable cross-domain targets.
 
 ## Existing repository alignment
 
 At baseline the inspected source tree contains placeholders, not a verified implementation. Proposed layout: src/app for React routes/shell (not a Next.js convention), worker/index.ts for Worker entry and Hono routing, src/components/ui for shared UI, src/db for schema/migrations adapters, src/lib for domain/application/integrations (subfolders after design approval), packages/shared for contracts/SDK, packages/cli for terminal, optional packages/mcp after transport decision, tests/unit|integration|e2e and drizzle metadata. Use docs/adr and docs/evidence; avoid committing generated secrets or client data. Do not migrate to apps/* without a reasoned ADR.
+

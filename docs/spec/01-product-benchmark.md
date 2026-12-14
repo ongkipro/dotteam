@@ -19,6 +19,8 @@ Project communication scattered among chat, documents, spreadsheets and terminal
 
 Single private organization with multiple business units, teams and projects; users can belong to multiple teams and have scoped roles. No public signup, tenant billing, SaaS onboarding or marketplace. A small public brand page is optional, not a priority.
 
+The project is the main coordination boundary. Team membership, project participation and permission to read finance are distinct concepts; a user joining another team must not inherit unrelated confidential records. An owner/lead dashboard and a member dashboard use the same authorized records but answer different questions. Client delivery is optional: an internal-only project still supports the complete execution and communication loop.
+
 ## Benchmark adoption matrix
 
 References below are product inspiration, not a verified parity matrix or a promise to reproduce proprietary features. Recheck specific capabilities and licensing before implementation.
@@ -53,14 +55,27 @@ Visual layout: Linear + Attio + Vercel. Color and progress: Monday + ClickUp. Ta
 
 Apple HIG and the independent Apple Design Skill provide a cross-cutting craft and accessibility review lens (see [11 Apple-inspired design review](11-apple-design-review.md)); they complement rather than replace the productivity benchmarks. Design priority is coherence, not a literal mashup. White canvas with restrained, purposeful colors; project communication is more important than widget count.
 
+## Rules for using benchmarks
+
+For each design surface, name its main job, one primary layout reference and the specific interactions being borrowed. Record the source and rationale beside the screen evidence. A shared header, type scale, spacing, button language and status semantics MUST survive every module. Do not import multiple UI kits or make each screen resemble a different vendor. Product names here do not imply feature parity, endorsement, licensed code reuse or a third-party integration commitment.
+
+Keep the first release focused on daily work, team coordination and the client progress loop. Operational modules are progressively disclosed by role, project relevance and enabled capabilities. Custom fields, advanced automation, estimates, time tracking and full workflow editing are extensions, not prerequisites for posting an update. Disabling a module must preserve its records and history and must not silently break linked tasks, renewals or reports.
+
 ## Outcomes and proposed measurement
 
-- A user can find their next task and blocker quickly; target <60 seconds in usability testing.
-- Updates should reuse task evidence rather than require duplicate entry.
-- Managers can find project owner, health, next milestone and action needed from portfolio.
-- Clients can understand current stage and latest published update without training.
-- Track check-in completion, stale project updates, overdue tasks, blocker age, time to publish, report duplication and permission failures. Establish baseline before committing to numerical business targets.
+| Outcome | Proposed observation / acceptance |
+|---|---|
+| Member knows what to do next | Locate assigned next task and blocker in under 60 seconds during a defined usability scenario |
+| Manager can coordinate | From portfolio, identify project owner, health reason, next milestone and an actionable handover without reconstructing chat history |
+| Reporting stays brief | A check-in links existing work/evidence; the user confirms a short summary instead of entering the same task status twice |
+| Client understands delivery | An unfamiliar reader can identify stage, latest publication, next output and action expected from them; no account creation needed |
+| Data is trustworthy | Empty, unknown, stale and failed data have different labels; every metric links to its basis, period and authorized source |
+| Appearance is useful | Core actions remain usable on desktop, tablet and mobile with the same information and state semantics |
+| Complexity stays controlled | Roles see relevant navigation; finance/assets/workflow depth is available without crowding the daily work screen |
+
+These are acceptance goals, not measured outcomes. Record scenario, participant role, viewport, task completion, errors and observed time. Track stale project updates, overdue work, blocker age, handover acknowledgment time, publication delay and duplicate report entry against a measured baseline. Activity or check-in counts are coordination signals, not employee productivity scores. Detailed acceptance mapping belongs in [12 Acceptance and traceability](12-acceptance-and-traceability.md).
 
 ## Non-goals
 
 No public multi-tenant SaaS; no full Slack replacement, full ERP, payroll/tax engine, unrestricted custom database builder, autonomous financial approvals, native mobile app before PWA validation, or mandatory client login for read-only progress. Avoid speculative AI scores, vanity metrics and fabricated progress.
+

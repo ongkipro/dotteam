@@ -8,22 +8,38 @@ Build by mature, small batches. First prove the communication loop, then deepen 
 
 | Batch | Scope | Exit gate |
 |---|---|---|
-| 00 Foundation | Audit repo, establish ADRs, auth/RBAC, domain contracts, design tokens, shell, synthetic fixtures, CI baseline | Architecture and permission contract reviewed; design direction approved; tests executable |
+| 00 Foundation | Audit repo, establish ADRs, minimum invite/membership/revocation, auth/RBAC, domain contracts, design tokens, shell, synthetic fixtures, CI baseline | Architecture and permission contract reviewed; design direction recorded; tests executable; Cloudflare spike evidence |
 | 01 Core workspace | First design subgroup: overview, project directory, project home; responsive shell; project creation/read | Owner/member views scoped; desktop/tablet/mobile approved |
 | 02 Daily execution | Task detail, priority, My Work, Kanban, comments, check-ins, inbox, blockers | End-to-end task → evidence → review → update; no duplicate reporting |
-| 03 Team coordination | Multi-team membership, handover, workload, portfolio, timeline/milestones, progress rules | Cross-team coordination and isolation tests; progress deterministic |
+| 03 Team coordination | Expand team management, handover, workload, portfolio, timeline/milestones, progress rules | Cross-team coordination and isolation tests; progress deterministic; baseline changes audited |
 | 04 Client Journey | Branded landing page, snapshot, preview/publish/revoke, progress and deliverables | No-login share works; negative leakage tests; mobile/desktop visual review |
 | 05 Integrations | Shared API contract tests, CLI, MCP, GitHub evidence, webhooks | Same scoped mutation/read across transports; identity/revocation tests |
-| 06 Knowledge/process | Wiki, files, SOP, workflow templates, approvals, client directory | Versioned SOP/steps, document access, linked client records |
+| 06 Knowledge/process | Wiki, files, SOP, workflow templates, approvals, client directory, idea/request triage and scope changes | Versioned SOP/steps, document access, linked client records and approved scope revisions |
 | 07 Business data | Operational finance, expenses, invoice/budget, assets, licenses/renewals, procurement | Money/approval tests; custody/audit; no full accounting claims |
 | 08 Intelligence | Reports, summary engine expansion, scheduled automation, AI drafts | Deterministic metrics, provenance, human controls; AI-offline fallback |
 | 09 Hardening | Accessibility, load, security, restore, release evidence, UX refinement | Verified release criteria; no unresolved high-severity failures |
 
-Design API/CLI/MCP contracts and permission model at Batch 00; implement a thin read-only integration early once core records exist rather than defer all AI validation to Batch 05. Batch 04 client UI can be prototyped with Batch A design before backend publication is available. Each batch is a proposal, no fixed timeline or cost yet.
+Design API/CLI/MCP contracts and permission model at Batch 00; implement a thin read-only integration early once core records exist rather than defer all AI validation to Batch 05. Minimum multi-team membership and isolation exist before storing any project records; Batch 03 expands coordination rather than introducing security for the first time. Batch 04 client UI can be prototyped with Batch A design before backend publication is available. Each batch is a proposal, no fixed timeline or cost yet.
+
+Security, accessibility, scoped search, failed-save behavior and observability apply to every enabled feature. Batch 09 broadens verification and operational readiness; it does not defer these controls until the end. Supporting invite/login/session-expired/forbidden/settings screens are prerequisites even when they are not among the first ten showcase screens.
+
+## Release boundaries
+
+| Release | Must be usable | Explicitly later unless the pilot depends on it |
+|---|---|---|
+| Foundation evidence (Batch 00) | Actual Cloudflare runtime/auth/data/routing spike, synthetic fixtures, documented decisions and executable checks | Production rollout, real records and complete UI |
+| Internal pilot (Batches 01–03) | Invite and role scopes; team/project membership; task/list/basic board; updates/threads; blocker/handover; evidence/review; deterministic progress; inbox and basic authorized search; desktop/tablet/mobile; thin read-only CLI/MCP | General custom schema, complex workload optimization, scheduled automation, full offline edits, finance/assets |
+| Client pilot (Batch 04 plus necessary integration slice) | Same internal loop; white Client Journey, preview/publish/revoke, approved assets, read-only no-account access and print CSS | Server-generated PDF, verified client actions, custom domains, third-party analytics, automatic publishing |
+| Operational release (Batches 05–07) | Safe scoped writes through verified adapters, client records/requests, SOP/workflow execution, controlled finance/assets and baseline exports | Full accounting/payroll, payment execution, every external tool/client or unrestricted workflow scripting |
+| Automation expansion (Batch 08) | Stable source data, reports, authorized recurring jobs and labeled AI drafts with failure/budget controls | Autonomous high-risk actions or agent self-approval |
+
+A core deterministic summary exists in the pilot; Batch 08 adds richer reporting and narration. Client verified actions remain optional and must pass their identity/version/replay checks before being enabled. Features shown in a design but deferred in implementation must be marked as such, not presented as working actions. Use a capability/module registry so unavailable modules do not clutter navigation or return invented metrics.
 
 ## First vertical slice
 
-Invite two users across two teams → create project → assign task → submit update with evidence → manager review → approved milestone progress → preview/publish curated no-login client link → client views snapshot → revoke link. Scope finance and assets out of first slice. Use one deterministic summary and demonstrate same scoped read over CLI/MCP as soon as adapter available.
+Invite two users across two teams → create project → assign task → submit update with evidence → manager review → approved milestone progress → preview/publish curated no-login client link → client views snapshot → revoke link. Include an unrelated user/agent who must be denied access. Scope finance and assets out of first slice. Use one deterministic summary and demonstrate same scoped read over CLI/MCP as soon as adapter available. This slice spans the pilot batches; it is not a promise that all modules ship in Batch 01.
+
+Then test the unhappy path: concurrent task edit, rejected review, reopened milestone, missing upload, stale publication preview, removed team member, revoked client asset request and duplicated event. [12 Acceptance and traceability](12-acceptance-and-traceability.md) defines AC-01–20 and a shared synthetic fixture. Batch evidence references the applicable IDs and records deferred cases honestly.
 
 ## Product/design acceptance targets
 
@@ -55,6 +71,24 @@ Invite two users across two teams → create project → assign task → submit 
 | Performance | Agree representative volume and device/network budgets; measure baseline |
 | Existing design references | Review actual design/refs before importing external screenshots or approving components |
 
+### Decision ownership and trigger
+
+Confirmed constraints do not need repeated approval: private multi-user/team scope, white responsive experiences, no-login read-only client journey, Cloudflare hosting, API/CLI/MCP integration, benchmark combination and docs/ location. Library versions, color values, protocol versions and cost estimates remain proposals until verified. Routine implementation decisions inside these constraints can be recorded in an ADR and carried forward; escalate only a material change in scope, cost, risk or user experience.
+
+| Decision needing evidence | Accountable role | Latest decision point | Required record |
+|---|---|---|---|
+| Auth/runtime/SDK and MCP compatibility | Technical owner | Batch 00, before real access | Tested versions, Workers behavior, token/role revocation and supported client matrix |
+| Role/grant and approval separation | Product owner + technical owner | Before first shared project | Action/resource matrix, minimum roles and offboarding behavior |
+| UI locale, brand accent and density | Product owner + design owner | First design subgroup | Coherent source copy/locale, tokens, real-state screen evidence; English technical identifiers |
+| Working timezone and date-only semantics | Product owner + technical owner | Before due dates or recurring jobs | Organization/user timezone rules; Asia/Jakarta is a candidate default, not server-time inference |
+| Client access and publication cadence | Project owner | Before sharing a project | Allowed fields/assets, publisher, expiry, stale-update policy and optional approval identity |
+| Baseline/health definitions | Project owner | Before reporting progress | Agreed milestones, criteria, weights, scope-change and override rules |
+| Plan/usage, monthly cost and optional services | Technical owner + business owner | Before enabling paid features or production | Representative usage forecast, verified plan limits, budget, alerts and failure behavior |
+| Retention, export and recovery | Business owner + technical owner | Before live records | Data classes, deletion/archive policy, RPO/RTO and demonstrated D1+R2 restore |
+| Finance approval limits and reporting basis | Finance owner | Before enabling finance | Currency, cash/revenue/cost definitions, approvers and correction rules |
+
+Decision ownership describes responsibilities, not newly created user accounts or assigned staff. No choice in this table requires installing a skill, provisioning paid resources or deploying during a documentation task.
+
 ## Documentation and change control
 
 This package captures the conversation's combined product brief, not a backlog of completed tasks. Use docs/PRD.md as index, avoid redundant copies. Update requirements with reason and date; maintain ADRs in docs/adr, technical implementation specs in docs/spec, evidence in docs/evidence and delivery metadata according to repository conventions. A code change must reconcile requirements and tests, not merely update prose. No unrequested production deployments, feature flags or permission changes.
@@ -62,3 +96,4 @@ This package captures the conversation's combined product brief, not a backlog o
 ## Proposed next work
 
 Review Batch 00 and A1 screen direction with realistic synthetic fixtures. Then implement and validate one small end-to-end communication flow. Expand only after the team can use it with confidence.
+

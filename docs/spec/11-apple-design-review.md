@@ -34,6 +34,8 @@ Do not execute an unreviewed install or script automatically. Use per-agent supp
 
 Before building: identify persona, screen job, priority content, device constraints, benchmark, signature pattern, component states and tokens. Build narrow and wide intentionally; test tablet and long text. Review accessibility, web navigation conventions, visual craft, interaction feedback and concise copy. Use numeric contrast checks rather than screenshot estimates. Project target 4.5:1 for normal text, 3:1 large text and non-text UI as applicable to WCAG AA; aim 4.5:1 for all text where feasible, and 44px mobile hit targets. Do not convey status only by color. Test screen-reader labels, focus order, keyboard alternatives for drag/drop, zoom, safe areas and reduced motion. Record actual screenshot/DOM evidence for each finding. Critique generic patterns before approval.
 
+The 44px mobile target is a DotTeam choice; WCAG 2.2 AA Target Size (Minimum) uses 24 CSS pixels with specified exceptions. Do not call every 32px desktop control an AA failure merely because it differs from a native Apple guideline. Conversely, testing at 360px and 200% zoom alone does not establish reflow conformance: include 320 CSS-pixel reflow/400% equivalent and the documented two-dimensional exceptions. Sticky navigation and sheets must preserve focused controls; test mouse, keyboard and touch without relying on hover-only controls. The token calculations in [03 Design system](03-design-system.md) are arithmetic checks, not a rendered accessibility audit.
+
 Report format: severity Critical/High/Medium/Low, screen and viewport, observed issue, evidence/source heading, recommended fix, verification result. Critical includes accessibility or inability to complete core task; resolve before release. No claim of Apple certification or completed accessibility testing from a mockup. Review each design batch before implementation and again after real interaction. Use this agent instruction:
 
 ```text
@@ -44,3 +46,16 @@ Evaluate only the current small batch; load relevant guideline references.
 Build with existing shared React components and tokens, not a second UI system.
 Report evidence-based findings and verify accessibility, desktop/tablet/mobile and states.
 ```
+
+## Evidence and reference discipline
+
+| Kind | How to use it |
+|---|---|
+| User requirement | Treat white-first, multi-team, two responsive experiences, no-login client view and concise summaries as product constraints |
+| Official guideline | Cite the exact available heading; distinguish native Apple guidance from web accessibility criteria |
+| Third-party skill advice | Identify it as an independent method; do not let its default theme, tooling or script override the product contract |
+| DotTeam design judgment | Label proposed tokens, motion, density and signature pattern as local decisions to evaluate |
+| Measured evidence | Record viewport, browser, actual foreground/background, interaction and result; leave untested states unverified |
+
+Official references consulted for this review (2026-12-15): [Apple HIG Color, including inclusive color](https://developer.apple.com/design/human-interface-guidelines/color), [WCAG Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), [Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html), and [Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html). These references support targeted design checks; they do not constitute a complete WCAG audit. No new skill was installed and no runtime screen was tested by this documentation review.
+
