@@ -1,0 +1,27 @@
+# Dependencies & build outputs
+node_modules/
+.next/
+.astro/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local environment secrets (never commit; .env.example stays tracked)
+.env
+.env.*
+!.env.example
+.dev.vars
+!.dev.vars.example
+
+# OS & local agent/runtime artifacts
+.DS_Store
+.pi/
+.vercel/
+.wrangler/
+
+# Local test & UI audit outputs
+design/compare/
+playwright-report/
+test-results/
