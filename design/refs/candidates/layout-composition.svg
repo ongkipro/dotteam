@@ -1,0 +1,224 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="940" viewBox="0 0 1600 940" role="img" aria-labelledby="title desc"><title id="title">DotTeam candidate layout compositions</title><desc id="desc">Original schematic of desktop workspace, mobile work view and public client progress page; not a validated or approved interface.</desc>
+<rect x="0" y="0" width="1600" height="940" rx="0" fill="#F8FAFC" stroke="none"/>
+<text x="28" y="38" font-family="Arial, sans-serif" font-size="24" fill="#172033" font-weight="700">DotTeam / UI composition studies</text>
+<text x="28" y="62" font-family="Arial, sans-serif" font-size="13" fill="#596A82" font-weight="400">Candidate reference only • fictional content • not rendered application evidence</text>
+<text x="28" y="102" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">01  Desktop / tablet workspace</text>
+<text x="876" y="102" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">02  Mobile workspace</text>
+<text x="1218" y="102" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">03  Client journey</text>
+<rect x="28" y="120" width="828" height="750" rx="10" fill="#FFFFFF" stroke="#CBD5E1"/>
+<rect x="42" y="134" width="142" height="720" rx="6" fill="#F8FAFC" stroke="none"/>
+<text x="55" y="161" font-family="Arial, sans-serif" font-size="18" fill="#4F46E5" font-weight="700">dotteam.</text>
+<text x="55" y="192" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="700">WORKSPACE</text>
+<rect x="48" y="196" width="130" height="27" rx="5" fill="#EEF2FF" stroke="none"/>
+<circle cx="60" cy="208" r="3" fill="#4F46E5"/>
+<text x="71" y="213" font-family="Arial, sans-serif" font-size="11" fill="#4F46E5" font-weight="700">Overview</text>
+<circle cx="60" cy="240" r="3" fill="#94A3B8"/>
+<text x="71" y="245" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">My Work</text>
+<circle cx="60" cy="272" r="3" fill="#94A3B8"/>
+<text x="71" y="277" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Inbox</text>
+<circle cx="60" cy="304" r="3" fill="#94A3B8"/>
+<text x="71" y="309" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Projects</text>
+<circle cx="60" cy="336" r="3" fill="#94A3B8"/>
+<text x="71" y="341" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Updates</text>
+<circle cx="60" cy="368" r="3" fill="#94A3B8"/>
+<text x="71" y="373" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Calendar</text>
+<text x="55" y="430" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="700">TEAMS</text>
+<circle cx="60" cy="450" r="3" fill="#7C3AED"/>
+<text x="71" y="454" font-family="Arial, sans-serif" font-size="11" fill="#172033" font-weight="400">Design</text>
+<circle cx="60" cy="478" r="3" fill="#2563EB"/>
+<text x="71" y="482" font-family="Arial, sans-serif" font-size="11" fill="#172033" font-weight="400">Engineering</text>
+<circle cx="60" cy="506" r="3" fill="#0D9488"/>
+<text x="71" y="510" font-family="Arial, sans-serif" font-size="11" fill="#172033" font-weight="400">Marketing</text>
+<text x="55" y="555" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="700">RESOURCES</text>
+<text x="60" y="578" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Workflows</text>
+<text x="60" y="606" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Finance</text>
+<text x="60" y="634" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Assets</text>
+<text x="60" y="662" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Knowledge</text>
+<text x="204" y="157" font-family="Arial, sans-serif" font-size="12" fill="#596A82" font-weight="400">Workspace  /  Overview</text>
+<rect x="668" y="137" width="169" height="30" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="680" y="156" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Search     Ctrl / Cmd K</text>
+<path d="M198 179H836" stroke="#E2E8F0" fill="none"/>
+<text x="204" y="209" font-family="Arial, sans-serif" font-size="23" fill="#172033" font-weight="700">Workspace overview</text>
+<text x="204" y="231" font-family="Arial, sans-serif" font-size="11" fill="#596A82" font-weight="400">All teams   /   This week   /   Demo fixture</text>
+<rect x="204" y="250" width="151" height="85" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<circle cx="217" cy="266" r="4" fill="#4F46E5"/>
+<text x="228" y="270" font-family="Arial, sans-serif" font-size="10" fill="#475569" font-weight="400">Active projects</text>
+<text x="217" y="306" font-family="Arial, sans-serif" font-size="26" fill="#4F46E5" font-weight="700">8</text>
+<text x="217" y="322" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">View source</text>
+<rect x="364" y="250" width="151" height="85" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<circle cx="377" cy="266" r="4" fill="#2563EB"/>
+<text x="388" y="270" font-family="Arial, sans-serif" font-size="10" fill="#475569" font-weight="400">Due today</text>
+<text x="377" y="306" font-family="Arial, sans-serif" font-size="26" fill="#2563EB" font-weight="700">5</text>
+<text x="377" y="322" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">View source</text>
+<rect x="524" y="250" width="151" height="85" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<circle cx="537" cy="266" r="4" fill="#B45309"/>
+<text x="548" y="270" font-family="Arial, sans-serif" font-size="10" fill="#475569" font-weight="400">Open blockers</text>
+<text x="537" y="306" font-family="Arial, sans-serif" font-size="26" fill="#B45309" font-weight="700">2</text>
+<text x="537" y="322" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">View source</text>
+<rect x="684" y="250" width="151" height="85" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<circle cx="697" cy="266" r="4" fill="#7C3AED"/>
+<text x="708" y="270" font-family="Arial, sans-serif" font-size="10" fill="#475569" font-weight="400">Pending reviews</text>
+<text x="697" y="306" font-family="Arial, sans-serif" font-size="26" fill="#7C3AED" font-weight="700">3</text>
+<text x="697" y="322" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">View source</text>
+<text x="204" y="367" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">Project portfolio</text>
+<text x="665" y="367" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">Needs attention</text>
+<rect x="204" y="381" width="447" height="238" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="216" y="404" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="700">Project</text>
+<text x="420" y="404" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="700">Progress</text>
+<text x="545" y="404" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="700">Health</text>
+<path d="M216 417H639" stroke="#E2E8F0" fill="none"/>
+<text x="216" y="432" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="600">Northstar Commerce</text>
+<text x="216" y="447" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">Team / next milestone</text>
+<rect x="420" y="423" width="72" height="6" rx="3" fill="#E2E8F0" stroke="none"/>
+<rect x="420" y="423" width="36" height="6" rx="3" fill="#4F46E5" stroke="none"/>
+<text x="497" y="429" font-family="Arial, sans-serif" font-size="10" fill="#172033" font-weight="400">50%</text>
+<circle cx="550" cy="428" r="3" fill="#B45309"/>
+<text x="559" y="432" font-family="Arial, sans-serif" font-size="10" fill="#B45309" font-weight="400">At risk</text>
+<path d="M216 462H639" stroke="#E2E8F0" fill="none"/>
+<text x="216" y="477" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="600">Atlas Dashboard</text>
+<text x="216" y="492" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">Team / next milestone</text>
+<rect x="420" y="468" width="72" height="6" rx="3" fill="#E2E8F0" stroke="none"/>
+<rect x="420" y="468" width="50.4" height="6" rx="3" fill="#4F46E5" stroke="none"/>
+<text x="497" y="474" font-family="Arial, sans-serif" font-size="10" fill="#172033" font-weight="400">70%</text>
+<circle cx="550" cy="473" r="3" fill="#15803D"/>
+<text x="559" y="477" font-family="Arial, sans-serif" font-size="10" fill="#15803D" font-weight="400">On track</text>
+<path d="M216 507H639" stroke="#E2E8F0" fill="none"/>
+<text x="216" y="522" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="600">Studio Bloom</text>
+<text x="216" y="537" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">Team / next milestone</text>
+<rect x="420" y="513" width="72" height="6" rx="3" fill="#E2E8F0" stroke="none"/>
+<rect x="420" y="513" width="64.8" height="6" rx="3" fill="#4F46E5" stroke="none"/>
+<text x="497" y="519" font-family="Arial, sans-serif" font-size="10" fill="#172033" font-weight="400">90%</text>
+<circle cx="550" cy="518" r="3" fill="#15803D"/>
+<text x="559" y="522" font-family="Arial, sans-serif" font-size="10" fill="#15803D" font-weight="400">On track</text>
+<path d="M216 552H639" stroke="#E2E8F0" fill="none"/>
+<text x="216" y="567" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="600">Evergreen SEO</text>
+<text x="216" y="582" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">Team / next milestone</text>
+<text x="420" y="567" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Period KPI</text>
+<circle cx="550" cy="563" r="3" fill="#596A82"/>
+<text x="559" y="567" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Unknown</text>
+<rect x="665" y="381" width="172" height="238" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<circle cx="678" cy="405" r="4" fill="#4F46E5"/>
+<text x="689" y="409" font-family="Arial, sans-serif" font-size="10" fill="#172033" font-weight="600">Review design</text>
+<text x="689" y="424" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">Atlas Dashboard</text>
+<path d="M677 440H825" stroke="#E2E8F0" fill="none"/>
+<circle cx="678" cy="468" r="4" fill="#B45309"/>
+<text x="689" y="472" font-family="Arial, sans-serif" font-size="10" fill="#172033" font-weight="600">Resolve blocker</text>
+<text x="689" y="487" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">Northstar Commerce</text>
+<path d="M677 503H825" stroke="#E2E8F0" fill="none"/>
+<circle cx="678" cy="531" r="4" fill="#4F46E5"/>
+<text x="689" y="535" font-family="Arial, sans-serif" font-size="10" fill="#172033" font-weight="600">Acknowledge handover</text>
+<text x="689" y="550" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">Studio Bloom</text>
+<path d="M677 566H825" stroke="#E2E8F0" fill="none"/>
+<text x="204" y="652" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">Latest team updates</text>
+<rect x="204" y="666" width="633" height="172" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<rect x="216" y="679" width="28" height="28" rx="14" fill="#F5F3FF" stroke="none"/>
+<text x="225" y="696" font-family="Arial, sans-serif" font-size="11" fill="#7C3AED" font-weight="700">D</text>
+<text x="254" y="691" font-family="Arial, sans-serif" font-size="11" fill="#172033" font-weight="700">Design</text>
+<text x="254" y="707" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Wireframe accepted; checkout review next.</text>
+<text x="760" y="691" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">10:15</text>
+<path d="M216 718H825" stroke="#E2E8F0" fill="none"/>
+<rect x="216" y="726" width="28" height="28" rx="14" fill="#EFF6FF" stroke="none"/>
+<text x="225" y="743" font-family="Arial, sans-serif" font-size="11" fill="#2563EB" font-weight="700">E</text>
+<text x="254" y="738" font-family="Arial, sans-serif" font-size="11" fill="#172033" font-weight="700">Engineering</text>
+<text x="254" y="754" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">API evidence attached to task DT-104.</text>
+<text x="760" y="738" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">09:40</text>
+<path d="M216 765H825" stroke="#E2E8F0" fill="none"/>
+<rect x="216" y="773" width="28" height="28" rx="14" fill="#F0FDFA" stroke="none"/>
+<text x="225" y="790" font-family="Arial, sans-serif" font-size="11" fill="#0F766E" font-weight="700">M</text>
+<text x="254" y="785" font-family="Arial, sans-serif" font-size="11" fill="#172033" font-weight="700">Marketing</text>
+<text x="254" y="801" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Campaign update ready for review.</text>
+<text x="760" y="785" font-family="Arial, sans-serif" font-size="9" fill="#596A82" font-weight="400">Yesterday</text>
+<rect x="876" y="120" width="322" height="750" rx="16" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="896" y="156" font-family="Arial, sans-serif" font-size="18" fill="#4F46E5" font-weight="700">dotteam.</text>
+<text x="1128" y="156" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Inbox</text>
+<path d="M892 174H1182" stroke="#E2E8F0" fill="none"/>
+<text x="896" y="201" font-family="Arial, sans-serif" font-size="23" fill="#172033" font-weight="700">Today's focus</text>
+<text x="896" y="222" font-family="Arial, sans-serif" font-size="11" fill="#596A82" font-weight="400">My work / Demo</text>
+<rect x="896" y="240" width="282" height="67" rx="6" fill="#EEF2FF" stroke="none"/>
+<text x="909" y="260" font-family="Arial, sans-serif" font-size="16" fill="#4F46E5" font-weight="700">5 tasks due today</text>
+<text x="909" y="284" font-family="Arial, sans-serif" font-size="12" fill="#475569" font-weight="400">2 items require attention</text>
+<text x="896" y="334" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">Priorities</text>
+<circle cx="901" cy="356" r="4" fill="#B91C1C"/>
+<text x="913" y="360" font-family="Arial, sans-serif" font-size="13" fill="#172033" font-weight="600">Review checkout design</text>
+<text x="913" y="376" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Northstar Commerce / P0 Urgent</text>
+<path d="M896 389H1178" stroke="#E2E8F0" fill="none"/>
+<circle cx="901" cy="413" r="4" fill="#B45309"/>
+<text x="913" y="417" font-family="Arial, sans-serif" font-size="13" fill="#172033" font-weight="600">Submit API evidence</text>
+<text x="913" y="433" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Atlas Dashboard / P1 High</text>
+<path d="M896 446H1178" stroke="#E2E8F0" fill="none"/>
+<circle cx="901" cy="470" r="4" fill="#2563EB"/>
+<text x="913" y="474" font-family="Arial, sans-serif" font-size="13" fill="#172033" font-weight="600">Post weekly update</text>
+<text x="913" y="490" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Evergreen SEO / P2 Normal</text>
+<path d="M896 503H1178" stroke="#E2E8F0" fill="none"/>
+<text x="896" y="549" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">Recent project</text>
+<rect x="896" y="563" width="282" height="91" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="908" y="584" font-family="Arial, sans-serif" font-size="13" fill="#172033" font-weight="600">Northstar Commerce</text>
+<text x="908" y="605" font-family="Arial, sans-serif" font-size="11" fill="#B45309" font-weight="400">Development / At risk</text>
+<rect x="908" y="620" width="222" height="6" rx="3" fill="#E2E8F0" stroke="none"/>
+<rect x="908" y="620" width="111" height="6" rx="3" fill="#4F46E5" stroke="none"/>
+<text x="1138" y="626" font-family="Arial, sans-serif" font-size="10" fill="#172033" font-weight="400">50%</text>
+<rect x="896" y="672" width="282" height="60" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="909" y="694" font-family="Arial, sans-serif" font-size="13" fill="#172033" font-weight="700">Daily check-in</text>
+<text x="909" y="713" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Share completed work and blockers</text>
+<path d="M892 801H1182" stroke="#E2E8F0" fill="none"/>
+<circle cx="917" cy="822" r="5" fill="#4F46E5"/>
+<text x="903" y="844" font-family="Arial, sans-serif" font-size="10" fill="#4F46E5" font-weight="700">Home</text>
+<circle cx="974" cy="822" r="5" fill="#94A3B8"/>
+<text x="960" y="844" font-family="Arial, sans-serif" font-size="10" fill="#475569" font-weight="400">Work</text>
+<circle cx="1031" cy="822" r="5" fill="#94A3B8"/>
+<text x="1017" y="844" font-family="Arial, sans-serif" font-size="10" fill="#475569" font-weight="400">Projects</text>
+<circle cx="1088" cy="822" r="5" fill="#94A3B8"/>
+<text x="1074" y="844" font-family="Arial, sans-serif" font-size="10" fill="#475569" font-weight="400">Inbox</text>
+<circle cx="1145" cy="822" r="5" fill="#94A3B8"/>
+<text x="1131" y="844" font-family="Arial, sans-serif" font-size="10" fill="#475569" font-weight="400">More</text>
+<rect x="1218" y="120" width="354" height="750" rx="10" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="1238" y="157" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="700">NORTHSTAR STUDIO</text>
+<text x="1476" y="157" font-family="Arial, sans-serif" font-size="11" fill="#596A82" font-weight="400">Journey</text>
+<path d="M1238 173H1552" stroke="#E2E8F0" fill="none"/>
+<text x="1238" y="198" font-family="Arial, sans-serif" font-size="10" fill="#4F46E5" font-weight="700">PROJECT DELIVERY</text>
+<text x="1238" y="227" font-family="Arial, sans-serif" font-size="21" fill="#172033" font-weight="700">Commerce website</text>
+<text x="1238" y="249" font-family="Arial, sans-serif" font-size="11" fill="#596A82" font-weight="400">Published 15 Dec / Version 2</text>
+<text x="1238" y="292" font-family="Arial, sans-serif" font-size="35" fill="#4F46E5" font-weight="700">50%</text>
+<text x="1370" y="283" font-family="Arial, sans-serif" font-size="12" fill="#B45309" font-weight="700">At risk</text>
+<text x="1370" y="299" font-family="Arial, sans-serif" font-size="11" fill="#596A82" font-weight="400">Target 28 Dec</text>
+<rect x="1238" y="310" width="314" height="6" rx="3" fill="#E2E8F0" stroke="none"/>
+<rect x="1238" y="310" width="157" height="6" rx="3" fill="#4F46E5" stroke="none"/>
+<text x="1238" y="342" font-family="Arial, sans-serif" font-size="13" fill="#172033" font-weight="600">Current phase: Development</text>
+<text x="1238" y="370" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">Your project journey</text>
+<path d="M1245 399V420" stroke="#CBD5E1"/>
+<circle cx="1245" cy="394" r="5" fill="#15803D"/>
+<text x="1260" y="398" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="600">Discovery</text>
+<text x="1452" y="398" font-family="Arial, sans-serif" font-size="10" fill="#15803D" font-weight="400">Completed</text>
+<path d="M1245 430V451" stroke="#CBD5E1"/>
+<circle cx="1245" cy="425" r="5" fill="#15803D"/>
+<text x="1260" y="429" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="600">Design</text>
+<text x="1452" y="429" font-family="Arial, sans-serif" font-size="10" fill="#15803D" font-weight="400">Completed</text>
+<path d="M1245 461V482" stroke="#CBD5E1"/>
+<circle cx="1245" cy="456" r="5" fill="#4F46E5"/>
+<text x="1260" y="460" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="600">Development</text>
+<text x="1452" y="460" font-family="Arial, sans-serif" font-size="10" fill="#4F46E5" font-weight="400">In progress</text>
+<path d="M1245 492V513" stroke="#CBD5E1"/>
+<circle cx="1245" cy="487" r="5" fill="#94A3B8"/>
+<text x="1260" y="491" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="600">Testing</text>
+<text x="1452" y="491" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Upcoming</text>
+<circle cx="1245" cy="518" r="5" fill="#94A3B8"/>
+<text x="1260" y="522" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="600">Launch</text>
+<text x="1452" y="522" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Upcoming</text>
+<text x="1238" y="566" font-family="Arial, sans-serif" font-size="15" fill="#172033" font-weight="700">Latest published update</text>
+<rect x="1238" y="580" width="314" height="109" rx="6" fill="#F8FAFC" stroke="#E2E8F0"/>
+<rect x="1251" y="592" width="112" height="76" rx="6" fill="#EEF2FF" stroke="#C7D2FE"/>
+<rect x="1260" y="601" width="94" height="58" rx="3" fill="#FFFFFF" stroke="#CBD5E1"/>
+<rect x="1265" y="607" width="84" height="8" rx="2" fill="#E0E7FF" stroke="none"/>
+<rect x="1265" y="620" width="42" height="33" rx="2" fill="#C7D2FE" stroke="none"/>
+<rect x="1311" y="620" width="38" height="14" rx="2" fill="#F1F5F9" stroke="none"/>
+<rect x="1311" y="637" width="38" height="16" rx="2" fill="#E2E8F0" stroke="none"/>
+<text x="1375" y="611" font-family="Arial, sans-serif" font-size="11" fill="#172033" font-weight="700">Storefront preview</text>
+<text x="1375" y="630" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Approved concept</text>
+<text x="1375" y="649" font-family="Arial, sans-serif" font-size="10" fill="#596A82" font-weight="400">Synthetic example</text>
+<rect x="1238" y="705" width="314" height="67" rx="6" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="1250" y="727" font-family="Arial, sans-serif" font-size="12" fill="#172033" font-weight="700">Next action</text>
+<text x="1250" y="747" font-family="Arial, sans-serif" font-size="11" fill="#475569" font-weight="400">Review the approved checkout concept.</text>
+<path d="M1238 801H1552" stroke="#E2E8F0" fill="none"/>
+<text x="1238" y="824" font-family="Arial, sans-serif" font-size="11" fill="#596A82" font-weight="400">Project contact / Print report</text>
+<text x="28" y="909" font-family="Arial, sans-serif" font-size="12" fill="#596A82" font-weight="400">Composition only. All values are fictional and independent of real project records. Review actual viewport behavior in TASK-011.</text>
+</svg>

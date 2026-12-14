@@ -57,6 +57,8 @@ Apple HIG and the independent Apple Design Skill provide a cross-cutting craft a
 
 ## Rules for using benchmarks
 
+Use the [candidate UI reference library](../../design/refs/README.md) for exact source pages, screen-to-pattern mapping and original layout studies; use [04 Screen inventory](04-screen-inventory.md) for the associated navigation and journey maps. A reference link is not an approved prototype or rendered verification.
+
 For each design surface, name its main job, one primary layout reference and the specific interactions being borrowed. Record the source and rationale beside the screen evidence. A shared header, type scale, spacing, button language and status semantics MUST survive every module. Do not import multiple UI kits or make each screen resemble a different vendor. Product names here do not imply feature parity, endorsement, licensed code reuse or a third-party integration commitment.
 
 Keep the first release focused on daily work, team coordination and the client progress loop. Operational modules are progressively disclosed by role, project relevance and enabled capabilities. Custom fields, advanced automation, estimates, time tracking and full workflow editing are extensions, not prerequisites for posting an update. Disabling a module must preserve its records and history and must not silently break linked tasks, renewals or reports.
