@@ -1,6 +1,6 @@
 # 09 — Delivery Roadmap and Decision Register
 
-[Back to index](README.md)
+[Back to index](../PRD.md)
 
 ## Guiding rule
 
@@ -41,9 +41,9 @@ Invite two users across two teams → create project → assign task → submit 
 
 | Decision | Proposed default / validation |
 |---|---|
-| Stack/runtime/hosting | TypeScript modular monolith, Next.js/Postgres/Drizzle candidates; ADR after compatibility and cost review |
+| Stack/runtime/hosting | Cloudflare-native confirmed; React/Vite/Hono, D1/Drizzle recommended; compatibility and cost spike, then ADR |
 | Auth | Invite-only; evaluate provider and remote MCP auth support |
-| Brand | White-first confirmed; indigo primary and module accents proposed; confirm visual identity/logo |
+| Brand | White-first confirmed; Apple-inspired design review plus existing benchmark matrix; indigo/module accents proposed; confirm visual identity/logo |
 | Role granularity | Scoped RBAC/resource grants, separate approval; validate real team responsibilities |
 | Progress | Weighted milestones, default binary verification; validate non-finite project reporting |
 | Data/privacy | Public repo contains specs only; determine deployment privacy, retention, backups and client disclosure |
@@ -57,7 +57,7 @@ Invite two users across two teams → create project → assign task → submit 
 
 ## Documentation and change control
 
-This package captures the conversation's combined product brief, not a backlog of completed tasks. Use README as index, avoid redundant copies. Update requirements with reason and date; maintain ADRs in docs/adr, technical implementation specs in docs/spec, evidence in docs/evidence and delivery metadata according to repository conventions. A code change must reconcile requirements and tests, not merely update prose. No unrequested production deployments, feature flags or permission changes.
+This package captures the conversation's combined product brief, not a backlog of completed tasks. Use docs/PRD.md as index, avoid redundant copies. Update requirements with reason and date; maintain ADRs in docs/adr, technical implementation specs in docs/spec, evidence in docs/evidence and delivery metadata according to repository conventions. A code change must reconcile requirements and tests, not merely update prose. No unrequested production deployments, feature flags or permission changes.
 
 ## Proposed next work
 

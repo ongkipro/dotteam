@@ -1,6 +1,6 @@
 # 08 — Security, Quality and Release Standards
 
-[Back to index](README.md)
+[Back to index](../PRD.md)
 
 ## Permission model
 
@@ -30,6 +30,10 @@ Separate high-risk actions: finance approve/reverse, client publish/revoke, user
 - Finance: separate draft/approve, integer minor units, correction entries, no secret payment data; export restricted.
 - Data: retention policy, access removal, encrypted backup, restore tests, secrets rotation and incident procedure.
 - Public repo: synthetic examples only; no real staff/client data, tokens, finance records or private attachments. Never commit .env or production dumps.
+
+## Cloudflare-specific security gates
+
+Separate environment bindings and Worker secrets; ensure SPA static-asset fallback cannot bypass API/client authorization; no private cache or token leakage; validate D1 rollback and conditional-write invariants; restrict R2 and preview deployments; test OAuth/Access interactions and restore D1 plus R2 data. Review [10 Cloudflare platform](10-cloudflare-platform.md) and [11 Apple-inspired design review](11-apple-design-review.md).
 
 ## Verification matrix
 

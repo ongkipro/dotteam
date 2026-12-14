@@ -1,6 +1,6 @@
 # 04 — Screen Inventory and Design Batches
 
-[Back to index](README.md)
+[Back to index](../PRD.md)
 
 Design small batches; do not generate all possible screens (including the previously discussed 113-screen scope) upfront. The list below is a proposed catalog, not an inventory of existing screens. A route may contain multiple contextual states; avoid turning every modal into a standalone page.
 
@@ -46,4 +46,4 @@ Each screen spec records purpose, persona, permission, route, source query, prim
 
 ## Done for a UI batch
 
-Design tokens approved; all named variants reviewed; realistic fixtures; no overflow; usable keyboard/touch; permission errors explicit; loading/empty states present; visual evidence at agreed widths; feedback incorporated; implementation only after design review. Do not claim production quality from a static concept alone.
+Apple-inspired review findings recorded using [11 Apple-inspired design review](11-apple-design-review.md); critical accessibility failures resolved; design tokens approved; all named variants reviewed; realistic fixtures; no overflow; usable keyboard/touch; permission errors explicit; loading/empty states present; visual evidence at agreed widths; feedback incorporated; implementation only after design review. Do not claim production quality from a static concept alone.

@@ -1,10 +1,12 @@
 # 03 — Design System & Responsive Experience
 
-[Back to index](README.md)
+[Back to index](../PRD.md)
 
 ## Visual direction (confirmed)
 
 White-first, clean, visually engaging, modern and professional. Complex information behind a simple interface. Color is encouraged when it supports navigation, status, progress, team identity and data visualization. Do not make the entire product dark, monotonous, or a generic admin template. Light theme only initially. Client pages are editorial and premium. Use one component system and token source across desktop/tablet, mobile and client page; allow controlled client brand overrides.
+
+Apple-inspired web craft is the cross-cutting design layer: clarity, purposeful hierarchy, approachable controls, consistent rhythm, polished feedback and adaptation. Apply [11 Apple-inspired design review](11-apple-design-review.md). Native Apple platform conventions are inspiration only, not mandatory web rules; user-confirmed white-first scope takes precedence over the third-party skill's dual-theme default.
 
 Benchmark composition: Linear layout/interaction, Monday and ClickUp color/progress/widgets, Trello cards, Notion content hierarchy, Attio data table/drawer, Basecamp human communication, Stripe finance/charts, Vercel status and n8n workflow canvas. Use references to guide original design, not pixel-copying.
 
@@ -51,7 +53,7 @@ White-heavy composition (rough guide 70% white, 20% neutral structure, 10% accen
 
 ## Components and layout
 
-- Geist or Inter, 13–14px default desktop body, 14–16px mobile; titles 20–28px; metric 24–32px; line heights comfortable; avoid tiny labels. Tabular numbers for metrics.
+- Prefer system font stack (`-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`); optionally properly licensed/self-hosted Inter or Geist after review. Do not embed Apple system font files. Desktop body 14px (dense metadata 12–13px), mobile body 16–17px; titles 20–28px, metrics 24–32px; use rem, comfortable line height and tabular numbers. These are DotTeam web tokens, not official Apple measurements.
 - 4/8px spacing grid; proposed radius 6px controls, 8px cards, 12px larger panels. Thin neutral borders, subtle shadows for overlays only.
 - shadcn/ui + Tailwind + Lucide proposed; shared tokens, accessible primitives, no default component look without design review.
 - App shell: compact collapsible sidebar, breadcrumb, contextual header, command palette, role-scoped navigation, notification inbox, user/workspace menu.
@@ -59,6 +61,7 @@ White-heavy composition (rough guide 70% white, 20% neutral structure, 10% accen
 - Kanban: white task cards, muted column header, status dot, priority icon, PIC/avatar, deadline, drag/drop with keyboard and touch alternative.
 - Summary cards: short label, value, context, source period, drill-down. No decorative graphs; use line for time series, bar for comparisons, table for exact data.
 - Communication: author/avatar, team, timestamp, threaded replies, mentions, linked evidence, pinned decision, composer; chronological feed with unread marker.
+- Optional translucency only on isolated navigation or control surfaces after contrast/performance review; solid white content, opaque fallback and reduced-motion support. No glass on tables, task cards or finance content. Use original Lucide icons, not copied SF Symbols.
 - Feedback: toast for successful write, inline error + recovery, skeleton loading, empty/no-access/offline/stale/partial-error states; preserve drafts.
 
 ## Two responsive layouts

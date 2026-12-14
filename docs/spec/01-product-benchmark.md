@@ -1,6 +1,6 @@
 # 01 — Product Direction and Benchmark
 
-[Index](README.md)
+[Index](../PRD.md)
 
 ## Problem and goal
 
@@ -51,7 +51,7 @@ References below are product inspiration, not a verified parity matrix or a prom
 
 Visual layout: Linear + Attio + Vercel. Color and progress: Monday + ClickUp. Task interaction: Trello + Linear. Communication: Basecamp + Slack threads. Knowledge: Notion. Finance: Stripe + Teamwork + ERPNext. Workflow: n8n + Process Street. Client journey: polished agency portfolio + status timeline. API experience: GitHub CLI + MCP.
 
-Design priority is coherence, not a literal mashup. White canvas with restrained, purposeful colors; project communication is more important than widget count.
+Apple HIG and the independent Apple Design Skill provide a cross-cutting craft and accessibility review lens (see [11 Apple-inspired design review](11-apple-design-review.md)); they complement rather than replace the productivity benchmarks. Design priority is coherence, not a literal mashup. White canvas with restrained, purposeful colors; project communication is more important than widget count.
 
 ## Outcomes and proposed measurement
 

@@ -1,6 +1,6 @@
 # 07 — API, CLI, MCP and AI Integration
 
-[Back to index](README.md)
+[Back to index](../PRD.md)
 
 All names and examples here are proposed contracts, not existing endpoints or executable commands. Implement shared schemas and permission tests before external writes.
 
@@ -59,7 +59,7 @@ CLI follows GitHub CLI-style discoverability: help, consistent verbs, table/JSON
 
 Tools MUST have explicit schemas, descriptions, scope, read/write and destructive classifications, bounded results, pagination, expected version/idempotency as appropriate and response provenance. No generic arbitrary SQL, shell, unrestricted URL fetch or admin tool. Tool descriptions and records are untrusted data; protect against instruction injection in project docs. Use resource subscriptions/notifications only when client supports them and permission checks remain intact.
 
-Transport plan: local stdio via CLI for terminal clients, remote Streamable HTTP for team agents; implement SDK-supported auth and transport security. Candidate clients: Claude Code, Codex CLI, Gemini CLI, Cursor, Antigravity, Pi, DotAgent; verify actual versions/auth/transport separately. Do not promise compatibility before smoke tests.
+Transport plan: local stdio via CLI for terminal clients (calls remote scoped API), remote Streamable HTTP for team agents on Cloudflare Workers. Evaluate Agents SDK createMcpHandler and documented OAuth authorization/resource-server flow; verify client compatibility. Never deploy the authless example for internal business tools. See [10 Cloudflare platform](10-cloudflare-platform.md). Candidate clients: Claude Code, Codex CLI, Gemini CLI, Cursor, Antigravity, Pi, DotAgent; verify actual versions/auth/transport separately. Do not promise compatibility before smoke tests.
 
 Illustrative stdio configuration (client-specific syntax must be verified):
 ```json

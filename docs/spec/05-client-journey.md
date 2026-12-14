@@ -1,6 +1,6 @@
 # 05 — Client Project Journey
 
-[Back to index](README.md)
+[Back to index](../PRD.md)
 
 ## Product concept
 
@@ -21,7 +21,7 @@ Optional per project. A premium white-background landing page that feels like an
 | Contact | Assigned public-facing contact and authorized channels |
 | Footer | Branding, last publication date, optional report download |
 
-Use editorial typography, white canvas, soft accent surfaces, high-quality real work previews (no misleading stock mockup claimed as delivery), short readable sections, restrained animation, semantic status. Client can reach the main progress summary above fold on common mobile widths. A fixed percentage is not mandatory: if evidence is insufficient show stage and status. No internal sidebar or employee workload.
+Use editorial typography, white canvas, Apple-inspired clarity and craft (not native OS chrome), soft accent surfaces, high-quality real work previews (no misleading stock mockup claimed as delivery), short readable sections, restrained animation, semantic status. Client can reach the main progress summary above fold on common mobile widths. A fixed percentage is not mandatory: if evidence is insufficient show stage and status. No internal sidebar or employee workload.
 
 ## Templates
 

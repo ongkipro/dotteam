@@ -1,6 +1,6 @@
 # 02 — Functional Specification
 
-[Back to index](README.md)
+[Back to index](../PRD.md)
 
 ## Common rules
 
