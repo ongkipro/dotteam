@@ -1,12 +1,8 @@
 # Dependencies & build outputs
 node_modules/
-.next/
-.astro/
-out/
 dist/
 coverage/
 *.tsbuildinfo
-next-env.d.ts
 
 # Local environment secrets (never commit; .env.example stays tracked)
 .env
@@ -18,7 +14,6 @@ next-env.d.ts
 # OS & local agent/runtime artifacts
 .DS_Store
 .pi/
-.vercel/
 .wrangler/
 
 # Local test & UI audit outputs

@@ -1,0 +1,14 @@
+{
+  "activeRun": null,
+  "lastRun": {
+    "finishedAt": "2026-12-14T20:14:08Z",
+    "result": "BLOCKED",
+    "runId": "RUN-20261214T201408Z-3fe2535a"
+  },
+  "observedHead": "e531e9e4755a357286a4ac8ef48023b3a0b2abd0",
+  "observedState": "PLANNED",
+  "project": "dotteam",
+  "schemaVersion": 1,
+  "statusAuthority": "STATUS.md",
+  "updatedAt": "2026-12-14T20:14:08Z"
+}

@@ -70,6 +70,8 @@ Then test the unhappy path: concurrent task edit, rejected review, reopened mile
 | Mobile PWA | Validate installability, notification support and cache strategy on target devices |
 | Performance | Agree representative volume and device/network budgets; measure baseline |
 | Existing design references | Review actual design/refs before importing external screenshots or approving components |
+| Relationship to dottask | Separate existing system covering projects, tasks, flow, IDR ledger, CLI and MCP; decide replace-and-migrate, integrate or separate domains before the domain schema or real records (Batch 01 onward); the synthetic Batch 00a spike is not blocked ([DEC-005](../../DECISIONS.md)) |
+| Repository visibility | Public is acceptable for synthetic specifications and local configuration with synthetic identifiers; decide before hosted configuration (account IDs, real domains, remote bindings) or non-synthetic data is committed ([DEC-006](../../DECISIONS.md)) |
 
 ### Decision ownership and trigger
 
@@ -91,7 +93,7 @@ Decision ownership describes responsibilities, not newly created user accounts o
 
 ## Documentation and change control
 
-This package captures the conversation's combined product brief, not a backlog of completed tasks. Use docs/PRD.md as index, avoid redundant copies. Update requirements with reason and date; maintain ADRs in docs/adr, technical implementation specs in docs/spec, evidence in docs/evidence and delivery metadata according to repository conventions. A code change must reconcile requirements and tests, not merely update prose. No unrequested production deployments, feature flags or permission changes.
+This package captures the conversation's combined product brief, not a backlog of completed tasks. Use docs/PRD.md as index, avoid redundant copies. Update requirements with reason and date; maintain ADRs in docs/adr, technical implementation specs in docs/spec and evidence in docs/evidence. Batches become task contracts only in root [TASKS.md](../../TASKS.md); workflow state lives in [STATUS.md](../../STATUS.md), decisions in [DECISIONS.md](../../DECISIONS.md) and run evidence in `.delivery/` written by `delivery-ledger`. Batch 00 is executed as 00a (local spike, no Cloudflare resources) and 00b (staging, remote MCP auth and restore rehearsal, after owner approval). A code change must reconcile requirements and tests, not merely update prose. No unrequested production deployments, feature flags or permission changes.
 
 ## Proposed next work
 

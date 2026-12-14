@@ -1,0 +1,30 @@
+# Decision Register — dotteam
+
+Updated: 2026-12-15
+
+Record accepted decisions that materially constrain product behavior,
+architecture, security, data, operations, or delivery. Repository evidence must
+support each decision; AI output alone is not evidence. Status values:
+`Accepted` (owner-confirmed constraint), `Proposed` (needs the named evidence
+before it binds), `Open` (owner decision pending; blocks the work it names).
+
+| ID | Status | Decision | Drivers | Evidence | Supersedes |
+|---|---|---|---|---|---|
+| DEC-001 | Accepted | `docs/PRD.md` is the canonical PRD and `docs/spec/01`–`12` its normative pack; root `PRD.md` is an index only. Requirement IDs keep the `FR-NN` / `UI-NN` / `AC-NN` / `AC-CJ-NN` / `AC-INT-NN` style; no parallel `REQ-*` series. Root `TASKS.md` is the sole execution queue. | One source of truth; the pack predates the dotfiles contract and is already cross-linked | `docs/PRD.md` §8–9; commit `eb582fb` moved `dot/` to `docs/`; `docs/research/2026-12-15-prd-review.md` | — |
+| DEC-002 | Accepted | All hosted application infrastructure runs on Cloudflare; no external application database or VPS by default. | Owner constraint | `docs/PRD.md` §5, §9; `docs/spec/10` | — |
+| DEC-003 | Proposed | Runtime stack: React + TypeScript + Vite (Cloudflare Vite plugin) for the UI, Hono on one Worker with static assets, D1 + Drizzle, private R2. This deliberately departs from the dotfiles defaults (PostgreSQL + Drizzle; Next.js for integrated admin) because DEC-002 excludes an external database. Superseded by an `ADR-0001` row after the Batch 00a spike (TASK-012); it never becomes Accepted under this ID. | DEC-002; D1 limits and SQLite semantics must be proven | `docs/spec/06`, `docs/spec/10` §Batch 00 | — |
+| DEC-004 | Proposed | Authentication: invite-only Better Auth hosted in the Worker on a supported D1 path; authoritative D1 membership/revocation check on every request; no KV for sessions or revocation. | Single identity across Web, CLI and MCP; next-request revocation | `docs/spec/08` §Authentication; `docs/spec/10` §Identity; TASK-007 and TASK-008 record version, adapter, CPU time, rate-limit storage and recovery method here | — |
+| DEC-005 | Open | Product boundary with the separate `dottask` system (projects, tasks, DAG flow, IDR ledger, CLI/MCP), which overlaps FR-02, FR-04, FR-07 and FR-11: replace and migrate, integrate, or keep separate domains. | Avoid two systems of record for the same team work and money | Separate internal dottask PRD (outside this repository); tracked in `docs/spec/09` §Open decisions. Blocks the domain schema and real records (Batch 01+), not the synthetic Batch 00a spike | — |
+| DEC-006 | Open | Repository visibility. Public is acceptable for synthetic specifications and local configuration with synthetic identifiers; decide before the first commit containing hosted configuration (account IDs, real domains, remote bindings) or non-synthetic data, because history cannot be made private retroactively. | Public repo exposure; free hosted Actions while public | `gh repo view` reports PUBLIC on 2026-12-15 | — |
+| DEC-007 | Accepted | Modular monolith inside the existing skeleton (`src/`, `worker/`, `packages/shared`, `packages/cli`, `drizzle/`, `tests/`); no `apps/*` split, microservices or `packages/mcp` without a new decision. | Lowest coordination cost; one business engine | `docs/spec/06` §Existing repository alignment | — |
+| DEC-008 | Proposed | pnpm workspace as package manager (`packages/*` already exist), Node LTS pinned, ESLint flat config, Vitest with the Workers pool for integration tests. Confirmed or replaced in TASK-001. | Workspace support, lockfile determinism | `project-init` supports npm and pnpm | — |
+| DEC-009 | Accepted | Light, white-first UI with controlled color accents; Apple-inspired craft review as a lens, not an Apple clone or certification; desktop/tablet workspace plus separate mobile PWA shell; no-login client page. Exact brand, locale and tokens remain proposals until the first design subgroup. | Owner direction | `docs/PRD.md` §3, §9; `docs/spec/03`, `docs/spec/11` | — |
+
+When a decision needs detailed alternatives or consequences, record a full ADR
+in `docs/adr/` and add one row here whose ID is the `ADR-NNNN` number, linked to
+the file, with no second ID (the first planned one is
+`docs/adr/ADR-0001-cloudflare-runtime-stack.md`, TASK-012). This file is the
+only decision index. Never rewrite history silently: mark the old decision
+superseded or deprecated and add the new one. Product-level open decisions with
+their owners and decision points remain listed in `docs/spec/09` §Open decisions;
+this register records them once they are made.

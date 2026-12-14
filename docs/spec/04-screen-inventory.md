@@ -72,5 +72,5 @@ Each screen spec records purpose, persona, permission, route, source query/versi
 
 ## Done for a UI batch
 
-Apple-inspired review findings recorded using [11 Apple-inspired design review](11-apple-design-review.md); critical accessibility failures resolved; design tokens approved; all named variants reviewed; realistic fixtures; no overflow; usable keyboard/touch; permission errors explicit; loading/empty states present; visual evidence at agreed widths; feedback incorporated; implementation only after design review. Do not claim production quality from a static concept alone.
+The enforcing gate is the owned workflow: `admin-dashboard` (internal) or `design-taste` (client page) critique, then `ui-validation` with `ui-audit check` at the agreed widths; Apple-inspired findings from [11 Apple-inspired design review](11-apple-design-review.md) are recorded within that review, not as a separate gate; critical accessibility failures resolved; design tokens approved; all named variants reviewed; realistic fixtures; no overflow; usable keyboard/touch; permission errors explicit; loading/empty states present; visual evidence at agreed widths; feedback incorporated; implementation only after design review. Do not claim production quality from a static concept alone.
 
