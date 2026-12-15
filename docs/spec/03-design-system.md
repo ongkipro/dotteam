@@ -10,9 +10,9 @@ Apple-inspired web craft is the cross-cutting design layer: clarity, purposeful 
 
 Benchmark composition: Linear layout/interaction, Monday and ClickUp color/progress/widgets, Trello cards, Notion content hierarchy, Attio data table/drawer, Basecamp human communication, Stripe finance/charts, Vercel status and n8n workflow canvas. Use references to guide original design, not pixel-copying.
 
-## Proposed tokens — A1a candidate
+## A1a design baseline — owner-approved direction
 
-White-first direction is confirmed; exact locale, brand accent and shell are awaiting owner acceptance under DEC-009. This candidate uses indigo as the brand and the module colors as contextual accents, not multiple competing themes. All colors are opaque sRGB. Do not treat the candidate as final branding.
+Under [DEC-009](../../DECISIONS.md), the owner accepted the A1a indigo primary accent, English UI and responsive shell on 2026-12-15. The existing 33-color proposal is the unchanged A1a baseline for subsequent review; module colors are contextual accents, not multiple competing themes. All colors are opaque sRGB. Final logo, individual rendered components, and screen acceptance remain separate decisions.
 
 | Token | Value |
 |---|---|
@@ -206,7 +206,7 @@ Use component/container constraints, not device detection alone. Desktop/tablet 
 
 Test browser mode as well as installed PWA mode. Installation, push support and background behavior are platform-dependent capabilities to verify, not reasons to block normal browser use. Default offline behavior is an honest unavailable/stale state and safe draft recovery; never show queued private mutations as committed. Logout/access loss clears applicable private state. The 44px touch target is DotTeam's design target, distinct from the WCAG 2.2 AA 24px minimum and its exceptions ([reference](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)).
 
-### A1a component sizing and shell contract (candidate)
+### A1a component sizing and shell contract
 
 The following values are starting points for original prototypes, not measured browser results or approved production tokens. Use rem for text and spacing so zoom/reflow remain usable; dimensions below are CSS pixel equivalents at a 16px root. Use system font stack first; no Apple fonts distributed.
 
@@ -243,9 +243,9 @@ Spacing: 4, 8, 12, 16, 20, 24, 32, 40, 48. Suggested controls: compact 32px, reg
 
 These dimensions are not fixed widths on narrow or zoomed screens: use min/max and wrap; when space is insufficient collapse or stack. Desktop and tablet navigation offer workspace, My Work, Inbox, Projects, Updates, Calendar, Teams, Operations, Resources, Reports, Integrations, Settings according to grants and enabled modules. The mobile five destinations stay stable: Home, Work, Projects, Inbox, More; More groups authorized secondary destinations. Selected state, badge count, keyboard focus, collapsed rail accessible name, overlay dismissal and neutral denied route are explicitly reviewed. A parent group is not a permission grant. Scope and role remain unchanged on resize; show current workspace/team/filter in accessible text. Do not hide an urgent action by switching viewport; show count and a route to the same records.
 
-### Locale candidate and owner review
+### Approved UI locale and owner review
 
-Recommend English UI (`en`) for the initial design review because existing technical terms and prototypes are English; keep all UI labels/messages in a translation map and plan Indonesian (`id-ID`) as a supported locale, not mixed copy. Use locale-aware Intl formatting; workspace timezone candidate Asia/Jakarta, IDR for synthetic finance examples, preserve date-only deadlines and currency semantics independently of locale. Owner still decides actual UI locale, accent and shell under DEC-009. See [A1a review handoff](../../design/refs/a1a-review.md). Neither this candidate nor a successful contrast check closes TASK-010 without explicit acceptance and recorded delivery evidence.
+English UI (`en`) is the owner-approved initial locale; keep all UI labels/messages in a translation map and plan Indonesian (`id-ID`) as a supported locale, not mixed copy. Use locale-aware Intl formatting; workspace timezone candidate Asia/Jakarta, IDR for synthetic finance examples, preserve date-only deadlines and currency semantics independently of locale. The owner accepted locale, accent and shell under DEC-009 on 2026-12-15. See [A1a review handoff](../../design/refs/a1a-review.md). This approval and a scoped contrast check do not close TASK-010 without the repository's recorded delivery evidence.
 
 ## Dashboard hierarchy
 

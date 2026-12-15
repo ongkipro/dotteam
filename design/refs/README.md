@@ -4,9 +4,9 @@ Reviewed 2026-12-15 | Baseline: [8c5d05b](https://github.com/ongkipro/dotteam/co
 
 Start with the [canonical PRD](../../docs/PRD.md), [benchmark adoption matrix](../../docs/spec/01-product-benchmark.md), [design tokens](../../docs/spec/03-design-system.md), [screen and flow inventory](../../docs/spec/04-screen-inventory.md), and [Apple-inspired review](../../docs/spec/11-apple-design-review.md). The existing 21-product matrix remains authoritative for product inspiration. This index turns selected benchmark patterns into actionable visual study targets; it is not a second design system or a claim of feature parity.
 
-## A1a foundation candidate
+## A1a foundation — owner decision accepted
 
-Review the [A1a owner handoff](a1a-review.md) and [canonical design system](../../docs/spec/03-design-system.md). The color-pair checker is [contrast-check.py](contrast-check.py). These proposals are not approved tokens or completion of TASK-010.
+Review the [A1a owner handoff](a1a-review.md) and [canonical design system](../../docs/spec/03-design-system.md). The color-pair checker is [contrast-check.py](contrast-check.py). DEC-009 records the accepted indigo accent, English UI and responsive shell; the palette is unchanged. The formal TASK-010 delivery gate remains pending; candidate screens are not approved.
 
 ## Module-level visual library
 
@@ -94,14 +94,14 @@ Rechecked branch `design/preflight` at [8465af5](https://github.com/ongkipro/dot
 
 A1 review should compare desktop 1440/1024, tablet 768 (both orientations where possible), mobile 390/320 and larger/narrower states required by spec 03 and TASK-011. Compare the same fixture and user across widths, then compare distinct roles at the same width. Use existing TASK-010/011 acceptance and the later subgroup gates; this matrix does not create another task queue.
 
-The candidate board is deliberately not a full UI inventory. The next design work should produce separate, inspectable screen references rather than packing more tiny panels into one overview SVG. The Apple-inspired layer should improve typography, hierarchy and feedback without replacing the Monday/ClickUp semantic color language or the Linear/Attio compact layouts. Do not approve a final visual identity, accent, locale or component sizing until the owner review and required checks. No exported Google AI Studio project is present in the reviewed branches.
+The candidate board is deliberately not a full UI inventory. The next design work should produce separate, inspectable screen references rather than packing more tiny panels into one overview SVG. The Apple-inspired layer should improve typography, hierarchy and feedback without replacing the Monday/ClickUp semantic color language or the Linear/Attio compact layouts. Accent, locale and shell were accepted in DEC-009; do not treat this as final logo, component sizing or screen approval before the required checks. No exported Google AI Studio project is present in the reviewed branches.
 
 ## Review records and approved assets
 
 | Stage | Expected artifact | Status |
 |---|---|---|
 | Research | This candidate source index and schematic | Available, unapproved |
-| TASK-010 | Accepted tokens, locale, shell contract and executable contrast check | Pending |
+| TASK-010 | Accepted accent, locale, shell contract and executable contrast check | Owner decision accepted; 84 scoped checks passed; formal delivery gate pending |
 | TASK-011 | Original static HTML UI-01/02 prototypes under a1/, wide/narrow evidence and owner review | Pending |
 | A2–A4 | UI-03–10 references, interactive flow and appropriate visual evidence | Future design groups |
 | AI Studio export | Separate prototype export, provenance, route/screen mapping and review | Not present in audited main |

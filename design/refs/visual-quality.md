@@ -6,7 +6,7 @@ Candidate research guidance; not a parallel requirement set or task queue. No sc
 
 ## Design direction
 
-One design language: Linear/Attio structure, monday/ClickUp purposeful color, Trello task cards, Basecamp/Slack contextual communication, Notion content hierarchy, Stripe financial clarity, Vercel/GitHub evidence and status, n8n/Process Street workflow, original editorial no-login client journey, Apple HIG craft and accessibility. White canvas throughout. Primary accent, locale and final identity remain owner decisions (DEC-009). Do not introduce competing component libraries or imitate native OS chrome.
+One design language: Linear/Attio structure, monday/ClickUp purposeful color, Trello task cards, Basecamp/Slack contextual communication, Notion content hierarchy, Stripe financial clarity, Vercel/GitHub evidence and status, n8n/Process Street workflow, original editorial no-login client journey, Apple HIG craft and accessibility. White canvas throughout. DEC-009 records owner-approved indigo #4F46E5, English UI and responsive shell. Final logo and individual screen/component approval remain pending. Do not introduce competing component libraries or imitate native OS chrome.
 
 ## Component reference recipe
 
