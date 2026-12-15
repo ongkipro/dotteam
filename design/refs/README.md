@@ -4,6 +4,10 @@ Reviewed 2026-12-15 | Baseline: [8c5d05b](https://github.com/ongkipro/dotteam/co
 
 Start with the [canonical PRD](../../docs/PRD.md), [benchmark adoption matrix](../../docs/spec/01-product-benchmark.md), [design tokens](../../docs/spec/03-design-system.md), [screen and flow inventory](../../docs/spec/04-screen-inventory.md), and [Apple-inspired review](../../docs/spec/11-apple-design-review.md). The existing 21-product matrix remains authoritative for product inspiration. This index turns selected benchmark patterns into actionable visual study targets; it is not a second design system or a claim of feature parity.
 
+## A1a foundation candidate
+
+Review the [A1a owner handoff](a1a-review.md) and [canonical design system](../../docs/spec/03-design-system.md). The color-pair checker is [contrast-check.py](contrast-check.py). These proposals are not approved tokens or completion of TASK-010.
+
 ## Module-level visual library
 
 Added 2026-12-15 against design/preflight baseline [ede5b5f](https://github.com/ongkipro/dotteam/commit/ede5b5fdad2a53fbe7eba30fea5a9c694ec21bd1). The 16 domain pages below cover all FR-01–16 areas, without adding requirements. Each has a specific source study, original desktop/narrow composition, tablet adaptation, primary journey, alternate states and rejection conditions. **Candidate only**; no approved tokens, production implementation or browser evidence. [Visual quality rubric and component recipes](visual-quality.md).
