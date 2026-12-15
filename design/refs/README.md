@@ -28,15 +28,26 @@ For each screen, open the exact linked product documentation, identify the named
 
 The remaining existing benchmarks (including Asana, Stripe, Vercel, SharedStatus, Statusbrew, Snipe-IT, n8n, GitHub, Slack and Plane) remain in spec 01. Their specific screen references should be revisited during the relevant later design subgroup; this audit did not verify their live interfaces. The no-login client contract is DotTeam's own requirement, not borrowed from a logged-in portal. For API, AI, auth and financial behavior, the relevant domain spec wins over any external UI pattern.
 
-## Original layout composition study
+## Candidate compositions — pre-task revision
 
-![DotTeam layout studies — internal desktop, mobile and client journey](candidates/layout-composition.svg)
+![Owner and member home on desktop and mobile, tablet directory, alternate states and client publication](candidates/layout-composition.svg)
 
-This original vector schematic is a non-interactive visual planning reference using fictional text and the proposed brand accents. It establishes relative hierarchy only, not final dimensions, a high-fidelity prototype, validated contrast in every state, or an approved logo. Desktop and tablet use the internal shell; mobile uses a dedicated app shell; the public client page is a separate presentation without internal navigation.
+The [full-size board](candidates/layout-composition.svg) uses synthetic examples. English, indigo, typography and compact symbols are illustrative, not owner decisions, production tokens or final icons. Read the panels as separate scenarios, not simultaneous records. This supersedes the composition in the historical audit, not the [screen contracts](../../docs/spec/04-screen-inventory.md).
 
-- Desktop: white sidebar and top bar, scope/period, compact summary row, portfolio table and action queue, then contextual updates. Member variant replaces owner metrics with next work and blockers. On tablet collapse the sidebar and move secondary panels below.
-- Mobile: top-level Home / Work / Projects / Inbox / More, first actionable work above overview, readable list, vertical progress and touch-first details. No imitation system status bar.
-- Client: white editorial page, brand/project title, last publication, verified stage/progress and planned delivery, journey, approved preview and next action. Do not put a decorative hero ahead of the essential summary. Mobile stacks the same public sections without app tabs.
+| Screen | Reading order and behavior to preserve |
+|---|---|
+| UI-01 owner | Scope, period, data time and completeness → decision with deadline → scoped metrics and sources → portfolio → updates. On mobile open the same filtered records from the summary. |
+| UI-01 member | Next assigned task → blocker thread → check-in → upcoming work or recent project. Opening a task leads to evidence and review, not automatic completion. Both roles use both device families. |
+| UI-02 directory | Search and team/status filters → owner, health reason and next dated milestone → detail. Creation appears only with permission. Collapse the tablet rail into mobile tabs and stack rows as cards; preserve filters and return position. |
+| UI-09 client | Approved publication time and version → objective, health, weighted progress and dates → stages → approved work → responsible party, deadline and contact. Read-only, without internal navigation or internal source links. |
+
+**Guardrails for the next review**
+
+- Use the [design system](../../docs/spec/03-design-system.md) for actual sizes, icons, focus, keyboard alternatives and reflow. A rail is not a compressed desktop sidebar. Keep the five mobile tabs stable and actions reachable with the keyboard open.
+- Scope counts, search, team links and actions to current grants. Distinguish no assignments from no matching results (clear filters). On access loss clear private content before showing neutral navigation. Loading is not zero; label stale or incomplete data and isolate retries.
+- For the [client journey](../../docs/spec/05-client-journey.md), omit percentages without a safe basis. Show revised dates when applicable, an explicit no-action state when appropriate, and no previous snapshot on revoked, expired or withdrawn access. A missing preview never falls back to a private file.
+- These sketches do not validate interaction, device sizes, contrast, permissions or publication behavior. A1 still requires separate desktop and mobile directory examples, tablet home, long and dense fixtures, error paths and browser verification. The public panel is a direction for A4, not an approved shortcut past A1–A3.
+
 
 ## Review records and approved assets
 
