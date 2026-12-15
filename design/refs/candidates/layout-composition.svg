@@ -69,7 +69,8 @@
 <text x="1260" y="76" font-size="15" fill="#475569" font-weight="400">Owner</text>
 <rect x="1020" y="92" width="328" height="1" rx="0" fill="#E2E8F0" stroke="none"/>
 <text x="1020" y="128" font-size="24" fill="#172033" font-weight="700">Decisions first</text>
-<text x="1020" y="154" font-size="14" fill="#475569" font-weight="400">My teams · This week · 10:32 WIB · Complete</text>
+<text x="1020" y="148" font-size="14" fill="#475569" font-weight="400">All authorized teams · This week</text>
+<text x="1020" y="166" font-size="12" fill="#475569" font-weight="400">15 Dec 2026, 10:32 WIB · Complete</text>
 <rect x="1016" y="174" width="336" height="99" rx="10" fill="#EEF2FF" stroke="none"/>
 <text x="1030" y="204" font-size="17" fill="#172033" font-weight="700">Northstar needs a decision</text>
 <text x="1030" y="229" font-size="15" fill="#475569" font-weight="400">!  Launch at risk · Today, 14:00</text>
@@ -210,7 +211,7 @@
 <text x="1238" y="223" font-size="16" fill="#B45309" font-weight="700">!  At risk</text>
 <rect x="864" y="244" width="474" height="6" rx="3" fill="#E2E8F0" stroke="none"/>
 <rect x="864" y="244" width="237" height="6" rx="3" fill="#4F46E5" stroke="none"/>
-<text x="864" y="278" font-size="15" fill="#475569" font-weight="400">Completed milestones account for 50 of 100 agreed points.</text>
+<text x="864" y="278" font-size="15" fill="#475569" font-weight="400">Verified 50 of 100 agreed points · as of 15 Dec, 09:30 WIB</text>
 <text x="864" y="305" font-size="15" fill="#475569" font-weight="400">Started 01 Dec 2026   /   Planned delivery 28 Dec 2026</text>
 <rect x="864" y="325" width="474" height="1" rx="0" fill="#E2E8F0" stroke="none"/>
 <text x="864" y="359" font-size="19" fill="#172033" font-weight="700">Project journey</text>
@@ -224,7 +225,7 @@
 <text x="1115" y="476" font-size="15" fill="#475569" font-weight="400">Upcoming · 20 pts</text>
 <rect x="864" y="496" width="474" height="1" rx="0" fill="#E2E8F0" stroke="none"/>
 <text x="864" y="526" font-size="18" fill="#172033" font-weight="700">Latest published update</text>
-<text x="864" y="551" font-size="16" fill="#475569" font-weight="400">The checkout concept is ready for review.</text>
+<text x="864" y="551" font-size="16" fill="#475569" font-weight="400">Checkout feedback is needed to protect the launch date.</text>
 <text x="864" y="576" font-size="15" fill="#4F46E5" font-weight="400">View approved preview →</text>
 <rect x="862" y="593" width="482" height="83" rx="10" fill="#EEF2FF" stroke="none"/>
 <text x="877" y="619" font-size="16" fill="#172033" font-weight="700">Client team  /  Reply by 18 Dec 2026</text>

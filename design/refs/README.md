@@ -32,7 +32,7 @@ The remaining existing benchmarks (including Asana, Stripe, Vercel, SharedStatus
 
 ![Owner and member home on desktop and mobile, tablet directory, alternate states and client publication](candidates/layout-composition.svg)
 
-The [full-size board](candidates/layout-composition.svg) uses synthetic examples. English, indigo, typography and compact symbols are illustrative, not owner decisions, production tokens or final icons. Read the panels as separate scenarios, not simultaneous records. This supersedes the composition in the historical audit, not the [screen contracts](../../docs/spec/04-screen-inventory.md).
+The [full-size board](candidates/layout-composition.svg) uses synthetic examples. English, indigo, typography and compact symbols are illustrative, not owner decisions, production tokens or final icons. Read the panels as separate role/publication scenarios, not one live dataset. The owner desktop and mobile panels intentionally represent the same scoped summary and period; changing viewport must not change its meaning. The client panel represents an independent published cutoff, not the latest internal state. This supersedes the composition in the historical audit, not the [screen contracts](../../docs/spec/04-screen-inventory.md).
 
 | Screen | Reading order and behavior to preserve |
 |---|---|
@@ -46,8 +46,26 @@ The [full-size board](candidates/layout-composition.svg) uses synthetic examples
 - Use the [design system](../../docs/spec/03-design-system.md) for actual sizes, icons, focus, keyboard alternatives and reflow. A rail is not a compressed desktop sidebar. Keep the five mobile tabs stable and actions reachable with the keyboard open.
 - Scope counts, search, team links and actions to current grants. Distinguish no assignments from no matching results (clear filters). On access loss clear private content before showing neutral navigation. Loading is not zero; label stale or incomplete data and isolate retries.
 - For the [client journey](../../docs/spec/05-client-journey.md), omit percentages without a safe basis. Show revised dates when applicable, an explicit no-action state when appropriate, and no previous snapshot on revoked, expired or withdrawn access. A missing preview never falls back to a private file.
-- These sketches do not validate interaction, device sizes, contrast, permissions or publication behavior. A1 still requires separate desktop and mobile directory examples, tablet home, long and dense fixtures, error paths and browser verification. The public panel is a direction for A4, not an approved shortcut past A1–A3.
+- These sketches do not validate interaction, device sizes, contrast, permissions or publication behavior. A1 still requires separate desktop and mobile directory examples, tablet home, long and dense fixtures, error paths and browser verification. The public panel is a direction for A4, not an approved shortcut past A1–A3. Use the following preflight review matrix to make the next prototype review concrete.
 
+
+## Preflight review matrix — evidence still required
+
+Rechecked branch `design/preflight` at [8465af5](https://github.com/ongkipro/dotteam/commit/8465af5f5496f2976bab7a7da80fc01db6b9ddc5), with `main` at [4aa794a](https://github.com/ongkipro/dotteam/commit/4aa794aaa9191be13dd682b5b0470db716fc43d6). The revised candidate improves role-specific hierarchy, scoped data, the tablet directory, alternate states and publication wording. Source review found residual inconsistencies in scope labels and publication flow. The candidate has been adjusted to align owner scope across widths, distinguish publication from measurement time, and explain a client-safe risk. Navigation diagrams now explicitly distinguish publication, link access, and optional milestones. No new product scope or approved design is implied.
+
+| Surface | What to demonstrate in the next original prototype | Review rejection condition |
+|---|---|---|
+| Owner overview, UI-01 | Same owner fixture on desktop, tablet and mobile; same scope, period, counts, next decision, reason and source links. Desktop may use a table and mobile a short stacked list. | Viewport changes data scope or hides urgent actions without a visible count; decorative KPI replaces actionable context. |
+| Member overview, UI-01 | Same member fixture on all widths; next assigned action, linked blocker, check-in and project context; clear access and empty states. | Desktop is an owner dashboard with metrics removed; reading an update marks work complete. |
+| Project directory, UI-02 | Desktop/tablet table or adapted rows plus mobile list; long project names, owner, status/health reason, next dated milestone, scope filters and permitted create action; Back restores filter/position. | Dense horizontal page overflow, misleading health/progress, unauthorized project preview, no distinction between no records and no matches. |
+| Project communication, UI-03/04 (A2) | Current focus, concise summary and thread anchored to task/evidence; post an update and navigate back without losing draft; actionable mention and handover are distinct. | Generic detached chat; duplicate progress input; role or context lost. |
+| Task and workflow, UI-05–08 (A2/A3) | Same task status and blocker flag across list, detail and workflow. Pending review, requested changes, dependency and evidence states; mobile vertical stage list. | Blocked erases execution status; drag-only controls; task completion auto-approves milestone. |
+| Client journey, UI-09/10 (A4) | Original editorial wide and narrow composition: compact brand and objective, progress/phase and approved health reason above heavy media, milestone dates, approved versioned deliverable thumbnail or safe unavailable state, latest update, next action/contact and print. Include retainer, no-action, stale, no-publication and revoked-link states. | Admin shell, private source links, stock preview presented as work, unexplained risk, invented percentage, revoked route serving an older version. |
+| Cross-cutting | Visible focus, keyboard and touch, accessible control boundaries, semantic colors, long content and safe reflow; record source/version and actual evidence for each supported width. | An SVG or source reading is presented as a passed browser or permission test. |
+
+A1 review should compare desktop 1440/1024, tablet 768 (both orientations where possible), mobile 390/320 and larger/narrower states required by spec 03 and TASK-011. Compare the same fixture and user across widths, then compare distinct roles at the same width. Use existing TASK-010/011 acceptance and the later subgroup gates; this matrix does not create another task queue.
+
+The candidate board is deliberately not a full UI inventory. The next design work should produce separate, inspectable screen references rather than packing more tiny panels into one overview SVG. The Apple-inspired layer should improve typography, hierarchy and feedback without replacing the Monday/ClickUp semantic color language or the Linear/Attio compact layouts. Do not approve a final visual identity, accent, locale or component sizing until the owner review and required checks. No exported Google AI Studio project is present in the reviewed branches.
 
 ## Review records and approved assets
 

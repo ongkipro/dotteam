@@ -109,9 +109,13 @@ flowchart TD
   H --> C[UI-10 Client editor if granted]
   C --> V[Preview exact draft]
   V --> B[Explicit authorized publish]
-  B --> S[UI-09 Published client journey]
-  L[Active unlisted client link] --> S
-  S --> X[Neutral unavailable if invalid / revoked]
+  B --> R[Publication receipt / authorized link management]
+  R --> L[Open client link]
+  K[Client opens unlisted URL] --> L
+  L --> G{Active link and available approved publication?}
+  G -->|Yes| S[UI-09 Published client journey]
+  G -->|No| X[Neutral unavailable state]
+  S --> L
 ```
 
 Desktop/tablet detail can open in a drawer; direct links render the same record in a full view. Mobile uses Home/Work/Projects/Inbox/More, contextual Back and full-screen details or sheets. More exposes authorized resources and settings; it must never act as a permission grant. A client has no internal navigation even if the client URL is opened in the same browser as a staff session.
@@ -130,10 +134,13 @@ flowchart TD
   S --> C{Authorized review}
   C -->|Changes requested| W
   C -->|Accepted and criteria satisfied| D[Done]
-  D --> M[Verify eligible milestone]
-  M --> U[Recompute summary and structured update]
-  U --> H[Optional cross-team handover]
-  U --> V[Optional client draft]
+  D --> J{Eligible milestone with required criteria and independent approval?}
+  J -->|Yes| M[Verify milestone]
+  J -->|No| U[Recompute summary; milestone stays unverified]
+  M --> U
+  U --> Z[Post structured update when needed]
+  Z --> H[Optional cross-team handover]
+  Z --> V[Optional client draft]
   H --> A{Receiver acknowledges?}
   A -->|Changes requested| H
   A -->|Acknowledged| N[Next eligible work]
@@ -147,18 +154,23 @@ flowchart TD
   G -->|No| F[Conflict / denial: prior publication remains]
   F --> D
   G -->|Yes| S[Immutable published snapshot]
-  S --> L[Active unlisted link resolves selected publication]
-  L --> C[Read-only client landing / print]
+  S --> T[Publication receipt; link management is separate]
+  L[Client requests unlisted link] --> A{Link and selected publication available?}
+  T -. authorized share .-> L
+  A -->|Yes| C[Read-only client landing / print]
+  A -->|No| X[Unavailable; no internal data]
   I --> N[Later internal changes]
   N --> D
-  N -. no automatic publication .-> S
-  L --> R[Revoke link]
+  N --> Q[Existing published version unchanged]
+  L --> R[Revoke this link]
   S --> W[Withdraw publication]
-  R --> X[Unavailable; no internal data]
-  W --> X
+  R --> Y[Next request rechecks link and publication]
+  W --> Y
+  C --> Y
+  Y --> A
 ```
 
-Client viewing is not approval. A correction produces a new publication; withdrawal never silently falls back to an older version. Saved files cannot be recalled. A verified client action is optional and follows spec 05.
+Publishing is not the same as granting access, and an active link is not proof that a usable publication exists. Rechecking the link and selected publication applies to subsequent page, asset and print/report requests; previously downloaded files cannot be recalled. Revoking one link does not revoke another authorized link. Client viewing is not approval. A correction produces a new publication; withdrawal never silently falls back to an older version. Saved files cannot be recalled. A verified client action is optional and follows spec 05.
 
 ## Journey-to-screen crosswalk
 
