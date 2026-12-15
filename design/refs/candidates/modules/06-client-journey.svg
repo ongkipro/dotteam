@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900" viewBox="0 0 1500 900" role="img" aria-labelledby="title desc"><title id="title">Client Project Journey candidate composition</title><desc id="desc">Original desktop and narrow layout study using fictional values; not a rendered application or approved design.</desc>
+<rect x="0" y="0" width="1500" height="900" rx="0" fill="#F8FAFC" stroke="none"/>
+<text x="28" y="36" font-family="system-ui, sans-serif" font-size="25" fill="#172033" font-weight="700">DotTeam / FR-06 / Client Project Journey</text>
+<text x="28" y="63" font-family="system-ui, sans-serif" font-size="13" fill="#596A82" font-weight="600">CANDIDATE • Synthetic content • Composition only • Not a tested interface</text>
+<text x="28" y="105" font-family="system-ui, sans-serif" font-size="15" fill="#475569" font-weight="700">Wide client landing</text>
+<text x="1080" y="105" font-family="system-ui, sans-serif" font-size="15" fill="#475569" font-weight="700">Narrow client landing</text>
+<rect x="28" y="120" width="1024" height="720" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
+<rect x="1080" y="120" width="392" height="720" rx="16" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="64" y="158" font-family="system-ui, sans-serif" font-size="16" fill="#4F46E5" font-weight="700">NORTHSTAR STUDIO</text>
+<text x="886" y="158" font-family="system-ui, sans-serif" font-size="12" fill="#596A82" font-weight="400">Project journey</text>
+<path d="M64 177h952" stroke="#E2E8F0" fill="none"/>
+<text x="64" y="209" font-family="system-ui, sans-serif" font-size="23" fill="#172033" font-weight="700">Client Project Journey</text>
+<text x="64" y="231" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Northstar Studio · Published 15 Dec, 10:00 WIB · v2</text>
+<rect x="64" y="252" width="952" height="76" rx="7" fill="#EEF2FF" stroke="none"/>
+<text x="78" y="278" font-family="system-ui, sans-serif" font-size="20" fill="#4F46E5" font-weight="700">Commerce website</text>
+<text x="78" y="302" font-family="system-ui, sans-serif" font-size="13" fill="#475569" font-weight="400">50% verified · Development · At risk</text>
+<rect x="64" y="349" width="466" height="64" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="76" y="369" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Verified</text>
+<text x="76" y="394" font-family="system-ui, sans-serif" font-size="20" fill="#4F46E5" font-weight="700">50%</text>
+<rect x="540" y="349" width="466" height="64" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="552" y="369" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Planned delivery</text>
+<text x="552" y="394" font-family="system-ui, sans-serif" font-size="20" fill="#4F46E5" font-weight="700">28 Dec</text>
+<rect x="64" y="422" width="952" height="7" rx="4" fill="#E2E8F0" stroke="none"/>
+<rect x="64" y="422" width="476" height="7" rx="4" fill="#4F46E5" stroke="none"/>
+<rect x="64" y="433" width="952" height="209" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="76" y="455" font-family="system-ui, sans-serif" font-size="14" fill="#172033" font-weight="700">Your project journey</text>
+<text x="76" y="476" font-family="system-ui, sans-serif" font-size="10" fill="#596A82" font-weight="700">Milestone</text>
+<text x="530.48" y="476" font-family="system-ui, sans-serif" font-size="10" fill="#596A82" font-weight="700">Weight</text>
+<text x="749.4399999999999" y="476" font-family="system-ui, sans-serif" font-size="10" fill="#596A82" font-weight="700">State</text>
+<path d="M76 489h928" stroke="#E2E8F0" fill="none"/>
+<text x="76" y="505" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Discovery</text>
+<text x="530.48" y="505" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">20 pts</text>
+<text x="749.4399999999999" y="505" font-family="system-ui, sans-serif" font-size="11" fill="#4F46E5" font-weight="600">Complete</text>
+<path d="M76 521h928" stroke="#E2E8F0" fill="none"/>
+<text x="76" y="537" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Design</text>
+<text x="530.48" y="537" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">30 pts</text>
+<text x="749.4399999999999" y="537" font-family="system-ui, sans-serif" font-size="11" fill="#4F46E5" font-weight="600">Complete</text>
+<path d="M76 553h928" stroke="#E2E8F0" fill="none"/>
+<text x="76" y="569" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Development</text>
+<text x="530.48" y="569" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">30 pts</text>
+<text x="749.4399999999999" y="569" font-family="system-ui, sans-serif" font-size="11" fill="#4F46E5" font-weight="600">Active</text>
+<path d="M76 585h928" stroke="#E2E8F0" fill="none"/>
+<text x="76" y="601" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Launch</text>
+<text x="530.48" y="601" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">20 pts</text>
+<text x="749.4399999999999" y="601" font-family="system-ui, sans-serif" font-size="11" fill="#4F46E5" font-weight="600">Upcoming</text>
+<rect x="64" y="654" width="952" height="102" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+<rect x="76" y="668" width="106" height="72" rx="7" fill="#EEF2FF" stroke="#C7D2FE"/>
+<rect x="84" y="676" width="90" height="56" rx="7" fill="#FFFFFF" stroke="#CBD5E1"/>
+<rect x="89" y="681" width="80" height="8" rx="7" fill="#E0E7FF" stroke="none"/>
+<rect x="89" y="695" width="38" height="30" rx="7" fill="#C7D2FE" stroke="none"/>
+<rect x="133" y="695" width="36" height="14" rx="7" fill="#E2E8F0" stroke="none"/>
+<rect x="133" y="712" width="36" height="13" rx="7" fill="#F1F5F9" stroke="none"/>
+<text x="194" y="684" font-family="system-ui, sans-serif" font-size="14" fill="#172033" font-weight="700">Approved preview · Checkout concept v2</text>
+<text x="194" y="707" font-family="system-ui, sans-serif" font-size="13" fill="#475569" font-weight="400">Next action: send feedback by 18 Dec</text>
+<text x="194" y="730" font-family="system-ui, sans-serif" font-size="12" fill="#4F46E5" font-weight="700">Contact project manager / Print report</text>
+<text x="1100" y="158" font-family="system-ui, sans-serif" font-size="18" fill="#4F46E5" font-weight="700">NORTHSTAR STUDIO</text>
+<text x="1386" y="158" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Journey</text>
+<path d="M1100 176h352" stroke="#E2E8F0" fill="none"/>
+<text x="1100" y="203" font-family="system-ui, sans-serif" font-size="19" fill="#172033" font-weight="700">Client Project Journey</text>
+<text x="1100" y="224" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Northstar Studio · Published 15 Dec, 10:00</text>
+<text x="1100" y="240" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">WIB · v2</text>
+<rect x="1100" y="266" width="352" height="91" rx="7" fill="#EEF2FF" stroke="none"/>
+<text x="1113" y="289" font-family="system-ui, sans-serif" font-size="16" fill="#4F46E5" font-weight="700">Commerce website</text>
+<text x="1113" y="315" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">50% verified · Development · At risk</text>
+<rect x="1100" y="377" width="352" height="7" rx="4" fill="#E2E8F0" stroke="none"/>
+<rect x="1100" y="377" width="176" height="7" rx="4" fill="#4F46E5" stroke="none"/>
+<text x="1100" y="400" font-family="system-ui, sans-serif" font-size="14" fill="#172033" font-weight="700">Key records / current stage</text>
+<circle cx="1105" cy="431" r="3" fill="#4F46E5"/>
+<text x="1116" y="435" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Discovery</text>
+<text x="1116" y="455" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Complete</text>
+<path d="M1100 467h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1105" cy="484" r="3" fill="#4F46E5"/>
+<text x="1116" y="488" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Design</text>
+<text x="1116" y="508" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Complete</text>
+<path d="M1100 520h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1105" cy="537" r="3" fill="#4F46E5"/>
+<text x="1116" y="541" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Development</text>
+<text x="1116" y="561" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Active</text>
+<path d="M1100 573h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1105" cy="590" r="3" fill="#4F46E5"/>
+<text x="1116" y="594" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Launch</text>
+<text x="1116" y="614" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Upcoming</text>
+<path d="M1100 626h352" stroke="#E2E8F0" fill="none"/>
+<rect x="1100" y="643" width="352" height="65" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="1112" y="664" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Approved preview</text>
+<text x="1112" y="684" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Checkout concept · v2</text>
+<path d="M1100 781h352" stroke="#E2E8F0" fill="none"/>
+<text x="1100" y="805" font-family="system-ui, sans-serif" font-size="12" fill="#4F46E5" font-weight="700">Contact project manager · Print report</text>
+<text x="28" y="875" font-family="system-ui, sans-serif" font-size="12" fill="#596A82" font-weight="400">Original layout study. Actual typography, contrast, content fit, responsive behavior and interaction require review in the approved design batch.</text>
+</svg>

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900" viewBox="0 0 1500 900" role="img" aria-labelledby="title desc"><title id="title">Command Center candidate composition</title><desc id="desc">Original desktop and narrow layout study using fictional values; not a rendered application or approved design.</desc>
+<rect x="0" y="0" width="1500" height="900" rx="0" fill="#F8FAFC" stroke="none"/>
+<text x="28" y="36" font-family="system-ui, sans-serif" font-size="25" fill="#172033" font-weight="700">DotTeam / FR-01 / Command Center</text>
+<text x="28" y="63" font-family="system-ui, sans-serif" font-size="13" fill="#596A82" font-weight="600">CANDIDATE • Synthetic content • Composition only • Not a tested interface</text>
+<text x="28" y="105" font-family="system-ui, sans-serif" font-size="15" fill="#475569" font-weight="700">Desktop / tablet direction</text>
+<text x="1080" y="105" font-family="system-ui, sans-serif" font-size="15" fill="#475569" font-weight="700">Mobile app direction</text>
+<rect x="28" y="120" width="1024" height="720" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
+<rect x="1080" y="120" width="392" height="720" rx="16" fill="#FFFFFF" stroke="#CBD5E1"/>
+<rect x="42" y="134" width="162" height="692" rx="8" fill="#F8FAFC" stroke="none"/>
+<text x="56" y="163" font-family="system-ui, sans-serif" font-size="20" fill="#4F46E5" font-weight="700">dotteam.</text>
+<text x="56" y="192" font-family="system-ui, sans-serif" font-size="10" fill="#596A82" font-weight="700">WORKSPACE</text>
+<rect x="49" y="204" width="148" height="32" rx="7" fill="#EEF2FF" stroke="none"/>
+<circle cx="61" cy="218" r="3" fill="#4F46E5"/>
+<text x="73" y="222" font-family="system-ui, sans-serif" font-size="12" fill="#4F46E5" font-weight="700">Overview</text>
+<circle cx="61" cy="256" r="3" fill="#94A3B8"/>
+<text x="73" y="260" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">My Work</text>
+<circle cx="61" cy="294" r="3" fill="#94A3B8"/>
+<text x="73" y="298" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Inbox</text>
+<circle cx="61" cy="332" r="3" fill="#94A3B8"/>
+<text x="73" y="336" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Projects</text>
+<circle cx="61" cy="370" r="3" fill="#94A3B8"/>
+<text x="73" y="374" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Updates</text>
+<circle cx="61" cy="408" r="3" fill="#94A3B8"/>
+<text x="73" y="412" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Teams</text>
+<circle cx="61" cy="446" r="3" fill="#94A3B8"/>
+<text x="73" y="450" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Workflows</text>
+<circle cx="61" cy="484" r="3" fill="#94A3B8"/>
+<text x="73" y="488" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Resources</text>
+<circle cx="61" cy="522" r="3" fill="#94A3B8"/>
+<text x="73" y="526" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Settings</text>
+<text x="56" y="795" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Demo workspace</text>
+<text x="225" y="158" font-family="system-ui, sans-serif" font-size="12" fill="#596A82" font-weight="400">Workspace / Command Center</text>
+<path d="M225 177h805" stroke="#E2E8F0" fill="none"/>
+<text x="225" y="209" font-family="system-ui, sans-serif" font-size="23" fill="#172033" font-weight="700">Command Center</text>
+<text x="225" y="231" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Owner · All authorized teams · This week</text>
+<rect x="225" y="252" width="805" height="76" rx="7" fill="#EEF2FF" stroke="none"/>
+<text x="239" y="278" font-family="system-ui, sans-serif" font-size="20" fill="#4F46E5" font-weight="700">2 decisions need attention</text>
+<text x="239" y="302" font-family="system-ui, sans-serif" font-size="13" fill="#475569" font-weight="400">Review checkout feedback · due 18 Dec</text>
+<rect x="225" y="349" width="261.6666666666667" height="64" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="237" y="369" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Open blockers</text>
+<text x="237" y="394" font-family="system-ui, sans-serif" font-size="20" fill="#4F46E5" font-weight="700">2</text>
+<rect x="496.6666666666667" y="349" width="261.6666666666667" height="64" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="508.6666666666667" y="369" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Due today</text>
+<text x="508.6666666666667" y="394" font-family="system-ui, sans-serif" font-size="20" fill="#4F46E5" font-weight="700">5</text>
+<rect x="768.3333333333334" y="349" width="261.6666666666667" height="64" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="780.3333333333334" y="369" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Reviews</text>
+<text x="780.3333333333334" y="394" font-family="system-ui, sans-serif" font-size="20" fill="#4F46E5" font-weight="700">3</text>
+<rect x="225" y="433" width="566" height="228" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="237" y="455" font-family="system-ui, sans-serif" font-size="14" fill="#172033" font-weight="700">Records</text>
+<text x="237" y="476" font-family="system-ui, sans-serif" font-size="10" fill="#596A82" font-weight="700">Project / next stage</text>
+<text x="502.34" y="476" font-family="system-ui, sans-serif" font-size="10" fill="#596A82" font-weight="700">Verified progress</text>
+<text x="632.52" y="476" font-family="system-ui, sans-serif" font-size="10" fill="#596A82" font-weight="700">Health</text>
+<path d="M237 489h542" stroke="#E2E8F0" fill="none"/>
+<text x="237" y="505" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Northstar Commerce</text>
+<text x="502.34" y="505" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">50%</text>
+<text x="632.52" y="505" font-family="system-ui, sans-serif" font-size="11" fill="#4F46E5" font-weight="600">At risk</text>
+<path d="M237 521h542" stroke="#E2E8F0" fill="none"/>
+<text x="237" y="537" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Atlas Dashboard</text>
+<text x="502.34" y="537" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Unknown</text>
+<text x="632.52" y="537" font-family="system-ui, sans-serif" font-size="11" fill="#4F46E5" font-weight="600">Awaiting update</text>
+<path d="M237 553h542" stroke="#E2E8F0" fill="none"/>
+<text x="237" y="569" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Evergreen SEO</text>
+<text x="502.34" y="569" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Period KPI</text>
+<text x="632.52" y="569" font-family="system-ui, sans-serif" font-size="11" fill="#4F46E5" font-weight="600">On track</text>
+<rect x="805" y="433" width="225" height="228" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="818" y="456" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Needs attention</text>
+<text x="818" y="475" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Review checkout feedback</text>
+<text x="818" y="522" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Next milestone</text>
+<text x="818" y="541" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Design handover</text>
+<text x="818" y="588" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Latest update</text>
+<text x="818" y="607" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">API evidence submitted</text>
+<rect x="225" y="673" width="805" height="70" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="239" y="696" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="700">Context and next action</text>
+<text x="239" y="718" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Metric source opens a filtered list; action opens the original task or approval; Back restores period and</text>
+<text x="239" y="735" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">filters.</text>
+<text x="1100" y="158" font-family="system-ui, sans-serif" font-size="18" fill="#4F46E5" font-weight="700">dotteam.</text>
+<text x="1386" y="158" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Inbox</text>
+<path d="M1100 176h352" stroke="#E2E8F0" fill="none"/>
+<text x="1100" y="203" font-family="system-ui, sans-serif" font-size="19" fill="#172033" font-weight="700">Command Center</text>
+<text x="1100" y="224" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Owner · All authorized teams · This week</text>
+<rect x="1100" y="250" width="352" height="91" rx="7" fill="#EEF2FF" stroke="none"/>
+<text x="1113" y="273" font-family="system-ui, sans-serif" font-size="16" fill="#4F46E5" font-weight="700">2 decisions need attention</text>
+<text x="1113" y="299" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Review checkout feedback · due 18 Dec</text>
+<text x="1100" y="361" font-family="system-ui, sans-serif" font-size="14" fill="#172033" font-weight="700">Key records / current stage</text>
+<circle cx="1105" cy="392" r="3" fill="#4F46E5"/>
+<text x="1116" y="396" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Review checkout feedback</text>
+<text x="1116" y="416" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Due 18 Dec · Northstar</text>
+<path d="M1100 428h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1105" cy="445" r="3" fill="#4F46E5"/>
+<text x="1116" y="449" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Resolve integration blocker</text>
+<text x="1116" y="469" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Engineering</text>
+<path d="M1100 481h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1105" cy="498" r="3" fill="#4F46E5"/>
+<text x="1116" y="502" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Northstar Commerce</text>
+<text x="1116" y="522" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">50% · At risk</text>
+<path d="M1100 534h352" stroke="#E2E8F0" fill="none"/>
+<rect x="1100" y="551" width="352" height="65" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="1112" y="572" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Needs attention</text>
+<text x="1112" y="592" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Review checkout feedback</text>
+<path d="M1100 781h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1134" cy="798" r="4" fill="#4F46E5"/>
+<text x="1118" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#4F46E5" font-weight="700">Home</text>
+<circle cx="1204" cy="798" r="4" fill="#94A3B8"/>
+<text x="1188" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#475569" font-weight="400">Work</text>
+<circle cx="1274" cy="798" r="4" fill="#94A3B8"/>
+<text x="1258" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#475569" font-weight="400">Projects</text>
+<circle cx="1344" cy="798" r="4" fill="#94A3B8"/>
+<text x="1328" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#475569" font-weight="400">Inbox</text>
+<circle cx="1414" cy="798" r="4" fill="#94A3B8"/>
+<text x="1398" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#475569" font-weight="400">More</text>
+<text x="28" y="875" font-family="system-ui, sans-serif" font-size="12" fill="#596A82" font-weight="400">Original layout study. Actual typography, contrast, content fit, responsive behavior and interaction require review in the approved design batch.</text>
+</svg>

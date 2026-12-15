@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900" viewBox="0 0 1500 900" role="img" aria-labelledby="title desc"><title id="title">Workflow &amp; Planning candidate composition</title><desc id="desc">Original desktop and narrow layout study using fictional values; not a rendered application or approved design.</desc>
+<rect x="0" y="0" width="1500" height="900" rx="0" fill="#F8FAFC" stroke="none"/>
+<text x="28" y="36" font-family="system-ui, sans-serif" font-size="25" fill="#172033" font-weight="700">DotTeam / FR-08 / Workflow &amp; Planning</text>
+<text x="28" y="63" font-family="system-ui, sans-serif" font-size="13" fill="#596A82" font-weight="600">CANDIDATE • Synthetic content • Composition only • Not a tested interface</text>
+<text x="28" y="105" font-family="system-ui, sans-serif" font-size="15" fill="#475569" font-weight="700">Desktop / tablet direction</text>
+<text x="1080" y="105" font-family="system-ui, sans-serif" font-size="15" fill="#475569" font-weight="700">Mobile app direction</text>
+<rect x="28" y="120" width="1024" height="720" rx="12" fill="#FFFFFF" stroke="#CBD5E1"/>
+<rect x="1080" y="120" width="392" height="720" rx="16" fill="#FFFFFF" stroke="#CBD5E1"/>
+<rect x="42" y="134" width="162" height="692" rx="8" fill="#F8FAFC" stroke="none"/>
+<text x="56" y="163" font-family="system-ui, sans-serif" font-size="20" fill="#B45309" font-weight="700">dotteam.</text>
+<text x="56" y="192" font-family="system-ui, sans-serif" font-size="10" fill="#596A82" font-weight="700">WORKSPACE</text>
+<circle cx="61" cy="218" r="3" fill="#94A3B8"/>
+<text x="73" y="222" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Overview</text>
+<circle cx="61" cy="256" r="3" fill="#94A3B8"/>
+<text x="73" y="260" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">My Work</text>
+<circle cx="61" cy="294" r="3" fill="#94A3B8"/>
+<text x="73" y="298" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Inbox</text>
+<circle cx="61" cy="332" r="3" fill="#94A3B8"/>
+<text x="73" y="336" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Projects</text>
+<circle cx="61" cy="370" r="3" fill="#94A3B8"/>
+<text x="73" y="374" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Updates</text>
+<circle cx="61" cy="408" r="3" fill="#94A3B8"/>
+<text x="73" y="412" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Teams</text>
+<rect x="49" y="432" width="148" height="32" rx="7" fill="#FFFBEB" stroke="none"/>
+<circle cx="61" cy="446" r="3" fill="#B45309"/>
+<text x="73" y="450" font-family="system-ui, sans-serif" font-size="12" fill="#B45309" font-weight="700">Workflows</text>
+<circle cx="61" cy="484" r="3" fill="#94A3B8"/>
+<text x="73" y="488" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Resources</text>
+<circle cx="61" cy="522" r="3" fill="#94A3B8"/>
+<text x="73" y="526" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Settings</text>
+<text x="56" y="795" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Demo workspace</text>
+<text x="225" y="158" font-family="system-ui, sans-serif" font-size="12" fill="#596A82" font-weight="400">Workspace / Workflow &amp; Planning</text>
+<path d="M225 177h805" stroke="#E2E8F0" fill="none"/>
+<text x="225" y="209" font-family="system-ui, sans-serif" font-size="23" fill="#172033" font-weight="700">Workflow &amp; Planning</text>
+<text x="225" y="231" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Website delivery · Definition v1 · Run example</text>
+<rect x="225" y="252" width="805" height="76" rx="7" fill="#FFFBEB" stroke="none"/>
+<text x="239" y="278" font-family="system-ui, sans-serif" font-size="20" fill="#B45309" font-weight="700">Current stage: Design review</text>
+<text x="239" y="302" font-family="system-ui, sans-serif" font-size="13" fill="#475569" font-weight="400">Approval required before Development</text>
+<rect x="225" y="349" width="260.3333333333333" height="204" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+<circle cx="237" cy="369" r="4" fill="#B45309"/>
+<text x="249" y="373" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="700">Discovery</text>
+<text x="237" y="403" font-family="system-ui, sans-serif" font-size="12" fill="#B45309" font-weight="700">Completed</text>
+<text x="237" y="435" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Brief accepted</text>
+<text x="237" y="485" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Design team</text>
+<text x="486.3333333333333" y="449" font-family="system-ui, sans-serif" font-size="18" fill="#B45309" font-weight="700">›</text>
+<rect x="497.3333333333333" y="349" width="260.3333333333333" height="204" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+<circle cx="509.3333333333333" cy="369" r="4" fill="#B45309"/>
+<text x="521.3333333333333" y="373" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="700">Design review</text>
+<text x="509.3333333333333" y="403" font-family="system-ui, sans-serif" font-size="12" fill="#B45309" font-weight="700">Awaiting approval</text>
+<text x="509.3333333333333" y="435" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Review evidence</text>
+<text x="509.3333333333333" y="485" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Manager</text>
+<text x="758.6666666666666" y="449" font-family="system-ui, sans-serif" font-size="18" fill="#B45309" font-weight="700">›</text>
+<rect x="769.6666666666666" y="349" width="260.3333333333333" height="204" rx="8" fill="#FFFFFF" stroke="#E2E8F0"/>
+<circle cx="781.6666666666666" cy="369" r="4" fill="#B45309"/>
+<text x="793.6666666666666" y="373" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="700">Development</text>
+<text x="781.6666666666666" y="403" font-family="system-ui, sans-serif" font-size="12" fill="#B45309" font-weight="700">Upcoming</text>
+<text x="781.6666666666666" y="435" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Dependency: approval</text>
+<text x="781.6666666666666" y="485" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="400">Engineering</text>
+<rect x="225" y="568" width="805" height="154" rx="7" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="239" y="592" font-family="system-ui, sans-serif" font-size="14" fill="#172033" font-weight="700">Selected step / run details</text>
+<text x="239" y="617" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Selected step</text>
+<text x="239" y="637" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Design review</text>
+<text x="498" y="617" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Owner</text>
+<text x="498" y="637" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Project manager</text>
+<text x="757" y="617" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Evidence</text>
+<text x="757" y="637" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Checkout concept</text>
+<text x="1100" y="158" font-family="system-ui, sans-serif" font-size="18" fill="#B45309" font-weight="700">dotteam.</text>
+<text x="1386" y="158" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Inbox</text>
+<path d="M1100 176h352" stroke="#E2E8F0" fill="none"/>
+<text x="1100" y="203" font-family="system-ui, sans-serif" font-size="19" fill="#172033" font-weight="700">Workflow &amp; Planning</text>
+<text x="1100" y="224" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Website delivery · Definition v1 · Run</text>
+<text x="1100" y="240" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">example</text>
+<rect x="1100" y="266" width="352" height="91" rx="7" fill="#FFFBEB" stroke="none"/>
+<text x="1113" y="289" font-family="system-ui, sans-serif" font-size="16" fill="#B45309" font-weight="700">Current stage: Design review</text>
+<text x="1113" y="315" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Approval required before Development</text>
+<text x="1100" y="377" font-family="system-ui, sans-serif" font-size="14" fill="#172033" font-weight="700">Key records / current stage</text>
+<circle cx="1105" cy="408" r="3" fill="#B45309"/>
+<text x="1116" y="412" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Discovery</text>
+<text x="1116" y="432" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Complete · Brief</text>
+<path d="M1100 444h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1105" cy="461" r="3" fill="#B45309"/>
+<text x="1116" y="465" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Design review</text>
+<text x="1116" y="485" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Awaiting approval</text>
+<path d="M1100 497h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1105" cy="514" r="3" fill="#B45309"/>
+<text x="1116" y="518" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Development</text>
+<text x="1116" y="538" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Upcoming · Dependency</text>
+<path d="M1100 550h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1105" cy="567" r="3" fill="#B45309"/>
+<text x="1116" y="571" font-family="system-ui, sans-serif" font-size="13" fill="#172033" font-weight="600">Launch</text>
+<text x="1116" y="591" font-family="system-ui, sans-serif" font-size="11" fill="#475569" font-weight="400">Upcoming</text>
+<path d="M1100 603h352" stroke="#E2E8F0" fill="none"/>
+<rect x="1100" y="620" width="352" height="65" rx="7" fill="#F8FAFC" stroke="#E2E8F0"/>
+<text x="1112" y="641" font-family="system-ui, sans-serif" font-size="11" fill="#596A82" font-weight="400">Selected step</text>
+<text x="1112" y="661" font-family="system-ui, sans-serif" font-size="12" fill="#172033" font-weight="600">Design review</text>
+<path d="M1100 781h352" stroke="#E2E8F0" fill="none"/>
+<circle cx="1134" cy="798" r="4" fill="#94A3B8"/>
+<text x="1118" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#475569" font-weight="400">Home</text>
+<circle cx="1204" cy="798" r="4" fill="#94A3B8"/>
+<text x="1188" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#475569" font-weight="400">Work</text>
+<circle cx="1274" cy="798" r="4" fill="#B45309"/>
+<text x="1258" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#B45309" font-weight="700">Projects</text>
+<circle cx="1344" cy="798" r="4" fill="#94A3B8"/>
+<text x="1328" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#475569" font-weight="400">Inbox</text>
+<circle cx="1414" cy="798" r="4" fill="#94A3B8"/>
+<text x="1398" y="820" font-family="system-ui, sans-serif" font-size="10" fill="#475569" font-weight="400">More</text>
+<text x="28" y="875" font-family="system-ui, sans-serif" font-size="12" fill="#596A82" font-weight="400">Original layout study. Actual typography, contrast, content fit, responsive behavior and interaction require review in the approved design batch.</text>
+</svg>

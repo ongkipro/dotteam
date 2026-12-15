@@ -4,6 +4,31 @@ Reviewed 2026-12-15 | Baseline: [8c5d05b](https://github.com/ongkipro/dotteam/co
 
 Start with the [canonical PRD](../../docs/PRD.md), [benchmark adoption matrix](../../docs/spec/01-product-benchmark.md), [design tokens](../../docs/spec/03-design-system.md), [screen and flow inventory](../../docs/spec/04-screen-inventory.md), and [Apple-inspired review](../../docs/spec/11-apple-design-review.md). The existing 21-product matrix remains authoritative for product inspiration. This index turns selected benchmark patterns into actionable visual study targets; it is not a second design system or a claim of feature parity.
 
+## Module-level visual library
+
+Added 2026-12-15 against design/preflight baseline [ede5b5f](https://github.com/ongkipro/dotteam/commit/ede5b5fdad2a53fbe7eba30fea5a9c694ec21bd1). The 16 domain pages below cover all FR-01–16 areas, without adding requirements. Each has a specific source study, original desktop/narrow composition, tablet adaptation, primary journey, alternate states and rejection conditions. **Candidate only**; no approved tokens, production implementation or browser evidence. [Visual quality rubric and component recipes](visual-quality.md).
+
+| Domain | Reference guide | Original composition |
+|---|---|---|
+| FR-01 Command Center | [Study](modules/01-overview.md) | [SVG](candidates/modules/01-overview.svg) |
+| FR-02 Project Management | [Study](modules/02-projects.md) | [SVG](candidates/modules/02-projects.svg) |
+| FR-03 Project Communication | [Study](modules/03-communication.md) | [SVG](candidates/modules/03-communication.svg) |
+| FR-04 Work Management | [Study](modules/04-work.md) | [SVG](candidates/modules/04-work.svg) |
+| FR-05 Team Management | [Study](modules/05-teams.md) | [SVG](candidates/modules/05-teams.svg) |
+| FR-06 Client Project Journey | [Study](modules/06-client-journey.md) | [SVG](candidates/modules/06-client-journey.svg) |
+| FR-07 API, CLI & Integrations | [Study](modules/07-integrations.md) | [SVG](candidates/modules/07-integrations.svg) |
+| FR-08 Workflow & Planning | [Study](modules/08-workflow.md) | [SVG](candidates/modules/08-workflow.svg) |
+| FR-09 Knowledge & Documents | [Study](modules/09-knowledge.md) | [SVG](candidates/modules/09-knowledge.svg) |
+| FR-10 Client Management | [Study](modules/10-clients.md) | [SVG](candidates/modules/10-clients.svg) |
+| FR-11 Operational Finance | [Study](modules/11-finance.md) | [SVG](candidates/modules/11-finance.svg) |
+| FR-12 Assets & Renewals | [Study](modules/12-assets.md) | [SVG](candidates/modules/12-assets.svg) |
+| FR-13 Reports & Analytics | [Study](modules/13-reports.md) | [SVG](candidates/modules/13-reports.svg) |
+| FR-14 Business Management | [Study](modules/14-business.md) | [SVG](candidates/modules/14-business.svg) |
+| FR-15 AI & Automation | [Study](modules/15-ai-automation.md) | [SVG](candidates/modules/15-ai-automation.svg) |
+| FR-16 Administration & Settings | [Study](modules/16-administration.md) | [SVG](candidates/modules/16-administration.svg) |
+
+The prior overview board remains useful for the A1 role/viewport comparison; these module boards complement it rather than replace it. Later module designs are research only and do not bypass TASK-010/011, owner decisions or approved delivery sequencing. All 21 existing product benchmarks now have specific source study targets across the module pages, plus Apple HIG/Apple Design Skill through the existing design spec. Actual visual inspection and product walkthroughs remain unverified. The new official source-text research covers Stripe, Vercel, n8n, Asana, Slack, SharedStatus, Snipe-IT, GitHub, Plane and Statusbrew. Live-report behavior and vendor authorization policies are not imported into DotTeam.
+
 ## How to use these references
 
 For each screen, open the exact linked product documentation, identify the named pattern, then build an original DotTeam composition using the existing design tokens. Most linked product articles include illustrative images or demonstrations; review them in the browser when designing. This audit checked source text and image descriptions, not the actual rendered pixels or a signed-in product. Links are intentionally used instead of republishing third-party screenshots in this public repository. Do not copy logos, illustrations, UI assets, licensed fonts, proprietary components or client data. If a source is unavailable or changes, record a replacement and reason.
@@ -26,7 +51,7 @@ For each screen, open the exact linked product documentation, identify the named
 | Assets / procurement | [ERPNext asset record](https://docs.frappe.io/erpnext/asset), [ERPNext asset movement](https://docs.frappe.io/erpnext/asset-movement) | Register, condition, custody and transfer history, source records | Full ERP/depreciation engine |
 | Mobile/tablet cross-cutting | [Apple HIG layout](https://developer.apple.com/design/human-interface-guidelines/layout), [Apple HIG tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars?changes=_5) | Responsive grouping, progressive disclosure, stable labeled destinations, safe areas | Native OS chrome, Apple font assets, platform-only effects |
 
-The remaining existing benchmarks (including Asana, Stripe, Vercel, SharedStatus, Statusbrew, Snipe-IT, n8n, GitHub, Slack and Plane) remain in spec 01. Their specific screen references should be revisited during the relevant later design subgroup; this audit did not verify their live interfaces. The no-login client contract is DotTeam's own requirement, not borrowed from a logged-in portal. For API, AI, auth and financial behavior, the relevant domain spec wins over any external UI pattern.
+The historical table above covers the first research pass; the module-level library now links specific sources for the remaining benchmarks. Their rendered interfaces and signed-in workflows still require review in the relevant design subgroup. The no-login client contract is DotTeam's own requirement, not borrowed from a logged-in portal. For API, AI, auth and financial behavior, the relevant domain spec wins over any external UI pattern.
 
 ## Candidate compositions — pre-task revision
 
