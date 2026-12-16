@@ -61,6 +61,53 @@ Inbox separates action-required items from informational updates. Mentions, assi
 
 ## Execution and state
 
+Task execution status (with orthogonal `Blocked` flag):
+
+```mermaid
+stateDiagram-v2
+    [*] --> Backlog
+    Backlog --> Ready : Triage and assign accountable assignee
+    Ready --> InProgress : Start work
+    InProgress --> InReview : Submit evidence and checklist
+    InReview --> InProgress : Reviewer requests changes
+    InReview --> Done : Authorized acceptance, criteria satisfied, and no required open blocker
+    Done --> InProgress : Authorized reopen with recorded reason
+    Backlog --> Canceled : Cancel with reason
+    Ready --> Canceled : Cancel with reason
+    InProgress --> Canceled : Cancel with reason
+    InReview --> Canceled : Cancel with reason
+    Canceled --> [*]
+    Done --> [*]
+
+    note right of InReview
+        Blocked is an orthogonal flag derived from open Blocker records
+        across any non-terminal status (Backlog, Ready, InProgress, InReview).
+        It preserves execution status and prevents transition to Done
+        until every required blocker is resolved with evidence or reason.
+    end note
+```
+
+Project lifecycle (independent of archive retention, health, and weighted progress):
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Active : Accountable owner and brief confirmed
+    Active --> OnHold : Pause with reason and next review date
+    OnHold --> Active : Resume work
+    Active --> Completed : Agreed deliverables accepted
+    Draft --> Canceled : Cancel with reason
+    Active --> Canceled : Cancel with reason
+    OnHold --> Canceled : Cancel with reason
+
+    note right of Completed
+        Archive is a separate read-only retention action, not deletion.
+        Per spec 05, archiving revokes active client links by default unless
+        explicitly frozen with expiry, and never settles linked finance or asset records.
+        Health and weighted progress remain independent of lifecycle.
+    end note
+```
+
 Default task status: Backlog → Ready → In progress → In review → Done, with Canceled as a terminal alternative. Blocked is an orthogonal flag derived from active blocker records, preserving the current execution status; it is not a competing status. A required unresolved blocker prevents completion. Review may request changes and return work to In progress. Reopening or cancellation records a reason. Custom workflows map onto these canonical status classes and preserve completion/approval rules. A dependency cycle is invalid, including on edits. Start with finish-to-start dependencies; any permitted override requires an authorized reason and visible impact. Due dates follow the date/time rules above; overdue excludes done/canceled. Completion requires applicable acceptance criteria and approval/evidence rules; GitHub CI can be evidence but does not by itself prove business acceptance.
 
 Project lifecycle is Draft, Active, On hold, Completed or Canceled; archive is a separate retention/read-only action for routine project work. Lifecycle is independent of health and percentage. Start requires an owner and brief; finite-project completion requires the agreed deliverables and acceptance. Put a project on hold with reason and next review date; preserve original dates when the plan changes. Archive removes it from default active views, retains history and applies the explicit client-share disposition in [05 Client Journey](05-client-journey.md); it is not deletion. Linked invoices/payments, asset returns and retention corrections retain their own authorized lifecycle: archiving a project neither settles debts nor retires assets nor blocks a legitimate later receipt/return.

@@ -1,6 +1,6 @@
 # Tasks — dotteam
 
-Updated: 2026-12-16
+Updated: 2026-12-17
 
 Keep this file under 50 KB with open work only, listed in execution order.
 Finished contracts move to `docs/archive/TASKS-<date>.md` (see
@@ -50,28 +50,6 @@ account resources and no deploy. Mapping of `docs/spec/10` §Batch 00 steps:
 deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 6 → TASK-014 (local stdio MCP and delayed-job reauthorization deferred to Batch
 05); 7 → TASK-002 locally, TASK-013 and TASK-015 hosted; 8 → TASK-012.
-
-### TASK-001: Toolchain and workspace scaffold
-- **Requirement:** AC-19 (constraints: DEC-003, DEC-007, DEC-008)
-- **Risk Level:** R3 (`wrangler.jsonc` floor)
-- **Job:** implementation
-- **Capability:** `workers-best-practices`, `wrangler`, `ui-validation` (placeholder render only)
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start; record real values in `delivery-ledger start`
-- **Allowed Paths:** `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig*.json`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `index.html`, `wrangler.jsonc`, `worker-configuration.d.ts`, `.dev.vars.example`, `.gitignore`, `worker/**`, `src/app/**`, `packages/shared/**`, `tests/unit/**`, `tests/integration/**`, `docs/evidence/**`, `AGENTS.md`, `README.md`, `DECISIONS.md`
-- **Protected Paths:** `wrangler.jsonc`
-- **Canonical Contract Owners:** `platform.toolchain`, `platform.worker-config`
-- **Accepted Invariants:** Node LTS and pnpm pinned through `engines` and `packageManager`; Vite with the Cloudflare Vite plugin, Wrangler and `compatibility_date` pinned; `nodejs_compat` enabled; `wrangler.jsonc` declares `DB` (D1, `migrations_dir: "drizzle"`) and `FILES` (R2) with synthetic local identifiers only, no account ID or route; ESLint flat config with typescript-eslint; Vitest projects `unit` (Node) and `integration` (`@cloudflare/vitest-plugin`, Cloudflare's upstream rename of deprecated `@cloudflare/vitest-pool-workers`) with test bindings defined in config so CI needs no `.dev.vars`; `packages/shared` exports TypeScript source without a build step; `AGENTS.md` Commands and Test strategy list the real scripts.
-- **Depends On:** None
-- **Regression Checks:** `project-check`, `api-health-test`
-- **Runtime Evidence:** Local dev server renders the placeholder shell at 390 px and 1440 px without console errors; `/api/health` answers from the Worker.
-- **Visual Contract:** Placeholder shell only: white page, product name, no designed components; rejected if it implies finished screens.
-- **Done when:** `pnpm install --frozen-lockfile` succeeds and `project-check --full .` prints `VERIFIED`, running typecheck, lint, test (including an integration test for `/api/health`) and build.
-- **Verification:** `heavy-run --lock dotteam-env -- project-check --full .`
-- **Reopen Conditions:** A later task cannot run its tests without changing the toolchain configuration.
-- **Rollback/Migration State:** Not applicable (new files only)
-- **Non-Scope:** Auth, schema, designed UI, CI workflow, any deploy
-- **Escalation Conditions:** The pinned plugin and runtime combination fails to build after one repair attempt; record the conflict and stop.
 
 ### TASK-002: CI baseline on GitHub Actions
 - **Requirement:** AC-19 (constraints: `docs/spec/08` §Cloudflare-specific security gates and §Delivery discipline)

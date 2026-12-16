@@ -5,34 +5,32 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: agy-task-010-worker
-Independent-Reviewer: codex-r3-reviewer
+Primary-Worker: agy-task-001-worker
+Independent-Reviewer: opus-5-5-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-TASK-010 (Design A1a — tokens, locale, and shell contract) finished `PASS`
-(`RUN-20261216T164259Z-4c067562`) in worktree
-`~/Projects/.worktrees/dotteam/task-010` with independent R3 approval
-(`codex-r3-reviewer`, `openai/gpt-6.3-astra`, `high`). DEC-009 records the
-owner-accepted indigo `#4F46E5` brand accent, English UI (`en`) with `id-ID`
-localization readiness, and responsive shell; `design/refs/contrast-check.py`
-verifies all 33 opaque sRGB tokens, 84 solid-color contrast pairs, 10 module
-accents, and 9 Markdown AST tables (wireframe SVGs omitted per `development-kit`
-§3). AC-17 remains `Proposed` overall (static solid-color contrast verified;
-rendered browser/viewport proof pending TASK-011). `ARCHITECTURE.md` threats and
-`OBSERVABILITY.md` runbook entries are confirmed unchanged. No package manifest
-or runnable application code exists yet (`project-check --full` stays
-UNVERIFIED until TASK-001).
+TASK-001 (toolchain and workspace scaffold, `RUN-20261216T180808Z-b0afd5fa`, R3)
+and TASK-016 (root `CODEMAP.md`, as-built `ARCHITECTURE.md` sync, and cross-spec
+UML/Mermaid diagrams, `RUN-20261216T184537Z-5d15e357`, R2) both finished `PASS`
+in worktree `~/Projects/.worktrees/dotteam/task-001` with independent Claude
+Opus 5.5 (`high`) approval (`VERDICT: APPROVE`). `DEC-008` is `Accepted`,
+`project-check --full .` now prints `VERIFIED (4/4 checks passed)`, `codemap
+--root . --check` passes (25 tracked members; 22/22 eligible files), and local
+`/api/health` plus `390x844`/`1440x900` placeholder shell renders are recorded
+in `docs/evidence/task-001/`. `AC-19` remains `Proposed` overall until remaining
+Batch 00a/00b spike tasks complete; `ARCHITECTURE.md` threats and
+`OBSERVABILITY.md` runbook entries are confirmed unchanged.
 
 ## Next
 
-1. Start TASK-001 (toolchain and workspace scaffold) in
-   `~/Projects/.worktrees/dotteam/task-001` using the run protocol in `TASKS.md`.
-2. Follow with TASK-011 (`UI-01`/`UI-02` static HTML prototypes with `ui-audit`
-   teardown/check and Playwright renders, incorporating the staged
-   `origin/design/preflight:docs/spec/04-screen-inventory.md` Mermaid flow
-   refinements).
+1. Owner reviews and approves committing/merging `TASK-001` and `TASK-016` from
+   worktree `task-001` into `main` (recommended as two clean commits so ledger
+   runs stay distinct).
+2. Proceed with `TASK-011` (`UI-01`/`UI-02` static HTML prototypes with
+   `ui-audit check --surface admin` and Playwright renders) and/or `TASK-002`
+   (GitHub Actions CI) + `TASK-003`..`TASK-009` → `TASK-012` (`ADR-0001`).
 
 ## Blockers
 
@@ -85,3 +83,15 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   exit 0; `delivery-ledger --repo . verify` VERIFIED. AC-17 remains `Proposed`
   (rendered browser proof pending TASK-011); `ARCHITECTURE.md` and
   `OBSERVABILITY.md` confirmed unchanged.
+- 2026-12-17 TASK-001 (`RUN-20261216T180808Z-b0afd5fa`, R3, `opus-5-5-r3-reviewer`
+  `9router-fantastico/cc/claude-opus-5-5` `high` `VERDICT: APPROVE`):
+  `pnpm install --frozen-lockfile` exit 0; `project-check --full .` VERIFIED
+  (4/4: `typecheck`, `lint`, `test` across `unit` and `integration`, `build`);
+  `/api/health` 200 JSON + `390x844`/`1440x900` placeholder browser proof in
+  `docs/evidence/task-001/verification.md`; `DEC-008` Accepted.
+- 2026-12-17 TASK-016 (`RUN-20261216T184537Z-5d15e357`, R2, `opus-5-5-doc-reviewer`
+  `9router-fantastico/cc/claude-opus-5-5` `high` `VERDICT: APPROVE`):
+  `codemap --root . --check` PASS (25 tracked members, 22/22 eligible files);
+  `scripts/check-md-links.py` 0 broken links; `project-check --full .` VERIFIED
+  (4/4); `ARCHITECTURE.md` synced to TASK-001 as-built scaffold and 9 Mermaid
+  UML/flow diagrams verified across `docs/spec/02`, `04`, `05`, `06`.

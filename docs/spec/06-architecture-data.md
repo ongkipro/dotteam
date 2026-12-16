@@ -49,6 +49,76 @@ All hosted application components MUST run on Cloudflare. No external database o
 
 ## Logical data model
 
+Illustrative core relational subset (the full entity table below is authoritative):
+
+```mermaid
+erDiagram
+    ORGANIZATION ||--o{ MEMBERSHIP : "has"
+    USER ||--o{ MEMBERSHIP : "holds"
+    ORGANIZATION ||--o{ INVITATION : "issues"
+    ORGANIZATION ||--o{ TEAM : "contains"
+    TEAM ||--o{ TEAM_MEMBERSHIP : "includes"
+    USER ||--o{ TEAM_MEMBERSHIP : "joins"
+    ORGANIZATION ||--o{ PROJECT : "owns"
+    USER |o--o{ PROJECT : "accountable_owner"
+    PROJECT ||--o{ PROJECT_TEAM : "shared_with"
+    TEAM ||--o{ PROJECT_TEAM : "participates"
+    PROJECT ||--o{ MILESTONE : "tracks"
+    PROJECT ||--o{ TASK : "contains"
+    MILESTONE |o--o{ TASK : "groups"
+    USER |o--o{ TASK : "accountable_assignee"
+    TASK ||--o{ BLOCKER : "flagged_by"
+    PROJECT ||--o{ HANDOVER : "coordinates"
+    PROJECT ||--o{ FILE_REVISION : "attaches"
+    PROJECT ||--o{ PUBLIC_SNAPSHOT : "publishes"
+    PUBLIC_SNAPSHOT }o--o{ FILE_REVISION : "pins_immutable"
+    PROJECT ||--o{ SHARE_LINK : "grants_read"
+    ORGANIZATION ||--o{ MUTATION_RECEIPT : "deduplicates"
+    ORGANIZATION ||--o{ AUDIT_EVENT : "records"
+    ORGANIZATION ||--o{ OUTBOX_EVENT : "enqueues"
+
+    PROJECT {
+        text id PK
+        text org_id FK
+        text owner_id FK
+        text lifecycle
+        text health
+        int baseline_version
+        text last_mutation_id
+        int version
+    }
+    MILESTONE {
+        text id PK
+        text project_id FK
+        int baseline_version
+        int weight
+        text verification_state
+    }
+    TASK {
+        text id PK
+        text project_id FK
+        text assignee_id FK
+        text status
+        text due_date
+        text last_mutation_id
+        int version
+    }
+    PUBLIC_SNAPSHOT {
+        text id PK
+        text project_id FK
+        int pub_version
+        text status
+        text content_hash
+    }
+    SHARE_LINK {
+        text id PK
+        text project_id FK
+        text token_hash UK
+        text status
+        text expires_at
+    }
+```
+
 | Entity | Key relationships and attributes |
 |---|---|
 | Organization / BusinessUnit | Private org, optional multiple brands/units |
@@ -98,6 +168,54 @@ D1 and R2 are separate systems; a D1 batch does not commit object storage writes
 Publication pins immutable, approved file revisions. Replacing an internal attachment MUST NOT change a previously published deliverable. Download authorization checks both the caller/link and the allowed revision, never a raw object-key query parameter alone. Deletion tombstones references first and purges only after published references and recovery-retention requirements are resolved. Reconcile upload reservations, attachment manifests and R2 keys after failures or restores. See [08 Security](08-security-quality.md) for unsafe file types and [10 Cloudflare](10-cloudflare-platform.md) for recovery.
 
 ## State and consistency
+
+```mermaid
+sequenceDiagram
+    participant Caller as Web / CLI / MCP
+    participant Svc as Shared Domain Service
+    participant D1 as Cloudflare D1 (Primary)
+    participant R2 as Private Cloudflare R2
+    participant Worker as Outbox Dispatcher
+    participant Inbox as In-App Inbox
+
+    rect rgb(248, 250, 252)
+        Note over Caller,R2: 2-Phase File Attachment (D1 and R2 are separate stores)
+        Caller->>Svc: Request upload reservation
+        Svc->>D1: Reserve scoped FileRevision (status = uploading)
+        Caller->>Svc: Stream upload bytes (bounded byte cap, first-chunk magic bytes, SHA-256)
+        Svc->>R2: Stream to immutable private staging key
+        alt Stream exceeds cap, signature invalid, or upload interrupted
+            Svc->>D1: Mark FileRevision failed (orphan R2 staging key queued for cleanup)
+            Svc-->>Caller: 422 VALIDATION_FAILED (never attached as evidence)
+        else Validation passed
+            Svc->>D1: Guarded D1 batch (status = ready and attach revision to authorized parent)
+            Svc-->>Caller: 201 Ready FileRevision
+        end
+    end
+
+    rect rgb(248, 250, 252)
+        Note over Caller,Inbox: Guarded Multi-Transport Mutation (TASK-006 pattern)
+        Caller->>Svc: Command (expectedVersion and idempotencyKey)
+        Svc->>D1: Check active membership, grant, and existing MutationReceipt
+        alt Stored MutationReceipt found for idempotencyKey
+            Svc-->>Caller: Return stored authorized receipt (same digest) or 409 IDEMPOTENCY_CONFLICT
+        else New mutation
+            Svc->>D1: Atomic D1 batch (UPDATE SET version = expected + 1, last_mutation_id = req_id WHERE id = target AND version = expected AND EXISTS active membership/grant)
+            Note right of D1: AuditEvent, MutationReceipt, OutboxEvent use INSERT SELECT WHERE EXISTS (last_mutation_id = req_id)
+            alt 0 rows updated (stale version, concurrent writer, or revoked actor)
+                D1-->>Svc: 0 rows mutated — 0 audit, receipt, or outbox rows created
+                Svc-->>Caller: 409 VERSION_CONFLICT or 403 FORBIDDEN
+            else 1 row updated
+                D1-->>Svc: Committed version, receipt, and outbox row
+                Svc-->>Caller: 200 OK (new version and operationId)
+            end
+        end
+    end
+
+    Note over Worker,Inbox: Asynchronous delivery decoupled from request commit
+    Worker->>D1: Poll pending OutboxEvent and recheck recipient permission
+    Worker->>Inbox: Deduplicated Notification (Read != Resolved)
+```
 
 - Service methods enforce validation, authorization, workflow transitions and invariant checks for all transports.
 - Use the canonical expectedVersion command field for optimistic concurrency, as defined in [07 API/CLI/MCP](07-api-cli-mcp.md). On conflict return current authorized version and resolution guidance; never silently overwrite.

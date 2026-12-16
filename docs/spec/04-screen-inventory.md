@@ -62,7 +62,11 @@ This is the full information architecture, not a requirement to expose every des
 | Operations/finance | Assigned approvals, operational records and renewals | Project context within existing grants |
 | Client link | Current published stage, update, deliverables and next action | Approved history/contact/download only |
 
-Illustrative routes (not current endpoints): /app, /app/projects, /app/projects/:id, /app/projects/:id/updates, /app/tasks/:id, /app/teams/:id, /app/projects/:id/client, /p/:token. Use stable opaque IDs and deep links; never treat URL identifiers as authorization. Avoid duplicating the same records across route implementations.
+Illustrative routes (not current endpoints): /app, /app/projects, /app/projects/:id, /app/projects/:id/updates, /app/updates, /app/tasks/:id, /app/teams/:id, /app/settings/members, /app/settings/roles, /app/projects/:id/client, /p/:token. Use stable opaque IDs and deep links; never treat URL identifiers as authorization. Avoid duplicating the same records across route implementations.
+
+Synchronization boundaries for shared destinations (derived from `docs/spec/02` §Project communication operating model, `docs/spec/06` §Identity, access and record lifecycle, and `docs/spec/09` Batch 02):
+- **Updates (`/app/updates` vs `/app/projects/:id/updates`):** top-level `/app/updates` is an authorized cross-project roll-up plus the person-scoped Daily Check-in and Weekly Summary view backed by the exact same Update and Check-in records, whether authored in `UI-04` (`/app/projects/:id/updates`) or via `/app/updates` (preventing duplicate reporting per `docs/spec/09` Batch 02).
+- **Teams vs Organization Administration (`/app/teams/:id` vs `/app/settings/*`):** `/app/teams/:id` (`UI-07`) owns team-level operational coordination (assigned work, blockers, handovers, workload), while organization-wide invitations, role grants, and member suspension/offboarding live under `Settings` (`/app/settings/members`, `/app/settings/roles`) so no active project is left without an accountable owner (urgent security suspension places ownerless projects `On hold` with a `needs-owner` action per `docs/spec/06`).
 
 URL-driven selection and filters SHOULD survive refresh and browser Back where safe. Do not place secrets or confidential filter content in shareable query strings. Opening a detail directly uses the same component/service as opening its drawer; closing a contextual detail returns to the prior authorized list. Permission is rechecked on direct navigation and after session/membership changes, not inferred from a visible menu item.
 
@@ -109,9 +113,14 @@ flowchart TD
   H --> C[UI-10 Client editor if granted]
   C --> V[Preview exact draft]
   V --> B[Explicit authorized publish]
-  B --> S[UI-09 Published client journey]
-  L[Active unlisted client link] --> S
-  S --> X[Neutral unavailable if invalid / revoked]
+  B --> R[Publication receipt]
+  H --> LM[Separate authorized share-link management]
+  LM -.-> L[Client link request]
+  K[Client opens unlisted URL] --> L
+  L --> G{Active link and available approved publication?}
+  G -->|Yes| S[UI-09 Published client journey]
+  G -->|No| X[Neutral unavailable state]
+  S -->|next request| L
 ```
 
 Desktop/tablet detail can open in a drawer; direct links render the same record in a full view. Mobile uses Home/Work/Projects/Inbox/More, contextual Back and full-screen details or sheets. More exposes authorized resources and settings; it must never act as a permission grant. A client has no internal navigation even if the client URL is opened in the same browser as a staff session.
@@ -129,11 +138,14 @@ flowchart TD
   E --> S[Submit for review]
   S --> C{Authorized review}
   C -->|Changes requested| W
-  C -->|Accepted and criteria satisfied| D[Done]
-  D --> M[Verify eligible milestone]
-  M --> U[Recompute summary and structured update]
-  U --> H[Optional cross-team handover]
-  U --> V[Optional client draft]
+  C -->|Accepted, criteria satisfied, and no required open blocker| D[Done]
+  D --> J{Eligible milestone with required criteria and independent approval?}
+  J -->|Yes| M[Verify milestone]
+  J -->|"No: milestone stays unverified"| U[Recompute summary and progress]
+  M --> U
+  U --> Z[Post structured update when needed]
+  Z --> H[Optional cross-team handover]
+  Z --> V[Optional client draft]
   H --> A{Receiver acknowledges?}
   A -->|Changes requested| H
   A -->|Acknowledged| N[Next eligible work]
@@ -147,18 +159,24 @@ flowchart TD
   G -->|No| F[Conflict / denial: prior publication remains]
   F --> D
   G -->|Yes| S[Immutable published snapshot]
-  S --> L[Active unlisted link resolves selected publication]
-  L --> C[Read-only client landing / print]
+  S --> T["Publication receipt; link management is separate"]
+  T -. authorized share .-> K[Authorized active share link]
+  L[Client requests unlisted link] --> A{Link and selected publication available?}
+  K -. resolves on request .-> A
+  A -->|Yes| C[Read-only client landing / print]
+  A -->|No| X["Unavailable; no internal data"]
   I --> N[Later internal changes]
   N --> D
-  N -. no automatic publication .-> S
-  L --> R[Revoke link]
-  S --> W[Withdraw publication]
-  R --> X[Unavailable; no internal data]
-  W --> X
+  N --> Q[Existing published version unchanged]
+  K --> R[Authorized link revoke]
+  S --> W[Authorized snapshot withdrawal]
+  R --> Y[Next request rechecks link and publication]
+  W --> Y
+  C --> Y
+  Y --> A
 ```
 
-Client viewing is not approval. A correction produces a new publication; withdrawal never silently falls back to an older version. Saved files cannot be recalled. A verified client action is optional and follows spec 05.
+Publishing is not the same as granting access, and an active link is not proof that a usable publication exists. Rechecking the link and selected publication applies to subsequent page, asset and print/report requests; previously downloaded or saved files cannot be recalled. Revoking one link does not revoke another authorized link. Client viewing is not approval. A correction produces a new publication; withdrawal never silently falls back to an older version. A verified client action is optional and follows spec 05.
 
 ## Journey-to-screen crosswalk
 

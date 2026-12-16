@@ -52,6 +52,34 @@ Templates configure sections and labels, not separate progress engines or securi
 
 Publication and share-link states are separate. A project can have an approved publication with no active link, or an active link while no publication is available.
 
+```mermaid
+sequenceDiagram
+    participant Team as Internal Team (Web/CLI/MCP)
+    participant Core as Domain Services and D1/R2
+    participant Mgr as Authorized Publisher (UI-10)
+    participant Pub as Publication Service
+    participant Client as Client Browser (/p/:token)
+
+    Team->>Core: Mutate task, milestone, baseline, or R2 file
+    Note over Core,Pub: Internal edits never auto-publish — existing snapshot stays unchanged
+    Mgr->>Pub: Save draft and Preview as client (allowlist DTO serializer)
+    Pub-->>Mgr: Draft preview bound to source revisions and pinned R2 FileRevision
+    Mgr->>Pub: Publish (expectedVersion and idempotencyKey)
+    alt Stale source/draft version, missing asset, or unauthorized actor
+        Pub-->>Mgr: 409 VERSION_CONFLICT or 403 FORBIDDEN (prior PublicSnapshot remains active)
+    else Validated and authorized
+        Pub->>Core: Atomic D1 batch (PublicSnapshot vN+1, pointer, Audit, Outbox)
+        Pub-->>Mgr: Publication receipt (ShareLink management stays separate)
+    end
+    Client->>Pub: GET /p/:token and GET /p/:token/files/:rev
+    Pub->>Core: Authoritative D1 check (hashed ShareLink token active, non-withdrawn snapshot, pinned FileRevision)
+    alt Active link AND available snapshot
+        Pub-->>Client: Read-only HTML/media (private, no-store, noindex, no-referrer)
+    else Invalid, expired, revoked link, OR withdrawn snapshot
+        Pub-->>Client: Neutral unavailable response (no fallback to vN, no internal data)
+    end
+```
+
 | Record | States / rule |
 |---|---|
 | Draft | Editable working version; never public; includes source versions and selected assets |

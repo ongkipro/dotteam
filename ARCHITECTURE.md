@@ -1,7 +1,7 @@
 # Architecture — dotteam
 
-Updated: 2026-12-15
-Expected stack: React + Vite UI, Hono on Cloudflare Workers, D1 + Drizzle, private R2 (DEC-003, Proposed)
+Updated: 2026-12-17
+Expected stack: React + Vite UI, Hono on Cloudflare Workers, D1 + Drizzle, private R2 (DEC-003, Proposed; local toolchain pinned in DEC-008, Accepted)
 
 This file records the system **as built**. The proposed design lives in
 [`docs/spec/06-architecture-data.md`](docs/spec/06-architecture-data.md) and
@@ -21,9 +21,14 @@ spec is reconciled or superseded through `DECISIONS.md`.
 
 ## Current system
 
-Nothing is built. The repository holds documentation and an empty folder
-skeleton (`src/`, `worker/`, `packages/`, `drizzle/`, `tests/`, `public/`,
-`scripts/`). There are no runtime components, data stores or integrations.
+Local foundation scaffold only (`TASK-001`, verified in [docs/evidence/task-001/verification.md](docs/evidence/task-001/verification.md)):
+
+- **Worker (`worker/index.ts`)**: Hono application exported as `ExportedHandler<Env>` serving `GET /api/health` (`200` JSON + `Cache-Control: no-store`), `404` JSON on unknown `/api/*` paths, and `ASSETS.fetch` fallback for non-API requests.
+- **Client shell (`index.html`, `src/app/`)**: minimal white React 19 + Vite 8 placeholder shell displaying the product name (`DotTeam`) only, verified at `390x844` and `1440x900` without overflow or console errors.
+- **Shared workspace (`packages/shared/`)**: `@dotteam/shared` exporting unbuilt TypeScript constants and the `/api/health` contract.
+- **Local bindings & test harness (`wrangler.jsonc`, `vitest.config.ts`)**: synthetic local `DB` (D1, `migrations_dir: "drizzle"`), `FILES` (R2), and `ASSETS` bindings (`nodejs_compat`, `compatibility_date: "2026-12-01"`, no `account_id`, routes, or secrets), exercised by Vitest projects `unit` (Node) and `integration` (`@cloudflare/vitest-plugin` `workerd` runtime with config-defined `APP_ENV: "test"`).
+
+No product features, authentication, database tables/migrations, R2 upload flows, CLI/MCP adapters, CI workflows, or hosted Cloudflare deployments exist yet (`src/db/`, `src/lib/`, `src/components/ui/`, `packages/cli/`, `drizzle/`, `public/`, `.github/workflows/` remain reserved skeletons).
 
 ## Boundaries
 
@@ -49,15 +54,18 @@ TASK-004, TASK-006, TASK-007 and TASK-009).
 
 ## Data
 
-No data store exists. Planned invariants (scoped constraints, integer minor-unit
-money, versioned mutations, append-only audit and publications) are in
-`docs/spec/06` §Logical data model.
+No schema, migrations or hosted store exist yet; local synthetic `DB` (D1) and
+`FILES` (R2) bindings exist in `wrangler.jsonc` for local runtime tests only.
+Planned invariants (scoped constraints, integer minor-unit money, versioned
+mutations, append-only audit and publications) are in `docs/spec/06` §Logical
+data model.
 
 ## Decisions
 
-Accepted constraints are indexed in `DECISIONS.md`. ADRs live in `docs/adr/`;
-ADR-0001 records the Batch 00a runtime result (TASK-012).
+Accepted constraints are indexed in `DECISIONS.md`. ADRs will live in `docs/adr/`;
+`ADR-0001` is reserved for the Batch 00a runtime result (`TASK-012`), and no ADR
+file exists yet.
 
 ## Verification
 
-`project-check --full .` (UNVERIFIED until TASK-001 adds a package manifest).
+`heavy-run --lock dotteam-env -- project-check --full .` (`VERIFIED` on `TASK-001`: `typecheck`, `lint`, `test` across `unit` and `integration`, and `build`), `codemap --root . --check`, and `python3 scripts/check-md-links.py`.
