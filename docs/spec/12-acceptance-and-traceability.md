@@ -1,6 +1,6 @@
 # 12 — Acceptance, Traceability and Validation Plan
 
-[Back to PRD](../PRD.md)
+[Back to index](../PRD.md)
 
 Version: 1.2 | Reviewed: 2026-12-15 | Status: requirements and proposed test plan; no application test results
 
@@ -95,6 +95,6 @@ Run task-based sessions with representative owner, manager/member and client par
 
 ## Evidence and scope rules
 
-Every implementation batch records baseline commit, changed requirements/AC IDs, design reference, deployed/tested commit, exact commands or reproducible steps, actual results, unresolved issues and recovery path. Use [09 Roadmap](09-delivery-roadmap.md), existing docs/evidence and the repository delivery contract: task contracts in root [TASKS.md](../../TASKS.md) cite these AC IDs as their primary requirement, and run evidence is recorded in `.delivery/` through `delivery-ledger`. Artifact paths and actual run IDs must exist. A documentation review can establish coverage and consistency only; it cannot establish runtime, security, accessibility or visual quality.
+Every implementation batch records baseline commit, changed requirements/AC IDs, design reference, deployed/tested commit, exact commands or reproducible steps, actual results, unresolved issues and recovery path. Use [09 Roadmap](09-delivery-roadmap.md), `docs/evidence/` (created on the first executed visual or runtime artifact in `TASK-011` / `TASK-019`) and the repository delivery contract: task contracts in root [TASKS.md](../../TASKS.md) cite these AC IDs as their primary requirement, and run evidence is recorded in `.delivery/` through `delivery-ledger`. Artifact paths and actual run IDs must exist. A documentation review can establish coverage and consistency only; it cannot establish runtime, security, accessibility or visual quality.
 
 Status vocabulary: Proposed, Implemented/unverified, Verified with evidence, Blocked with reason, Deferred with target batch. There is no blanket product Pass while any required enabled path is unverified. The [review record](../research/2026-12-15-prd-review.md) lists the gaps addressed by this revision and decisions still awaiting real measurements.

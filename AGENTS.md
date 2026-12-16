@@ -12,11 +12,15 @@ AI policy (`~/.config/ai/CORE.md`). Repository content is English.
   for multiple users, teams and projects, with a no-login Client Project Journey
   and one business engine shared by Web, CLI and MCP.
 - Hosting constraint: all hosted components run on Cloudflare ([DEC-002](DECISIONS.md)).
-- Current state: local toolchain scaffold only (`TASK-001`: Vite + React white
-  placeholder shell, Hono Cloudflare Worker `/api/health`, `@dotteam/shared`,
-  Vitest `unit` and `workerd` `integration` suites). No product features,
-  auth, database schema or deployment exist yet. Do not describe any feature as
-  implemented until `STATUS.md` records executed evidence.
+- Current state: pure pre-development specification and design-token baseline
+  (`docs/PRD.md`, `docs/spec/01`–`12`, A1a 33-token palette and
+  `design/refs/contrast-check.py`, `CODEMAP.md`, `scripts/check-md-links.py`).
+  No application code, workspace manifests, `node_modules`, auth, database
+  schema or deployment exist on disk yet (the premature root-level `TASK-001`
+  scaffold was removed in `TASK-018` in favor of the clean `apps/web/` +
+  `packages/*` monorepo layout in [DEC-010](DECISIONS.md), queued as
+  `TASK-019`). Do not describe any feature or runtime scaffold as implemented
+  until `STATUS.md` records active executed evidence.
 
 ## Sources of truth
 
@@ -35,7 +39,7 @@ AI policy (`~/.config/ai/CORE.md`). Repository content is English.
 | Durable implementation history | [`BUILD-LOG.md`](BUILD-LOG.md) |
 | Execution evidence | `.delivery/` (written only by `delivery-ledger`) |
 | Review records and research | `docs/research/` |
-| Runtime, screenshot and restore evidence | `docs/evidence/` |
+| Runtime, screenshot and restore evidence | `docs/evidence/` (created on first executed artifact in `TASK-011` / `TASK-019`) |
 | Finished task contracts, old status | `docs/archive/` |
 
 Rules:
@@ -62,25 +66,35 @@ Rules:
 
 ## Repository layout
 
+Present today (pre-development):
+
 | Path | Owner / content |
 |---|---|
-| `src/app/` | React routes and responsive shells (Vite, not Next.js) |
-| `src/components/ui/` | Shared shadcn/ui-based components and tokens |
-| `src/db/` | Drizzle D1 schema and query adapters |
-| `src/lib/` | Domain and application services, integrations (subfolders after design approval) |
-| `worker/` | Cloudflare Worker entry (`worker/index.ts`), Hono routing, Worker-first routes |
-| `drizzle/` | Generated D1 migrations and `meta/` |
-| `packages/shared/` | Shared contracts, schemas and SDK used by Web, CLI and MCP |
-| `packages/cli/` | `dotteam` terminal client and local stdio MCP bridge |
-| `tests/unit`, `tests/integration`, `tests/e2e`, `tests/helpers` | Test layers per `docs/spec/08` |
-| `public/` | Static assets and PWA manifest |
-| `scripts/` | Repository helper scripts (no secrets) |
-| `design/refs/` | Approved visual references; `design/compare/` is ignored output |
-| `.github/workflows/` | CI (no production bindings for untrusted pull requests) |
+| `docs/` | Canonical PRD (`docs/PRD.md`), spec pack (`docs/spec/01`–`12`), research (`docs/research/`) and archived task contracts (`docs/archive/`); `docs/evidence/` (`TASK-011` / `TASK-019`) and `docs/adr/` (`TASK-012`) are created on their first real artifact |
+| `design/refs/` | Candidate visual reference library, A1a review record and contrast checker; `design/compare/` is ignored output |
+| `scripts/` | Repository helper scripts (`check-md-links.py`, later smoke/restore scripts; no secrets) |
 
-Create a new top-level directory, `apps/*` split or `packages/mcp` only through a
-`DECISIONS.md` entry. Empty skeleton folders keep a `.gitkeep` until their
-first real file lands; delete the `.gitkeep` in that change.
+Planned workspace layout ([DEC-010](DECISIONS.md), created on demand from `TASK-019` onward):
+
+| Path | Owner / content |
+|---|---|
+| `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | Thin root workspace orchestration manifests (`apps/*`, `packages/*`) created in `TASK-019`; no Vite, Vitest, Wrangler, TypeScript, ESLint or HTML configs at repository root |
+| `apps/web/` | Encapsulated web + Worker package (`package.json`, `wrangler.jsonc`, `worker-configuration.d.ts`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `tsconfig*.json`, `index.html`, `.dev.vars.example` created in `TASK-019`; `drizzle.config.ts` in `TASK-005`) |
+| `apps/web/src/app/` | React routes and responsive shells (Vite, not Next.js; created in `TASK-019`) |
+| `apps/web/src/components/ui/` | Shared shadcn/ui-based components and tokens (created in Batch 01) |
+| `apps/web/src/db/` | Drizzle D1 schema and query adapters (created in `TASK-005`) |
+| `apps/web/src/lib/` | Domain and application services, integrations (created in `TASK-003`) |
+| `apps/web/worker/` | Cloudflare Worker entry (`apps/web/worker/index.ts`), Hono routing, Worker-first routes (created in `TASK-019`) |
+| `apps/web/drizzle/` | Generated D1 migrations and `meta/` (created in `TASK-005`) |
+| `apps/web/public/` | Static assets and PWA manifest (created in `TASK-004` / Batch 01) |
+| `apps/web/tests/unit`, `apps/web/tests/integration` | Node and `workerd` Vitest test layers (created in `TASK-019`; `tests/helpers` in `TASK-003`, `tests/e2e` in feature E2E batches; per `docs/spec/08`) |
+| `packages/shared/` | Shared contracts, schemas and SDK used by Web, CLI and MCP (created in `TASK-019`) |
+| `packages/cli/` | `dotteam` terminal client and local stdio MCP bridge (created in Batch 05) |
+| `.github/workflows/` | CI workflows with no production bindings for untrusted PRs (created in `TASK-002`) |
+
+Create a new top-level directory, additional `apps/*` workspace or `packages/mcp` only through a
+`DECISIONS.md` entry ([DEC-010](DECISIONS.md)). Create planned directories only when their first real file
+lands; do not commit empty `.gitkeep` placeholder directories.
 
 ## Skill routing
 
@@ -111,23 +125,33 @@ D1 documentation (Context7 first) and record pinned versions.
 
 ## Commands
 
+Active today (pre-development specification & governance checks):
+
 ```bash
-pnpm install --frozen-lockfile        # deterministic workspace install (Node >=24 LTS, pnpm 12.21.0)
-pnpm run dev                          # local Vite + Cloudflare Worker dev server
-pnpm run build                        # production client + Worker bundle
+resume-brief                                               # before resuming any session
+diff-risk                                                  # risk floor of the working-tree change (R0-R4)
+delivery-ledger --repo . verify                            # ledger integrity
+codemap --root . --check                                   # code map completeness and links
+ai-memory-check .                                          # dotfiles Markdown & link target check (skips code fences)
+ai-policy-lint --task-contracts TASKS.md docs/archive/*.md # task contract schema check
+python3 -B design/refs/contrast-check.py                   # 33-token A1a palette and 84-pair solid contrast check
+python3 -B scripts/check-md-links.py                       # relative Markdown links, #heading anchors and hygiene
+```
+
+Planned workspace toolchain commands (enabled once `TASK-019` lands under `DEC-010`/`DEC-011`; root `package.json` forwards to `apps/web/` and `packages/*`):
+
+```bash
+pnpm install --frozen-lockfile        # deterministic workspace install (candidate: Node >=24 LTS, pnpm 12.21.0)
+pnpm run dev                          # local apps/web Vite + Cloudflare Worker dev server
+pnpm run build                        # production apps/web client + Worker bundle
 pnpm run preview                      # build and preview local Worker bundle
-pnpm run cf-typegen                   # regenerate worker-configuration.d.ts from wrangler.jsonc
-pnpm run typecheck                    # strict tsc --noEmit across app, worker, node and integration configs
+pnpm run cf-typegen                   # regenerate apps/web/worker-configuration.d.ts from apps/web/wrangler.jsonc
+pnpm run typecheck                    # strict tsc --noEmit across apps/web and packages/*
 pnpm run lint                         # ESLint flat config (typescript-eslint)
-pnpm test                             # Vitest run across unit (Node) and integration (workerd) projects
-pnpm test --project unit              # pure Node unit tests
+pnpm test                             # Vitest run in apps/web across unit (Node) and integration (workerd) projects
+pnpm test --project unit              # pure Node unit tests in apps/web
 pnpm test --project integration       # Workers runtime integration tests (local D1/R2, no .dev.vars)
 heavy-run --lock dotteam-env -- project-check --full .  # typecheck + lint + test + build gate
-resume-brief                          # before resuming any session
-diff-risk                             # risk floor of the working-tree change (R0-R4)
-delivery-ledger --repo . verify       # ledger integrity
-codemap --root . --check              # code map completeness and links
-python3 scripts/check-md-links.py     # relative Markdown links
 ```
 
 The run protocol for a task (`delivery-ledger start … finish`) is in
@@ -136,16 +160,18 @@ The run protocol for a task (`delivery-ledger start … finish`) is in
 Heavy builds, browsers and suites run through `heavy-run --lock dotteam-env -- <cmd>`.
 When hosted Actions is unavailable, verify a commit with `ci-local`.
 Development secrets come only from `secrets-env`; local Worker secrets live in
-an ignored `.dev.vars`, never in tracked files.
+an ignored `apps/web/.dev.vars`, never in tracked files.
 
 ## Test strategy
+
+Pre-development deterministic checks run today (`scripts/check-md-links.py --self-test`, `design/refs/contrast-check.py --self-test`, `codemap --root . --check`, `ai-policy-lint --task-contracts`). Application test layers below activate inside `apps/web/` once `TASK-019` lands:
 
 | Layer | Command | Real versus substituted dependencies |
 |---|---|---|
 | Static | `pnpm run typecheck && pnpm run lint` | None |
 | Unit | `pnpm test --project unit` | Node Vitest; pure domain rules (progress, transitions, money, permissions) |
 | Integration | `pnpm test --project integration` | Vitest in `workerd` via `@cloudflare/vitest-plugin` with config-defined test bindings and local D1/R2 (real SQLite semantics; no `.dev.vars`) |
-| Browser | Playwright / `agent-browser` on critical journeys (`docs/spec/12`, planned for feature batches; `TASK-001` covers placeholder shell render) | Local Worker + synthetic fixture |
+| Browser | Playwright / `agent-browser` on critical journeys (`docs/spec/12`, planned for feature batches; `TASK-019` covers placeholder shell render) | Local Worker + synthetic fixture |
 
 ## Working rules
 
@@ -164,9 +190,10 @@ an ignored `.dev.vars`, never in tracked files.
   financial data, account IDs, domains, tokens or `.env`/`.dev.vars` content.
 - Approval gates: `wrangler deploy`, provisioning Cloudflare resources, DNS,
   paid features, remote D1 writes, repository visibility changes and
-  commit/push require an explicit owner request. Local `wrangler.jsonc` with
+  commit/push require an explicit owner request. Local `apps/web/wrangler.jsonc` with
   synthetic identifiers is allowed in the public repository; account IDs, real
-  domains and remote bindings wait for DEC-006.
+  domains and remote bindings wait for the DEC-006 PRIVATE repository switch
+  before Batch 00b.
 - The separate `dottask` project is permanently independent ([DEC-005](DECISIONS.md));
   do not migrate, reuse or connect `dottask` data.
 

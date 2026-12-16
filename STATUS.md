@@ -5,32 +5,44 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: agy-task-001-worker
-Independent-Reviewer: opus-5-5-r3-reviewer
+Primary-Worker: agy-task-018-worker
+Independent-Reviewer: agy-research-r3-arch-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-TASK-001 (toolchain and workspace scaffold, `RUN-20261216T180808Z-b0afd5fa`, R3)
-and TASK-016 (root `CODEMAP.md`, as-built `ARCHITECTURE.md` sync, and cross-spec
-UML/Mermaid diagrams, `RUN-20261216T184537Z-5d15e357`, R2) both finished `PASS`
-in worktree `~/Projects/.worktrees/dotteam/task-001` with independent Claude
-Opus 5.5 (`high`) approval (`VERDICT: APPROVE`). `DEC-008` is `Accepted`,
-`project-check --full .` now prints `VERIFIED (4/4 checks passed)`, `codemap
---root . --check` passes (25 tracked members; 22/22 eligible files), and local
-`/api/health` plus `390x844`/`1440x900` placeholder shell renders are recorded
-in `docs/evidence/task-001/`. `AC-19` remains `Proposed` overall until remaining
-Batch 00a/00b spike tasks complete; `ARCHITECTURE.md` threats and
-`OBSERVABILITY.md` runbook entries are confirmed unchanged.
+Pure pre-development specification and A1a design-token repository (`TASK-018`,
+`RUN-20261216T204146Z-bd8330e9`, R3) finished `PASS` on the working tree with
+independent R3 approval (`agy-research-r3-arch-reviewer`, `VERDICT: APPROVE`):
+all 25 premature root-level `TASK-001` scaffold/evidence files and remaining
+empty directories were removed so root holds only the 11 `dotfiles` `.md`
+contracts plus `design/`, `docs/`, and `scripts/`; `DEC-007`/`DEC-008` are
+`Superseded` by `DEC-010` (`Accepted`: clean `apps/web/` + `packages/*`
+monorepo layout) and `DEC-011` (`Proposed`: pure pre-dev baseline preserving
+validated candidate toolchain pins); `TASK-019` replaces `TASK-001` at the head
+of Batch 00a and all contracts/specs (`AGENTS.md`, `ARCHITECTURE.md`,
+`CODEMAP.md`, `README.md`, `OBSERVABILITY.md`, `TASKS.md`, `design/refs/README.md`,
+`docs/PRD.md`, `docs/spec/{06,07,09,10,12}`) are reconciled and pass all 8
+deterministic checks with zero dev/build processes running. `AC-19` remains
+`Proposed` overall until Batch 00a/00b spike tasks complete; `ARCHITECTURE.md`
+threats and `OBSERVABILITY.md` runbook entries are confirmed unchanged.
 
 ## Next
 
-1. Owner reviews and approves committing/merging `TASK-001` and `TASK-016` from
-   worktree `task-001` into `main` (recommended as two clean commits so ledger
-   runs stay distinct).
-2. Proceed with `TASK-011` (`UI-01`/`UI-02` static HTML prototypes with
-   `ui-audit check --surface admin` and Playwright renders) and/or `TASK-002`
-   (GitHub Actions CI) + `TASK-003`..`TASK-009` → `TASK-012` (`ADR-0001`).
+Handoff for any device: `git pull`, then `resume-brief`; each task runs in its
+own worktree under `~/Projects/.worktrees/dotteam/<task>` from committed `main`.
+
+1. `TASK-020` (R2, owner present): record owner answers for the open decisions
+   in `docs/spec/09` (role/approval matrix, timezone, finance limits,
+   retention/RPO/RTO, Cloudflare plan and budget) as `DEC-012`+.
+2. `TASK-011` (R3): A1b static HTML prototypes for `UI-01`/`UI-02` with
+   `ui-audit check` and 320–1440 px screenshots in `docs/evidence/`.
+3. `TASK-019` (R3): clean `apps/web/` + `packages/shared/` monorepo scaffold
+   per `DEC-010`, re-verifying `DEC-011` candidate pins; then `TASK-002`..`009`
+   and `TASK-012` (`ADR-0001`).
+4. Deferred, not yet tasks: final logo (owner), OpenAPI contract for
+   `docs/spec/07` after `ADR-0001` (`openapi-spec`), Batch 01–09 task contracts
+   after `ADR-0001` is accepted.
 
 ## Blockers
 
@@ -95,3 +107,31 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `scripts/check-md-links.py` 0 broken links; `project-check --full .` VERIFIED
   (4/4); `ARCHITECTURE.md` synced to TASK-001 as-built scaffold and 9 Mermaid
   UML/flow diagrams verified across `docs/spec/02`, `04`, `05`, `06`.
+- 2026-12-17 TASK-017 (`RUN-20261216T200322Z-b1986382`, R3, `agy-research-r3-reviewer`
+  `google/gemini-4-execution` `high` `VERDICT: APPROVE`): removed all 13 empty
+  `.gitkeep` placeholders and 12 empty skeleton folders while preserving the
+  committed `TASK-001` scaffold; `codemap --root . --check` PASS (25 tracked
+  members, 22/22 eligible files); `scripts/check-md-links.py` (365 relative
+  links, 0 broken) + `python3 -O ... --self-test` PASS (10 negative cases);
+  `ai-memory-check .` OK (48 files, 365 links); `contrast-check.py` + `--self-test`
+  PASS (33/84/10, 34/34); `ai-policy-lint --task-contracts` exit 0;
+  `git diff --check` on `*.md` exit 0; `security-check .` exit 0;
+  `delivery-ledger --repo . verify` VERIFIED. Prior interrupted run
+  `RUN-20261216T195447Z-51eeb9a0` closed `BLOCKED` when `project-check` was
+  halted per owner pure-docs instruction.
+- 2026-12-17 TASK-018 (`RUN-20261216T204146Z-bd8330e9`, R3,
+  `agy-research-r3-arch-reviewer` `google/gemini-4-execution` `high`
+  `VERDICT: APPROVE`): removed all 25 premature root-level `TASK-001`
+  scaffold/evidence files and remaining empty directories; superseded
+  `DEC-007`/`DEC-008` with `DEC-010` (`Accepted`, `apps/web/` + `packages/*`
+  monorepo) and `DEC-011` (`Proposed`, pure pre-dev + candidate toolchain pins);
+  queued `TASK-019` and reconciled all contracts and specs; `codemap --root . --check`
+  PASS (4 tracked members, 2/2 eligible files); `scripts/check-md-links.py`
+  (349 relative links, 0 broken) + `python3 -B -O ... --self-test` PASS;
+  `ai-memory-check .` OK (47 files, 349 links); `contrast-check.py` + `--self-test`
+  PASS (33/84/10, 34/34); `ai-policy-lint --task-contracts` exit 0;
+  `git diff --check` on `*.md` exit 0; `security-check .` exit 0;
+  `delivery-ledger --repo . verify` VERIFIED. Prior runs
+  `RUN-20261216T203244Z-443d1a76` and `RUN-20261216T203649Z-d7ca8b7c` closed
+  `BLOCKED` to expand accepted dirty boundaries cleanly for
+  `design/refs/README.md` and `docs/spec/{07,10,12}`.

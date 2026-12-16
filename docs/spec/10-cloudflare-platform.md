@@ -1,6 +1,6 @@
 # 10 — Cloudflare Platform Architecture
 
-[Back to PRD](../PRD.md)
+[Back to index](../PRD.md)
 
 ## Decision and boundaries
 
@@ -35,7 +35,7 @@ Candidate bindings: DB (D1), FILES (R2), ASSETS (static); JOBS (Queues), EMAIL (
 
 ## Identity and communication dependencies
 
-Better Auth is a library candidate hosted inside the Worker, not a required external auth SaaS. Its [Cloudflare guide](https://better-auth.com/docs/guides/cloudflare) documents Worker compatibility, client IP handling and the incompatibility of KV with its secondary-storage contract; its [D1 support announcement](https://better-auth.com/blog/1-5) documents a native D1 path. Choose one supported auth database/migration integration after the spike; the proposed default is the Drizzle adapter so `drizzle/` remains the single migration source. Pin a version at or above the security floor maintained in the owned `better-auth-security` skill, create the auth instance per request from the Worker environment, measure password-hash CPU time against the Workers CPU limit of the chosen plan, and choose rate-limit storage explicitly (D1, a Workers rate-limiting binding or a Durable Object) because per-isolate memory does not hold across requests. Do not assume every plugin works with D1 or enable an interactive-transaction option without support. Keep membership, permission revocation and session validation authoritative; cookie caching must not preserve removed access. An external Redis service is not the default workaround.
+Better Auth is a library candidate hosted inside the Worker, not a required external auth SaaS. Its [Cloudflare guide](https://better-auth.com/docs/guides/cloudflare) documents Worker compatibility, client IP handling and the incompatibility of KV with its secondary-storage contract; its [D1 support announcement](https://better-auth.com/blog/1-5) documents a native D1 path. Choose one supported auth database/migration integration after the spike; the proposed default is the Drizzle adapter so `apps/web/drizzle/` remains the single migration source. Pin a version at or above the security floor maintained in the owned `better-auth-security` skill, create the auth instance per request from the Worker environment, measure password-hash CPU time against the Workers CPU limit of the chosen plan, and choose rate-limit storage explicitly (D1, a Workers rate-limiting binding or a Durable Object) because per-isolate memory does not hold across requests. Do not assume every plugin works with D1 or enable an interactive-transaction option without support. Keep membership, permission revocation and session validation authoritative; cookie caching must not preserve removed access. An external Redis service is not the default workaround.
 
 Verify session secrets, secure cookies, trusted origins, CSRF, identity verification, recovery, invite-only activation, MFA/step-up requirements and Cloudflare request-header trust using the actual pinned versions. A selected login/recovery method is a release dependency, not an unimplemented placeholder. Access may add an internal perimeter; it neither replaces app RBAC nor imposes login on the client landing page. Validate CLI/MCP OAuth/audiences and alternate hosts as part of the same design.
 
@@ -114,4 +114,3 @@ The foundation spike uses minimal synthetic records and contract probes: it prov
 - [Workers Observability](https://developers.cloudflare.com/workers/observability/)
 
 D1 limits/batch/replication/Time Travel, static asset routing, R2 bucket locks, queue delivery, Email Service and Better Auth Cloudflare/D1 guidance were checked against primary documentation on 2026-12-15. React/Vite and remote MCP approach were reviewed in the prior documentation pass; general product links remain implementation reading targets. These sources establish documented provider behavior, not a successful DotTeam deployment, chosen plan or library compatibility result. Recheck current plans, runtime and SDK versions during the spike.
-

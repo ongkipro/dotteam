@@ -78,7 +78,7 @@ These reading-order contracts carry forward from the preflight audit without wir
 
 ## Preflight review matrix — evidence still required
 
-Reconciled from `origin/design/preflight` (`dc017a0`) onto `main` (`4aa794a`) without wireframe SVGs. Flow-diagram updates to `docs/spec/04-screen-inventory.md` (separating publication from link access and clarifying milestone verification) remain staged on `origin/design/preflight` for TASK-011, which owns `docs/spec/04-screen-inventory.md` in `Allowed Paths`. No new product scope or approved screen design is implied.
+Reconciled from `origin/design/preflight` (`dc017a0`) onto `main` (`4aa794a`) without wireframe SVGs. Flow-diagram updates to `docs/spec/04-screen-inventory.md` (separating publication from link access and clarifying milestone verification) were deferred out of TASK-010 and reconciled onto `main` in TASK-016 (`85b69c4`); TASK-011 retains `docs/spec/04-screen-inventory.md` in `Allowed Paths` only for A1b prototype contract refinements. No new product scope or approved screen design is implied.
 
 | Surface | What to demonstrate in the next original prototype | Review rejection condition |
 |---|---|---|
@@ -104,6 +104,6 @@ TASK-011 produces separate, inspectable static HTML screen prototypes under `des
 | A2–A4 | UI-03–10 references, interactive flow and appropriate visual evidence | Future design groups |
 | AI Studio export | Separate prototype export, provenance, route/screen mapping and review | Not present in audited main |
 
-Before approving a reference, record its screen ID, source URL/title, inspection date, exact pattern, original design adaptation, viewport, fixture, owner decision, and license/reuse constraints if an image is stored. Candidate study notes are not approved production references. Store approved screen assets in their subgroup directory after review; do not rename or overwrite a previously approved artifact without a reason. Record actual validation in [docs/evidence](../../docs/evidence/), not here. Never mark a screenshot, source link or AI-generated mockup as proof of an implemented feature.
+Before approving a reference, record its screen ID, source URL/title, inspection date, exact pattern, original design adaptation, viewport, fixture, owner decision, and license/reuse constraints if an image is stored. Candidate study notes are not approved production references. Store approved screen assets in their subgroup directory after review; do not rename or overwrite a previously approved artifact without a reason. Record actual validation in `docs/evidence/` (created on the first executed visual or runtime artifact in `TASK-011` / `TASK-019`), not here. Never mark a screenshot, source link or AI-generated mockup as proof of an implemented feature.
 
 See the [repository/UI flow audit](../../docs/research/2026-12-15-ui-ux-flow-audit.md) for scope and limitations.

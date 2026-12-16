@@ -1,7 +1,7 @@
 # Architecture — dotteam
 
 Updated: 2026-12-17
-Expected stack: React + Vite UI, Hono on Cloudflare Workers, D1 + Drizzle, private R2 (DEC-003, Proposed; local toolchain pinned in DEC-008, Accepted)
+Expected stack: React + Vite UI, Hono on Cloudflare Workers, D1 + Drizzle, private R2 (DEC-003, Proposed; clean `apps/web` + `packages/*` monorepo boundary in DEC-010, Accepted; candidate toolchain pins in DEC-011, Proposed)
 
 This file records the system **as built**. The proposed design lives in
 [`docs/spec/06-architecture-data.md`](docs/spec/06-architecture-data.md) and
@@ -21,14 +21,13 @@ spec is reconciled or superseded through `DECISIONS.md`.
 
 ## Current system
 
-Local foundation scaffold only (`TASK-001`, verified in [docs/evidence/task-001/verification.md](docs/evidence/task-001/verification.md)):
+Pre-development specification and design-token repository only (`TASK-018` removed the premature root-level `TASK-001` scaffold so the repository stays pure documentation until the monorepo scaffold lands in `TASK-019`):
 
-- **Worker (`worker/index.ts`)**: Hono application exported as `ExportedHandler<Env>` serving `GET /api/health` (`200` JSON + `Cache-Control: no-store`), `404` JSON on unknown `/api/*` paths, and `ASSETS.fetch` fallback for non-API requests.
-- **Client shell (`index.html`, `src/app/`)**: minimal white React 19 + Vite 8 placeholder shell displaying the product name (`DotTeam`) only, verified at `390x844` and `1440x900` without overflow or console errors.
-- **Shared workspace (`packages/shared/`)**: `@dotteam/shared` exporting unbuilt TypeScript constants and the `/api/health` contract.
-- **Local bindings & test harness (`wrangler.jsonc`, `vitest.config.ts`)**: synthetic local `DB` (D1, `migrations_dir: "drizzle"`), `FILES` (R2), and `ASSETS` bindings (`nodejs_compat`, `compatibility_date: "2026-12-01"`, no `account_id`, routes, or secrets), exercised by Vitest projects `unit` (Node) and `integration` (`@cloudflare/vitest-plugin` `workerd` runtime with config-defined `APP_ENV: "test"`).
+- **Governance contracts (repository root)**: `AGENTS.md`, `PRD.md`, `TASKS.md`, `STATUS.md`, `DECISIONS.md`, `RELEASE.md`, `OBSERVABILITY.md`, `BUILD-LOG.md`, `ARCHITECTURE.md`, `CODEMAP.md`, `README.md`, and `.delivery/` ledger evidence.
+- **Canonical specifications (`docs/`)**: `docs/PRD.md`, normative specs `docs/spec/01`–`12`, research notes (`docs/research/`), and archived task contracts (`docs/archive/`).
+- **Design reference baseline & deterministic validators (`design/refs/`, `scripts/`)**: SVG-free A1a reference notes, owner decision record (`design/refs/a1a-review.md`), `design/refs/contrast-check.py` (33 tokens, 84 contrast pairs, 34 negative self-tests), and `scripts/check-md-links.py` (relative link, `#heading` anchor, root-confinement, and hygiene checks).
 
-No product features, authentication, database tables/migrations, R2 upload flows, CLI/MCP adapters, CI workflows, or hosted Cloudflare deployments exist yet (`src/db/`, `src/lib/`, `src/components/ui/`, `packages/cli/`, `drizzle/`, `public/`, `.github/workflows/` remain reserved skeletons).
+No application code, workspace manifests, `node_modules`, runtime bindings, authentication, database tables/migrations, R2 upload flows, CLI/MCP adapters, CI workflows, or hosted Cloudflare deployments exist on disk yet. Planned monorepo directories (`apps/web/`, `packages/shared/`, `packages/cli/`, `.github/workflows/`, `docs/evidence/`, `docs/adr/`) are created only when their owning tasks (`TASK-019`, `TASK-002`..`015`) land per `DEC-010`.
 
 ## Boundaries
 
@@ -54,8 +53,7 @@ TASK-004, TASK-006, TASK-007 and TASK-009).
 
 ## Data
 
-No schema, migrations or hosted store exist yet; local synthetic `DB` (D1) and
-`FILES` (R2) bindings exist in `wrangler.jsonc` for local runtime tests only.
+No schema, migrations, runtime bindings or hosted store exist on disk yet (synthetic local `DB` D1 and `FILES` R2 bindings land in `apps/web/wrangler.jsonc` during `TASK-019`).
 Planned invariants (scoped constraints, integer minor-unit money, versioned
 mutations, append-only audit and publications) are in `docs/spec/06` §Logical
 data model.
@@ -68,4 +66,4 @@ file exists yet.
 
 ## Verification
 
-`heavy-run --lock dotteam-env -- project-check --full .` (`VERIFIED` on `TASK-001`: `typecheck`, `lint`, `test` across `unit` and `integration`, and `build`), `codemap --root . --check`, and `python3 scripts/check-md-links.py`.
+Active pre-development gates: `codemap --root . --check`, `python3 -B scripts/check-md-links.py`, `python3 -B -O scripts/check-md-links.py --self-test`, `python3 -B design/refs/contrast-check.py --self-test`, `ai-memory-check .`, `ai-policy-lint --task-contracts TASKS.md docs/archive/*.md`, and `delivery-ledger --repo . verify`. Workspace build and test gating (`heavy-run --lock dotteam-env -- project-check --full .`) activates in `TASK-019`.

@@ -271,4 +271,3 @@ Source copy uses consistent English technical terms; localization is explicit, n
 ## Visual QA
 
 At minimum test 360/390/430, 768/1024, 1280/1440/1920 widths, portrait/landscape tablet, text resizing at 200%, keyboard navigation, long text, empty and large lists, loading/error/offline, reduced motion, contrast and no page overflow. Also check reflow at 320 CSS pixels (for example 1280px at 400% zoom), with documented exceptions only for genuinely two-dimensional content and an accessible alternative where specified ([WCAG reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)). Sticky headers, bottom bars and sheets must not hide focused controls ([focus visibility guidance](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)). Use real devices where available; record browser/viewport/fixture and untested conditions. Every screen review compares against tokens and benchmark goals, not arbitrary screenshot similarity.
-

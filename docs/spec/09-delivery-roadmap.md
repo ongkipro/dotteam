@@ -57,12 +57,12 @@ Then test the unhappy path: concurrent task edit, rejected review, reopened mile
 
 | Decision | Proposed default / validation |
 |---|---|
-| Stack/runtime/hosting | Cloudflare-native confirmed; React/Vite/Hono, D1/Drizzle recommended; compatibility and cost spike, then ADR |
+| Stack/runtime/hosting | Cloudflare-native confirmed ([DEC-002](../../DECISIONS.md)); clean `apps/web` + `packages/*` monorepo boundary accepted ([DEC-010](../../DECISIONS.md)); candidate toolchain versions recorded ([DEC-011](../../DECISIONS.md)) for `TASK-019`; React/Vite/Hono + D1/Drizzle + R2 proposed ([DEC-003](../../DECISIONS.md)) pending Batch 00a spike and `ADR-0001` (`TASK-012`) |
 | Auth | Invite-only; evaluate provider and remote MCP auth support |
-| Brand | White-first confirmed; Apple-inspired design review plus existing benchmark matrix; indigo/module accents proposed; confirm visual identity/logo |
+| Brand | White-first, primary indigo `#4F46E5`, English UI (`id-ID`-ready) and 3-tier shell accepted ([DEC-009](../../DECISIONS.md)); confirm final visual identity/logo and rendered screens |
 | Role granularity | Scoped RBAC/resource grants, separate approval; validate real team responsibilities |
 | Progress | Weighted milestones, default binary verification; validate non-finite project reporting |
-| Data/privacy | Public repo contains specs only; determine deployment privacy, retention, backups and client disclosure |
+| Data/privacy | Public repo holds synthetic specs and local Batch 00a spike only ([DEC-006](../../DECISIONS.md)); determine deployment privacy, retention, backups and client disclosure before Batch 00b/live data |
 | Client publish cadence | Manager-controlled publication; optional reminders; define SLA per project |
 | Finance scope | Operational cash/budget records; determine currencies, approval limits, reporting basis |
 | Workflow engine | Start linear template + approval, expand graph/conditions after validation |
@@ -75,13 +75,13 @@ Then test the unhappy path: concurrent task edit, rejected review, reopened mile
 
 ### Decision ownership and trigger
 
-Confirmed constraints do not need repeated approval: private multi-user/team scope, white responsive experiences, no-login read-only client journey, Cloudflare hosting, API/CLI/MCP integration, benchmark combination and docs/ location. Library versions, color values, protocol versions and cost estimates remain proposals until verified. Routine implementation decisions inside these constraints can be recorded in an ADR and carried forward; escalate only a material change in scope, cost, risk or user experience.
+Confirmed constraints do not need repeated approval: private multi-user/team scope, white responsive experiences, no-login read-only client journey, Cloudflare hosting, API/CLI/MCP integration, benchmark combination and docs/ location. Unverified runtime/application library versions, protocol versions and cost estimates remain proposals until verified (distinct from accepted [DEC-009](../../DECISIONS.md) A1a color tokens and [DEC-010](../../DECISIONS.md) workspace layout; candidate toolchain pins in [DEC-011](../../DECISIONS.md) bind once re-verified in `TASK-019`). Routine implementation decisions inside these constraints can be recorded in an ADR and carried forward; escalate only a material change in scope, cost, risk or user experience.
 
 | Decision needing evidence | Accountable role | Latest decision point | Required record |
 |---|---|---|---|
 | Auth/runtime/SDK and MCP compatibility | Technical owner | Batch 00, before real access | Tested versions, Workers behavior, token/role revocation and supported client matrix |
 | Role/grant and approval separation | Product owner + technical owner | Before first shared project | Action/resource matrix, minimum roles and offboarding behavior |
-| UI locale, brand accent and density | Product owner + design owner | First design subgroup | Coherent source copy/locale, tokens, real-state screen evidence; English technical identifiers |
+| UI locale, brand accent and density | Product owner + design owner | First design subgroup | Locale (`en`, `id-ID`-ready), accent (`#4F46E5`) and tokens accepted in [DEC-009](../../DECISIONS.md); rendered density and real-state screen evidence due in TASK-011 |
 | Working timezone and date-only semantics | Product owner + technical owner | Before due dates or recurring jobs | Organization/user timezone rules; Asia/Jakarta is a candidate default, not server-time inference |
 | Client access and publication cadence | Project owner | Before sharing a project | Allowed fields/assets, publisher, expiry, stale-update policy and optional approval identity |
 | Baseline/health definitions | Project owner | Before reporting progress | Agreed milestones, criteria, weights, scope-change and override rules |
@@ -98,4 +98,3 @@ This package captures the conversation's combined product brief, not a backlog o
 ## Proposed next work
 
 Review Batch 00 and A1 screen direction with realistic synthetic fixtures. Then implement and validate one small end-to-end communication flow. Expand only after the team can use it with confidence.
-

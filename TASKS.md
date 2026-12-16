@@ -42,14 +42,60 @@ No task is in progress.
 
 ## Pending
 
+**Pre-implementation owner gate.** Records the business decisions in
+`docs/spec/09` §Open decisions that agents must not invent. Runs only with the
+owner present; it does not block Batch 00a, which uses synthetic spike tables.
+
+### TASK-020: Owner decision record for pre-implementation open decisions
+- **Requirement:** AC-01 (constraints: AC-02, AC-12, AC-15, AC-20, `docs/spec/09` §Open decisions before implementation)
+- **Risk Level:** R2 (more than three documentation files)
+- **Job:** documentation
+- **Capability:** `adr-record` (decision rows), `admin-product-ux` (role and approval matrix)
+- **Execution Class:** judgment
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `DECISIONS.md`, `docs/spec/02-feature-specification.md`, `docs/spec/08-security-quality.md`, `docs/spec/09-delivery-roadmap.md`, `docs/spec/10-cloudflare-platform.md`, `docs/spec/12-acceptance-and-traceability.md`
+- **Protected Paths:** None
+- **Canonical Contract Owners:** `product.decisions`
+- **Accepted Invariants:** Every value comes from an explicit owner answer, never from an agent default; decisions in scope are the role/grant and approval-separation matrix, working timezone and date-only semantics, finance currency/approval limits/reporting basis, retention/export/RPO/RTO, and Cloudflare plan with monthly budget ceiling; each answer becomes a new `DEC-012`+ row dated with "Owner decision" evidence; resolved rows in `docs/spec/09` link their DEC ID; unanswered items stay Open with owner and decision point; no paid resource is provisioned.
+- **Depends On:** None
+- **Regression Checks:** `md-links`, `task-contracts`
+- **Done when:** Each answered decision has a `DECISIONS.md` row, `docs/spec/09` reflects resolved and still-open items, and both checks pass.
+- **Verification:** `python3 -B scripts/check-md-links.py && ai-policy-lint --task-contracts TASKS.md docs/archive/*.md`
+- **Reopen Conditions:** The owner changes an answer, or a Batch 00a spike result contradicts a recorded decision.
+- **Rollback/Migration State:** Not applicable
+- **Non-Scope:** Implementing roles, finance or retention; provisioning Cloudflare resources; `ADR-0001` (`TASK-012`)
+- **Escalation Conditions:** The owner is unavailable (leave items Open and note it in `STATUS.md`), or an answer conflicts with an accepted DEC.
+
 **Batch 00a — local foundation spike.** Proves on the local Workers runtime the
 mechanics every later batch depends on. Synthetic data only; no Cloudflare
 account resources and no deploy. Mapping of `docs/spec/10` §Batch 00 steps:
-1 → TASK-001, TASK-002; 2 → TASK-004 (PWA caching deferred to Batch 01);
+1 → TASK-019, TASK-002; 2 → TASK-004 (PWA caching deferred to Batch 01);
 3 → TASK-007, TASK-008; 4 → TASK-005, TASK-006 (money allocation concurrency
 deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 6 → TASK-014 (local stdio MCP and delayed-job reauthorization deferred to Batch
 05); 7 → TASK-002 locally, TASK-013 and TASK-015 hosted; 8 → TASK-012.
+
+### TASK-019: Workspace monorepo and apps/web toolchain scaffold
+- **Requirement:** AC-19 (constraints: DEC-003, DEC-010, DEC-011)
+- **Risk Level:** R3 (`apps/web/wrangler.jsonc` floor)
+- **Job:** implementation
+- **Capability:** `workers-best-practices`, `wrangler`, `ui-validation` (placeholder render only)
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.gitignore`, `apps/web/**`, `packages/shared/**`, `docs/evidence/**`, `AGENTS.md`, `README.md`, `ARCHITECTURE.md`, `CODEMAP.md`, `DECISIONS.md`
+- **Protected Paths:** `apps/web/wrangler.jsonc`
+- **Canonical Contract Owners:** `platform.toolchain`, `platform.worker-config`
+- **Accepted Invariants:** Clean monorepo boundary per `DEC-010`: repository root adds only `package.json` (thin workspace script runner pinning Node LTS `engines` and `pnpm` `packageManager`, with `"test": "pnpm --dir apps/web exec vitest run"` so `--project unit|integration` forwards cleanly from root), `pnpm-workspace.yaml` (`apps/*`, `packages/*`), and `pnpm-lock.yaml` — zero Vite, Vitest, Wrangler, TypeScript, ESLint, Drizzle or HTML config files at repository root; `apps/web/` encapsulates `package.json`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `tsconfig*.json`, `index.html`, `.dev.vars.example`, `wrangler.jsonc` (`compatibility_date` pinned, `nodejs_compat`, synthetic local `DB` D1 with `migrations_dir: "drizzle"` and `FILES` R2 bindings, no account ID or route), generated `worker-configuration.d.ts` (`--strict-vars=false`), `worker/index.ts` (default export only, `/api/health` + JSON `404` on unknown `/api/*` + `ASSETS` fallback), `src/app/` placeholder shell, and `tests/{unit,integration}`; Vitest defines projects `unit` (Node) and `integration` (`@cloudflare/vitest-plugin` `workerd` with config-defined test bindings so CI needs no `.dev.vars`); `packages/shared` exports unbuilt TypeScript source; candidate toolchain pins in `DEC-011` are re-verified and promoted to `Accepted` on `PASS`.
+- **Depends On:** None
+- **Regression Checks:** `project-check`, `api-health-test`, `codemap-check`
+- **Runtime Evidence:** Local dev server renders the placeholder shell at 390 px and 1440 px without console errors; `/api/health` answers from the Worker; artifacts stored in `docs/evidence/task-019/`.
+- **Visual Contract:** Placeholder shell only: white page, product name (`DotTeam`), no designed components; rejected if it implies finished screens or places web/Worker config files at the repository root.
+- **Done when:** `pnpm install --frozen-lockfile` succeeds, `heavy-run --lock dotteam-env -- project-check --full .` prints `VERIFIED` (running typecheck, lint, `unit` + `workerd` `integration` tests including `/api/health`, and build), and `codemap --root . --check` exits 0.
+- **Verification:** `heavy-run --lock dotteam-env -- project-check --full . && codemap --root . --check`
+- **Reopen Conditions:** A later task cannot run its tests without changing the toolchain configuration, or any web/Worker config file spills into the repository root.
+- **Rollback/Migration State:** Not applicable (new files only)
+- **Non-Scope:** Auth, schema, designed UI, CI workflow, any deploy
+- **Escalation Conditions:** The candidate plugin and runtime combination in `DEC-011` fails to build after one repair attempt; record the conflict and stop.
 
 ### TASK-002: CI baseline on GitHub Actions
 - **Requirement:** AC-19 (constraints: `docs/spec/08` §Cloudflare-specific security gates and §Delivery discipline)
@@ -58,11 +104,11 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Capability:** `github-actions`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `.github/workflows/**`
+- **Allowed Paths:** `.github/workflows/**`, `CODEMAP.md`
 - **Protected Paths:** `.github/workflows/**`
 - **Canonical Contract Owners:** `delivery.ci`
 - **Accepted Invariants:** Actions pinned by full commit SHA; `permissions: contents: read`; steps run the same `typecheck`, `lint`, `test`, `build` scripts as `package.json`; no secrets, Cloudflare tokens or deploy steps; pull requests from forks get no bindings.
-- **Depends On:** TASK-001
+- **Depends On:** TASK-019
 - **Regression Checks:** `actionlint`
 - **Done when:** In-run: `actionlint` passes and the workflow's script names match `package.json`. After the owner-approved commit: `ci-local` passes for that commit, or after an owner-approved push `gh run watch --exit-status` exits 0.
 - **Verification:** `actionlint .github/workflows/*.yml`
@@ -78,11 +124,11 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Capability:** `testing-engineering`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `packages/shared/**`, `src/lib/**`, `tests/unit/**`, `tests/helpers/**`
-- **Protected Paths:** `src/lib/money/**`, `packages/shared/money/**`
+- **Allowed Paths:** `packages/shared/**`, `apps/web/src/lib/**`, `apps/web/tests/unit/**`, `apps/web/tests/helpers/**`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/src/lib/money/**`, `packages/shared/money/**`
 - **Canonical Contract Owners:** `domain.progress`, `domain.task-status`, `domain.money`
 - **Accepted Invariants:** Pure functions only. Weighted progress gives v1 = 50 %, v2 = 40 %, zero denominator = Unknown; task transitions follow `docs/spec/02` with Blocked orthogonal to status; money is integer minor units with explicit currency and the fixture net cash movement is IDR 5,000,000, never labelled profit; fixtures use synthetic names and no real email, token or bank data.
-- **Depends On:** TASK-001
+- **Depends On:** TASK-019
 - **Regression Checks:** `unit-tests`
 - **Done when:** Unit tests assert every number in `docs/spec/12` §Shared synthetic fixture and every transition rule in `docs/spec/02` §Execution and state.
 - **Verification:** `pnpm test --project unit`
@@ -93,16 +139,16 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 
 ### TASK-004: Worker-first routing and response headers
 - **Requirement:** AC-19 (constraints: AC-08, AC-CJ-01)
-- **Risk Level:** R3 (`wrangler.jsonc` floor)
+- **Risk Level:** R3 (`apps/web/wrangler.jsonc` floor)
 - **Job:** implementation
 - **Capability:** `workers-best-practices`, `application-security`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `wrangler.jsonc`, `worker/**`, `public/**`, `tests/integration/**`, `ARCHITECTURE.md`
-- **Protected Paths:** `wrangler.jsonc`
+- **Allowed Paths:** `apps/web/wrangler.jsonc`, `apps/web/worker/**`, `apps/web/public/**`, `apps/web/tests/integration/**`, `ARCHITECTURE.md`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/wrangler.jsonc`
 - **Canonical Contract Owners:** `platform.routing`, `security.response-headers`
 - **Accepted Invariants:** `/api/*`, `/mcp`, `/mcp/*`, `/.well-known/*`, `/files/*` and `/p/*` reach Worker code before static-asset or SPA fallback, including direct navigation; an unknown `/.well-known/*` path returns 404, never `index.html`; private and unlisted responses send `Cache-Control: private, no-store`; unlisted pages add `X-Robots-Tag: noindex, noarchive` and `Referrer-Policy: no-referrer`; static app responses carry CSP and frame protections; an unknown share token returns a neutral denial without project metadata.
-- **Depends On:** TASK-001
+- **Depends On:** TASK-019
 - **Regression Checks:** `routing-tests`
 - **Done when:** Integration tests issue direct GET requests for each route class (including `/.well-known/oauth-protected-resource`) and assert handler, status and headers; `ARCHITECTURE.md` lists the implemented boundary and its threat row.
 - **Verification:** `pnpm test --project integration -- routing`
@@ -118,11 +164,11 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Capability:** `cloudflare` (D1), official Drizzle D1 docs
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `drizzle.config.ts`, `drizzle/**`, `src/db/**`, `wrangler.jsonc`, `package.json`, `pnpm-lock.yaml`, `tests/integration/**`, `tests/helpers/**`
-- **Protected Paths:** `drizzle/**`, `wrangler.jsonc`
+- **Allowed Paths:** `apps/web/drizzle.config.ts`, `apps/web/drizzle/**`, `apps/web/src/db/**`, `apps/web/wrangler.jsonc`, `apps/web/package.json`, `package.json`, `pnpm-lock.yaml`, `apps/web/tests/integration/**`, `apps/web/tests/helpers/**`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/drizzle/**`, `apps/web/wrangler.jsonc`
 - **Canonical Contract Owners:** `data.schema`, `data.migrations`
-- **Accepted Invariants:** Spike tables only (`spike_actor`, `spike_task` with `version` and `last_mutation_id`, `mutation_receipt`, `audit_event`, `outbox_event`); no `user`, `session`, `account` or `organization` table, which Better Auth's schema owns in TASK-007; one Drizzle migration source in `drizzle/`; a chunking helper keeps every statement within D1's 100 bound-parameter limit.
-- **Depends On:** TASK-001
+- **Accepted Invariants:** Spike tables only (`spike_actor`, `spike_task` with `version` and `last_mutation_id`, `mutation_receipt`, `audit_event`, `outbox_event`); no `user`, `session`, `account` or `organization` table, which Better Auth's schema owns in TASK-007; one Drizzle migration source in `apps/web/drizzle/`; a chunking helper keeps every statement within D1's 100 bound-parameter limit.
+- **Depends On:** TASK-019
 - **Regression Checks:** `d1-schema-tests`
 - **Done when:** Migrations apply to the local D1 database from scratch; a test inserts and reads 250 ids through the chunking helper.
 - **Verification:** `pnpm test --project integration -- d1-schema`
@@ -138,8 +184,8 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Capability:** `cloudflare` (D1), `testing-engineering`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `src/db/**`, `src/lib/**`, `packages/shared/**`, `tests/integration/**`, `tests/helpers/**`, `ARCHITECTURE.md`
-- **Protected Paths:** `src/db/**`
+- **Allowed Paths:** `apps/web/src/db/**`, `apps/web/src/lib/**`, `packages/shared/**`, `apps/web/tests/integration/**`, `apps/web/tests/helpers/**`, `ARCHITECTURE.md`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/src/db/**`
 - **Canonical Contract Owners:** `data.mutation-guard`, `integration.idempotency`
 - **Accepted Invariants:** One `batch()` per mutation. The conditional `UPDATE` stamps a per-request `last_mutation_id` (`WHERE id = ? AND version = ? AND` actor still active); audit, receipt and outbox inserts are `INSERT … SELECT … WHERE EXISTS (row with that last_mutation_id)`, so a zero-row update (stale version, revoked actor, wrong scope) writes none of them, including when a concurrent writer already advanced `version`. The same idempotency key and payload digest returns the stored receipt; a different payload returns `IDEMPOTENCY_CONFLICT`.
 - **Depends On:** TASK-005
@@ -158,10 +204,10 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Capability:** `better-auth-security`, then `application-security` review
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `worker/**`, `src/lib/**`, `src/db/**`, `drizzle/**`, `drizzle.config.ts`, `package.json`, `pnpm-lock.yaml`, `wrangler.jsonc`, `worker-configuration.d.ts`, `vitest.config.ts`, `.dev.vars.example`, `packages/shared/**`, `tests/integration/**`, `ARCHITECTURE.md`, `DECISIONS.md`
-- **Protected Paths:** `worker/**`, `drizzle/**`, `wrangler.jsonc`
+- **Allowed Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `apps/web/drizzle.config.ts`, `apps/web/package.json`, `package.json`, `pnpm-lock.yaml`, `apps/web/wrangler.jsonc`, `apps/web/worker-configuration.d.ts`, `apps/web/vitest.config.ts`, `apps/web/.dev.vars.example`, `packages/shared/**`, `apps/web/tests/integration/**`, `ARCHITECTURE.md`, `DECISIONS.md`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/worker/**`, `apps/web/drizzle/**`, `apps/web/wrangler.jsonc`
 - **Canonical Contract Owners:** `identity.session`, `identity.membership`
-- **Accepted Invariants:** `better-auth` pinned at or above the floor named in the `better-auth-security` skill, using the Drizzle adapter (SQLite) so `drizzle/` stays the single migration source; the auth instance is created per request from `env`; no public sign-up or organization creation route; a controlled bootstrap creates the first owner; suspending a member makes the very next request fail with an otherwise valid cookie; membership and revocation are read from D1, never KV; secrets come from `.dev.vars` locally and test bindings in CI; sign-in CPU time is measured on the local runtime and rate-limit storage is chosen (D1 table, Workers rate-limiting binding or Durable Object) and recorded in DEC-004.
+- **Accepted Invariants:** `better-auth` pinned at or above the floor named in the `better-auth-security` skill, using the Drizzle adapter (SQLite) so `apps/web/drizzle/` stays the single migration source; the auth instance is created per request from `env`; no public sign-up or organization creation route; a controlled bootstrap creates the first owner; suspending a member makes the very next request fail with an otherwise valid cookie; membership and revocation are read from D1, never KV; secrets come from `apps/web/.dev.vars` locally and test bindings in CI; sign-in CPU time is measured on the local runtime and rate-limit storage is chosen (D1 table, Workers rate-limiting binding or Durable Object) and recorded in DEC-004.
 - **Depends On:** TASK-004, TASK-005
 - **Regression Checks:** `auth-tests`
 - **Done when:** Integration tests prove bootstrap, sign-in, suspension followed by a denied request, and absence of any public activation route; DEC-004 records the version, adapter, measured CPU time and rate-limit storage.
@@ -178,8 +224,8 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Capability:** `better-auth-security`, `cloudflare-email-service` (availability check only), then `application-security` review
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `worker/**`, `src/lib/**`, `src/db/**`, `drizzle/**`, `packages/shared/**`, `tests/integration/**`, `DECISIONS.md`, `docs/spec/08-security-quality.md`
-- **Protected Paths:** `worker/**`, `drizzle/**`
+- **Allowed Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `packages/shared/**`, `apps/web/tests/integration/**`, `DECISIONS.md`, `docs/spec/08-security-quality.md`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/worker/**`, `apps/web/drizzle/**`
 - **Canonical Contract Owners:** `identity.invitation`, `identity.recovery`
 - **Accepted Invariants:** Invitations are random, single-use, stored hashed, expiring and revocable; acceptance cannot raise the role granted by the inviter; expired, revoked and reused tokens fail without revealing whether an account exists; a manual invitation hand-off works without email; the recovery method is chosen and documented without weakening invite-only access.
 - **Depends On:** TASK-007
@@ -198,8 +244,8 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Capability:** `cloudflare` (R2), `application-security`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `worker/**`, `src/lib/**`, `src/db/**`, `drizzle/**`, `tests/integration/**`, `ARCHITECTURE.md`
-- **Protected Paths:** `drizzle/**`
+- **Allowed Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `apps/web/tests/integration/**`, `ARCHITECTURE.md`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/drizzle/**`
 - **Canonical Contract Owners:** `files.upload`, `files.download`
 - **Accepted Invariants:** Upload is reserved in D1, streamed (no full buffering) into an immutable private object revision with a byte cap enforced while streaming, a magic-byte check on the first chunk and a streamed SHA-256, and attached only after validation; rejected or interrupted uploads never become attachments; downloads go through an authorizing Worker route that checks the caller and the allowed revision; replacing an attachment never changes a pinned revision; delete tombstones the reference before any purge; no public bucket.
 - **Depends On:** TASK-004, TASK-007
@@ -218,7 +264,7 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Capability:** `admin-dashboard`, `design-taste` critique, `ui-validation`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `design/refs/a1/**`, `docs/evidence/**`, `docs/spec/04-screen-inventory.md`
+- **Allowed Paths:** `design/refs/a1/**`, `docs/evidence/**`, `docs/spec/04-screen-inventory.md`, `CODEMAP.md`
 - **Protected Paths:** None
 - **Canonical Contract Owners:** `design.screens.overview`, `design.screens.project-directory`
 - **Accepted Invariants:** Static HTML prototypes use only TASK-010 tokens and synthetic long-content, empty, unknown, stale, partial-failure and no-access fixtures; owner and member overviews answer different questions; no layout overflow at any tested width.
@@ -240,21 +286,22 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Capability:** `adr-record`
 - **Execution Class:** judgment
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `docs/adr/**`, `DECISIONS.md`, `ARCHITECTURE.md`, `docs/spec/06-architecture-data.md`, `docs/spec/10-cloudflare-platform.md`, `docs/spec/12-acceptance-and-traceability.md`, `docs/evidence/**`
+- **Allowed Paths:** `docs/adr/**`, `DECISIONS.md`, `ARCHITECTURE.md`, `CODEMAP.md`, `docs/spec/06-architecture-data.md`, `docs/spec/10-cloudflare-platform.md`, `docs/spec/12-acceptance-and-traceability.md`, `docs/evidence/**`
 - **Protected Paths:** None
 - **Canonical Contract Owners:** `architecture.runtime-decision`
-- **Accepted Invariants:** The ADR cites executed evidence and pinned versions from TASK-001 to TASK-009; unproven items stay Proposed or are listed as Deferred with their batch; `ARCHITECTURE.md` describes only what exists.
-- **Depends On:** TASK-002, TASK-003, TASK-006, TASK-008, TASK-009
+- **Accepted Invariants:** The ADR cites executed evidence and pinned versions from TASK-019 and TASK-002 to TASK-009; unproven items stay Proposed or are listed as Deferred with their batch; `ARCHITECTURE.md` describes only what exists.
+- **Depends On:** TASK-019, TASK-002, TASK-003, TASK-006, TASK-008, TASK-009
 - **Regression Checks:** `md-links`
 - **Done when:** `docs/adr/ADR-0001-cloudflare-runtime-stack.md` exists, one `ADR-0001` row in `DECISIONS.md` supersedes DEC-003 (and DEC-004 if covered), the spec pack matches the ADR and the owner accepts it.
-- **Verification:** `python3 scripts/check-md-links.py`
+- **Verification:** `python3 -B scripts/check-md-links.py`
 - **Reopen Conditions:** A later batch contradicts a recorded spike result.
 - **Rollback/Migration State:** Not applicable
 - **Non-Scope:** Staging deployment
 - **Escalation Conditions:** A spike result contradicts DEC-002.
 
 **Batch 00b — hosted verification (blocked).** Needs owner approval to provision
-Cloudflare staging resources and deploy, the account plan decision and DEC-006.
+Cloudflare staging resources and deploy, the account plan decision and switching
+the repository to PRIVATE per DEC-006.
 Staging checks use a dedicated smoke script; `RELEASE.md`, `release-check` and
 `production-gate` stay reserved for production.
 
@@ -265,10 +312,10 @@ Staging checks use a dedicated smoke script; `RELEASE.md`, `release-check` and
 - **Capability:** `wrangler`, `github-actions`, `observability-engineering`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `wrangler.jsonc`, `.github/workflows/**`, `scripts/**`, `OBSERVABILITY.md`, `docs/evidence/**`, `STATUS.md`
-- **Protected Paths:** `wrangler.jsonc`, `.github/workflows/**`
+- **Allowed Paths:** `apps/web/wrangler.jsonc`, `.github/workflows/**`, `scripts/**`, `OBSERVABILITY.md`, `docs/evidence/**`, `STATUS.md`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/workflows/**`
 - **Canonical Contract Owners:** `platform.environments`, `delivery.deploy`
-- **Blocked by:** Owner deploy approval, Cloudflare account plan, DEC-006
+- **Blocked by:** Owner deploy approval, Cloudflare account plan, repository switch to PRIVATE (DEC-006)
 - **Accepted Invariants:** Staging has its own Worker, D1, R2 and secrets; synthetic data only; preview and `workers.dev` hosts enforce the same routing and authorization.
 - **Depends On:** TASK-012
 - **Regression Checks:** `staging-smoke`
@@ -280,14 +327,14 @@ Staging checks use a dedicated smoke script; `RELEASE.md`, `release-check` and
 - **Escalation Conditions:** Plan limits or cost exceed the owner-approved budget.
 
 ### TASK-014: Remote MCP authorization (read-only)
-- **Requirement:** AC-INT-09 (constraints: AC-INT-02, DEC-004, DEC-007, `docs/spec/07` §MCP tools and transports)
+- **Requirement:** AC-INT-09 (constraints: AC-INT-02, DEC-004, DEC-010, `docs/spec/07` §MCP tools and transports)
 - **Risk Level:** R3 (auth floor)
 - **Job:** implementation
 - **Capability:** `workers-best-practices`, `better-auth-security`, `application-security`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `worker/**`, `src/lib/**`, `src/db/**`, `drizzle/**`, `packages/shared/**`, `package.json`, `pnpm-lock.yaml`, `tests/integration/**`, `docs/evidence/**`, `DECISIONS.md`, `ARCHITECTURE.md`
-- **Protected Paths:** `worker/**`, `drizzle/**`
+- **Allowed Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `packages/shared/**`, `apps/web/package.json`, `package.json`, `pnpm-lock.yaml`, `apps/web/tests/integration/**`, `docs/evidence/**`, `DECISIONS.md`, `ARCHITECTURE.md`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/worker/**`, `apps/web/drizzle/**`
 - **Canonical Contract Owners:** `integration.mcp`, `identity.oauth`
 - **Blocked by:** TASK-013
 - **Accepted Invariants:** The MCP endpoint and its OAuth metadata run inside the single Worker; grants and revocation are D1-backed; adopting a KV-backed OAuth provider or a second Worker requires a new `DECISIONS.md` entry first; negotiated protocol versions are recorded per tested client.
@@ -307,7 +354,7 @@ Staging checks use a dedicated smoke script; `RELEASE.md`, `release-check` and
 - **Capability:** `cloudflare`, `observability-engineering`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `scripts/**`, `docs/evidence/**`, `OBSERVABILITY.md`, `docs/spec/12-acceptance-and-traceability.md`
+- **Allowed Paths:** `scripts/**`, `docs/evidence/**`, `OBSERVABILITY.md`, `docs/spec/12-acceptance-and-traceability.md`, `CODEMAP.md`
 - **Protected Paths:** None
 - **Canonical Contract Owners:** `operations.recovery`, `operations.cost`
 - **Blocked by:** TASK-013
@@ -326,4 +373,4 @@ and the owner selects the next batch.
 
 ## Done
 
-No completed task is recorded.
+Finished task contracts are archived without renumbering in [`docs/archive/TASKS-2026-12-16.md`](docs/archive/TASKS-2026-12-16.md) (`TASK-010`) and [`docs/archive/TASKS-2026-12-17.md`](docs/archive/TASKS-2026-12-17.md) (`TASK-001`, `TASK-016`, `TASK-017`, `TASK-018`).

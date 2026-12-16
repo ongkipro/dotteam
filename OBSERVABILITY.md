@@ -1,6 +1,6 @@
 # Observability Contract — dotteam
 
-Updated: 2026-12-15
+Updated: 2026-12-17
 Status: REQUIRED
 
 Probe format:
@@ -17,7 +17,7 @@ Probe: app|TBD|200-399|TBD|2000
 Probe: health|TBD|200-299|TBD|1000
 
 No environment is deployed. The health probe will target the Worker route
-`/api/health` introduced in TASK-001. `Probe:` lines are reserved for
+`/api/health` planned for TASK-019. `Probe:` lines are reserved for
 production and are filled in before the first production release; staging is
 verified by `scripts/staging-smoke.sh` in TASK-013, which may add staging
 runbook notes here but no `Probe:` line.

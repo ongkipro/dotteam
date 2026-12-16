@@ -4,7 +4,7 @@
 
 ## Architectural decision proposal
 
-Use a modular monolith first; do not split independent services or rebuild the repository structure prematurely. One source of business truth, one authorization model and one contract for Web App, CLI and MCP. Adapter layer does not own business state. The existing skeleton uses root src/app, src/db, src/lib, worker, packages/cli and packages/shared; preserve those conventions unless an ADR justifies change ([DEC-007](../../DECISIONS.md)).
+Use a modular monolith first; do not split independent services or rebuild the repository structure prematurely. One source of business truth, one authorization model and one contract for Web App, CLI and MCP. Adapter layer does not own business state. The accepted workspace monorepo boundary encapsulates web and Worker code inside `apps/web/` (`apps/web/src/app`, `apps/web/src/components/ui`, `apps/web/src/db`, `apps/web/src/lib`, `apps/web/worker`, `apps/web/drizzle`, `apps/web/public`, `apps/web/tests`, plus all Vite/Vitest/Wrangler/TypeScript/ESLint configs) alongside `packages/shared` and `packages/cli` (created on demand as their owning tasks land, keeping framework configs out of the repository root; [DEC-010](../../DECISIONS.md)).
 
 ```mermaid
 flowchart TD
@@ -23,7 +23,7 @@ flowchart TD
 
 Public renderer accesses an allowlisted publication service, not arbitrary internal endpoints. Internal clients share state through API and database; no duplicate sync database. UI refresh via fetch/invalidation first, optional SSE or WebSocket later. Do not make real-time claims until implemented and tested.
 
-## Cloudflare-native stack (hosting direction confirmed; implementation not installed)
+## Cloudflare-native stack (hosting direction confirmed; pre-development specification only, code unbuilt)
 
 | Layer | Recommendation |
 |---|---|
@@ -45,7 +45,7 @@ Public renderer accesses an allowlisted publication service, not arbitrary inter
 | MCP | Cloudflare Worker, Agents SDK / compatible MCP SDK, OAuth and Streamable HTTP; local stdio adapter |
 | CI | GitHub Actions, Cloudflare deployment through pinned Wrangler/tooling |
 
-All hosted application components MUST run on Cloudflare. No external database or VPS by default. React/Vite is the recommended starting point for an internal interactive application; Next.js alternatives only by ADR if requirements justify them. Do not scaffold blindly or overwrite the existing skeleton. See [10 Cloudflare platform](10-cloudflare-platform.md) for binding plan, D1 transaction constraints, environment isolation and validation. Record actual versions and deployment configuration after a compatibility spike.
+All hosted application components MUST run on Cloudflare. No external database or VPS by default. React/Vite is the recommended starting point for an internal interactive application; Next.js alternatives only by ADR if requirements justify them. Do not scaffold blindly or overwrite existing layout conventions. See [10 Cloudflare platform](10-cloudflare-platform.md) for binding plan, D1 transaction constraints, environment isolation and validation. Record actual versions and deployment configuration after a compatibility spike.
 
 ## Logical data model
 
@@ -238,5 +238,4 @@ Every summary identifies scope, period/timezone, filters, source version/waterma
 
 ## Existing repository alignment
 
-At baseline the inspected source tree contains placeholders, not a verified implementation. Proposed layout: src/app for React routes/shell (not a Next.js convention), worker/index.ts for Worker entry and Hono routing, src/components/ui for shared UI, src/db for schema/migrations adapters, src/lib for domain/application/integrations (subfolders after design approval), packages/shared for contracts/SDK, packages/cli for terminal, packages/mcp only through a new DECISIONS.md entry (DEC-007), tests/unit|integration|e2e and drizzle metadata. Use docs/adr and docs/evidence; avoid committing generated secrets or client data. Do not migrate to apps/* without a reasoned ADR.
-
+No runtime code or workspace manifest is installed on disk during pre-development (`TASK-018` removed the premature root-level `TASK-001` scaffold; validated candidate toolchain pins are preserved in [DEC-011](../../DECISIONS.md) for `TASK-019`). Planned directories are created on demand when their owning tasks land (no empty `.gitkeep` placeholders). Accepted workspace layout ([DEC-010](../../DECISIONS.md)): `apps/web/src/app` for React routes/shell (not a Next.js convention), `apps/web/worker/index.ts` for Worker entry and Hono routing, `apps/web/src/components/ui` for shared UI, `apps/web/src/db` for schema/migrations adapters, `apps/web/src/lib` for domain/application/integrations (subfolders after design approval), `apps/web/drizzle` for migrations metadata, `apps/web/tests/{unit,integration,helpers,e2e}`, `packages/shared` for contracts/SDK, `packages/cli` for terminal, and no additional `apps/*` service or `packages/mcp` without a new `DECISIONS.md` entry. Keep Vite, Vitest, Wrangler, TypeScript, ESLint and HTML configs inside `apps/web/`; repository root holds only `dotfiles` governance `.md` contracts, `docs/`, `design/`, `scripts/`, `.github/workflows/`, and thin workspace manifests (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`) created in `TASK-019`. Create `docs/adr` (`TASK-012`) and `docs/evidence` (`TASK-011`/`TASK-019`) on their first real artifact; avoid committing generated secrets or client data.

@@ -1,6 +1,6 @@
 # 11 — Apple-Inspired Web Design & Agent Review
 
-[Back to PRD](../PRD.md)
+[Back to index](../PRD.md)
 
 ## Role
 
@@ -58,4 +58,3 @@ Report evidence-based findings and verify accessibility, desktop/tablet/mobile a
 | Measured evidence | Record viewport, browser, actual foreground/background, interaction and result; leave untested states unverified |
 
 Official references consulted for this review (2026-12-15): [Apple HIG Color, including inclusive color](https://developer.apple.com/design/human-interface-guidelines/color), [WCAG Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), [Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html), and [Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html). These references support targeted design checks; they do not constitute a complete WCAG audit. No new skill was installed and no runtime screen was tested by this documentation review.
-

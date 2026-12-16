@@ -1,6 +1,6 @@
 # 01 — Product Direction and Benchmark
 
-[Index](../PRD.md)
+[Back to index](../PRD.md)
 
 ## Problem and goal
 
@@ -80,4 +80,3 @@ These are acceptance goals, not measured outcomes. Record scenario, participant 
 ## Non-goals
 
 No public multi-tenant SaaS; no full Slack replacement, full ERP, payroll/tax engine, unrestricted custom database builder, autonomous financial approvals, native mobile app before PWA validation, or mandatory client login for read-only progress. Avoid speculative AI scores, vanity metrics and fabricated progress.
-

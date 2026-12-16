@@ -125,3 +125,66 @@ Record only durable implementation changes, validation evidence, and gotchas tha
   confirmed `AC-19` remains `Proposed` overall until remaining Batch 00a/00b
   spike tasks complete, and `ARCHITECTURE.md` threats / `OBSERVABILITY.md`
   runbook entries remain unchanged.
+
+## 2026-12-17 — TASK-017 folder cleanup and Markdown hygiene refinement
+
+- Executed `TASK-017` (`RUN-20261216T200322Z-b1986382`, R3; prior interrupted
+  run `RUN-20261216T195447Z-51eeb9a0` closed `BLOCKED` when `project-check` was
+  halted per owner instruction to focus strictly on Markdown documentation and
+  folder structure while preserving the committed `TASK-001` scaffold on `main`).
+- Removed all 13 empty `.gitkeep` placeholder files and their 12 empty skeleton
+  directories (`.delivery/{metrics,releases,skill-usage}`, `.github/workflows`,
+  `drizzle/meta`, `packages/cli`, `public`, `src/{components/ui,db,lib}`,
+  `tests/{e2e,helpers}`, plus stale `.delivery/runs/.gitkeep`) so only active
+  directories containing real files remain on disk; updated `AGENTS.md`,
+  `ARCHITECTURE.md`, `CODEMAP.md`, and `docs/spec/06-architecture-data.md` to
+  specify on-demand directory creation as owning tasks land.
+- Added `CODEMAP.md` to `README.md` Quick Links, mapped `docs/{archive,evidence,research}`
+  in `CODEMAP.md`, reconciled pre-`DEC-006`/`DEC-008`/`DEC-009` and `spec/04`
+  handoff wording across `AGENTS.md`, `TASKS.md`, `design/refs/{README,a1a-review}.md`,
+  `docs/PRD.md`, and `docs/spec/{02,06,09}`, standardized `[Back to index](../PRD.md)`
+  breadcrumbs across `docs/spec/01`–`12`, updated `TASKS.md` `## Done` with a
+  plain-prose archive pointer, and normalized double-blank EOF lines across 10
+  Markdown specs.
+- Hardened `scripts/check-md-links.py` through independent R3 review
+  (`agy-research-r3-reviewer`, `VERDICT: APPROVE` on re-review after fixing 8
+  findings): CommonMark backtick fence and multi-backtick inline-code parsing,
+  `#heading` anchor validation (rejecting empty `#`), repository-root
+  confinement against leading-`/` and `..` escapes, conflict-state tracking that
+  allows Setext `=======` headings, invisible/bidi control-character scanning,
+  and `-O`-safe `--self-test` with 10 negative regression cases.
+- Archived `TASK-017` to `docs/archive/TASKS-2026-12-17.md`; confirmed `AC-19`
+  stays `Proposed` overall and `ARCHITECTURE.md` threats / `OBSERVABILITY.md`
+  runbook entries remain unchanged.
+
+## 2026-12-17 — TASK-018 pre-development purification & DEC-010 monorepo layout
+
+- Executed `TASK-018` (`RUN-20261216T204146Z-bd8330e9`, R3; prior runs
+  `RUN-20261216T203244Z-443d1a76` and `RUN-20261216T203649Z-d7ca8b7c` closed
+  `BLOCKED` to include pre-existing dirty paths `design/refs/README.md` and
+  `docs/spec/{07,10,12}` inside the ledger boundary without bypass).
+- Removed all 25 premature root-level `TASK-001` code, bundler, Worker, test,
+  and evidence files (`.dev.vars.example`, `eslint.config.js`, `index.html`,
+  `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig*.json`,
+  `vite.config.ts`, `vitest.config.ts`, `worker-configuration.d.ts`,
+  `wrangler.jsonc`, `worker/index.ts`, `src/app/*`, `packages/shared/**`,
+  `tests/{unit,integration}/*`, `docs/evidence/task-001/*`) and removed every
+  empty directory (including empty `.github/workflows` and `.github`) so the
+  repository root returns 100% to a pure pre-development `development-kit`
+  layout (`11` root `.md` contracts + `design/`, `docs/`, `scripts/`).
+- Recorded `DEC-010` (`Accepted`, superseding `DEC-007`) adopting a clean
+  `apps/web/` + `packages/shared/` + `packages/cli/` workspace monorepo where
+  all web/Worker configs live inside `apps/web/` rather than repository root,
+  and `DEC-011` (`Proposed`, superseding `DEC-008`) preserving the proven
+  `RUN-20261216T180808Z-b0afd5fa` toolchain pins as candidates for `TASK-019`.
+- Queued `TASK-019` (`Depends On: None`) at the head of Batch 00a in `TASKS.md`,
+  re-targeted `TASK-002`..`TASK-015` paths and dependencies to `apps/web/...`
+  (adding `CODEMAP.md` in `Allowed Paths`), and reconciled `AGENTS.md`,
+  `ARCHITECTURE.md`, `CODEMAP.md`, `README.md`, `OBSERVABILITY.md`,
+  `design/refs/README.md`, `docs/PRD.md`, and `docs/spec/{06,07,09,10,12}`.
+- Independent R3 review (`agy-research-r3-arch-reviewer`, `VERDICT: APPROVE`
+  after fixing 4 findings across `docs/spec/{07,10,12}` and `AGENTS.md:82`);
+  archived `TASK-018` and noted `TASK-001` supersession in
+  `docs/archive/TASKS-2026-12-17.md`; confirmed `AC-19` remains `Proposed`
+  overall and `ARCHITECTURE.md` threats / `OBSERVABILITY.md` runbook entries
+  remain unchanged.

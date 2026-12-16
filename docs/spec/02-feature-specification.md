@@ -39,7 +39,7 @@ Invitations are pending, accepted, expired or revoked; only a valid invitation c
 
 Settings are scoped: personal profile, notification preferences, locale/timezone and saved views; team membership/capacity; project template, reporting cadence, workflow and client sharing; organization brand, roles, retention and enabled operational modules. A module toggle changes available functionality, not authorization. Existing records are retained; disabling a module requires handling dependent jobs/actions and must not erase history. Core communication, permissions and audit cannot be disabled.
 
-Technical identifiers and source copy are English, with translatable UI strings. Default UI locale is a recorded design decision; Indonesian (`id-ID`) is a candidate localization, not a confirmed Indonesian-only interface. Choose client-page language per project. Store timestamps in UTC, display explicit user/project timezone, default candidate Asia/Jakarta. Distinguish date-only deadlines from timed events; do not turn a date-only deadline into a previous-day date for another timezone. Currency is always explicit; locale does not convert money.
+Technical identifiers and source copy are English, with translatable UI strings. English (`en`) is the accepted initial UI locale ([DEC-009](../../DECISIONS.md)); Indonesian (`id-ID`) is a supported target localization rather than an Indonesian-only interface. Choose client-page language per project. Store timestamps in UTC, display explicit user/project timezone, default candidate Asia/Jakarta. Distinguish date-only deadlines from timed events; do not turn a date-only deadline into a previous-day date for another timezone. Currency is always explicit; locale does not convert money.
 
 ## Project communication operating model
 
@@ -178,4 +178,3 @@ Physical lifecycle distinguishes active, maintenance, lost and retired; custody 
 | Empty/stale summary | Unknown/partial/stale is explicit, timestamp and source drill-down remain available |
 
 Release-level scenarios, synthetic fixtures and request traceability are maintained in [12 Acceptance and traceability](12-acceptance-and-traceability.md). These criteria describe required future behavior; they are not test results.
-

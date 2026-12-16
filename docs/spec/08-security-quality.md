@@ -97,4 +97,3 @@ Before work: read current repository contracts, status/task files if present, cu
 Definition of done: agreed requirements and acceptance IDs; design review for screen batches; implementation review; passing relevant unit/integration/E2E, type/lint/build as available; permission and responsive checks; evidence attached; docs updated; rollback or recovery plan. CI status must be verified for the actual commit and run. Record PASS only when all required evidence exists; BLOCKED or UNVERIFIED otherwise.
 
 Use existing .delivery conventions when available. Do not fabricate run IDs, tests, screenshots, coverage, deployment or skill attribution. Use deterministic tools for validation and reviewed learning after verified work; no automated promotion of speculative memory. Security/performance targets are goals until measured.
-
