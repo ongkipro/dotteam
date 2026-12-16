@@ -1,7 +1,7 @@
 # DotTeam
 
-> **Status:** Specification, not yet built | **Repo:** [ongkipro/dotteam](https://github.com/ongkipro/dotteam)
-> **Stack (proposed):** React + Vite, Hono on Cloudflare Workers, D1, R2 | **Started:** 2026-12-15 | **Updated:** 2026-12-15
+> **Status:** Foundation scaffold (`TASK-001` local toolchain only; product features not yet built) | **Repo:** [ongkipro/dotteam](https://github.com/ongkipro/dotteam)
+> **Stack (proposed):** React + Vite, Hono on Cloudflare Workers, D1, R2 | **Started:** 2026-12-15 | **Updated:** 2026-12-17
 
 ## Overview
 
@@ -10,8 +10,9 @@ project communication, tasks, progress and supporting business records across
 multiple teams, with a no-login client progress page and one business engine
 shared by Web, CLI and MCP. Hosted entirely on Cloudflare.
 
-Nothing in this repository runs yet. The documents describe required behavior;
-`STATUS.md` records what is actually verified.
+Only the local toolchain scaffold (`/api/health` Worker route and white
+placeholder shell) runs today. Product features remain specifications until
+`STATUS.md` records executed evidence.
 
 ## Quick Links
 
@@ -30,11 +31,13 @@ Nothing in this repository runs yet. The documents describe required behavior;
 ```bash
 git clone https://github.com/ongkipro/dotteam
 cd dotteam
-# No runnable project yet; setup commands arrive with TASK-001.
+pnpm install --frozen-lockfile
+pnpm test
+pnpm run dev
 ```
 
 ## Environment
 
 - **Production:** not provisioned
 - **Staging:** not provisioned
-- **Local:** not available until TASK-001
+- **Local:** Vite + Cloudflare Worker dev server (`/api/health` + placeholder shell) and Vitest `unit`/`integration` (`workerd`) suites with synthetic local bindings

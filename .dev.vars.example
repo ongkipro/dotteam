@@ -1,0 +1,4 @@
+# Local Cloudflare Worker development variables (synthetic example only).
+# Copy to .dev.vars for local development; never commit .dev.vars.
+# Integration tests define their own bindings in vitest.config.ts so CI needs no .dev.vars.
+APP_ENV=development
