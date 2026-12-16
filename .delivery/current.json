@@ -1,12 +1,12 @@
 {
   "activeRun": null,
   "lastCheckpoint": {
-    "eventId": "68f999513dde4c88befcc551c3c9db13",
-    "head": "4aa794aaa9191be13dd682b5b0470db716fc43d6",
-    "note": "Post-finish transition to READY after TASK-010 PASS and queue archival",
+    "eventId": "05d11702d31f447fa24e018bb5fc9656",
+    "head": "a81a45fc0505bdb14cbf1963cc2cf1e88e223c27",
+    "note": "Record owner-accepted DEC-005 (dottask permanent separation) and DEC-006 (public during Batch 00a, private before Batch 00b)",
     "runId": null,
     "state": "READY",
-    "time": "2026-12-16T17:18:39Z",
+    "time": "2026-12-16T18:07:47Z",
     "type": "checkpoint"
   },
   "lastRun": {
@@ -14,10 +14,10 @@
     "result": "PASS",
     "runId": "RUN-20261216T164259Z-4c067562"
   },
-  "observedHead": "4aa794aaa9191be13dd682b5b0470db716fc43d6",
+  "observedHead": "a81a45fc0505bdb14cbf1963cc2cf1e88e223c27",
   "observedState": "READY",
   "project": "dotteam",
   "schemaVersion": 1,
   "statusAuthority": "STATUS.md",
-  "updatedAt": "2026-12-16T17:18:39Z"
+  "updatedAt": "2026-12-16T18:07:47Z"
 }

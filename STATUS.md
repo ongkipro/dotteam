@@ -1,6 +1,6 @@
 # Status — dotteam
 
-Updated: 2026-12-16
+Updated: 2026-12-17
 Status: Active
 State: READY
 Review-Risk: R3
@@ -27,10 +27,9 @@ UNVERIFIED until TASK-001).
 
 ## Next
 
-1. Owner reviews and approves committing/merging worktree `task-010` into `main`
-   (after commit, bind `Independent-Review-Head` if releasing).
-2. Start TASK-001 (toolchain scaffold) in `~/Projects/.worktrees/dotteam/task-001`
-   and/or TASK-011 (`UI-01`/`UI-02` static HTML prototypes with `ui-audit`
+1. Start TASK-001 (toolchain and workspace scaffold) in
+   `~/Projects/.worktrees/dotteam/task-001` using the run protocol in `TASKS.md`.
+2. Follow with TASK-011 (`UI-01`/`UI-02` static HTML prototypes with `ui-audit`
    teardown/check and Playwright renders, incorporating the staged
    `origin/design/preflight:docs/spec/04-screen-inventory.md` Mermaid flow
    refinements).
@@ -38,10 +37,11 @@ UNVERIFIED until TASK-001).
 ## Blockers
 
 - None for Batch 00a, which uses synthetic spike tables and local bindings only.
-- DEC-005 (Open): boundary with `dottask` blocks the domain schema and any real
-  records (Batch 01 onward), not the spike.
-- DEC-006 (Open): repository visibility blocks hosted configuration (account
-  IDs, real domains, remote bindings) and non-synthetic data, i.e. Batch 00b.
+- DEC-005 (Accepted 2026-12-17): permanent separation from `dottask` (no
+  migration or cross-system data coupling); Batch 01+ domain schema unblocked.
+- DEC-006 (Accepted 2026-12-17): stay `PUBLIC` during synthetic Batch 00a;
+  switch `ongkipro/dotteam` to `PRIVATE` before Batch 00b (`TASK-013`) hosted
+  configuration or non-synthetic data.
 - TASK-013 to TASK-015 need owner approval for Cloudflare staging resources,
   the account plan and deployment.
 

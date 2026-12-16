@@ -70,8 +70,8 @@ Then test the unhappy path: concurrent task edit, rejected review, reopened mile
 | Mobile PWA | Validate installability, notification support and cache strategy on target devices |
 | Performance | Agree representative volume and device/network budgets; measure baseline |
 | Existing design references | Review actual design/refs before importing external screenshots or approving components |
-| Relationship to dottask | Separate existing system covering projects, tasks, flow, IDR ledger, CLI and MCP; decide replace-and-migrate, integrate or separate domains before the domain schema or real records (Batch 01 onward); the synthetic Batch 00a spike is not blocked ([DEC-005](../../DECISIONS.md)) |
-| Repository visibility | Public is acceptable for synthetic specifications and local configuration with synthetic identifiers; decide before hosted configuration (account IDs, real domains, remote bindings) or non-synthetic data is committed ([DEC-006](../../DECISIONS.md)) |
+| Relationship to dottask | Resolved 2026-12-17 ([DEC-005](../../DECISIONS.md), Accepted): permanent separation from `dottask`; no data migration, shared database or cross-system integration |
+| Repository visibility | Resolved 2026-12-17 ([DEC-006](../../DECISIONS.md), Accepted): remain `PUBLIC` for synthetic specs and local Batch 00a spike; switch to `PRIVATE` before hosted configuration (account IDs, real domains, remote bindings) or non-synthetic data in Batch 00b / TASK-013 |
 
 ### Decision ownership and trigger
 

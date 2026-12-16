@@ -158,8 +158,8 @@ Not runnable yet. Target layers once TASK-001 exists:
   commit/push require an explicit owner request. Local `wrangler.jsonc` with
   synthetic identifiers is allowed in the public repository; account IDs, real
   domains and remote bindings wait for DEC-006.
-- Overlap with the separate `dottask` project is unresolved ([DEC-005](DECISIONS.md));
-  do not migrate, reuse or connect `dottask` data until it is decided.
+- The separate `dottask` project is permanently independent ([DEC-005](DECISIONS.md));
+  do not migrate, reuse or connect `dottask` data.
 
 ## Definition of done
 
