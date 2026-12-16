@@ -47,3 +47,37 @@ Record only durable implementation changes, validation evidence, and gotchas tha
   broken; `ai-policy-lint --task-contracts TASKS.md` exit 0;
   `delivery-ledger --repo . verify` VERIFIED; `project-check --full .`
   UNVERIFIED (no code yet, expected).
+
+## 2026-12-16 — TASK-010 A1a design foundation (SVG-free)
+
+- Executed `TASK-010` (`RUN-20261216T164259Z-4c067562`, R3 due to 23-file
+  `diff-risk` floor) in worktree `~/Projects/.worktrees/dotteam/task-010` from
+  `main` (`4aa794a`), reconciling the owner-approved A1a artifacts from
+  `origin/design/preflight` (`dc017a0`) strictly inside `TASK-010` `Allowed
+  Paths` (`DECISIONS.md`, `docs/spec/03-design-system.md`, `design/refs/**`).
+- Recorded `DEC-009` A1a refinement (`#4F46E5` primary indigo, `en` UI with
+  `id-ID` localization readiness, responsive shell per `docs/spec/03`) against
+  the 33-color A1a baseline (`dc017a0`, expanding the earlier 27-color draft on
+  `4aa794a`), and added explicit anti-overtheming and semantic-color guardrails
+  (stable brand wordmark, no full-width tinted module banners, summary-only KPI
+  strips, neutral/signed right-aligned outflows, explicit risk reasons).
+- Deliberately omitted all wireframe SVG schematics
+  (`design/refs/candidates/**/*.svg`) and removed `layout-composition.svg` and
+  all `.svg` embeds per owner decision and `development-kit` §3; real visual
+  proof starts with browser `ui-audit teardown`, static HTML prototypes,
+  `ui-audit check --surface admin`, and Playwright captures in `TASK-011`.
+- Kept `docs/spec/04-screen-inventory.md` untouched in `TASK-010`; the Mermaid
+  publication/link-lifecycle refinements staged on `origin/design/preflight`
+  (`dc017a0`) remain queued for `TASK-011`, which owns `04-screen-inventory.md`
+  in `Allowed Paths`.
+- Hardened `design/refs/contrast-check.py` through independent R3 review rounds
+  with `openai/gpt-6.3-astra` (`high`, `codex-r3-reviewer`), closing indented/
+  unpiped/detached/glued/short-separator table rows, heading-bounded A1a +
+  full-document table/hex/CSS-color/HTML/AST checks (`markdown_it` 9-table
+  parity), exact 33-token / 84-pair / 10-module / 8-component validation,
+  module-note allowlisting, and 34 in-memory negative regression cases in
+  `--self-test` (`VERDICT: APPROVE`).
+- Archived `TASK-010` contract to `docs/archive/TASKS-2026-12-16.md` and removed
+  `docs/archive/.gitkeep`. Confirmed `AC-17` stays `Proposed` (static contrast
+  verified; rendered browser proof pending `TASK-011`) and `ARCHITECTURE.md`
+  threats / `OBSERVABILITY.md` runbook entries remain unchanged.

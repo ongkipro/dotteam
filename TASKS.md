@@ -1,6 +1,6 @@
 # Tasks — dotteam
 
-Updated: 2026-12-15
+Updated: 2026-12-16
 
 Keep this file under 50 KB with open work only, listed in execution order.
 Finished contracts move to `docs/archive/TASKS-<date>.md` (see
@@ -232,27 +232,6 @@ deferred to Batch 07); 5 → TASK-009 (restore rehearsal → TASK-015);
 - **Rollback/Migration State:** Local only
 - **Non-Scope:** Client publication of assets, orphan cleanup scheduler
 - **Escalation Conditions:** Streaming validation needs a new dependency; justify it first.
-
-### TASK-010: Design A1a — tokens, locale and shell contract
-- **Requirement:** UI-01 (constraints: AC-17, DEC-009, `docs/spec/03`)
-- **Risk Level:** R2 (more than three files; keep `token` out of file names, which `diff-risk` treats as R3)
-- **Job:** research
-- **Capability:** `admin-product-ux` → `admin-dashboard`, review with `design-taste`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `docs/spec/03-design-system.md`, `DECISIONS.md`, `design/refs/**`
-- **Protected Paths:** None
-- **Canonical Contract Owners:** `design.tokens`, `design.shell`
-- **Accepted Invariants:** Every proposed foreground/background pair in `docs/spec/03` has a computed contrast ratio; UI locale and brand accent are owner decisions, not agent choices; desktop sidebar, tablet rail and mobile five-tab shell are specified with their states.
-- **Depends On:** None
-- **Regression Checks:** `contrast-check`
-- **Done when:** A contrast script under `design/refs/` recomputes every token pair and exits non-zero below the stated target; the owner accepts locale, accent and shell, recorded in DEC-009.
-- **Verification:** `python3 design/refs/contrast-check.py`
-- **Visual Contract:** Not applicable (token and shell specification only; screens are TASK-011)
-- **Reopen Conditions:** A rendered screen fails a contrast pair the script passed.
-- **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Component code, UI-02 onward
-- **Escalation Conditions:** Owner has not decided locale or brand accent.
 
 ### TASK-011: Design A1b — UI-01 and UI-02 review prototypes
 - **Requirement:** UI-01 (constraints: UI-02, AC-17, `docs/spec/04`)

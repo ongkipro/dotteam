@@ -10,7 +10,9 @@ Apple-inspired web craft is the cross-cutting design layer: clarity, purposeful 
 
 Benchmark composition: Linear layout/interaction, Monday and ClickUp color/progress/widgets, Trello cards, Notion content hierarchy, Attio data table/drawer, Basecamp human communication, Stripe finance/charts, Vercel status and n8n workflow canvas. Use references to guide original design, not pixel-copying.
 
-## Proposed tokens (validate contrast)
+## A1a design baseline — owner-approved direction
+
+Under [DEC-009](../../DECISIONS.md), the owner accepted the A1a indigo primary accent, English UI and responsive shell on 2026-12-15. The 33-color A1a baseline from `origin/design/preflight` (`dc017a0`, expanding the earlier 27-color draft on `main` `4aa794a` with explicit hover/pressed and pink/cyan text tokens) is preserved for subsequent review; module colors are contextual accents, not multiple competing themes. All colors are opaque sRGB. Final logo, individual rendered components, and screen acceptance remain separate decisions.
 
 | Token | Value |
 |---|---|
@@ -23,6 +25,8 @@ Benchmark composition: Linear layout/interaction, Monday and ClickUp color/progr
 | text-secondary | #475569 |
 | text-muted | #596A82 |
 | brand | #4F46E5 |
+| brand hover | #4338CA |
+| brand pressed | #3730A3 |
 | brand decorative | #6366F1 |
 | blue | #2563EB |
 | violet | #7C3AED |
@@ -31,38 +35,134 @@ Benchmark composition: Linear layout/interaction, Monday and ClickUp color/progr
 | success text | #15803D |
 | warning text | #B45309 |
 | danger text | #B91C1C |
+| danger hover | #991B1B |
+| danger pressed | #7F1D1D |
 | info text | #1D4ED8 |
-| soft indigo / blue / violet | #EEF2FF / #EFF6FF / #F5F3FF |
-| soft green / amber / red | #ECFDF5 / #FFFBEB / #FEF2F2 |
-| soft pink / teal / cyan | #FDF2F8 / #F0FDFA / #ECFEFF |
+| pink text | #BE185D |
+| cyan text | #0E7490 |
+| soft indigo | #EEF2FF |
+| soft blue | #EFF6FF |
+| soft violet | #F5F3FF |
+| soft green | #ECFDF5 |
+| soft amber | #FFFBEB |
+| soft red | #FEF2F2 |
+| soft pink | #FDF2F8 |
+| soft teal | #F0FDFA |
+| soft cyan | #ECFEFF |
 
-Brand indigo remains a proposal. Test contrast for every foreground/surface pair (including hover/disabled and custom client colors); do not use light accent colors for small text on white without verification. Status never color-only: icon + label. Separate category color from health/priority meaning.
+`border`, `brand decorative` and `teal` are decorative only; not approved for normal text, required control boundaries or standalone status. `control boundary` and `brand` are the candidate input boundary and focus indicator. Category accents use matching foreground/soft pairs only, or white canvas. Use dark text and semantic labels as well as color. A tinted badge is not a clickable control unless its boundary, state and focus are also identifiable. Use text/secondary/muted on the listed light surfaces, not arbitrary tinted combinations.
 
-The light `border` token is a decorative divider, not the sole visual boundary of an input or focus indicator. Use the stronger control boundary or another verified treatment where identification depends on contrast. Teal accent is suitable for decoration; use `teal text` for small text on its approved soft surface. Static sRGB contrast calculation on 2026-12-15 gives the following checks; these do not certify rendered screens, opacity, gradients or custom branding:
+### Contrast matrix — A1a
 
-| Foreground / background | Ratio | Intended use |
-|---|---|---|
-| #596A82 / #F1F5F9 | 5.03:1 | Muted body text on muted surface; replaces the former #64748B pair at 4.34:1 |
-| #4F46E5 / #FFFFFF | 6.29:1 | Brand text on white or white text on solid primary button |
-| #0F766E / #F0FDFA | 5.25:1 | Teal tag text; #0D9488 on white is 3.74:1 and is not the normal-text token |
-| #7C8CA3 / #FFFFFF | 3.42:1 | Required control boundary; #E2E8F0 on white is decorative at 1.23:1 |
+The following is the explicit allowed pairing matrix for candidate text, controls and focus. Normal text has a 4.5:1 minimum (including small metadata); non-text boundaries and focus treatment use at least 3:1 against adjacent surfaces. Where a pair serves both purposes use the stronger minimum. This is a conservative design rule, not a claim of full WCAG conformance. The matrix covers solid colors only; opacity, images, gradients, custom branding, actual focus geometry, hover and disabled rendering require rendered review. Disabled controls use muted text on muted surface with a clear reason where relevant; no global opacity reduction. Decorative dividers are not control boundaries.
 
-Use [WCAG contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) for text and [non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html) where applicable. Recalculate the actual rendered foreground/background and focus states during implementation.
+| Foreground | Background | Minimum | Calculated |
+|---|---|---:|---:|
+| text | canvas | 4.5 | 16.27 |
+| text | surface | 4.5 | 15.55 |
+| text | muted | 4.5 | 14.85 |
+| text | soft indigo | 4.5 | 14.55 |
+| text | soft blue | 4.5 | 14.95 |
+| text | soft violet | 4.5 | 14.83 |
+| text | soft green | 4.5 | 15.44 |
+| text | soft amber | 4.5 | 15.69 |
+| text | soft red | 4.5 | 14.87 |
+| text | soft pink | 4.5 | 14.90 |
+| text | soft teal | 4.5 | 15.60 |
+| text | soft cyan | 4.5 | 15.64 |
+| text-secondary | canvas | 4.5 | 7.58 |
+| text-secondary | surface | 4.5 | 7.24 |
+| text-secondary | muted | 4.5 | 6.92 |
+| text-secondary | soft indigo | 4.5 | 6.78 |
+| text-secondary | soft blue | 4.5 | 6.96 |
+| text-secondary | soft violet | 4.5 | 6.91 |
+| text-secondary | soft green | 4.5 | 7.19 |
+| text-secondary | soft amber | 4.5 | 7.31 |
+| text-secondary | soft red | 4.5 | 6.93 |
+| text-secondary | soft pink | 4.5 | 6.94 |
+| text-secondary | soft teal | 4.5 | 7.27 |
+| text-secondary | soft cyan | 4.5 | 7.28 |
+| text-muted | canvas | 4.5 | 5.51 |
+| text-muted | surface | 4.5 | 5.27 |
+| text-muted | muted | 4.5 | 5.03 |
+| text-muted | soft indigo | 4.5 | 4.93 |
+| text-muted | soft blue | 4.5 | 5.07 |
+| text-muted | soft violet | 4.5 | 5.03 |
+| text-muted | soft green | 4.5 | 5.23 |
+| text-muted | soft amber | 4.5 | 5.32 |
+| text-muted | soft red | 4.5 | 5.04 |
+| text-muted | soft pink | 4.5 | 5.05 |
+| text-muted | soft teal | 4.5 | 5.29 |
+| text-muted | soft cyan | 4.5 | 5.30 |
+| brand | soft indigo | 4.5 | 5.62 |
+| brand | canvas | 4.5 | 6.29 |
+| blue | soft blue | 4.5 | 4.75 |
+| blue | canvas | 4.5 | 5.17 |
+| violet | soft violet | 4.5 | 5.20 |
+| violet | canvas | 4.5 | 5.70 |
+| teal text | soft teal | 4.5 | 5.25 |
+| teal text | canvas | 4.5 | 5.47 |
+| success text | soft green | 4.5 | 4.76 |
+| success text | canvas | 4.5 | 5.02 |
+| warning text | soft amber | 4.5 | 4.84 |
+| warning text | canvas | 4.5 | 5.02 |
+| danger text | soft red | 4.5 | 5.91 |
+| danger text | canvas | 4.5 | 6.47 |
+| info text | soft blue | 4.5 | 6.16 |
+| info text | canvas | 4.5 | 6.70 |
+| pink text | soft pink | 4.5 | 5.53 |
+| pink text | canvas | 4.5 | 6.04 |
+| cyan text | soft cyan | 4.5 | 5.15 |
+| cyan text | canvas | 4.5 | 5.36 |
+| canvas | brand | 4.5 | 6.29 |
+| canvas | brand hover | 4.5 | 7.90 |
+| canvas | brand pressed | 4.5 | 9.93 |
+| canvas | danger text | 4.5 | 6.47 |
+| canvas | danger hover | 4.5 | 8.31 |
+| canvas | danger pressed | 4.5 | 10.02 |
+| control boundary | canvas | 3.0 | 3.42 |
+| control boundary | surface | 3.0 | 3.27 |
+| brand | surface | 3.0 | 6.01 |
+| control boundary | muted | 3.0 | 3.12 |
+| brand | muted | 3.0 | 5.74 |
+| control boundary | soft indigo | 3.0 | 3.06 |
+| control boundary | soft blue | 3.0 | 3.14 |
+| brand | soft blue | 3.0 | 5.78 |
+| control boundary | soft violet | 3.0 | 3.12 |
+| brand | soft violet | 3.0 | 5.73 |
+| control boundary | soft green | 3.0 | 3.25 |
+| brand | soft green | 3.0 | 5.97 |
+| control boundary | soft amber | 3.0 | 3.30 |
+| brand | soft amber | 3.0 | 6.06 |
+| control boundary | soft red | 3.0 | 3.13 |
+| brand | soft red | 3.0 | 5.75 |
+| control boundary | soft pink | 3.0 | 3.13 |
+| brand | soft pink | 3.0 | 5.76 |
+| control boundary | soft teal | 3.0 | 3.28 |
+| brand | soft teal | 3.0 | 6.03 |
+| control boundary | soft cyan | 3.0 | 3.29 |
+| brand | soft cyan | 3.0 | 6.04 |
+
+Recompute all rows with `python3 design/refs/contrast-check.py` from the repository root; the script reads this canonical document and rejects missing required pairs, below-threshold values and stale displayed ratios. All approved token values and foreground/background pairings must be declared in the structured A1a tables; prose notes never authorize unlisted color combinations. The former #64748B on muted surface was 4.34:1; use text-muted instead. Decorative border on white is approximately 1.23:1 and is deliberately excluded from control uses. Teal decorative on white is approximately 3.74:1; use teal text for readable tags.
+
+Use [WCAG contrast guidance](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) and [non-text contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html). New foreground/background combinations or custom client colors must be explicitly checked before adoption. Recalculate actual rendered states during implementation.
 
 | Module | Accent (icon/tag; not full page) |
 |---|---|
-| Overview / Reports | Indigo |
-| My Work | Blue |
-| Projects / AI | Violet |
-| Communication | Cyan |
-| Teams | Teal |
-| Workflow | Orange |
-| Finance | Green |
-| Assets | Amber |
-| Knowledge / Settings | Slate |
-| Clients | Pink |
+| Overview / Reports | brand / soft indigo |
+| My Work | blue / soft blue |
+| Projects / AI | violet / soft violet |
+| Communication | cyan text / soft cyan |
+| Teams | teal text / soft teal |
+| Workflow | warning text / soft amber (category label, not a warning) |
+| Finance | success text / soft green (category label, not a success state) |
+| Assets | warning text / soft amber (category label, not a warning) |
+| Knowledge / Settings / Integrations | text-secondary / muted |
+| Clients | pink text / soft pink |
 
 Keep white canvas dominant, neutral grouping subtle and accents purposeful. More color is appropriate for charts, workflow and selected project cards where it communicates meaning. Use one dominant primary action per screen, with secondary actions visible at lower emphasis. Use meaningful illustrations only in empty states or actual deliverable previews.
+
+Shell and semantic guardrails: the brand wordmark (`dotteam.`) and shell navigation chrome keep a single brand/neutral treatment and never recolor per module. Module accents apply only to contextual icons, tags, or category pills — never full-width tinted hero banners on daily operational views. KPI stat-card strips belong only on summary or analytical views (Overview, Finance, Reports), not forced onto list, board, inbox, document, or settings surfaces. Financial outflows and debits never use `success text` green, currency columns right-align with `tabular-nums`, and every `At risk` or `Blocked` label surfaces a concise reason alongside its semantic status text.
 
 ## Components and layout
 
@@ -107,6 +207,47 @@ Use component/container constraints, not device detection alone. Desktop/tablet 
 | Client landing | Independent white layout, primary status and publication time near the top; navigation never exposes internal app chrome |
 
 Test browser mode as well as installed PWA mode. Installation, push support and background behavior are platform-dependent capabilities to verify, not reasons to block normal browser use. Default offline behavior is an honest unavailable/stale state and safe draft recovery; never show queued private mutations as committed. Logout/access loss clears applicable private state. The 44px touch target is DotTeam's design target, distinct from the WCAG 2.2 AA 24px minimum and its exceptions ([reference](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)).
+
+### A1a component sizing and shell contract
+
+The following values are starting points for original prototypes, not measured browser results or approved production tokens. Use rem for text and spacing so zoom/reflow remain usable; dimensions below are CSS pixel equivalents at a 16px root. Use system font stack first; no Apple fonts distributed.
+
+| Role | Size / line height | Weight |
+|---|---|---|
+| Display / client hero | 32–40 / 40–48 | 650–700 |
+| Internal page title | 24 / 32 | 600 |
+| Section title | 18 / 24 | 600 |
+| Row / card title | 14 / 20 desktop, 16 / 24 mobile | 500–600 |
+| Body | 14 / 20 desktop, 16 / 24 mobile | 400 |
+| Metadata | 12–13 / 16–20 | 400–500 |
+| Metric | 28 / 36 | 600; tabular numbers |
+
+Spacing: 4, 8, 12, 16, 20, 24, 32, 40, 48. Suggested controls: compact 32px, regular 36px, prominent 40px desktop; mobile primary and interactive targets 44px minimum design target. Desktop dense table rows 40–48px, mobile rows at least 52px with wrapping. Radius: 6 control, 8 card, 12 panel, full only for tags/avatars. Focus: 2px brand outline with 2px light offset against an approved adjacent surface, visible at all times needed; never remove outline without an equivalent. Use solid light backdrop around focus for colored buttons. Shadows limited to floating overlays, e.g. 0 8px 24px rgba(23,32,51,.10). Transition candidate 120–180ms; reduced motion removes nonessential motion. No essential information in hover.
+
+| Component | Default / hover / active / disabled / feedback |
+|---|---|
+| Primary button | white on brand; hover brand hover; pressed brand pressed; disabled text-muted on muted; spinner plus label while pending |
+| Secondary button | text on canvas with control boundary; hover surface; pressed muted; disabled as above |
+| Destructive button | white on danger text; hover danger hover; pressed danger pressed; explicit confirmation by domain; never automatic retry |
+| Input/select | text on canvas, placeholder text-muted, control boundary; focus ring; invalid danger text and explanatory message; disabled muted surface |
+| Navigation row | text-secondary on canvas; hover surface; selected brand on soft indigo plus selected marker and accessible current state |
+| Badge | matched foreground/soft pair; semantic icon and label; category and status visibly distinct |
+| Drawer/dialog | solid canvas, labeled title, focus trap only for modal overlay, Escape/Back, save/failed/conflict and focus return |
+| Metric/chart | explicit scope, period, source, freshness; readable labels and equivalent data table; no decorative placeholder metrics |
+
+| Shell mode | Layout dimensions / behavior |
+|---|---|
+| Wide desktop (1440+) | 240px sidebar, 56px header, 24–32px main gutter; optional 360–420px detail when remaining content is readable; collapse sidebar to 64px rail |
+| Compact desktop (1024–1439) | 216px or 64px rail; 56px header; 20–24px gutter; contextual detail as overlay if needed |
+| Tablet (768–1023) | 64px labeled/tooltip-accessible rail or modal navigation, 56px header, 16–20px gutter; detail overlay/full page; portrait/landscape adapted by available width |
+| Mobile (<768) | 56px contextual header, 16px gutter (12px at narrow widths if needed), five-tab bottom bar with 56px content plus safe-area inset; full-page detail or sheet; keyboard open must not hide composer/action |
+| Client landing | no internal shell; independent header, generous editorial spacing, status and publication time early; wide/narrow layouts follow spec 05 |
+
+These dimensions are not fixed widths on narrow or zoomed screens: use min/max and wrap; when space is insufficient collapse or stack. Desktop and tablet navigation offer workspace, My Work, Inbox, Projects, Updates, Calendar, Teams, Operations, Resources, Reports, Integrations, Settings according to grants and enabled modules. The mobile five destinations stay stable: Home, Work, Projects, Inbox, More; More groups authorized secondary destinations. Selected state, badge count, keyboard focus, collapsed rail accessible name, overlay dismissal and neutral denied route are explicitly reviewed. A parent group is not a permission grant. Scope and role remain unchanged on resize; show current workspace/team/filter in accessible text. Do not hide an urgent action by switching viewport; show count and a route to the same records.
+
+### Approved UI locale and owner review
+
+English UI (`en`) is the owner-approved initial locale; keep all UI labels/messages in a translation map and plan Indonesian (`id-ID`) as a supported locale, not mixed copy. Use locale-aware Intl formatting; workspace timezone candidate Asia/Jakarta, IDR for synthetic finance examples, preserve date-only deadlines and currency semantics independently of locale. The owner accepted locale, accent and shell under DEC-009 on 2026-12-15. See [A1a review handoff](../../design/refs/a1a-review.md). Static contrast checks cover solid-color token pairs only; workflow completion authority stays in `STATUS.md` and `.delivery/`, and rendered screens, focus geometry, and component behavior remain unverified until TASK-011 and implementation.
 
 ## Dashboard hierarchy
 

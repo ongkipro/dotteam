@@ -1,14 +1,23 @@
 {
   "activeRun": null,
-  "lastRun": {
-    "finishedAt": "2026-12-14T20:14:08Z",
-    "result": "BLOCKED",
-    "runId": "RUN-20261214T201408Z-3fe2535a"
+  "lastCheckpoint": {
+    "eventId": "68f999513dde4c88befcc551c3c9db13",
+    "head": "4aa794aaa9191be13dd682b5b0470db716fc43d6",
+    "note": "Post-finish transition to READY after TASK-010 PASS and queue archival",
+    "runId": null,
+    "state": "READY",
+    "time": "2026-12-16T17:18:39Z",
+    "type": "checkpoint"
   },
-  "observedHead": "e531e9e4755a357286a4ac8ef48023b3a0b2abd0",
-  "observedState": "PLANNED",
+  "lastRun": {
+    "finishedAt": "2026-12-16T17:17:43Z",
+    "result": "PASS",
+    "runId": "RUN-20261216T164259Z-4c067562"
+  },
+  "observedHead": "4aa794aaa9191be13dd682b5b0470db716fc43d6",
+  "observedState": "READY",
   "project": "dotteam",
   "schemaVersion": 1,
   "statusAuthority": "STATUS.md",
-  "updatedAt": "2026-12-14T20:14:08Z"
+  "updatedAt": "2026-12-16T17:18:39Z"
 }

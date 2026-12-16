@@ -1,31 +1,39 @@
 # Status — dotteam
 
-Updated: 2026-12-15
+Updated: 2026-12-16
 Status: Active
-State: PLANNED
-Review-Risk: R0
-Independent-Review: PENDING
-Primary-Worker: UNSET
-Independent-Reviewer: UNSET
+State: READY
+Review-Risk: R3
+Independent-Review: PASS
+Primary-Worker: agy-task-010-worker
+Independent-Reviewer: codex-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Specification pack (`docs/PRD.md` 1.2 + `docs/spec/01`–`12`) is reviewed and
-the dotfiles development contract is initialized (`project-init`
-existing-repository). The repository contains only the folder skeleton and
-documentation: no package manifest, runnable code, tests, CI workflow or
-Cloudflare resources. `project-check --full` reports UNVERIFIED because there is
-no project configuration yet.
+TASK-010 (Design A1a — tokens, locale, and shell contract) finished `PASS`
+(`RUN-20261216T164259Z-4c067562`) in worktree
+`~/Projects/.worktrees/dotteam/task-010` with independent R3 approval
+(`codex-r3-reviewer`, `openai/gpt-6.3-astra`, `high`). DEC-009 records the
+owner-accepted indigo `#4F46E5` brand accent, English UI (`en`) with `id-ID`
+localization readiness, and responsive shell; `design/refs/contrast-check.py`
+verifies all 33 opaque sRGB tokens, 84 solid-color contrast pairs, 10 module
+accents, and 9 Markdown AST tables (wireframe SVGs omitted per `development-kit`
+§3). AC-17 remains `Proposed` overall (static solid-color contrast verified;
+rendered browser/viewport proof pending TASK-011). `ARCHITECTURE.md` threats and
+`OBSERVABILITY.md` runbook entries are confirmed unchanged. No package manifest
+or runnable application code exists yet (`project-check --full` stays
+UNVERIFIED until TASK-001).
 
 ## Next
 
-1. Owner reviews and accepts the Batch 00a queue in `TASKS.md` (TASK-001 to
-   TASK-012).
-2. Owner-approved commit of this development kit on `main`, so a worktree
-   created from `main` contains it.
-3. Set `State: READY`, then start TASK-001 in
-   `~/Projects/.worktrees/dotteam/task-001` using the run protocol in `TASKS.md`.
+1. Owner reviews and approves committing/merging worktree `task-010` into `main`
+   (after commit, bind `Independent-Review-Head` if releasing).
+2. Start TASK-001 (toolchain scaffold) in `~/Projects/.worktrees/dotteam/task-001`
+   and/or TASK-011 (`UI-01`/`UI-02` static HTML prototypes with `ui-audit`
+   teardown/check and Playwright renders, incorporating the staged
+   `origin/design/preflight:docs/spec/04-screen-inventory.md` Mermaid flow
+   refinements).
 
 ## Blockers
 
@@ -69,3 +77,11 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   (`google-ai-ultra/gemini-4-neon`, xhigh): findings applied, see the
   2026-12-15 entry in `BUILD-LOG.md`; `python3 scripts/check-md-links.py`
   reports 0 broken links.
+- 2026-12-16 TASK-010 (`RUN-20261216T164259Z-4c067562`, R3, `codex-r3-reviewer`
+  `openai/gpt-6.3-astra` `high` `VERDICT: APPROVE`): `contrast-check.py` PASS
+  (33 tokens, 84 contrast pairs, 10 module accents, 9 AST tables);
+  `contrast-check.py --self-test` PASS (34/34 negative cases rejected);
+  `scripts/check-md-links.py` 0 broken links; `ai-policy-lint --task-contracts`
+  exit 0; `delivery-ledger --repo . verify` VERIFIED. AC-17 remains `Proposed`
+  (rendered browser proof pending TASK-011); `ARCHITECTURE.md` and
+  `OBSERVABILITY.md` confirmed unchanged.
