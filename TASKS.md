@@ -158,7 +158,7 @@ Each wave ends with `heavy-run --lock dotteam-env -- project-check --full .`,
 - **Depends On:** TASK-019
 - **Regression Checks:** `routing-tests`
 - **Done when:** Integration tests issue direct GET requests for each route class (including `/.well-known/oauth-protected-resource`) and assert handler, status and headers; `ARCHITECTURE.md` lists the implemented boundary and its threat row.
-- **Verification:** `pnpm test --project integration -- routing`
+- **Verification:** `pnpm test --project integration routing`
 - **Reopen Conditions:** A new protected route class is added without a routing test.
 - **Rollback/Migration State:** Not applicable
 - **Non-Scope:** Share-link storage, authentication, PWA service worker (Batch 01)
@@ -178,7 +178,7 @@ Each wave ends with `heavy-run --lock dotteam-env -- project-check --full .`,
 - **Depends On:** TASK-019
 - **Regression Checks:** `d1-schema-tests`
 - **Done when:** Migrations apply to the local D1 database from scratch; a test inserts and reads 250 ids through the chunking helper.
-- **Verification:** `pnpm test --project integration -- d1-schema`
+- **Verification:** `pnpm test --project integration d1-schema`
 - **Reopen Conditions:** TASK-007 requires a schema change incompatible with these tables.
 - **Rollback/Migration State:** Local database only; drop and re-apply.
 - **Non-Scope:** Domain schema, auth tables, finance tables
@@ -198,7 +198,7 @@ Each wave ends with `heavy-run --lock dotteam-env -- project-check --full .`,
 - **Depends On:** TASK-005
 - **Regression Checks:** `d1-mutation-tests`
 - **Done when:** Integration tests cover success, stale version, concurrent writer, revoked actor, duplicate key, conflicting key and two simultaneous identical requests, each asserting row counts in all four tables.
-- **Verification:** `pnpm test --project integration -- d1-mutation`
+- **Verification:** `pnpm test --project integration d1-mutation`
 - **Reopen Conditions:** Any later mutation path writes audit or outbox rows outside this guard.
 - **Rollback/Migration State:** Local only
 - **Non-Scope:** Money allocation concurrency (Batch 07)
@@ -218,7 +218,7 @@ Each wave ends with `heavy-run --lock dotteam-env -- project-check --full .`,
 - **Depends On:** TASK-004, TASK-005
 - **Regression Checks:** `auth-tests`
 - **Done when:** Integration tests prove bootstrap, sign-in, suspension followed by a denied request, and absence of any public activation route; DEC-004 records the version, adapter, measured CPU time and rate-limit storage.
-- **Verification:** `pnpm test --project integration -- auth`
+- **Verification:** `pnpm test --project integration auth`
 - **Reopen Conditions:** Revocation passes only because of a cache, or a public activation path appears.
 - **Rollback/Migration State:** Local only
 - **Non-Scope:** Invitations (TASK-008), CLI and MCP OAuth (TASK-014), UI
@@ -238,7 +238,7 @@ Each wave ends with `heavy-run --lock dotteam-env -- project-check --full .`,
 - **Depends On:** TASK-007
 - **Regression Checks:** `invite-tests`
 - **Done when:** Integration tests cover accept, expired, revoked, reused and role-escalation attempts; DEC-004 records the recovery method and that Cloudflare Email Service availability was not checked (no Cloudflare login under `DEC-030`), so the manual hand-off is the local baseline and the availability check is deferred to `Batch 09`.
-- **Verification:** `pnpm test --project integration -- invite`
+- **Verification:** `pnpm test --project integration invite`
 - **Reopen Conditions:** Any path activates membership without a valid invitation.
 - **Rollback/Migration State:** Local only
 - **Non-Scope:** Sending real email, UI
@@ -258,7 +258,7 @@ Each wave ends with `heavy-run --lock dotteam-env -- project-check --full .`,
 - **Depends On:** TASK-004, TASK-007
 - **Regression Checks:** `file-tests`
 - **Done when:** Integration tests cover success, oversize, wrong signature, interrupted write, unauthorized download, revision pinning after replacement and tombstoned delete.
-- **Verification:** `pnpm test --project integration -- files`
+- **Verification:** `pnpm test --project integration files`
 - **Reopen Conditions:** Any route serves an R2 object without a D1 authorization check.
 - **Rollback/Migration State:** Local only
 - **Non-Scope:** Client publication of assets, `24`-hour orphan cleanup Cron scheduler (`DEC-027`)
@@ -330,7 +330,7 @@ Staging checks use a dedicated smoke script; `RELEASE.md`, `release-check` and
 - **Depends On:** TASK-013
 - **Regression Checks:** `mcp-auth-tests`
 - **Done when:** Integration tests cover discovery, audience mismatch, revoked grant and scope denial; one pinned MCP client completes authenticated read-only calls against staging, recorded in `docs/evidence/`.
-- **Verification:** `pnpm test --project integration -- mcp`
+- **Verification:** `pnpm test --project integration mcp`
 - **Reopen Conditions:** A tool call succeeds after grant revocation.
 - **Rollback/Migration State:** Staging only
 - **Non-Scope:** Write tools, local stdio bridge (Batch 05)

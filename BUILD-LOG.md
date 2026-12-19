@@ -511,3 +511,34 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `check-boundary` (a later `check-boundary` invalidates it); `pnpm run preview
   -- --port N` does not change Vite's port, so run `pnpm exec vite preview
   --port N` inside `apps/web`.
+
+## 2026-12-19 — TASK-005 D1 spike schema, migrations and parameter chunking (Wave 0.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-005`) built; `p1`
+  integrated through `RUN-20261219T171703Z-b7a1be76`.
+- Added exact pins `drizzle-orm@0.45.4` and `drizzle-kit@0.31.11` (stable over
+  the 1.0 release candidates; Lane 1). `apps/web/drizzle.config.ts` is
+  generate-only (`db:generate`), no remote driver (`DEC-030`).
+- `apps/web/src/db/schema.ts`: `spike_actor`, `spike_task` (`version`,
+  `last_mutation_id`), `mutation_receipt` (unique `(actor_id,
+  idempotency_key)` and `mutation_id`, `payload_digest`, `result_json`, pre-built
+  for `TASK-006`), `audit_event`, `outbox_event`; no Better Auth tables.
+  Single migration `apps/web/drizzle/0000_spike_schema.sql`.
+- `DEC-029` timestamps: every default is `strftime('%Y-%m-%dT%H:%M:%SZ',
+  'now')`, every timestamp column has `CHECK (col IS strftime(..., col))`.
+  Gotcha: D1 rejects `GLOB`/`LIKE` patterns longer than 50 bytes ("LIKE or GLOB
+  pattern too complex"), so a pattern check is not usable.
+- `batchInChunks` runs all chunks in one atomic D1 `batch()` and checks each
+  statement's real bound-parameter count (Drizzle binds literal defaults as
+  parameters).
+- Tests: `vitest.config.ts` reads migrations with `readD1Migrations` into
+  `TEST_D1_MIGRATIONS`; setup helper applies them; `db-spike-reset` clears
+  tables because the plugin does not isolate storage per test.
+- `p1` aggregator edits in the same run: `CODEMAP.md`, `ARCHITECTURE.md` §Data,
+  and `TASKS.md` Verification commands for `TASK-004`–`009`/`014` now drop the
+  `--` before the Vitest filter (pnpm 12 forwards `--`, and Vitest ignores
+  everything after it), outside the static `TASK-005` Allowed Paths but inside
+  the run's declared `--allow`.
+- R3 review `antigravity/gemini-4-neon` `high`: `APPROVE`. Deferred low nits:
+  explicit 100/101 chunk and nullable `dispatched_at` assertions; a
+  `resource_version >= 1` check (revisit in `TASK-006`).

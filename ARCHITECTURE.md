@@ -28,10 +28,11 @@ Local workspace scaffold (`TASK-019`, `DEC-010`/`DEC-011`), no product features:
 - **`apps/web/` Worker**: `worker/index.ts` is a Hono app with a default export only. `GET /api/health` returns `200` JSON (`{"ok":true,"service":"dotteam","runtime":"cloudflare-workers"}`) with `Cache-Control: no-store`; `/api` and any other `/api/*` path return `404` JSON `{"ok":false,"error":"NOT_FOUND"}` with `no-store`; every other path falls through to the `ASSETS` binding (SPA fallback). `wrangler.jsonc` sets `run_worker_first: ["/api", "/api/*"]`, `nodejs_compat`, `compatibility_date` `2026-12-01`, and synthetic local `DB` (D1, all-zero ID, `migrations_dir: "drizzle"`) and `FILES` (R2) bindings with no account ID, routes or hosted observability (`DEC-030`). No route reads `DB` or `FILES` yet.
 - **`apps/web/` client**: React 19 placeholder shell (`src/app/`), a white page showing `DotTeam`; no designed components, router or UI library yet (installed by the Batch 01 anchor per `DEC-032`).
 - **Tests**: Vitest project `unit` (Node) and `integration` (`workerd` through `@cloudflare/vitest-plugin`, config-defined `APP_ENV: "test"`, no `.dev.vars`) cover the health route, the unknown-`/api/*` 404 and local `DB`/`FILES` access.
+- **`apps/web/` data layer**: Drizzle ORM `0.45.4` / Drizzle Kit `0.31.11` spike schema and chunked batch helper (`TASK-005`); no route uses it yet.
 - **`packages/shared/`**: `@dotteam/shared`, unbuilt TypeScript with an empty `src/index.ts` barrel.
 - **Specifications and design baseline**: `docs/PRD.md`, `docs/spec/01`–`12`, `docs/research/`, `docs/archive/`, `design/refs/` (A1a references and `contrast-check.py`) and `scripts/check-md-links.py`.
 
-No authentication, database tables or migrations, R2 upload flow, CLI/MCP adapter, CI workflow or hosted Cloudflare deployment exists yet. `packages/cli/`, `.github/workflows/` and `docs/adr/` are created by their owning tasks (`DEC-010`).
+No authentication, domain tables, R2 upload flow, CLI/MCP adapter, CI workflow or hosted Cloudflare deployment exists yet. `packages/cli/`, `.github/workflows/` and `docs/adr/` are created by their owning tasks (`DEC-010`).
 
 ## Boundaries
 
@@ -57,7 +58,7 @@ TASK-004, TASK-006, TASK-007 and TASK-009).
 
 ## Data
 
-No schema, migrations or hosted store exist yet. Synthetic local `DB` D1 and `FILES` R2 bindings are declared in `apps/web/wrangler.jsonc` (`TASK-019`) and exercised only by integration tests.
+Spike schema only (`TASK-005`): `apps/web/src/db/schema.ts` defines `spike_actor`, `spike_task` (`version`, `last_mutation_id`), `mutation_receipt`, `audit_event` and `outbox_event`, generated into the single migration source `apps/web/drizzle/` (`0000_spike_schema.sql`). Every text timestamp defaults to `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` and carries a round-trip `CHECK (col IS strftime('%Y-%m-%dT%H:%M:%SZ', col))` (`DEC-029`; D1 rejects `GLOB`/`LIKE` patterns over 50 bytes, so a pattern check is not used). `batchInChunks` (`src/db/chunked-batch.ts`) splits multi-row writes so no statement exceeds D1's 100 bound parameters and runs all chunks in one atomic `batch()`. No hosted store exists; synthetic local `DB`/`FILES` bindings come from `apps/web/wrangler.jsonc`.
 Planned invariants (scoped constraints, whole-rupiah `amount_idr` per `DEC-032`, versioned
 mutations, append-only audit and publications) are in `docs/spec/06` §Logical
 data model.

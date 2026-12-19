@@ -5,17 +5,17 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-91f18d76
+Primary-Worker: pi-worker-47e22a9f
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 0.0 done: `TASK-019` (`RUN-20261219T164426Z-98769253`, R3) finished
-`PASS` and is committed locally (zero push). The workspace monorepo exists
-(`apps/web/` Hono Worker + placeholder shell, `packages/shared/`), `DEC-011`
-pins are `Accepted`, and `project-check --full .` is `VERIFIED`. Next action:
-Wave 0.1 (`TASK-005` ‖ `TASK-004` ‖ `TASK-003`, then `TASK-002`).
+Wave 0.1 in progress. `TASK-005` (`RUN-20261219T171703Z-b7a1be76`, R3) finished
+`PASS` and is committed locally: D1 spike schema, single Drizzle migration and
+the 100-parameter chunked batch helper. Next action: integrate `TASK-004`
+(routing and headers), then `TASK-003` (domain rules) and `TASK-002` (CI), all
+already implemented in their worktrees.
 
 ## Next
 
@@ -76,19 +76,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-19 TASK-029 (`RUN-20261219T122023Z-ca34be3e`, R2, `PASS`): pulled
-  `~/dotfiles` (`d89b169` → `25a9c2e`) via `dotsync pull` (`ai-memory-link`,
-  `ai-hooks-install`, `ai-policy-lint`, `dotsync doctor`, `ai-doctor` clean) and
-  reconciled `DEC-018`–`DEC-028` across 16 files; all pre-dev checks,
-  `security-check .`, and `delivery-ledger verify` PASS.
-- 2026-12-19 TASK-030 (`RUN-20261219T125414Z-b370d814`, R2, `PASS`): formalized
-  `DEC-029` (local `~/dotfiles` `25a9c2e` foundation standards: selective
-  `volum-admin`/`volum-default.json`, `base: "radix"`, zero `Sparkles`, strict
-  `parseRupiah()`, `/api/auth/*`, SQLite ISO-8601 `strftime`, backup-copy
-  probes) and `DEC-030` (100% local-first `Batch 00a`–`08`, deferring all hosted
-  Cloudflare/deployment work to final phase) across 14 files; all pre-dev
-  checks, `ai-policy-lint`, `security-check .`, and `delivery-ledger verify`
-  PASS.
 - 2026-12-19 TASK-031 (`RUN-20261219T163154Z-1906ec7c`, R2, `PASS`): recorded
   `DEC-031` (incl. two-lane addendum) and `DEC-032`, fixed Batch 00a contracts,
   reconciled `docs/spec/02`/`06`/`08`/`09`/`12`, retired `TASK-BOOTSTRAP`;
@@ -100,3 +87,7 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   bare `/api`, placeholder renders at 390/1440 px
   (`docs/evidence/task-019/verification.md`); `project-check --full .`
   VERIFIED.
+- 2026-12-19 TASK-005 (`RUN-20261219T171703Z-b7a1be76`, R3, `PASS`; reviewer
+  `antigravity/gemini-4-neon` `high` `APPROVE`): 5 spike tables with `DEC-029`
+  timestamp `CHECK`s, `0000_spike_schema.sql`, 250-id chunked insert/read;
+  `project-check --full .` VERIFIED.
