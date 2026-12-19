@@ -338,3 +338,29 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   identical to the worker tree.
 - Visual verdict + code review (`antigravity/gemini-4-neon` `high`) `APPROVE`,
   5/5 screenshots PASS; 1 Low (`.dev.vars` copied into `dist` transiently).
+
+## 2026-12-20 — TASK-036 guarded mutation hardening (Batch 01 Wave 1.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-036`); integrated by `p1`
+  through `RUN-20261219T215855Z-eb1275fe` (R3).
+- Adds `src/db/guarded-columns.ts` (typed allowlist, field-error validators),
+  guarded create, gated child inserts/deletes (`project_team`,
+  `team_membership`), an atomic composite whose receipt insert is a NOT NULL
+  `CASE` sentinel (one stale step rolls back the whole `batch()`), `error.cause`
+  classification, UUID mutation ids, quoted identifiers; unreadable legacy
+  receipts return `IDEMPOTENCY_CONFLICT` (TASK-033 review Low).
+- Lane 1: constraint errors become `VALIDATION_FAILED` only after the re-read
+  rules out forbidden, receipt, not-found and version cases; at most 50 steps
+  and 50 child statements (sentinel ≤ 64 bound parameters); create excludes
+  `lifecycle`/`needs_owner`; owner-only SQL predicate chosen when the validated
+  `requires_owner_approval` is 1.
+- R3 review 1 `REQUEST_CHANGES`: caller-set `created_by_user_id` (High),
+  `requires_owner_approval` without an SQL owner check (Medium), missing
+  `Object.hasOwn` in child validation (Medium), 3 Low. Fix pass with 8 mutation
+  probes; re-review `APPROVE`. A `d1-mutation` record was `UNVERIFIED` while the
+  reviewer's probe edited the guard; re-run after the review recorded `PASS`.
+- Carried notes:
+  - TASK-033 review follow-ups: Low — `parseStoredMutationResult` throws on a pre-0004 `spike_task` receipt reused within 24 h (TASK-036); Info — ARCHITECTURE.md current-system data-layer bullet, "only unit tests import" shared, threats intro task list (next run with ARCHITECTURE.md in scope).
+  - TASK-032 follow-ups: `tw-animate-css` not installed (TASK-049 reopens TASK-032 if primitives need it); `bootstrap-owner-cli.mjs` `envFiles: []` still loads `.dev.vars` (fix with the TASK-041 seed CLI); `security-headers.ts` comment about inline style is stale (TASK-043 CSP); `vite build` transiently copies a developer `.dev.vars` into `dist` before `prepare-state.mjs` deletes it (Low).
+  - Wave 1.0 wave-end gate: project-check --full VERIFIED (working tree incl. TASK-032), codemap current, ci-local PASS on 3f9ebb9 and, re-run, on db5fb48 (first run read HEAD before the TASK-032 commit).
+  - Wave 1.2 brief notes: TASK-039 should put accountable-owner eligibility (active member, leader in a participating team) inside the guarded create SQL, not only the TASK-050 pre-check (suspension race); TASK-051 needs `session`/`verification` deletes in the guarded child allowlist (TASK-036 allowlist covers only `project_team`/`team_membership`) — reopen guard paths or let p1 extend at that time; `tests/integration/tsconfig.json` lacks `../helpers/perm-*.ts` (type-checked via imports); `requireSecret` rules duplicated in `src/lib/api` (TASK-035) and `create-auth.ts`.

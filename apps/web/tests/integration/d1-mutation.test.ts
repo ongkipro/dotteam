@@ -1,11 +1,10 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { GUARDED_RESOURCE_TABLES } from "../../src/db/guarded-columns";
 import {
-  GUARDED_MUTATION_COLUMNS,
   buildGuardedMutationBatch,
   executeGuardedMutationBatch,
   purgeExpiredMutationReceipts,
-  type GuardedMutationBatchInput,
 } from "../../src/db/guarded-mutation-batch";
 import {
   prepareGuardedMutation,
@@ -28,6 +27,8 @@ import { resetDomainTables } from "../helpers/db-domain-reset";
 const ACTOR = "actor-alpha";
 const TEAM = "team-1";
 const OPERATION = "team.rename";
+const WINNER_MUTATION_ID = "00000000-0000-4000-8000-00000000000a";
+const LOSER_MUTATION_ID = "00000000-0000-4000-8000-00000000000b";
 
 function nameCommand(
   overrides: Partial<GuardedMutationCommand<"team">> = {},
@@ -73,8 +74,12 @@ beforeEach(async () => {
 });
 
 describe("guarded mutation allowlist (TASK-033)", () => {
-  it("allows only the Batch 01 team, project and member columns", () => {
-    expect(GUARDED_MUTATION_COLUMNS).toEqual({
+  it("allows only the Batch 01 team, project and member update columns", () => {
+    expect(
+      Object.fromEntries(
+        Object.entries(GUARDED_RESOURCE_TABLES).map(([table, spec]) => [table, spec.updateColumns]),
+      ),
+    ).toEqual({
       team: ["name", "name_normalized"],
       project: ["owner_user_id", "needs_owner", "lifecycle"],
       member: ["role", "status"],
@@ -264,16 +269,16 @@ describe("guarded mutation conflicts write nothing", () => {
       expectedVersion: 1,
       auditPayloadJson: "{}",
       outboxPayloadJson: "{}",
-    } satisfies Omit<GuardedMutationBatchInput<"team">, "mutationId" | "idempotencyKey" | "changes">;
+    } as const;
     const winner = buildGuardedMutationBatch(env.DB, {
       ...base,
-      mutationId: "mutation-winner",
+      mutationId: WINNER_MUTATION_ID,
       idempotencyKey: "key-winner",
       changes: { name: "Winner" },
     });
     const loser = buildGuardedMutationBatch(env.DB, {
       ...base,
-      mutationId: "mutation-loser",
+      mutationId: LOSER_MUTATION_ID,
       idempotencyKey: "key-loser",
       changes: { name: "Loser" },
     });
@@ -285,14 +290,14 @@ describe("guarded mutation conflicts write nothing", () => {
     });
 
     expect(await readGuardedMutationTables(TEAM)).toEqual({
-      team: { name: "Winner", version: 2, lastMutationId: "mutation-winner" },
+      team: { name: "Winner", version: 2, lastMutationId: WINNER_MUTATION_ID },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
     });
     const loserRows = await env.DB.batch(
       ["audit_event", "mutation_receipt", "outbox_event"].map((table) =>
-        env.DB.prepare(`SELECT COUNT(*) AS total FROM ${table} WHERE mutation_id = ?`).bind("mutation-loser"),
+        env.DB.prepare(`SELECT COUNT(*) AS total FROM ${table} WHERE mutation_id = ?`).bind(LOSER_MUTATION_ID),
       ),
     );
     expect(loserRows.map((rows) => rows.results[0])).toEqual([{ total: 0 }, { total: 0 }, { total: 0 }]);
@@ -524,7 +529,11 @@ describe("guarded mutation validation", () => {
   ])("rejects %s with VALIDATION_FAILED before touching D1", async (_label, overrides, field) => {
     const result = await runGuardedMutation(env.DB, nameCommand(overrides));
 
-    expect(result).toMatchObject({ ok: false, code: "VALIDATION_FAILED", field });
+    expect(result).toEqual({
+      ok: false,
+      code: "VALIDATION_FAILED",
+      fieldErrors: [{ field, message: expect.any(String) }],
+    });
     expect(await readGuardedMutationTables(TEAM)).toEqual(UNCHANGED_EMPTY);
   });
 });

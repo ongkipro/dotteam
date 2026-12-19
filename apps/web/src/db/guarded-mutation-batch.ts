@@ -1,40 +1,47 @@
+import { assertWithinD1BoundParameterLimit } from "./bound-parameters";
+import {
+  MAX_CHILD_STATEMENTS,
+  MAX_IDENTIFIER_LENGTH,
+  guardedChildTableSpec,
+  guardedCreateRequiresOwner,
+  guardedTableSpec,
+  isGuardedResourceTable,
+  quoteIdentifier,
+  validateGuardedCreate,
+  validateGuardedUpdate,
+  type GuardedChildStatement,
+  type GuardedColumnValue,
+  type GuardedCreateValues,
+  type GuardedFieldError,
+  type GuardedMutationChanges,
+  type GuardedResourceTable,
+} from "./guarded-columns";
 import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 
-// Guarded D1 mutation (TASK-006, docs/spec/06 §State and consistency,
-// docs/spec/10 §D1 design and limits). One D1 `batch()` per mutation:
+// Guarded D1 mutation (TASK-006, TASK-036; docs/spec/06 §State and consistency,
+// docs/spec/10 §D1 design and limits). One D1 `batch()` per mutation; D1 runs
+// a batch as one SQLite transaction and a failing statement rolls all of it
+// back.
 //
-// 1. A conditional UPDATE bumps `version`, stamps a fresh per-request
-//    `last_mutation_id` and only matches when the row is at the expected version
-//    and the actor still has an active `member` row (`member.user_id = actorId`).
-// 2. The audit, receipt and outbox inserts are `INSERT … SELECT … FROM <row>
-//    WHERE id = ? AND last_mutation_id = ?`, so they only produce rows when step
-//    1 changed this row in this batch. A zero-row UPDATE (stale version,
-//    concurrent writer, revoked actor) therefore writes nothing anywhere, even
-//    when a concurrent writer already moved the row to `expected + 1`.
-// 3. A unique-index violation (actor, idempotency key) aborts the whole batch,
-//    because D1 runs a batch as one SQLite transaction.
+// 1. The root statement (conditional UPDATE, or INSERT … SELECT for a create)
+//    stamps a fresh per-request `last_mutation_id` and only matches when the
+//    row is at the expected version (update), the actor still has an active
+//    `member` row (`member.user_id = actorId`) and no receipt exists yet for
+//    (actor, idempotency key). A create binds the creator column from the
+//    actor id and, when it sets an owner-only flag to 1, requires that active
+//    member row to have `role = 'owner'`.
+// 2. Child inserts, audit, receipt and outbox are `INSERT … SELECT … FROM
+//    <root> WHERE id = ? AND last_mutation_id = ?`, child deletes carry the
+//    same `EXISTS` gate, so a zero-row root statement (stale version,
+//    concurrent writer, revoked actor, used key) writes nothing anywhere.
+// 3. A composite runs several root UPDATEs under one mutation id. Its receipt
+//    insert is the sentinel: `result_json` (NOT NULL) is `CASE WHEN <rows
+//    stamped with this mutation id> = <step count> THEN ? END`, so one stale
+//    step makes the receipt NULL, the constraint fails and nothing commits.
+// 4. The unique (actor, idempotency key) index stays as a backstop: a
+//    violation aborts the whole batch and is detected through `error.cause`.
 //
 // No triggers or RAISE(ABORT) are used.
-
-/**
- * Versioned tables the guard may mutate and the columns a command may set.
- * SQL identifiers come only from this allowlist, never from caller input.
- * Every table listed here must have `id`, `version`, `last_mutation_id` and
- * `updated_at` columns.
- */
-export const GUARDED_MUTATION_COLUMNS = {
-  team: ["name", "name_normalized"],
-  project: ["owner_user_id", "needs_owner", "lifecycle"],
-  member: ["role", "status"],
-} as const satisfies Record<string, readonly string[]>;
-
-export type GuardedResourceTable = keyof typeof GUARDED_MUTATION_COLUMNS;
-export type GuardedMutableColumn<TTable extends GuardedResourceTable> =
-  (typeof GUARDED_MUTATION_COLUMNS)[TTable][number];
-export type GuardedColumnValue = string | number | null;
-export type GuardedMutationChanges<TTable extends GuardedResourceTable> = Partial<
-  Record<GuardedMutableColumn<TTable>, GuardedColumnValue>
->;
 
 /** Matches the `audit_event.transport` CHECK constraint. */
 export const MUTATION_TRANSPORTS = ["web", "cli", "mcp", "github"] as const;
@@ -45,231 +52,662 @@ export const IDEMPOTENCY_REPLAY_WINDOW_MODIFIER = "-24 hours";
 /** DEC-027: technical mutation receipts are purged after 30 days. */
 export const MUTATION_RECEIPT_RETENTION_MODIFIER = "-30 days";
 
-export function isGuardedResourceTable(value: unknown): value is GuardedResourceTable {
-  return typeof value === "string" && Object.hasOwn(GUARDED_MUTATION_COLUMNS, value);
+/**
+ * Upper bound of composite steps. A step costs three statements (update,
+ * audit, outbox) plus its children, and one bound parameter in the sentinel,
+ * so 50 steps plus `MAX_CHILD_STATEMENTS` stay far below the D1 per-invocation
+ * query limit and the 100-bound-parameter statement limit.
+ */
+export const MAX_COMPOSITE_STEPS = 50;
+
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Lowercase 8-4-4-4-12 hex, the shape `crypto.randomUUID()` returns. */
+export function isUuidShaped(value: unknown): value is string {
+  return typeof value === "string" && UUID_SHAPE.test(value);
 }
 
-export function isGuardedMutableColumn<TTable extends GuardedResourceTable>(
-  table: TTable,
-  column: string,
-): column is GuardedMutableColumn<TTable> {
-  return (GUARDED_MUTATION_COLUMNS[table] as readonly string[]).includes(column);
-}
-
-export interface GuardedMutationBatchInput<TTable extends GuardedResourceTable> {
-  /** Fresh per-request id stamped into `last_mutation_id`; never reused. */
+export interface GuardedMutationIdentity {
+  /** Fresh UUID-shaped per-request id stamped into `last_mutation_id`; never reused. */
   mutationId: string;
   actorId: string;
   transport: MutationTransport;
   idempotencyKey: string;
   operation: string;
   payloadDigest: string;
+}
+
+export interface GuardedUpdateStep<TTable extends GuardedResourceTable> {
   resourceTable: TTable;
   resourceId: string;
   expectedVersion: number;
   changes: GuardedMutationChanges<TTable>;
+  children?: readonly GuardedChildStatement<TTable>[];
   auditPayloadJson: string;
   outboxPayloadJson: string;
 }
 
-/** Result stored in `mutation_receipt.result_json` and returned on replay. */
-export interface StoredMutationResult {
-  mutationId: string;
+export type AnyGuardedUpdateStep = {
+  [TTable in GuardedResourceTable]: GuardedUpdateStep<TTable>;
+}[GuardedResourceTable];
+
+export type GuardedMutationBatchInput = GuardedMutationIdentity & AnyGuardedUpdateStep;
+
+export interface GuardedCreateBatchInput<TTable extends GuardedResourceTable>
+  extends GuardedMutationIdentity {
+  resourceTable: TTable;
+  /** Id of the new root row. */
+  resourceId: string;
+  values: GuardedCreateValues<TTable>;
+  children?: readonly GuardedChildStatement<TTable>[];
+  auditPayloadJson: string;
+  outboxPayloadJson: string;
+}
+
+export interface GuardedCompositeBatchInput extends GuardedMutationIdentity {
+  steps: readonly AnyGuardedUpdateStep[];
+}
+
+export interface StoredMutationStepResult {
   resourceType: GuardedResourceTable;
   resourceId: string;
   version: number;
 }
 
+/**
+ * Result stored in `mutation_receipt.result_json` and returned on replay. The
+ * top-level resource is the created or updated row (the first step of a
+ * composite); `steps` lists every row of a composite.
+ */
+export interface StoredMutationResult extends StoredMutationStepResult {
+  mutationId: string;
+  steps?: StoredMutationStepResult[];
+}
+
+/** A constraint error that aborted a batch, parsed from the SQLite message. */
+export type D1ConstraintViolation =
+  | { kind: "unique"; columns: string[] }
+  | { kind: "foreign_key" }
+  | { kind: "check"; name: string }
+  | { kind: "not_null"; column: string };
+
 export type GuardedMutationBatchOutcome =
   | { applied: true; result: StoredMutationResult }
-  | { applied: false; reason: "guard_rejected" | "idempotency_key_taken" };
+  | { applied: false; reason: "guard_rejected" | "idempotency_key_taken" }
+  | { applied: false; reason: "constraint_violated"; constraint: D1ConstraintViolation };
+
+/** Statements of one guarded batch plus the indexes the executor checks. */
+export interface GuardedMutationPlan {
+  statements: D1PreparedStatement[];
+  /** Root UPDATE or INSERT of every step, in step order. */
+  rootIndexes: readonly number[];
+  /** Inserts that write exactly one row when the roots applied, none otherwise. */
+  dependentInsertIndexes: readonly number[];
+  receiptReadIndex: number;
+  /** `true` when the receipt insert is the composite NOT NULL sentinel. */
+  sentinelReceipt: boolean;
+}
 
 export interface StoredMutationReceipt {
   payloadDigest: string;
   withinReplayWindow: boolean;
-  result: StoredMutationResult;
+  /** `null` when the stored result cannot be read (for example a retired resource type). */
+  result: StoredMutationResult | null;
 }
 
 export interface GuardedMutationState {
   /** The actor's `member.status`; `null` when the actor has no membership. */
   actorStatus: string | null;
-  /** `null` when the resource row does not exist. */
-  resourceVersion: number | null;
+  /** The actor's `member.role`; `null` when the actor has no membership. */
+  actorRole: string | null;
+  /** Current `version` per queried resource; `null` when the row does not exist. */
+  resourceVersions: (number | null)[];
   receipt: StoredMutationReceipt | null;
 }
 
-// Statement order inside the batch; the receipt read-back is last.
-const UPDATE_INDEX = 0;
-const DEPENDENT_INSERT_INDEXES = [1, 2, 3] as const;
-const RECEIPT_READ_INDEX = 4;
+export interface GuardedResourceRef {
+  resourceTable: GuardedResourceTable;
+  resourceId: string;
+}
 
-const ACTOR_IDEMPOTENCY_UNIQUE_VIOLATION =
-  /UNIQUE constraint failed: mutation_receipt\.actor_id, mutation_receipt\.idempotency_key/;
+// Shared root predicate: actor is an active member (an active `owner` when
+// `requireOwner`) and the key is unused.
+function rootGuardSql(requireOwner: boolean): string {
+  const role = requireOwner ? ` AND "role" = 'owner'` : "";
+  return `EXISTS (SELECT 1 FROM "member" WHERE "user_id" = ? AND "status" = 'active'${role})
+         AND NOT EXISTS (SELECT 1 FROM "mutation_receipt" WHERE "actor_id" = ? AND "idempotency_key" = ?)`;
+}
 
-/**
- * Builds the five statements of one guarded mutation: conditional UPDATE,
- * gated audit/receipt/outbox inserts and a read-back of the stored receipt.
- * Building does not touch D1; pass the result to `executeGuardedMutationBatch`.
- */
-export function buildGuardedMutationBatch<TTable extends GuardedResourceTable>(
-  d1: D1Database,
-  input: GuardedMutationBatchInput<TTable>,
-): D1PreparedStatement[] {
-  const table = input.resourceTable;
+function rootGuardParams(identity: GuardedMutationIdentity): string[] {
+  return [identity.actorId, identity.actorId, identity.idempotencyKey];
+}
+
+function prepareBound(d1: D1Database, sql: string, params: readonly unknown[]): D1PreparedStatement {
+  assertWithinD1BoundParameterLimit(params.length);
+  return d1.prepare(sql).bind(...params);
+}
+
+class PlanBuilder {
+  readonly statements: D1PreparedStatement[] = [];
+  readonly rootIndexes: number[] = [];
+  readonly dependentInsertIndexes: number[] = [];
+
+  add(statement: D1PreparedStatement, role: "root" | "dependent_insert" | "other"): void {
+    if (role === "root") {
+      this.rootIndexes.push(this.statements.length);
+    } else if (role === "dependent_insert") {
+      this.dependentInsertIndexes.push(this.statements.length);
+    }
+    this.statements.push(statement);
+  }
+
+  finish(d1: D1Database, mutationId: string, sentinelReceipt: boolean): GuardedMutationPlan {
+    const receiptReadIndex = this.statements.length;
+    this.statements.push(
+      prepareBound(d1, `SELECT "result_json" FROM "mutation_receipt" WHERE "mutation_id" = ?`, [
+        mutationId,
+      ]),
+    );
+    return {
+      statements: this.statements,
+      rootIndexes: this.rootIndexes,
+      dependentInsertIndexes: this.dependentInsertIndexes,
+      receiptReadIndex,
+      sentinelReceipt,
+    };
+  }
+}
+
+function assertIdentity(identity: GuardedMutationIdentity): void {
+  if (!isUuidShaped(identity.mutationId)) {
+    throw new TypeError("mutationId must be a lowercase UUID-shaped string");
+  }
+}
+
+function assertFieldErrors(errors: readonly GuardedFieldError[]): void {
+  if (errors.length > 0) {
+    throw new TypeError(
+      `guarded mutation input is invalid: ${errors.map((error) => `${error.field} ${error.message}`).join("; ")}`,
+    );
+  }
+}
+
+function assertResource(table: unknown, resourceId: unknown): asserts table is GuardedResourceTable {
   if (!isGuardedResourceTable(table)) {
     throw new TypeError(`table ${String(table)} is not a guarded resource table`);
   }
-  if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
-    throw new RangeError(`expectedVersion must be an integer >= 1, got ${input.expectedVersion}`);
+  if (typeof resourceId !== "string" || resourceId.length === 0 || resourceId.length > MAX_IDENTIFIER_LENGTH) {
+    throw new TypeError(`resourceId must be 1-${MAX_IDENTIFIER_LENGTH} characters`);
   }
-  const columns = Object.keys(input.changes).filter(
-    (column) => input.changes[column as GuardedMutableColumn<TTable>] !== undefined,
-  );
-  if (columns.length === 0) {
-    throw new TypeError("a guarded mutation needs at least one changed column");
+}
+
+function assertUpdateStep(step: AnyGuardedUpdateStep): void {
+  assertResource(step.resourceTable, step.resourceId);
+  if (!Number.isSafeInteger(step.expectedVersion) || step.expectedVersion < 1) {
+    throw new RangeError(`expectedVersion must be an integer >= 1, got ${step.expectedVersion}`);
   }
-  for (const column of columns) {
-    if (!isGuardedMutableColumn(table, column)) {
-      throw new TypeError(`column ${column} is not mutable on ${table}`);
+  assertFieldErrors(validateGuardedUpdate(step.resourceTable, step.changes, step.children));
+}
+
+/** Defined entries of `record` in allowlist order; identifiers never come from caller key order. */
+function orderedColumns(
+  allowed: readonly string[],
+  record: Record<string, GuardedColumnValue | undefined>,
+): [string, GuardedColumnValue][] {
+  return allowed
+    .filter((column) => record[column] !== undefined)
+    .map((column) => [column, record[column] ?? null]);
+}
+
+function stampedRowSql(table: GuardedResourceTable): string {
+  return `FROM ${quoteIdentifier(table)} WHERE "id" = ? AND "last_mutation_id" = ?`;
+}
+
+function addChildStatements(
+  plan: PlanBuilder,
+  d1: D1Database,
+  table: GuardedResourceTable,
+  resourceId: string,
+  mutationId: string,
+  children: readonly { kind: string; table: string; values?: object; where?: object }[] | undefined,
+): void {
+  for (const child of children ?? []) {
+    const spec = guardedChildTableSpec(table, child.table);
+    if (spec === null) {
+      throw new TypeError(`${child.table} is not a child table of ${table}`);
+    }
+    const childTable = quoteIdentifier(child.table);
+    const parentColumn = quoteIdentifier(spec.parentColumn);
+    if (child.kind === "insert") {
+      const values = (child.values ?? {}) as Record<string, GuardedColumnValue | undefined>;
+      const columns = Object.keys(spec.columns);
+      plan.add(
+        prepareBound(
+          d1,
+          `INSERT INTO ${childTable} (${[parentColumn, ...columns.map(quoteIdentifier)].join(", ")})
+           SELECT "id", ${columns.map(() => "?").join(", ")} ${stampedRowSql(table)}`,
+          [...columns.map((column) => values[column] ?? null), resourceId, mutationId],
+        ),
+        "dependent_insert",
+      );
+    } else {
+      const where = orderedColumns(
+        Object.keys(spec.columns),
+        (child.where ?? {}) as Record<string, GuardedColumnValue | undefined>,
+      );
+      plan.add(
+        prepareBound(
+          d1,
+          `DELETE FROM ${childTable}
+           WHERE ${[parentColumn, ...where.map(([column]) => quoteIdentifier(column))].map((column) => `${column} = ?`).join(" AND ")}
+             AND EXISTS (SELECT 1 ${stampedRowSql(table)})`,
+          [resourceId, ...where.map(([, value]) => value), resourceId, mutationId],
+        ),
+        "other",
+      );
     }
   }
-  const values = columns.map(
-    (column) => input.changes[column as GuardedMutableColumn<TTable>] ?? null,
+}
+
+function auditInsert(
+  d1: D1Database,
+  identity: GuardedMutationIdentity,
+  table: GuardedResourceTable,
+  resourceId: string,
+  payloadJson: string,
+): D1PreparedStatement {
+  return prepareBound(
+    d1,
+    `INSERT INTO "audit_event"
+       ("id", "actor_id", "transport", "action", "resource_type", "resource_id", "resource_version", "mutation_id", "payload_json")
+     SELECT ?, ?, ?, ?, ?, "id", "version", "last_mutation_id", ? ${stampedRowSql(table)}`,
+    [
+      crypto.randomUUID(),
+      identity.actorId,
+      identity.transport,
+      identity.operation,
+      table,
+      payloadJson,
+      resourceId,
+      identity.mutationId,
+    ],
   );
-  const assignments = columns.map((column) => `${column} = ?`).join(", ");
-  // Gate shared by every dependent insert: only the row this batch stamped.
-  const stampedRow = `FROM ${table} WHERE id = ? AND last_mutation_id = ?`;
-  const stampedRowParams = [input.resourceId, input.mutationId];
+}
 
-  const update = d1
-    .prepare(
-      `UPDATE ${table}
-       SET ${assignments}, version = version + 1, last_mutation_id = ?, updated_at = ${UTC_ISO_NOW_SQL_TEXT}
-       WHERE id = ? AND version = ?
-         AND EXISTS (SELECT 1 FROM member WHERE user_id = ? AND status = 'active')`,
-    )
-    .bind(...values, input.mutationId, input.resourceId, input.expectedVersion, input.actorId);
+function outboxInsert(
+  d1: D1Database,
+  identity: GuardedMutationIdentity,
+  table: GuardedResourceTable,
+  resourceId: string,
+  payloadJson: string,
+): D1PreparedStatement {
+  return prepareBound(
+    d1,
+    `INSERT INTO "outbox_event"
+       ("id", "mutation_id", "event_type", "resource_type", "resource_id", "resource_version", "payload_json")
+     SELECT ?, "last_mutation_id", ?, ?, "id", "version", ? ${stampedRowSql(table)}`,
+    [crypto.randomUUID(), identity.operation, table, payloadJson, resourceId, identity.mutationId],
+  );
+}
 
-  const audit = d1
-    .prepare(
-      `INSERT INTO audit_event
-         (id, actor_id, transport, action, resource_type, resource_id, resource_version, mutation_id, payload_json)
-       SELECT ?, ?, ?, ?, ?, id, version, last_mutation_id, ? ${stampedRow}`,
-    )
-    .bind(
+/** Receipt of a single-root mutation, gated on the stamped root row. */
+function gatedReceiptInsert(
+  d1: D1Database,
+  identity: GuardedMutationIdentity,
+  table: GuardedResourceTable,
+  resourceId: string,
+): D1PreparedStatement {
+  return prepareBound(
+    d1,
+    `INSERT INTO "mutation_receipt"
+       ("id", "actor_id", "idempotency_key", "operation", "payload_digest", "mutation_id", "resource_type", "resource_id", "resource_version", "result_json")
+     SELECT ?, ?, ?, ?, ?, "last_mutation_id", ?, "id", "version",
+       json_object('mutationId', "last_mutation_id", 'resourceType', ?, 'resourceId', "id", 'version', "version")
+     ${stampedRowSql(table)}`,
+    [
       crypto.randomUUID(),
-      input.actorId,
-      input.transport,
-      input.operation,
-      table,
-      input.auditPayloadJson,
-      ...stampedRowParams,
-    );
-
-  const receipt = d1
-    .prepare(
-      `INSERT INTO mutation_receipt
-         (id, actor_id, idempotency_key, operation, payload_digest, mutation_id, resource_type, resource_id, resource_version, result_json)
-       SELECT ?, ?, ?, ?, ?, last_mutation_id, ?, id, version,
-         json_object('mutationId', last_mutation_id, 'resourceType', ?, 'resourceId', id, 'version', version)
-       ${stampedRow}`,
-    )
-    .bind(
-      crypto.randomUUID(),
-      input.actorId,
-      input.idempotencyKey,
-      input.operation,
-      input.payloadDigest,
+      identity.actorId,
+      identity.idempotencyKey,
+      identity.operation,
+      identity.payloadDigest,
       table,
       table,
-      ...stampedRowParams,
-    );
-
-  const outbox = d1
-    .prepare(
-      `INSERT INTO outbox_event
-         (id, mutation_id, event_type, resource_type, resource_id, resource_version, payload_json)
-       SELECT ?, last_mutation_id, ?, ?, id, version, ? ${stampedRow}`,
-    )
-    .bind(crypto.randomUUID(), input.operation, table, input.outboxPayloadJson, ...stampedRowParams);
-
-  const receiptReadBack = d1
-    .prepare("SELECT result_json FROM mutation_receipt WHERE mutation_id = ?")
-    .bind(input.mutationId);
-
-  return [update, audit, receipt, outbox, receiptReadBack];
+      resourceId,
+      identity.mutationId,
+    ],
+  );
 }
 
 /**
- * Runs one guarded mutation batch. `applied: false` means nothing was written:
- * either the UPDATE guard matched zero rows, or the (actor, idempotency key)
- * unique index rejected the receipt and D1 rolled the whole batch back.
+ * Composite receipt and atomicity sentinel. It is a plain INSERT (never gated):
+ * when fewer rows than steps carry this mutation id, `result_json` is NULL, the
+ * NOT NULL constraint fails and D1 rolls back every earlier step.
+ */
+function compositeSentinelReceiptInsert(
+  d1: D1Database,
+  identity: GuardedMutationIdentity,
+  steps: readonly AnyGuardedUpdateStep[],
+  result: StoredMutationResult,
+): D1PreparedStatement {
+  const idsByTable = new Map<GuardedResourceTable, string[]>();
+  for (const step of steps) {
+    idsByTable.set(step.resourceTable, [...(idsByTable.get(step.resourceTable) ?? []), step.resourceId]);
+  }
+  const counts = [...idsByTable].map(
+    ([table, ids]) =>
+      `(SELECT COUNT(*) FROM ${quoteIdentifier(table)} WHERE "id" IN (${ids.map(() => "?").join(", ")}) AND "last_mutation_id" = ?)`,
+  );
+  const countParams = [...idsByTable.values()].flatMap((ids) => [...ids, identity.mutationId]);
+  return prepareBound(
+    d1,
+    `INSERT INTO "mutation_receipt"
+       ("id", "actor_id", "idempotency_key", "operation", "payload_digest", "mutation_id", "resource_type", "resource_id", "resource_version", "result_json")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ${counts.join(" + ")} = ? THEN ? END)`,
+    [
+      crypto.randomUUID(),
+      identity.actorId,
+      identity.idempotencyKey,
+      identity.operation,
+      identity.payloadDigest,
+      identity.mutationId,
+      result.resourceType,
+      result.resourceId,
+      result.version,
+      ...countParams,
+      steps.length,
+      JSON.stringify(result),
+    ],
+  );
+}
+
+function rootUpdate(
+  d1: D1Database,
+  identity: GuardedMutationIdentity,
+  step: AnyGuardedUpdateStep,
+): D1PreparedStatement {
+  const spec = guardedTableSpec(step.resourceTable);
+  const changes = orderedColumns(
+    spec.updateColumns,
+    step.changes as Record<string, GuardedColumnValue | undefined>,
+  );
+  const assignments = [
+    ...changes.map(([column]) => `${quoteIdentifier(column)} = ?`),
+    `"version" = "version" + 1`,
+    `"last_mutation_id" = ?`,
+    `"updated_at" = ${UTC_ISO_NOW_SQL_TEXT}`,
+  ];
+  return prepareBound(
+    d1,
+    `UPDATE ${quoteIdentifier(step.resourceTable)}
+     SET ${assignments.join(", ")}
+     WHERE "id" = ? AND "version" = ?
+       AND ${rootGuardSql(false)}`,
+    [
+      ...changes.map(([, value]) => value),
+      identity.mutationId,
+      step.resourceId,
+      step.expectedVersion,
+      ...rootGuardParams(identity),
+    ],
+  );
+}
+
+function addUpdateStep(
+  plan: PlanBuilder,
+  d1: D1Database,
+  identity: GuardedMutationIdentity,
+  step: AnyGuardedUpdateStep,
+): void {
+  plan.add(rootUpdate(d1, identity, step), "root");
+  addChildStatements(plan, d1, step.resourceTable, step.resourceId, identity.mutationId, step.children);
+  plan.add(auditInsert(d1, identity, step.resourceTable, step.resourceId, step.auditPayloadJson), "dependent_insert");
+}
+
+/**
+ * Builds one guarded update: conditional UPDATE, gated child statements,
+ * audit, receipt and outbox, and a read-back of the stored receipt. Building
+ * does not touch D1; pass the plan to `executeGuardedMutationBatch`.
+ */
+export function buildGuardedMutationBatch(
+  d1: D1Database,
+  input: GuardedMutationBatchInput,
+): GuardedMutationPlan {
+  assertIdentity(input);
+  const step: AnyGuardedUpdateStep = input;
+  assertUpdateStep(step);
+  const plan = new PlanBuilder();
+  addUpdateStep(plan, d1, input, step);
+  plan.add(gatedReceiptInsert(d1, input, step.resourceTable, step.resourceId), "dependent_insert");
+  plan.add(outboxInsert(d1, input, step.resourceTable, step.resourceId, step.outboxPayloadJson), "dependent_insert");
+  return plan.finish(d1, input.mutationId, false);
+}
+
+/**
+ * Builds one guarded create: the root INSERT at version 1 with the stamp and
+ * the creator column bound to the actor id (only for an active-member actor,
+ * an active `owner` when an owner-only flag is 1, and an unused key), then
+ * gated child inserts, audit, receipt and outbox, and the receipt read-back.
+ */
+export function buildGuardedCreateBatch<TTable extends GuardedResourceTable>(
+  d1: D1Database,
+  input: GuardedCreateBatchInput<TTable>,
+): GuardedMutationPlan {
+  assertIdentity(input);
+  assertResource(input.resourceTable, input.resourceId);
+  const table: GuardedResourceTable = input.resourceTable;
+  assertFieldErrors(validateGuardedCreate(table, input.values, input.children));
+  const spec = guardedTableSpec(table);
+  const values = orderedColumns(
+    spec.createColumns,
+    input.values as Record<string, GuardedColumnValue | undefined>,
+  );
+  if (spec.createdByColumn !== undefined) {
+    values.push([spec.createdByColumn, input.actorId]);
+  }
+  const columns = ['"id"', ...values.map(([column]) => quoteIdentifier(column)), '"version"', '"last_mutation_id"'];
+
+  const plan = new PlanBuilder();
+  plan.add(
+    prepareBound(
+      d1,
+      `INSERT INTO ${quoteIdentifier(table)} (${columns.join(", ")})
+       SELECT ?, ${values.map(() => "?, ").join("")}1, ?
+       WHERE ${rootGuardSql(guardedCreateRequiresOwner(table, input.values))}`,
+      [input.resourceId, ...values.map(([, value]) => value), input.mutationId, ...rootGuardParams(input)],
+    ),
+    "root",
+  );
+  addChildStatements(plan, d1, table, input.resourceId, input.mutationId, input.children);
+  plan.add(auditInsert(d1, input, table, input.resourceId, input.auditPayloadJson), "dependent_insert");
+  plan.add(gatedReceiptInsert(d1, input, table, input.resourceId), "dependent_insert");
+  plan.add(outboxInsert(d1, input, table, input.resourceId, input.outboxPayloadJson), "dependent_insert");
+  return plan.finish(d1, input.mutationId, false);
+}
+
+/**
+ * Builds one composite: several guarded updates (each with its gated children,
+ * audit and outbox) under one mutation id, then the sentinel receipt that
+ * aborts the whole batch unless every step stamped its row.
+ */
+export function buildGuardedCompositeBatch(
+  d1: D1Database,
+  input: GuardedCompositeBatchInput,
+): GuardedMutationPlan {
+  assertIdentity(input);
+  if (!Array.isArray(input.steps) || input.steps.length < 1 || input.steps.length > MAX_COMPOSITE_STEPS) {
+    throw new RangeError(`a composite needs 1-${MAX_COMPOSITE_STEPS} steps`);
+  }
+  const seen = new Set<string>();
+  let childCount = 0;
+  for (const step of input.steps) {
+    assertUpdateStep(step);
+    const key = `${step.resourceTable}\u0000${step.resourceId}`;
+    if (seen.has(key)) {
+      throw new TypeError(`composite steps must target distinct rows, ${step.resourceTable} ${step.resourceId} repeats`);
+    }
+    seen.add(key);
+    childCount += step.children?.length ?? 0;
+  }
+  if (childCount > MAX_CHILD_STATEMENTS) {
+    throw new RangeError(`a composite allows at most ${MAX_CHILD_STATEMENTS} child statements`);
+  }
+
+  const stepResults = input.steps.map(
+    (step): StoredMutationStepResult => ({
+      resourceType: step.resourceTable,
+      resourceId: step.resourceId,
+      version: step.expectedVersion + 1,
+    }),
+  );
+  const [first] = stepResults as [StoredMutationStepResult, ...StoredMutationStepResult[]];
+  const result: StoredMutationResult = { mutationId: input.mutationId, ...first, steps: stepResults };
+
+  const plan = new PlanBuilder();
+  for (const step of input.steps) {
+    addUpdateStep(plan, d1, input, step);
+    plan.add(outboxInsert(d1, input, step.resourceTable, step.resourceId, step.outboxPayloadJson), "dependent_insert");
+  }
+  plan.add(compositeSentinelReceiptInsert(d1, input, input.steps, result), "dependent_insert");
+  return plan.finish(d1, input.mutationId, true);
+}
+
+const SQLITE_RECEIPT_KEY_UNIQUE =
+  /^UNIQUE constraint failed: mutation_receipt\.actor_id, mutation_receipt\.idempotency_key(?::|$)/;
+const SQLITE_RECEIPT_RESULT_NOT_NULL = /^NOT NULL constraint failed: mutation_receipt\.result_json(?::|$)/;
+const SQLITE_UNIQUE = /^UNIQUE constraint failed: ([^:]+?)(?::|$)/;
+const SQLITE_FOREIGN_KEY = /^FOREIGN KEY constraint failed(?::|$)/;
+const SQLITE_CHECK = /^CHECK constraint failed: ([^:]+?)(?::|$)/;
+const SQLITE_NOT_NULL = /^NOT NULL constraint failed: ([^:]+?)(?::|$)/;
+
+/**
+ * D1 throws `Error("D1_ERROR: <sqlite message>")` whose `cause` is an `Error`
+ * carrying the bare SQLite message; only that cause is trusted for
+ * classification, never the wrapper text.
+ */
+function sqliteCauseMessage(error: unknown): string | null {
+  return error instanceof Error && error.cause instanceof Error ? error.cause.message : null;
+}
+
+/**
+ * Maps a batch error to a rejected outcome. Returns `null` for anything that
+ * is not a known constraint failure, which the caller rethrows.
+ */
+export function classifyGuardedBatchError(
+  error: unknown,
+  plan: Pick<GuardedMutationPlan, "sentinelReceipt">,
+): Extract<GuardedMutationBatchOutcome, { applied: false }> | null {
+  const message = sqliteCauseMessage(error);
+  if (message === null) {
+    return null;
+  }
+  if (SQLITE_RECEIPT_KEY_UNIQUE.test(message)) {
+    return { applied: false, reason: "idempotency_key_taken" };
+  }
+  if (plan.sentinelReceipt && SQLITE_RECEIPT_RESULT_NOT_NULL.test(message)) {
+    return { applied: false, reason: "guard_rejected" };
+  }
+  const unique = SQLITE_UNIQUE.exec(message);
+  if (unique?.[1] !== undefined) {
+    return {
+      applied: false,
+      reason: "constraint_violated",
+      constraint: { kind: "unique", columns: unique[1].split(", ") },
+    };
+  }
+  if (SQLITE_FOREIGN_KEY.test(message)) {
+    return { applied: false, reason: "constraint_violated", constraint: { kind: "foreign_key" } };
+  }
+  const check = SQLITE_CHECK.exec(message);
+  if (check?.[1] !== undefined) {
+    return { applied: false, reason: "constraint_violated", constraint: { kind: "check", name: check[1] } };
+  }
+  const notNull = SQLITE_NOT_NULL.exec(message);
+  if (notNull?.[1] !== undefined && !SQLITE_RECEIPT_RESULT_NOT_NULL.test(message)) {
+    return {
+      applied: false,
+      reason: "constraint_violated",
+      constraint: { kind: "not_null", column: notNull[1] },
+    };
+  }
+  return null;
+}
+
+/**
+ * Runs one guarded plan. `applied: false` means nothing was written: the root
+ * guard matched zero rows (or, for a composite, fewer rows than steps), the
+ * (actor, idempotency key) index rejected the receipt, or another constraint
+ * aborted the batch; D1 rolled the whole batch back in the error cases.
  */
 export async function executeGuardedMutationBatch(
   d1: D1Database,
-  statements: D1PreparedStatement[],
+  plan: GuardedMutationPlan,
 ): Promise<GuardedMutationBatchOutcome> {
   let results: D1Result[];
   try {
-    results = await d1.batch(statements);
+    results = await d1.batch(plan.statements);
   } catch (error) {
-    if (error instanceof Error && ACTOR_IDEMPOTENCY_UNIQUE_VIOLATION.test(error.message)) {
-      return { applied: false, reason: "idempotency_key_taken" };
+    const rejected = classifyGuardedBatchError(error, plan);
+    if (rejected !== null) {
+      return rejected;
     }
     throw error;
   }
 
-  const updatedRows = results[UPDATE_INDEX]?.meta.changes;
-  const insertedRows = DEPENDENT_INSERT_INDEXES.map((index) => results[index]?.meta.changes);
-  if (updatedRows === 0) {
-    if (insertedRows.some((changes) => changes !== 0)) {
-      throw new Error("guarded mutation invariant broken: dependent rows written without an update");
+  const changes = (index: number) => results[index]?.meta.changes;
+  const rootRows = plan.rootIndexes.map(changes);
+  const insertedRows = plan.dependentInsertIndexes.map(changes);
+  if (rootRows.every((rows) => rows === 0)) {
+    if (insertedRows.some((rows) => rows !== 0)) {
+      throw new Error("guarded mutation invariant broken: dependent rows written without a root write");
     }
     return { applied: false, reason: "guard_rejected" };
   }
-  if (updatedRows !== 1 || insertedRows.some((changes) => changes !== 1)) {
+  if (rootRows.some((rows) => rows !== 1) || insertedRows.some((rows) => rows !== 1)) {
     throw new Error(
-      `guarded mutation invariant broken: update changed ${updatedRows} rows, inserts changed ${insertedRows.join("/")}`,
+      `guarded mutation invariant broken: roots changed ${rootRows.join("/")} rows, inserts changed ${insertedRows.join("/")}`,
     );
   }
-  const [stored] = (results[RECEIPT_READ_INDEX]?.results ?? []) as { result_json: string }[];
-  if (stored === undefined) {
+  const [stored] = (results[plan.receiptReadIndex]?.results ?? []) as { result_json: string }[];
+  const result = stored === undefined ? null : parseStoredMutationResult(stored.result_json);
+  if (result === null) {
     throw new Error("guarded mutation invariant broken: committed receipt not readable");
   }
-  return { applied: true, result: parseStoredMutationResult(stored.result_json) };
+  return { applied: true, result };
 }
 
 /**
  * Reads, in one consistent batch, what the orchestration needs to decide a
- * command: actor status, current resource version and the stored receipt for
- * (actor, idempotency key) with its 24-hour replay-window flag.
+ * command: actor status, the stored receipt for (actor, idempotency key) with
+ * its 24-hour replay-window flag, and the current version of each resource.
  */
 export async function readGuardedMutationState(
   d1: D1Database,
   query: {
     actorId: string;
-    resourceTable: GuardedResourceTable;
-    resourceId: string;
     idempotencyKey: string;
+    resources: readonly GuardedResourceRef[];
   },
 ): Promise<GuardedMutationState> {
-  if (!isGuardedResourceTable(query.resourceTable)) {
-    throw new TypeError(`table ${String(query.resourceTable)} is not a guarded resource table`);
+  for (const resource of query.resources) {
+    assertResource(resource.resourceTable, resource.resourceId);
   }
-  const [actorRows, resourceRows, receiptRows] = await d1.batch([
-    d1.prepare("SELECT status FROM member WHERE user_id = ?").bind(query.actorId),
-    d1.prepare(`SELECT version FROM ${query.resourceTable} WHERE id = ?`).bind(query.resourceId),
+  const [actorRows, receiptRows, ...resourceRows] = await d1.batch([
+    d1.prepare(`SELECT "status", "role" FROM "member" WHERE "user_id" = ?`).bind(query.actorId),
     d1
       .prepare(
-        `SELECT payload_digest, result_json,
-           created_at >= strftime(${UTC_ISO_FORMAT_SQL_TEXT}, 'now', ?) AS within_replay_window
-         FROM mutation_receipt WHERE actor_id = ? AND idempotency_key = ?`,
+        `SELECT "payload_digest", "result_json",
+           "created_at" >= strftime(${UTC_ISO_FORMAT_SQL_TEXT}, 'now', ?) AS "within_replay_window"
+         FROM "mutation_receipt" WHERE "actor_id" = ? AND "idempotency_key" = ?`,
       )
       .bind(IDEMPOTENCY_REPLAY_WINDOW_MODIFIER, query.actorId, query.idempotencyKey),
+    ...query.resources.map((resource) =>
+      d1
+        .prepare(`SELECT "version" FROM ${quoteIdentifier(resource.resourceTable)} WHERE "id" = ?`)
+        .bind(resource.resourceId),
+    ),
   ]);
 
-  const [actor] = (actorRows?.results ?? []) as { status: string }[];
-  const [resource] = (resourceRows?.results ?? []) as { version: number }[];
+  const [actor] = (actorRows?.results ?? []) as { status: string; role: string }[];
   const [receipt] = (receiptRows?.results ?? []) as {
     payload_digest: string;
     result_json: string;
@@ -278,7 +716,10 @@ export async function readGuardedMutationState(
 
   return {
     actorStatus: actor?.status ?? null,
-    resourceVersion: resource?.version ?? null,
+    actorRole: actor?.role ?? null,
+    resourceVersions: resourceRows.map(
+      (rows) => ((rows.results ?? []) as { version: number }[])[0]?.version ?? null,
+    ),
     receipt:
       receipt === undefined
         ? null
@@ -298,32 +739,57 @@ export async function readGuardedMutationState(
 export async function purgeExpiredMutationReceipts(d1: D1Database): Promise<number> {
   const result = await d1
     .prepare(
-      `DELETE FROM mutation_receipt WHERE created_at < strftime(${UTC_ISO_FORMAT_SQL_TEXT}, 'now', ?)`,
+      `DELETE FROM "mutation_receipt" WHERE "created_at" < strftime(${UTC_ISO_FORMAT_SQL_TEXT}, 'now', ?)`,
     )
     .bind(MUTATION_RECEIPT_RETENTION_MODIFIER)
     .run();
   return result.meta.changes;
 }
 
-/**
- * Parses `mutation_receipt.result_json`. Asserts `version >= 1` in code
- * because `mutation_receipt.resource_version` has no CHECK constraint.
- */
-export function parseStoredMutationResult(json: string): StoredMutationResult {
-  const value: unknown = JSON.parse(json);
+function parseStepResult(value: unknown): StoredMutationStepResult | null {
   if (typeof value !== "object" || value === null) {
-    throw new TypeError("stored mutation result is not an object");
+    return null;
   }
-  const { mutationId, resourceType, resourceId, version } = value as Record<string, unknown>;
+  const { resourceType, resourceId, version } = value as Record<string, unknown>;
   if (
-    typeof mutationId !== "string" ||
     !isGuardedResourceTable(resourceType) ||
     typeof resourceId !== "string" ||
     typeof version !== "number" ||
     !Number.isSafeInteger(version) ||
     version < 1
   ) {
-    throw new TypeError("stored mutation result is malformed or has a version below 1");
+    return null;
   }
-  return { mutationId, resourceType, resourceId, version };
+  return { resourceType, resourceId, version };
+}
+
+/**
+ * Parses `mutation_receipt.result_json`; returns `null` instead of throwing
+ * for malformed JSON, a version below 1 (the column has no CHECK) or a
+ * resource type that is no longer allowlisted (for example a pre-`0004`
+ * `spike_task` receipt).
+ */
+export function parseStoredMutationResult(json: string): StoredMutationResult | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  const top = parseStepResult(value);
+  const { mutationId, steps } = (value ?? {}) as Record<string, unknown>;
+  if (top === null || typeof mutationId !== "string") {
+    return null;
+  }
+  if (steps === undefined) {
+    return { mutationId, ...top };
+  }
+  if (!Array.isArray(steps) || steps.length === 0) {
+    return null;
+  }
+  const parsedSteps = steps.map(parseStepResult);
+  if (parsedSteps.some((step) => step === null)) {
+    return null;
+  }
+  return { mutationId, ...top, steps: parsedSteps as StoredMutationStepResult[] };
 }

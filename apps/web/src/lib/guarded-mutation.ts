@@ -1,23 +1,43 @@
 import {
-  GUARDED_MUTATION_COLUMNS,
-  MUTATION_TRANSPORTS,
-  buildGuardedMutationBatch,
-  executeGuardedMutationBatch,
-  isGuardedMutableColumn,
+  GUARDED_RESOURCE_TABLES,
+  MAX_CHILD_STATEMENTS,
+  MAX_IDENTIFIER_LENGTH,
+  guardedCreateRequiresOwner,
+  guardedTableSpec,
+  isGuardedChildTableName,
   isGuardedResourceTable,
-  readGuardedMutationState,
+  isPlainRecord,
+  validateGuardedCreate,
+  validateGuardedUpdate,
+  type GuardedChildStatement,
+  type GuardedCreateValues,
+  type GuardedFieldError,
   type GuardedMutationChanges,
   type GuardedResourceTable,
+} from "../db/guarded-columns";
+import {
+  MAX_COMPOSITE_STEPS,
+  MUTATION_TRANSPORTS,
+  buildGuardedCompositeBatch,
+  buildGuardedCreateBatch,
+  buildGuardedMutationBatch,
+  executeGuardedMutationBatch,
+  readGuardedMutationState,
+  type D1ConstraintViolation,
+  type GuardedMutationPlan,
+  type GuardedMutationState,
+  type GuardedResourceRef,
+  type AnyGuardedUpdateStep,
   type MutationTransport,
   type StoredMutationReceipt,
   type StoredMutationResult,
 } from "../db/guarded-mutation-batch";
 import { canonicalJson, sha256PayloadDigest } from "./payload-digest";
 
-// Orchestration of one guarded mutation (TASK-006): validate, digest, check the
-// actor and the idempotency receipt, then run the single guarded D1 batch and
-// classify a rejected batch. Error codes follow docs/spec/07 §Concurrency,
-// retries and jobs.
+// Orchestration of guarded mutations (TASK-006, TASK-036): validate, digest,
+// check the actor and the idempotency receipt, then run the single guarded D1
+// batch (update, create or composite) and classify a rejected batch. Error
+// codes follow docs/spec/07 §Concurrency, retries and jobs.
 
 export type GuardedMutationErrorCode =
   | "VALIDATION_FAILED"
@@ -26,7 +46,7 @@ export type GuardedMutationErrorCode =
   | "VERSION_CONFLICT"
   | "IDEMPOTENCY_CONFLICT";
 
-export interface GuardedMutationCommand<TTable extends GuardedResourceTable> {
+interface GuardedCommandBase {
   /** `user.id` of the acting user; only an active `member` row may write. */
   actorId: string;
   transport: MutationTransport;
@@ -34,10 +54,37 @@ export interface GuardedMutationCommand<TTable extends GuardedResourceTable> {
   idempotencyKey: string;
   /** Domain operation name, stored as audit action and outbox event type. */
   operation: string;
+}
+
+export interface GuardedUpdateCommandStep<TTable extends GuardedResourceTable> {
   resourceTable: TTable;
   resourceId: string;
   expectedVersion: number;
+  /** May be empty when `children` has at least one statement; the root still bumps `version`. */
   changes: GuardedMutationChanges<TTable>;
+  children?: readonly GuardedChildStatement<TTable>[];
+}
+
+export type AnyGuardedUpdateCommandStep = {
+  [TTable in GuardedResourceTable]: GuardedUpdateCommandStep<TTable>;
+}[GuardedResourceTable];
+
+export type GuardedMutationCommand<TTable extends GuardedResourceTable> = GuardedCommandBase &
+  GuardedUpdateCommandStep<TTable>;
+
+export interface GuardedCreateCommand<TTable extends GuardedResourceTable> extends GuardedCommandBase {
+  resourceTable: TTable;
+  /**
+   * Column values of the new root row; its id and creator column are bound by
+   * the guard. An owner-only flag set to 1 needs an active `owner` actor.
+   */
+  values: GuardedCreateValues<TTable>;
+  children?: readonly GuardedChildStatement<TTable>[];
+}
+
+export interface GuardedCompositeCommand extends GuardedCommandBase {
+  /** Distinct rows; all commit together or none does. */
+  steps: readonly AnyGuardedUpdateCommandStep[];
 }
 
 export interface GuardedMutationSuccess {
@@ -48,10 +95,12 @@ export interface GuardedMutationSuccess {
 }
 
 export type GuardedMutationFailure =
-  | { ok: false; code: "VALIDATION_FAILED"; field: string; message: string }
+  | { ok: false; code: "VALIDATION_FAILED"; fieldErrors: GuardedFieldError[] }
   | { ok: false; code: "FORBIDDEN" }
-  | { ok: false; code: "NOT_FOUND" }
-  | { ok: false; code: "VERSION_CONFLICT"; currentVersion: number }
+  /** `stepIndex` names the composite step whose row is missing. */
+  | { ok: false; code: "NOT_FOUND"; stepIndex?: number }
+  /** `stepIndex` names the first stale composite step. */
+  | { ok: false; code: "VERSION_CONFLICT"; currentVersion: number; stepIndex?: number }
   | {
       ok: false;
       code: "IDEMPOTENCY_CONFLICT";
@@ -70,48 +119,183 @@ export type PreparedGuardedMutation =
   | { status: "ready"; commit: () => Promise<GuardedMutationResult> };
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
-const MAX_IDENTIFIER_LENGTH = 128;
 
-/** Validates, pre-checks and commits one guarded mutation. */
+/** Validates, pre-checks and commits one guarded update. */
 export async function runGuardedMutation<TTable extends GuardedResourceTable>(
   d1: D1Database,
   command: GuardedMutationCommand<TTable>,
 ): Promise<GuardedMutationResult> {
-  const prepared = await prepareGuardedMutation(d1, command);
+  return settle(await prepareGuardedMutation(d1, command));
+}
+
+/** Validates, pre-checks and commits one guarded create. */
+export async function runGuardedCreate<TTable extends GuardedResourceTable>(
+  d1: D1Database,
+  command: GuardedCreateCommand<TTable>,
+): Promise<GuardedMutationResult> {
+  return settle(await prepareGuardedCreate(d1, command));
+}
+
+/** Validates, pre-checks and commits one guarded composite. */
+export async function runGuardedComposite(
+  d1: D1Database,
+  command: GuardedCompositeCommand,
+): Promise<GuardedMutationResult> {
+  return settle(await prepareGuardedComposite(d1, command));
+}
+
+function settle(prepared: PreparedGuardedMutation): Promise<GuardedMutationResult> | GuardedMutationResult {
   return prepared.status === "resolved" ? prepared.result : prepared.commit();
 }
 
 /**
- * Validates the command, computes its payload digest and reads actor status and
- * any stored receipt. Exposed separately from `runGuardedMutation` so callers
- * and tests can observe the window between the pre-check and the batch, where
- * concurrent writers race; the batch guard alone decides that race.
+ * Validates a guarded update, computes its payload digest and reads actor
+ * status and any stored receipt. Exposed separately from `runGuardedMutation`
+ * so callers and tests can observe the window between the pre-check and the
+ * batch, where concurrent writers race; the batch guard alone decides that race.
  */
 export async function prepareGuardedMutation<TTable extends GuardedResourceTable>(
   d1: D1Database,
   command: GuardedMutationCommand<TTable>,
 ): Promise<PreparedGuardedMutation> {
-  const invalid = validateGuardedMutationCommand(command);
-  if (invalid !== null) {
-    return { status: "resolved", result: invalid };
-  }
-
-  const payloadDigest = await sha256PayloadDigest({
-    operation: command.operation,
-    resourceType: command.resourceTable,
-    resourceId: command.resourceId,
-    expectedVersion: command.expectedVersion,
-    changes: command.changes,
+  const step = command as AnyGuardedUpdateCommandStep;
+  const fieldErrors = [...validateCommandBase(command), ...validateUpdateStep(step, "")];
+  const children = nonEmpty(step.children);
+  return prepareGuarded(d1, {
+    command,
+    fieldErrors,
+    shape: "update",
+    requireOwner: false,
+    digestPayload: () => ({
+      operation: command.operation,
+      resourceType: step.resourceTable,
+      resourceId: step.resourceId,
+      expectedVersion: step.expectedVersion,
+      changes: step.changes,
+      children,
+    }),
+    resources: () => [{ resourceTable: step.resourceTable, resourceId: step.resourceId }],
+    expectedVersions: () => [step.expectedVersion],
+    buildPlan: (identity) =>
+      buildGuardedMutationBatch(d1, { ...identity, ...updateStepPayloads(step) }),
   });
+}
+
+/** Like `prepareGuardedMutation`, for a create of a new root row with optional children. */
+export async function prepareGuardedCreate<TTable extends GuardedResourceTable>(
+  d1: D1Database,
+  command: GuardedCreateCommand<TTable>,
+): Promise<PreparedGuardedMutation> {
+  const fieldErrors = validateCommandBase(command);
+  if (!isGuardedResourceTable(command.resourceTable)) {
+    fieldErrors.push(resourceTableError());
+  } else {
+    fieldErrors.push(...validateGuardedCreate(command.resourceTable, command.values, command.children));
+  }
+  const children = nonEmpty(command.children);
+  // The digest excludes the generated id, so a retry with the same key replays.
+  const resourceId = crypto.randomUUID();
+  return prepareGuarded(d1, {
+    command,
+    fieldErrors,
+    shape: "create",
+    requireOwner:
+      fieldErrors.length === 0 && guardedCreateRequiresOwner(command.resourceTable, command.values),
+    digestPayload: () => ({
+      operation: command.operation,
+      resourceType: command.resourceTable,
+      values: command.values,
+      children,
+    }),
+    resources: () => [],
+    expectedVersions: () => [],
+    buildPlan: (identity) =>
+      buildGuardedCreateBatch(d1, {
+        ...identity,
+        resourceTable: command.resourceTable,
+        resourceId,
+        values: command.values,
+        children: command.children,
+        auditPayloadJson: canonicalJson({ values: command.values, children }),
+        outboxPayloadJson: canonicalJson({ values: command.values, children }),
+      }),
+  });
+}
+
+/** Like `prepareGuardedMutation`, for several updates under one mutation id. */
+export async function prepareGuardedComposite(
+  d1: D1Database,
+  command: GuardedCompositeCommand,
+): Promise<PreparedGuardedMutation> {
+  const fieldErrors = [...validateCommandBase(command), ...validateCompositeSteps(command.steps)];
+  const steps = Array.isArray(command.steps) ? command.steps : [];
+  return prepareGuarded(d1, {
+    command,
+    fieldErrors,
+    shape: "composite",
+    requireOwner: false,
+    digestPayload: () => ({
+      operation: command.operation,
+      steps: steps.map((step) => ({
+        resourceType: step.resourceTable,
+        resourceId: step.resourceId,
+        expectedVersion: step.expectedVersion,
+        changes: step.changes,
+        children: nonEmpty(step.children),
+      })),
+    }),
+    resources: () =>
+      steps.map((step) => ({ resourceTable: step.resourceTable, resourceId: step.resourceId })),
+    expectedVersions: () => steps.map((step) => step.expectedVersion),
+    buildPlan: (identity) =>
+      buildGuardedCompositeBatch(d1, { ...identity, steps: steps.map(updateStepPayloads) }),
+  });
+}
+
+type CommandShape = "update" | "create" | "composite";
+
+interface GuardedPreparation {
+  command: GuardedCommandBase;
+  fieldErrors: GuardedFieldError[];
+  shape: CommandShape;
+  /** The actor must be an active `owner`; the batch enforces the same in SQL. */
+  requireOwner: boolean;
+  digestPayload: () => unknown;
+  resources: () => GuardedResourceRef[];
+  expectedVersions: () => number[];
+  buildPlan: (identity: {
+    mutationId: string;
+    actorId: string;
+    transport: MutationTransport;
+    idempotencyKey: string;
+    operation: string;
+    payloadDigest: string;
+  }) => GuardedMutationPlan;
+}
+
+async function prepareGuarded(
+  d1: D1Database,
+  preparation: GuardedPreparation,
+): Promise<PreparedGuardedMutation> {
+  if (preparation.fieldErrors.length > 0) {
+    return {
+      status: "resolved",
+      result: { ok: false, code: "VALIDATION_FAILED", fieldErrors: preparation.fieldErrors },
+    };
+  }
+  const { command, shape } = preparation;
+  const payloadDigest = await sha256PayloadDigest(preparation.digestPayload());
   const stateQuery = {
     actorId: command.actorId,
-    resourceTable: command.resourceTable,
-    resourceId: command.resourceId,
     idempotencyKey: command.idempotencyKey,
+    resources: preparation.resources(),
   };
 
+  const actorAllowed = (state: GuardedMutationState): boolean =>
+    state.actorStatus === "active" && (!preparation.requireOwner || state.actorRole === "owner");
+
   const state = await readGuardedMutationState(d1, stateQuery);
-  if (state.actorStatus !== "active") {
+  if (!actorAllowed(state)) {
     return { status: "resolved", result: { ok: false, code: "FORBIDDEN" } };
   }
   if (state.receipt !== null) {
@@ -119,24 +303,15 @@ export async function prepareGuardedMutation<TTable extends GuardedResourceTable
   }
 
   const commit = async (): Promise<GuardedMutationResult> => {
-    const statements = buildGuardedMutationBatch(d1, {
+    const plan = preparation.buildPlan({
       mutationId: crypto.randomUUID(),
       actorId: command.actorId,
       transport: command.transport,
       idempotencyKey: command.idempotencyKey,
       operation: command.operation,
       payloadDigest,
-      resourceTable: command.resourceTable,
-      resourceId: command.resourceId,
-      expectedVersion: command.expectedVersion,
-      changes: command.changes,
-      auditPayloadJson: canonicalJson({
-        expectedVersion: command.expectedVersion,
-        changes: command.changes,
-      }),
-      outboxPayloadJson: canonicalJson({ changes: command.changes }),
     });
-    const outcome = await executeGuardedMutationBatch(d1, statements);
+    const outcome = await executeGuardedMutationBatch(d1, plan);
     if (outcome.applied) {
       return { ok: true, replayed: false, result: outcome.result };
     }
@@ -144,16 +319,32 @@ export async function prepareGuardedMutation<TTable extends GuardedResourceTable
     // Nothing was written. Re-read to explain why; a concurrent request with
     // the same key may have committed the receipt this batch lost to.
     const after = await readGuardedMutationState(d1, stateQuery);
-    if (after.actorStatus !== "active") {
+    if (!actorAllowed(after)) {
       return { ok: false, code: "FORBIDDEN" };
     }
     if (after.receipt !== null) {
       return resolveStoredReceipt(after.receipt, payloadDigest);
     }
-    if (after.resourceVersion === null) {
-      return { ok: false, code: "NOT_FOUND" };
+    const expectedVersions = preparation.expectedVersions();
+    for (const [index, currentVersion] of after.resourceVersions.entries()) {
+      const step = shape === "composite" ? { stepIndex: index } : {};
+      if (currentVersion === null) {
+        return { ok: false, code: "NOT_FOUND", ...step };
+      }
+      if (currentVersion !== expectedVersions[index]) {
+        return { ok: false, code: "VERSION_CONFLICT", currentVersion, ...step };
+      }
     }
-    return { ok: false, code: "VERSION_CONFLICT", currentVersion: after.resourceVersion };
+    if (outcome.reason === "constraint_violated") {
+      return {
+        ok: false,
+        code: "VALIDATION_FAILED",
+        fieldErrors: constraintFieldErrors(outcome.constraint, shape),
+      };
+    }
+    // Actor active, every row at its expected version and no receipt left: a
+    // receipt for this key blocked the guard and was purged before the re-read.
+    return { ok: false, code: "IDEMPOTENCY_CONFLICT", reason: "replay_window_expired" };
   };
 
   return { status: "ready", commit };
@@ -166,61 +357,142 @@ function resolveStoredReceipt(
   if (!receipt.withinReplayWindow) {
     return { ok: false, code: "IDEMPOTENCY_CONFLICT", reason: "replay_window_expired" };
   }
-  if (receipt.payloadDigest !== payloadDigest) {
+  // An unreadable stored result (for example a retired resource type) can never
+  // belong to this payload, because the digest covers the allowlisted type.
+  if (receipt.payloadDigest !== payloadDigest || receipt.result === null) {
     return { ok: false, code: "IDEMPOTENCY_CONFLICT", reason: "payload_mismatch" };
   }
   return { ok: true, replayed: true, result: receipt.result };
 }
 
-function validateGuardedMutationCommand<TTable extends GuardedResourceTable>(
-  command: GuardedMutationCommand<TTable>,
-): GuardedMutationFailure | null {
-  const failure = (field: string, message: string): GuardedMutationFailure => ({
-    ok: false,
-    code: "VALIDATION_FAILED",
-    field,
-    message,
-  });
+/**
+ * Field errors for a constraint the batch hit after validation passed (a
+ * concurrent duplicate name, a referenced row that does not exist). A unique
+ * violation names a root column or `children` only when the table is
+ * allowlisted; anything else is a generic stored-data rule. Never exposes SQL
+ * text.
+ */
+export function constraintFieldErrors(
+  constraint: D1ConstraintViolation,
+  shape: CommandShape,
+): GuardedFieldError[] {
+  if (constraint.kind === "unique") {
+    const fields = constraint.columns.map((qualified) => {
+      const [table, column] = qualified.split(".");
+      const isRootColumn =
+        isGuardedResourceTable(table) &&
+        column !== undefined &&
+        Object.hasOwn(guardedTableSpec(table).columns, column);
+      if (isRootColumn) {
+        return shape === "composite" ? "steps" : `${shape === "create" ? "values" : "changes"}.${column}`;
+      }
+      return isGuardedChildTableName(table) ? "children" : null;
+    });
+    if (fields.includes(null)) {
+      return [{ field: "row", message: "violates a stored-data rule" }];
+    }
+    return [...new Set(fields)].map((field) => ({ field: field ?? "row", message: "is already taken" }));
+  }
+  if (constraint.kind === "foreign_key") {
+    return [{ field: "references", message: "references a row that does not exist" }];
+  }
+  return [{ field: "row", message: "violates a stored-data rule" }];
+}
 
+/** The batch step of a command step, with its canonical audit and outbox payloads. */
+function updateStepPayloads(step: AnyGuardedUpdateCommandStep): AnyGuardedUpdateStep {
+  const children = nonEmpty(step.children);
+  return {
+    resourceTable: step.resourceTable,
+    resourceId: step.resourceId,
+    expectedVersion: step.expectedVersion,
+    changes: step.changes,
+    children: step.children,
+    auditPayloadJson: canonicalJson({
+      expectedVersion: step.expectedVersion,
+      changes: step.changes,
+      children,
+    }),
+    outboxPayloadJson: canonicalJson({ changes: step.changes, children }),
+  } as AnyGuardedUpdateStep;
+}
+
+/** `undefined` for a missing or empty list, so digests ignore `children: []`. */
+function nonEmpty(items: readonly unknown[] | undefined): readonly unknown[] | undefined {
+  return Array.isArray(items) && items.length > 0 ? items : undefined;
+}
+
+function resourceTableError(path = "resourceTable"): GuardedFieldError {
+  return { field: path, message: `must be one of ${Object.keys(GUARDED_RESOURCE_TABLES).join(", ")}` };
+}
+
+function validateCommandBase(command: GuardedCommandBase): GuardedFieldError[] {
+  const errors: GuardedFieldError[] = [];
   if (!isBoundedIdentifier(command.actorId)) {
-    return failure("actorId", `must be a non-empty string of at most ${MAX_IDENTIFIER_LENGTH} characters`);
+    errors.push(identifierError("actorId"));
   }
   if (!(MUTATION_TRANSPORTS as readonly unknown[]).includes(command.transport)) {
-    return failure("transport", `must be one of ${MUTATION_TRANSPORTS.join(", ")}`);
+    errors.push({ field: "transport", message: `must be one of ${MUTATION_TRANSPORTS.join(", ")}` });
   }
   if (typeof command.idempotencyKey !== "string" || !IDEMPOTENCY_KEY_PATTERN.test(command.idempotencyKey)) {
-    return failure("idempotencyKey", "must be 1-128 characters of A-Z, a-z, 0-9, '.', '_', ':' or '-'");
+    errors.push({
+      field: "idempotencyKey",
+      message: "must be 1-128 characters of A-Z, a-z, 0-9, '.', '_', ':' or '-'",
+    });
   }
   if (!isBoundedIdentifier(command.operation)) {
-    return failure("operation", `must be a non-empty string of at most ${MAX_IDENTIFIER_LENGTH} characters`);
+    errors.push(identifierError("operation"));
   }
-  if (!isGuardedResourceTable(command.resourceTable)) {
-    return failure("resourceTable", `must be one of ${Object.keys(GUARDED_MUTATION_COLUMNS).join(", ")}`);
+  return errors;
+}
+
+function validateUpdateStep(step: AnyGuardedUpdateCommandStep, path: string): GuardedFieldError[] {
+  const at = (name: string) => (path === "" ? name : `${path}.${name}`);
+  if (!isPlainRecord(step)) {
+    return [{ field: path, message: "must be an object" }];
   }
-  if (!isBoundedIdentifier(command.resourceId)) {
-    return failure("resourceId", `must be a non-empty string of at most ${MAX_IDENTIFIER_LENGTH} characters`);
+  const errors: GuardedFieldError[] = [];
+  if (!isBoundedIdentifier(step.resourceId)) {
+    errors.push(identifierError(at("resourceId")));
   }
-  if (!Number.isSafeInteger(command.expectedVersion) || command.expectedVersion < 1) {
-    return failure("expectedVersion", "must be an integer >= 1");
+  if (!Number.isSafeInteger(step.expectedVersion) || step.expectedVersion < 1) {
+    errors.push({ field: at("expectedVersion"), message: "must be an integer >= 1" });
   }
-  if (typeof command.changes !== "object" || command.changes === null || Array.isArray(command.changes)) {
-    return failure("changes", "must be an object");
+  if (!isGuardedResourceTable(step.resourceTable)) {
+    errors.push(resourceTableError(at("resourceTable")));
+  } else {
+    errors.push(...validateGuardedUpdate(step.resourceTable, step.changes, step.children, path));
   }
-  const entries = Object.entries(command.changes).filter(([, value]) => value !== undefined);
-  if (entries.length === 0) {
-    return failure("changes", "must change at least one column");
+  return errors;
+}
+
+function validateCompositeSteps(steps: unknown): GuardedFieldError[] {
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > MAX_COMPOSITE_STEPS) {
+    return [{ field: "steps", message: `must have 1-${MAX_COMPOSITE_STEPS} steps` }];
   }
-  for (const [column, value] of entries) {
-    if (!isGuardedMutableColumn(command.resourceTable, column)) {
-      return failure(`changes.${column}`, `is not a mutable column of ${command.resourceTable}`);
+  const errors: GuardedFieldError[] = [];
+  const seen = new Set<string>();
+  let childCount = 0;
+  for (const [index, step] of (steps as AnyGuardedUpdateCommandStep[]).entries()) {
+    const stepErrors = validateUpdateStep(step, `steps[${index}]`);
+    errors.push(...stepErrors);
+    if (stepErrors.length === 0) {
+      const key = `${step.resourceTable}\u0000${step.resourceId}`;
+      if (seen.has(key)) {
+        errors.push({ field: `steps[${index}]`, message: "targets the same row as an earlier step" });
+      }
+      seen.add(key);
+      childCount += step.children?.length ?? 0;
     }
-    const isColumnValue =
-      value === null || typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
-    if (!isColumnValue) {
-      return failure(`changes.${column}`, "must be a string, a finite number or null");
-    }
   }
-  return null;
+  if (childCount > MAX_CHILD_STATEMENTS) {
+    errors.push({ field: "steps", message: `must have at most ${MAX_CHILD_STATEMENTS} child statements in total` });
+  }
+  return errors;
+}
+
+function identifierError(field: string): GuardedFieldError {
+  return { field, message: `must be a non-empty string of at most ${MAX_IDENTIFIER_LENGTH} characters` };
 }
 
 function isBoundedIdentifier(value: unknown): value is string {
