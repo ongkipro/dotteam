@@ -11,10 +11,11 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 0.1 complete and Wave 0.2 in progress: `TASK-006`
-(`RUN-20261219T174407Z-c75e5890`, R3) finished `PASS` and is committed
-locally; `ci-local` passed on the TASK-002 commit. Next action: integrate
-`TASK-007` (Better Auth) when its worker returns, then Wave 0.3 `TASK-008`/`009`.
+Wave 0.2 complete: `TASK-006` and `TASK-007` (verification run
+`RUN-20261219T181941Z-52a5346a`, R3) finished `PASS` and are committed
+locally. Next action: Wave 0.3 `TASK-008` (invitations and recovery,
+migration `0002`) and `TASK-009` (private R2 uploads) are being built in
+parallel worktrees.
 
 ## Next
 
@@ -82,7 +83,7 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `antigravity/gemini-4-neon` `high` `APPROVE`, 5 low deferred): guarded D1
   mutation, idempotency, audit/outbox atomicity; 44 integration tests;
   `project-check --full .` VERIFIED.
-- 2026-12-19 TASK-007 (`RUN-20261219T175141Z-43a7573f`, R3, `PASS`; reviewer
+- 2026-12-19 TASK-007 (`RUN-20261219T175141Z-43a7573f` closed `FAIL` on HEAD movement; verification run `RUN-20261219T181941Z-52a5346a`, R3, `PASS`; reviewer
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE` with
   live workerd probes of 24 auth endpoints): Better Auth `1.7.30` on D1,
   next-request revocation, owner bootstrap; `project-check --full .` VERIFIED.

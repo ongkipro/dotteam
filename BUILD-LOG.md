@@ -660,3 +660,10 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   suspended member keeps a stale cookie until sign-out (every gated endpoint
   denies it); offboarding session deletion and break-glass recovery go to
   `TASK-008`.
+- Process note: commit `bf7589b` landed before `delivery-ledger finish` (an
+  `ARCHITECTURE.md` edit after recording made the checks stale, `finish` was
+  denied, and the rest of the wrap-up still ran). The ledger then refused PASS
+  because HEAD moved, so `RUN-20261219T175141Z-43a7573f` closed `FAIL`
+  (procedural) and verification run `RUN-20261219T181941Z-52a5346a` re-executed
+  all checks on `bf7589b` and finished `PASS` with the same R3 approval. Wrap-up
+  now runs `finish` alone and commits only after it succeeds.
