@@ -69,9 +69,9 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [AGENTS.md](AGENTS.md): repository-specific operating rules, skill routing, pre-dev verification commands, planned `apps/web/` monorepo layout (`DEC-010`), `DEC-029` local foundation guardrails, `DEC-030` local-first delivery policy, test strategy, and definition of done.
 - [ARCHITECTURE.md](ARCHITECTURE.md): as-built system description, pre-development `DEC-001`..`DEC-030` baseline, boundaries, and threat register; describes only what exists on disk today.
 - [PRD.md](PRD.md): root index pointing to canonical `docs/PRD.md`; never duplicates requirements.
-- [TASKS.md](TASKS.md): sole open execution queue for Batch 00 and beyond; finished contracts archive to `docs/archive/`.
+- [TASKS.md](TASKS.md): sole open execution queue for Batch 00 and beyond, with `DEC-031` standing acceptance and the Batch 00a parallel wave plan; finished contracts archive to `docs/archive/`.
 - [STATUS.md](STATUS.md): authoritative workflow state, blockers, and verification evidence (kept under 12 KB).
-- [DECISIONS.md](DECISIONS.md): canonical decision register (`DEC-001`..`DEC-030`); `ADR-0001` reserved for `TASK-012`.
+- [DECISIONS.md](DECISIONS.md): canonical decision register (`DEC-001`..`DEC-032`) opening with a one-line index; `DEC-031` autonomous local execution protocol with the two-lane `~/dotfiles` + Dotflow decision rule, `DEC-032` Batch 00a–08 technical defaults; `ADR-0001` reserved for `TASK-012`.
 - [RELEASE.md](RELEASE.md): release boundary, risk tier, and rollback contract reserved for hosted releases.
 - [OBSERVABILITY.md](OBSERVABILITY.md): post-deploy HTTP probe contract and incident runbook.
 - [BUILD-LOG.md](BUILD-LOG.md): durable chronological record of completed work and verification outcomes.
@@ -79,7 +79,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [docs/spec/01-product-benchmark.md](docs/spec/01-product-benchmark.md): approved 21-product benchmark matrix and synthesis rules.
 - [docs/spec/09-delivery-roadmap.md](docs/spec/09-delivery-roadmap.md): local `Batch 00a`–`08` vs deferred Final Deployment Phase (`DEC-030`), first vertical slice, and open-decision ownership.
 - [docs/spec/11-apple-design-review.md](docs/spec/11-apple-design-review.md): Apple HIG craft and accessibility review lens (non-native web adaptation).
-- [docs/archive](docs/archive): immutable finished task contracts (`TASKS-YYYY-MM-DD.md`) moved out of `TASKS.md` without renumbering.
+- [docs/archive](docs/archive): immutable finished task contracts (`TASKS-YYYY-MM-DD.md`, with a `-b` suffix when one date needs a second file) moved out of `TASKS.md` without renumbering, plus retired ledger-only records such as `TASK-BOOTSTRAP`.
 - [docs/research](docs/research): dated PRD, UI/UX flow audit, and review records.
 
 Planned documentation directories (`docs/evidence/` for executed visual/runtime verification in `TASK-019` and `docs/adr/` for `ADR-0001` in `TASK-012`) are created only when their first real artifact lands.

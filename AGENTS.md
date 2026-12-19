@@ -184,12 +184,54 @@ Pre-development deterministic checks run today (`scripts/check-md-links.py --sel
 - Every task declares its risk (R0–R4) and `Allowed Paths`, never below the
   `diff-risk` floor. Auth, permissions, money, share links, `wrangler`,
   `drizzle`, CI workflows and D1 atomicity are R3: a separate independent
-  reviewer agent must pass the change before integration. A different model
-  family is preferred when available but not required; self-review never counts.
+  reviewer agent must pass the change before integration. Per
+  [DEC-031](DECISIONS.md) the reviewer is a separate fresh cross-family agent:
+  primary `antigravity/gemini-4-neon` (`high`), then `antigravity/gemini-4-hydrogen`
+  (`high`) when Neon quota is exhausted, then a separate fresh Claude reviewer
+  (`9router-fantastico/cc/claude-fable-5-2` or `antigravity/claude-opus-5-5`,
+  `high`) when the Antigravity Gemini pool is exhausted. No ChatGPT/OpenAI
+  model is used. Self-review never counts; record the real reviewer
+  model/provider in `delivery-ledger review-boundary`.
+- Autonomous local execution ([DEC-031](DECISIONS.md), [DEC-032](DECISIONS.md)):
+  `p1` is the single orchestrator and the only writer on `main`. It briefs up to
+  3 `worker` subagents (`acceptanceRole: writer`) with a `writer` working brief;
+  each works in its own worktree under `~/Projects/.worktrees/dotteam/task-NNN`
+  (branch `work/task-NNN`) from committed `main` and returns a code-only patch.
+  `p1` integrates one task at a time on `main` in dependency order through that
+  task's own `delivery-ledger` run, runs checks under
+  `heavy-run --lock dotteam-env`, obtains the independent review, finishes the
+  run and commits locally (explicit `git add <paths>`, noreply identity, no AI
+  or `Co-Authored-By` trailers). Never `git push`, `git commit --amend`,
+  `git reset --hard` or `git checkout -- <file>` without a separate explicit
+  owner request. Parallel rules A1–A8: children never edit `CODEMAP.md`,
+  `ARCHITECTURE.md`, `DECISIONS.md`, `STATUS.md`, `BUILD-LOG.md`, `TASKS.md`,
+  `docs/spec/**` or `.delivery/**`; one lockfile writer per wave; one Drizzle
+  migration writer at a time; test helpers split by prefix; shared config
+  pre-declared by the wave anchor; no shared canonical contract owner between
+  concurrent children; heavy suites serialized; at most 3 writer children.
+  Execution continues from `TASK-019` through `Batch 08` and stops only on a
+  `DEC-031` (8) hard gate: local `Batch 08` finished `PASS`, real external
+  secrets, system-wide `sudo`, destructive action outside this repository and
+  its worktrees, a resolution that would overturn `DEC-002` or `DEC-030`, or
+  every non-ChatGPT reviewer/implementer quota exhausted after retry. Every
+  documentation edit applies `writer` `preservation.md` and `technical.md`.
+- Two-lane autonomous decisions ([DEC-031](DECISIONS.md) (10)): never halt on an
+  in-scope decision or repairable obstacle. **Lane 1** (technical, tooling,
+  versions, D1, auth/security mechanics, CI, tests, performance): pick the best
+  `~/dotfiles` recommendation (`CORE.md`, `ai-memory-route`, `development-kit`,
+  `native-first`, the owning skill), prove it with checks, log it in
+  `DECISIONS.md`, an ADR or `BUILD-LOG.md`. **Lane 2** (business logic,
+  workflow, role/rule edge cases, UI/UX): run the Dotflow 4-part evaluation
+  from `.agents/skills/dotflow/SKILL.md` with `admin-product-ux`,
+  `admin-dashboard` or `design-taste`, adopt its recommendation without
+  contradicting an `Accepted` decision, keep the record in the ignored
+  `design/compare/dotflow/decision-records/`, and log a summary in
+  `DECISIONS.md` or `BUILD-LOG.md`. Neither lane may weaken security,
+  validation, data integrity or accessibility.
 - The repository is public: synthetic fixtures only. No real staff, client or
   financial data, account IDs, domains, tokens or `.env`/`.dev.vars` content.
 - Local foundation standards ([DEC-029](DECISIONS.md), aligned with `~/dotfiles` `25a9c2e`): selectively adopt `volum-admin` (`~/Projects/volum-admin`) UI primitives and the `volum-default.json` geometry contract (`design/admin-contract.json` measured locally via `admin-geometry.mjs` at `390, 1366, 1536` px, `THIRD-PARTY-NOTICES.md` attribution when copying template primitives; strictly exclude `@clerk/react`, `src/stores/auth-store.ts`, `_authenticated` client-only demo guards, demo routes/fixtures, and dark theme/default palette); pin `apps/web/components.json` to single headless primitive library `base: "radix"` (never mix `@radix-ui/react-*` and `@base-ui/react`); use functional `lucide-react` icons only (zero `Sparkles` / `Stars` / `lucide-sparkles` / magic-wand glyphs anywhere, including `FR-15` AI draft queues); parse Rupiah (`amount_idr`) strings solely via strict `parseRupiah()` (`/^(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)$/` + safe integer bounds, strictly forbidding `z.coerce.number().int()` and JS `Number()` coercion); route security-sensitive `Better Auth` flows (`sign-in`, `password reset`, `invite accept`) through the Worker `/api/auth/*` HTTP handler (`auth.handler(request)`) with `BETTER_AUTH_URL` matching the serving origin (never direct `auth.api.*` calls bypassing rate-limit/origin middleware); format all SQLite/D1 UTC text timestamps and range predicates uniformly via `strftime('%Y-%m-%dT%H:%M:%SZ', ...)` (never space-delimited `datetime('now', ...)`); and restore worktree mutation probes strictly from a pre-probe byte backup (`cp` + hash check), never `git checkout -- <file>`.
-- Approval gates & 100% local-first development ([DEC-030](DECISIONS.md)): development runs **100% locally** from `Batch 00a` (`TASK-019`, `TASK-002`..`009`, `TASK-012` local `ADR-0001`) straight through `Batches 01–08` on local Vite + local `workerd` D1/R2 with zero Cloudflare login, zero remote bindings, and zero `wrangler deploy`. `wrangler deploy`, provisioning Cloudflare resources (`--location apac` for D1/R2, optional `locationHint: "apac-se"` DO, hosted `observability` logs+traces export), Billing confirmation ([DEC-012](DECISIONS.md)), DNS, paid features, remote D1 writes, `PUBLIC → PRIVATE` repository visibility switch ([DEC-006](DECISIONS.md)), `TASK-013`–`015`, `Batch 09` production gates, and commit/push all require an explicit owner request and wait for the **Final Post-Development Deployment Phase** ([DEC-030](DECISIONS.md)). Local `apps/web/wrangler.jsonc` with synthetic identifiers is allowed in the public repository during local development.
+- Approval gates & 100% local-first development ([DEC-030](DECISIONS.md)): development runs **100% locally** from `Batch 00a` (`TASK-019`, `TASK-002`..`009`, `TASK-012` local `ADR-0001`) straight through `Batches 01–08` on local Vite + local `workerd` D1/R2 with zero Cloudflare login, zero remote bindings, and zero `wrangler deploy`. `wrangler deploy`, provisioning Cloudflare resources (`--location apac` for D1/R2, optional `locationHint: "apac-se"` DO, hosted `observability` logs+traces export), Billing confirmation ([DEC-012](DECISIONS.md)), DNS, paid features, remote D1 writes, `PUBLIC → PRIVATE` repository visibility switch ([DEC-006](DECISIONS.md)), `TASK-013`–`015`, `Batch 09` production gates, and `git push` all require an explicit owner request (local commits follow the standing approval in [DEC-031](DECISIONS.md)) and wait for the **Final Post-Development Deployment Phase** ([DEC-030](DECISIONS.md)). Local `apps/web/wrangler.jsonc` with synthetic identifiers is allowed in the public repository during local development.
 - The separate `dottask` project is permanently independent ([DEC-005](DECISIONS.md));
   do not migrate, reuse or connect `dottask` data.
 
