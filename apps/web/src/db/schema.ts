@@ -7,57 +7,20 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { user } from "./auth-schema";
 import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 
-// Batch 00a D1 spike tables (TASK-005). Identity tables (Better Auth core plus
-// app-owned membership and rate limit, TASK-007) live in ./auth-schema; the
-// invitation lifecycle (TASK-008) lives in ./invitation-schema; the private
-// R2 upload lifecycle tables (TASK-009) live in ./files-schema.
+// Mutation ledger tables (TASK-005, TASK-006): idempotency receipts, audit and
+// outbox. `actor_id` references `user.id` since TASK-033 retired the spike
+// tables. Identity tables (Better Auth core plus app-owned membership and rate
+// limit, TASK-007) live in ./auth-schema; the invitation lifecycle (TASK-008)
+// lives in ./invitation-schema; the private R2 upload lifecycle tables
+// (TASK-009) live in ./files-schema; teams and projects (TASK-033) live in
+// ./domain-schema.
 export * from "./auth-schema";
 export * from "./invitation-schema";
 export * from "./files-schema";
-
-export const spikeActor = sqliteTable(
-  "spike_actor",
-  {
-    id: text("id").primaryKey(),
-    displayName: text("display_name").notNull(),
-    status: text("status", { enum: ["active", "suspended", "removed"] })
-      .notNull()
-      .default("active"),
-    createdAt: text("created_at").notNull().default(utcNowIsoSql),
-    updatedAt: text("updated_at").notNull().default(utcNowIsoSql),
-  },
-  (table) => [
-    check(
-      "spike_actor_status_check",
-      sql`${sql.identifier(table.status.name)} IN ('active', 'suspended', 'removed')`,
-    ),
-    utcIsoTimestampCheck("spike_actor_created_at_check", table.createdAt),
-    utcIsoTimestampCheck("spike_actor_updated_at_check", table.updatedAt),
-  ],
-);
-
-export const spikeTask = sqliteTable(
-  "spike_task",
-  {
-    id: text("id").primaryKey(),
-    title: text("title").notNull(),
-    version: integer("version").notNull().default(1),
-    lastMutationId: text("last_mutation_id"),
-    createdAt: text("created_at").notNull().default(utcNowIsoSql),
-    updatedAt: text("updated_at").notNull().default(utcNowIsoSql),
-  },
-  (table) => [
-    index("spike_task_last_mutation_id_idx").on(table.lastMutationId),
-    check(
-      "spike_task_version_check",
-      sql`${sql.identifier(table.version.name)} >= 1`,
-    ),
-    utcIsoTimestampCheck("spike_task_created_at_check", table.createdAt),
-    utcIsoTimestampCheck("spike_task_updated_at_check", table.updatedAt),
-  ],
-);
+export * from "./domain-schema";
 
 export const mutationReceipt = sqliteTable(
   "mutation_receipt",
@@ -65,7 +28,7 @@ export const mutationReceipt = sqliteTable(
     id: text("id").primaryKey(),
     actorId: text("actor_id")
       .notNull()
-      .references(() => spikeActor.id),
+      .references(() => user.id),
     idempotencyKey: text("idempotency_key").notNull(),
     operation: text("operation").notNull(),
     payloadDigest: text("payload_digest").notNull(),
@@ -93,7 +56,7 @@ export const auditEvent = sqliteTable(
     id: text("id").primaryKey(),
     actorId: text("actor_id")
       .notNull()
-      .references(() => spikeActor.id),
+      .references(() => user.id),
     transport: text("transport", {
       enum: ["web", "cli", "mcp", "github"],
     }).notNull(),

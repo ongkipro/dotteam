@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  GUARDED_MUTATION_COLUMNS,
   buildGuardedMutationBatch,
   executeGuardedMutationBatch,
   purgeExpiredMutationReceipts,
@@ -17,28 +18,29 @@ import { sha256PayloadDigest } from "../../src/lib/payload-digest";
 import {
   backdateMutationReceipts,
   readGuardedMutationTables,
-  seedSpikeActor,
-  seedSpikeTask,
-  setSpikeActorStatus,
+  seedActor,
+  seedTeam,
+  seedUser,
+  setActorMemberStatus,
 } from "../helpers/db-mutation-fixture";
-import { resetSpikeTables } from "../helpers/db-spike-reset";
+import { resetDomainTables } from "../helpers/db-domain-reset";
 
 const ACTOR = "actor-alpha";
-const TASK = "task-1";
-const OPERATION = "spike_task.update";
+const TEAM = "team-1";
+const OPERATION = "team.rename";
 
-function titleCommand(
-  overrides: Partial<GuardedMutationCommand<"spike_task">> = {},
-): GuardedMutationCommand<"spike_task"> {
+function nameCommand(
+  overrides: Partial<GuardedMutationCommand<"team">> = {},
+): GuardedMutationCommand<"team"> {
   return {
     actorId: ACTOR,
     transport: "web",
     idempotencyKey: "key-1",
     operation: OPERATION,
-    resourceTable: "spike_task",
-    resourceId: TASK,
+    resourceTable: "team",
+    resourceId: TEAM,
     expectedVersion: 1,
-    changes: { title: "Renamed" },
+    changes: { name: "Renamed" },
     ...overrides,
   };
 }
@@ -58,31 +60,97 @@ function expectSuccess(result: GuardedMutationResult) {
 }
 
 const UNCHANGED_EMPTY = {
-  task: { title: "Original", version: 1, lastMutationId: null },
+  team: { name: "Original", version: 1, lastMutationId: null },
   mutationReceipts: 0,
   auditEvents: 0,
   outboxEvents: 0,
 };
 
 beforeEach(async () => {
-  await resetSpikeTables();
-  await seedSpikeActor(ACTOR);
-  await seedSpikeTask(TASK, "Original");
+  await resetDomainTables();
+  await seedActor(ACTOR);
+  await seedTeam(TEAM, "Original");
+});
+
+describe("guarded mutation allowlist (TASK-033)", () => {
+  it("allows only the Batch 01 team, project and member columns", () => {
+    expect(GUARDED_MUTATION_COLUMNS).toEqual({
+      team: ["name", "name_normalized"],
+      project: ["owner_user_id", "needs_owner", "lifecycle"],
+      member: ["role", "status"],
+    });
+  });
+
+  it("updates a project and a member row through the same guard", async () => {
+    await env.DB.prepare(
+      "INSERT INTO project (id, name, name_normalized, owner_user_id, created_by_user_id) VALUES (?, ?, ?, ?, ?)",
+    )
+      .bind("project-1", "Synthetic Project", "synthetic project", ACTOR, ACTOR)
+      .run();
+    await seedActor("actor-staff");
+
+    const projectResult = expectSuccess(
+      await runGuardedMutation(env.DB, {
+        actorId: ACTOR,
+        transport: "web",
+        idempotencyKey: "key-project",
+        operation: "project.flag_needs_owner",
+        resourceTable: "project",
+        resourceId: "project-1",
+        expectedVersion: 1,
+        changes: { needs_owner: 1, lifecycle: "on_hold" },
+      }),
+    );
+    const memberResult = expectSuccess(
+      await runGuardedMutation(env.DB, {
+        actorId: ACTOR,
+        transport: "web",
+        idempotencyKey: "key-member",
+        operation: "member.suspend",
+        resourceTable: "member",
+        resourceId: "member-actor-staff",
+        expectedVersion: 1,
+        changes: { status: "suspended" },
+      }),
+    );
+
+    expect(projectResult.result).toMatchObject({ resourceType: "project", version: 2 });
+    expect(memberResult.result).toMatchObject({ resourceType: "member", version: 2 });
+    const [projectRows, memberRows] = await env.DB.batch([
+      env.DB.prepare(
+        "SELECT needs_owner, lifecycle, version, last_mutation_id FROM project WHERE id = ?",
+      ).bind("project-1"),
+      env.DB.prepare("SELECT status, version, last_mutation_id FROM member WHERE id = ?").bind(
+        "member-actor-staff",
+      ),
+    ]);
+    expect(projectRows?.results).toEqual([
+      {
+        needs_owner: 1,
+        lifecycle: "on_hold",
+        version: 2,
+        last_mutation_id: projectResult.result.mutationId,
+      },
+    ]);
+    expect(memberRows?.results).toEqual([
+      { status: "suspended", version: 2, last_mutation_id: memberResult.result.mutationId },
+    ]);
+  });
 });
 
 describe("guarded mutation success", () => {
   it("bumps the version and writes exactly one audit, receipt and outbox row in one batch", async () => {
-    const result = expectSuccess(await runGuardedMutation(env.DB, titleCommand()));
+    const result = expectSuccess(await runGuardedMutation(env.DB, nameCommand()));
 
     expect(result.replayed).toBe(false);
     expect(result.result).toEqual({
       mutationId: expect.any(String),
-      resourceType: "spike_task",
-      resourceId: TASK,
+      resourceType: "team",
+      resourceId: TEAM,
       version: 2,
     });
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Renamed", version: 2, lastMutationId: result.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Renamed", version: 2, lastMutationId: result.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -98,10 +166,10 @@ describe("guarded mutation success", () => {
       actor_id: ACTOR,
       transport: "web",
       action: OPERATION,
-      resource_type: "spike_task",
-      resource_id: TASK,
+      resource_type: "team",
+      resource_id: TEAM,
       resource_version: 2,
-      payload_json: '{"changes":{"title":"Renamed"},"expectedVersion":1}',
+      payload_json: '{"changes":{"name":"Renamed"},"expectedVersion":1}',
     });
 
     const receipt = await env.DB.prepare(
@@ -116,10 +184,10 @@ describe("guarded mutation success", () => {
       resource_version: 2,
       payload_digest: await sha256PayloadDigest({
         operation: OPERATION,
-        resourceType: "spike_task",
-        resourceId: TASK,
+        resourceType: "team",
+        resourceId: TEAM,
         expectedVersion: 1,
-        changes: { title: "Renamed" },
+        changes: { name: "Renamed" },
       }),
     });
     expect(JSON.parse(receipt?.result_json ?? "null")).toEqual(result.result);
@@ -134,32 +202,32 @@ describe("guarded mutation success", () => {
       resource_version: 2,
       status: "pending",
       attempt_count: 0,
-      payload_json: '{"changes":{"title":"Renamed"}}',
+      payload_json: '{"changes":{"name":"Renamed"}}',
     });
   });
 });
 
 describe("guarded mutation conflicts write nothing", () => {
   it("rejects a stale expectedVersion with VERSION_CONFLICT and the current version", async () => {
-    await resetSpikeTables();
-    await seedSpikeActor(ACTOR);
-    await seedSpikeTask(TASK, "Original", 3);
+    await resetDomainTables();
+    await seedActor(ACTOR);
+    await seedTeam(TEAM, "Original", 3);
 
-    const result = await runGuardedMutation(env.DB, titleCommand({ expectedVersion: 2 }));
+    const result = await runGuardedMutation(env.DB, nameCommand({ expectedVersion: 2 }));
 
     expect(result).toEqual({ ok: false, code: "VERSION_CONFLICT", currentVersion: 3 });
-    expect(await readGuardedMutationTables(TASK)).toEqual({
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
       ...UNCHANGED_EMPTY,
-      task: { title: "Original", version: 3, lastMutationId: null },
+      team: { name: "Original", version: 3, lastMutationId: null },
     });
   });
 
   it("lets exactly one of two concurrent writers on the same version win", async () => {
     const first = expectReady(
-      await prepareGuardedMutation(env.DB, titleCommand({ idempotencyKey: "key-a", changes: { title: "A" } })),
+      await prepareGuardedMutation(env.DB, nameCommand({ idempotencyKey: "key-a", changes: { name: "A" } })),
     );
     const second = expectReady(
-      await prepareGuardedMutation(env.DB, titleCommand({ idempotencyKey: "key-b", changes: { title: "B" } })),
+      await prepareGuardedMutation(env.DB, nameCommand({ idempotencyKey: "key-b", changes: { name: "B" } })),
     );
 
     const results = await Promise.all([first(), second()]);
@@ -169,9 +237,9 @@ describe("guarded mutation conflicts write nothing", () => {
     expect(winners).toHaveLength(1);
     expect(losers).toEqual([{ ok: false, code: "VERSION_CONFLICT", currentVersion: 2 }]);
     const winner = expectSuccess(winners[0] as GuardedMutationResult);
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: {
-        title: expect.stringMatching(/^[AB]$/),
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: {
+        name: expect.stringMatching(/^[AB]$/),
         version: 2,
         lastMutationId: winner.result.mutationId,
       },
@@ -191,23 +259,23 @@ describe("guarded mutation conflicts write nothing", () => {
       transport: "cli",
       operation: OPERATION,
       payloadDigest: "digest",
-      resourceTable: "spike_task",
-      resourceId: TASK,
+      resourceTable: "team",
+      resourceId: TEAM,
       expectedVersion: 1,
       auditPayloadJson: "{}",
       outboxPayloadJson: "{}",
-    } satisfies Omit<GuardedMutationBatchInput<"spike_task">, "mutationId" | "idempotencyKey" | "changes">;
+    } satisfies Omit<GuardedMutationBatchInput<"team">, "mutationId" | "idempotencyKey" | "changes">;
     const winner = buildGuardedMutationBatch(env.DB, {
       ...base,
       mutationId: "mutation-winner",
       idempotencyKey: "key-winner",
-      changes: { title: "Winner" },
+      changes: { name: "Winner" },
     });
     const loser = buildGuardedMutationBatch(env.DB, {
       ...base,
       mutationId: "mutation-loser",
       idempotencyKey: "key-loser",
-      changes: { title: "Loser" },
+      changes: { name: "Loser" },
     });
 
     expect(await executeGuardedMutationBatch(env.DB, winner)).toMatchObject({ applied: true });
@@ -216,8 +284,8 @@ describe("guarded mutation conflicts write nothing", () => {
       reason: "guard_rejected",
     });
 
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Winner", version: 2, lastMutationId: "mutation-winner" },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Winner", version: 2, lastMutationId: "mutation-winner" },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -231,10 +299,10 @@ describe("guarded mutation conflicts write nothing", () => {
   });
 
   it("returns NOT_FOUND for a missing resource and writes nothing", async () => {
-    const result = await runGuardedMutation(env.DB, titleCommand({ resourceId: "task-missing" }));
+    const result = await runGuardedMutation(env.DB, nameCommand({ resourceId: "team-missing" }));
 
     expect(result).toEqual({ ok: false, code: "NOT_FOUND" });
-    expect(await readGuardedMutationTables(TASK)).toEqual(UNCHANGED_EMPTY);
+    expect(await readGuardedMutationTables(TEAM)).toEqual(UNCHANGED_EMPTY);
   });
 });
 
@@ -242,42 +310,51 @@ describe("guarded mutation revoked actor", () => {
   it.each(["suspended", "removed"] as const)(
     "returns FORBIDDEN for a %s actor and writes nothing",
     async (status) => {
-      await setSpikeActorStatus(ACTOR, status);
+      await setActorMemberStatus(ACTOR, status);
 
-      const result = await runGuardedMutation(env.DB, titleCommand());
+      const result = await runGuardedMutation(env.DB, nameCommand());
 
       expect(result).toEqual({ ok: false, code: "FORBIDDEN" });
-      expect(await readGuardedMutationTables(TASK)).toEqual(UNCHANGED_EMPTY);
+      expect(await readGuardedMutationTables(TEAM)).toEqual(UNCHANGED_EMPTY);
     },
   );
 
-  it("returns FORBIDDEN for an unknown actor and writes nothing", async () => {
-    const result = await runGuardedMutation(env.DB, titleCommand({ actorId: "actor-unknown" }));
+  it("returns FORBIDDEN for a user without a membership row and writes nothing", async () => {
+    await seedUser("user-without-member");
+
+    const result = await runGuardedMutation(env.DB, nameCommand({ actorId: "user-without-member" }));
 
     expect(result).toEqual({ ok: false, code: "FORBIDDEN" });
-    expect(await readGuardedMutationTables(TASK)).toEqual(UNCHANGED_EMPTY);
+    expect(await readGuardedMutationTables(TEAM)).toEqual(UNCHANGED_EMPTY);
+  });
+
+  it("returns FORBIDDEN for an unknown actor and writes nothing", async () => {
+    const result = await runGuardedMutation(env.DB, nameCommand({ actorId: "actor-unknown" }));
+
+    expect(result).toEqual({ ok: false, code: "FORBIDDEN" });
+    expect(await readGuardedMutationTables(TEAM)).toEqual(UNCHANGED_EMPTY);
   });
 
   it("rejects in SQL when the actor is revoked after the pre-check", async () => {
-    const commit = expectReady(await prepareGuardedMutation(env.DB, titleCommand()));
-    await setSpikeActorStatus(ACTOR, "suspended");
+    const commit = expectReady(await prepareGuardedMutation(env.DB, nameCommand()));
+    await setActorMemberStatus(ACTOR, "suspended");
 
     const result = await commit();
 
     expect(result).toEqual({ ok: false, code: "FORBIDDEN" });
-    expect(await readGuardedMutationTables(TASK)).toEqual(UNCHANGED_EMPTY);
+    expect(await readGuardedMutationTables(TEAM)).toEqual(UNCHANGED_EMPTY);
   });
 });
 
 describe("guarded mutation idempotency", () => {
   it("replays the stored receipt for a duplicate key and payload without a second write", async () => {
-    const first = expectSuccess(await runGuardedMutation(env.DB, titleCommand()));
+    const first = expectSuccess(await runGuardedMutation(env.DB, nameCommand()));
 
-    const replay = await runGuardedMutation(env.DB, titleCommand());
+    const replay = await runGuardedMutation(env.DB, nameCommand());
 
     expect(replay).toEqual({ ok: true, replayed: true, result: first.result });
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Renamed", version: 2, lastMutationId: first.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Renamed", version: 2, lastMutationId: first.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -285,14 +362,14 @@ describe("guarded mutation idempotency", () => {
   });
 
   it("rechecks access before replaying: a revoked actor gets FORBIDDEN, not the receipt", async () => {
-    const first = expectSuccess(await runGuardedMutation(env.DB, titleCommand()));
-    await setSpikeActorStatus(ACTOR, "removed");
+    const first = expectSuccess(await runGuardedMutation(env.DB, nameCommand()));
+    await setActorMemberStatus(ACTOR, "removed");
 
-    const replay = await runGuardedMutation(env.DB, titleCommand());
+    const replay = await runGuardedMutation(env.DB, nameCommand());
 
     expect(replay).toEqual({ ok: false, code: "FORBIDDEN" });
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Renamed", version: 2, lastMutationId: first.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Renamed", version: 2, lastMutationId: first.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -300,17 +377,17 @@ describe("guarded mutation idempotency", () => {
   });
 
   it.each([
-    ["a different title", { changes: { title: "Something else" } }],
+    ["a different name", { changes: { name: "Something else" } }],
     ["a different expectedVersion", { expectedVersion: 2 }],
-    ["a different operation", { operation: "spike_task.rename" }],
+    ["a different operation", { operation: "team.rename_again" }],
   ])("returns IDEMPOTENCY_CONFLICT for the same key with %s", async (_label, overrides) => {
-    const first = expectSuccess(await runGuardedMutation(env.DB, titleCommand()));
+    const first = expectSuccess(await runGuardedMutation(env.DB, nameCommand()));
 
-    const conflict = await runGuardedMutation(env.DB, titleCommand(overrides));
+    const conflict = await runGuardedMutation(env.DB, nameCommand(overrides));
 
     expect(conflict).toEqual({ ok: false, code: "IDEMPOTENCY_CONFLICT", reason: "payload_mismatch" });
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Renamed", version: 2, lastMutationId: first.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Renamed", version: 2, lastMutationId: first.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -318,20 +395,20 @@ describe("guarded mutation idempotency", () => {
   });
 
   it("treats the same key from a different actor as a separate operation", async () => {
-    await seedSpikeActor("actor-beta");
-    const first = expectSuccess(await runGuardedMutation(env.DB, titleCommand()));
+    await seedActor("actor-beta");
+    const first = expectSuccess(await runGuardedMutation(env.DB, nameCommand()));
 
     const other = expectSuccess(
       await runGuardedMutation(
         env.DB,
-        titleCommand({ actorId: "actor-beta", expectedVersion: 2, changes: { title: "Beta" } }),
+        nameCommand({ actorId: "actor-beta", expectedVersion: 2, changes: { name: "Beta" } }),
       ),
     );
 
     expect(other.replayed).toBe(false);
     expect(other.result.mutationId).not.toBe(first.result.mutationId);
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Beta", version: 3, lastMutationId: other.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Beta", version: 3, lastMutationId: other.result.mutationId },
       mutationReceipts: 2,
       auditEvents: 2,
       outboxEvents: 2,
@@ -339,20 +416,20 @@ describe("guarded mutation idempotency", () => {
   });
 
   it("refuses to replay or reuse a key older than the 24-hour window", async () => {
-    const first = expectSuccess(await runGuardedMutation(env.DB, titleCommand()));
+    const first = expectSuccess(await runGuardedMutation(env.DB, nameCommand()));
     await backdateMutationReceipts("-25 hours");
 
-    const sameAfterWindow = await runGuardedMutation(env.DB, titleCommand());
+    const sameAfterWindow = await runGuardedMutation(env.DB, nameCommand());
     const changedAfterWindow = await runGuardedMutation(
       env.DB,
-      titleCommand({ expectedVersion: 2, changes: { title: "Late" } }),
+      nameCommand({ expectedVersion: 2, changes: { name: "Late" } }),
     );
 
     for (const result of [sameAfterWindow, changedAfterWindow]) {
       expect(result).toEqual({ ok: false, code: "IDEMPOTENCY_CONFLICT", reason: "replay_window_expired" });
     }
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Renamed", version: 2, lastMutationId: first.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Renamed", version: 2, lastMutationId: first.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -360,16 +437,16 @@ describe("guarded mutation idempotency", () => {
   });
 
   it("still replays a receipt just inside the 24-hour window", async () => {
-    const first = expectSuccess(await runGuardedMutation(env.DB, titleCommand()));
+    const first = expectSuccess(await runGuardedMutation(env.DB, nameCommand()));
     await backdateMutationReceipts("-23 hours");
 
-    expect(await runGuardedMutation(env.DB, titleCommand())).toEqual({
+    expect(await runGuardedMutation(env.DB, nameCommand())).toEqual({
       ok: true,
       replayed: true,
       result: first.result,
     });
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Renamed", version: 2, lastMutationId: first.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Renamed", version: 2, lastMutationId: first.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -378,8 +455,8 @@ describe("guarded mutation idempotency", () => {
 
   it("writes once for two simultaneous identical requests; the other replays the receipt", async () => {
     const results = await Promise.all([
-      runGuardedMutation(env.DB, titleCommand()),
-      runGuardedMutation(env.DB, titleCommand()),
+      runGuardedMutation(env.DB, nameCommand()),
+      runGuardedMutation(env.DB, nameCommand()),
     ]);
 
     const [written, replayed] = [...results]
@@ -387,8 +464,8 @@ describe("guarded mutation idempotency", () => {
       .sort((left, right) => Number(left.replayed) - Number(right.replayed));
     expect(written?.replayed).toBe(false);
     expect(replayed).toEqual({ ok: true, replayed: true, result: written?.result });
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Renamed", version: 2, lastMutationId: written?.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Renamed", version: 2, lastMutationId: written?.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -396,15 +473,15 @@ describe("guarded mutation idempotency", () => {
   });
 
   it("replays the receipt when an identical request loses the batch race after both pre-checks", async () => {
-    const first = expectReady(await prepareGuardedMutation(env.DB, titleCommand()));
-    const second = expectReady(await prepareGuardedMutation(env.DB, titleCommand()));
+    const first = expectReady(await prepareGuardedMutation(env.DB, nameCommand()));
+    const second = expectReady(await prepareGuardedMutation(env.DB, nameCommand()));
 
     const written = expectSuccess(await first());
     const replayed = await second();
 
     expect(replayed).toEqual({ ok: true, replayed: true, result: written.result });
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Renamed", version: 2, lastMutationId: written.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Renamed", version: 2, lastMutationId: written.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -412,9 +489,9 @@ describe("guarded mutation idempotency", () => {
   });
 
   it("rolls the whole batch back when the same key with another payload would pass the version guard", async () => {
-    const first = expectReady(await prepareGuardedMutation(env.DB, titleCommand()));
+    const first = expectReady(await prepareGuardedMutation(env.DB, nameCommand()));
     const second = expectReady(
-      await prepareGuardedMutation(env.DB, titleCommand({ expectedVersion: 2, changes: { title: "Racer" } })),
+      await prepareGuardedMutation(env.DB, nameCommand({ expectedVersion: 2, changes: { name: "Racer" } })),
     );
 
     const written = expectSuccess(await first());
@@ -423,8 +500,8 @@ describe("guarded mutation idempotency", () => {
     const conflict = await second();
 
     expect(conflict).toEqual({ ok: false, code: "IDEMPOTENCY_CONFLICT", reason: "payload_mismatch" });
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Renamed", version: 2, lastMutationId: written.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Renamed", version: 2, lastMutationId: written.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 1,
       outboxEvents: 1,
@@ -440,26 +517,26 @@ describe("guarded mutation validation", () => {
     ["expectedVersion 0", { expectedVersion: 0 }, "expectedVersion"],
     ["a fractional expectedVersion", { expectedVersion: 1.5 }, "expectedVersion"],
     ["an unknown transport", { transport: "email" as never }, "transport"],
-    ["an unknown table", { resourceTable: "spike_actor" as never }, "resourceTable"],
+    ["an unknown table", { resourceTable: "file_object" as never }, "resourceTable"],
     ["no changes", { changes: {} }, "changes"],
     ["a non-mutable column", { changes: { version: 9 } as never }, "changes.version"],
-    ["a non-finite value", { changes: { title: Number.NaN } }, "changes.title"],
+    ["a non-finite value", { changes: { name: Number.NaN } }, "changes.name"],
   ])("rejects %s with VALIDATION_FAILED before touching D1", async (_label, overrides, field) => {
-    const result = await runGuardedMutation(env.DB, titleCommand(overrides));
+    const result = await runGuardedMutation(env.DB, nameCommand(overrides));
 
     expect(result).toMatchObject({ ok: false, code: "VALIDATION_FAILED", field });
-    expect(await readGuardedMutationTables(TASK)).toEqual(UNCHANGED_EMPTY);
+    expect(await readGuardedMutationTables(TEAM)).toEqual(UNCHANGED_EMPTY);
   });
 });
 
 describe("mutation receipt purge (DEC-027)", () => {
   it("deletes receipts older than 30 days and keeps audit, outbox and domain rows", async () => {
-    const old = expectSuccess(await runGuardedMutation(env.DB, titleCommand({ idempotencyKey: "key-old" })));
+    const old = expectSuccess(await runGuardedMutation(env.DB, nameCommand({ idempotencyKey: "key-old" })));
     await backdateMutationReceipts("-31 days");
     const recent = expectSuccess(
       await runGuardedMutation(
         env.DB,
-        titleCommand({ idempotencyKey: "key-recent", expectedVersion: 2, changes: { title: "Recent" } }),
+        nameCommand({ idempotencyKey: "key-recent", expectedVersion: 2, changes: { name: "Recent" } }),
       ),
     );
     await env.DB.prepare(
@@ -475,8 +552,8 @@ describe("mutation receipt purge (DEC-027)", () => {
     }>();
     expect(remaining.results).toEqual([{ mutation_id: recent.result.mutationId }]);
     expect(old.result.mutationId).not.toBe(recent.result.mutationId);
-    expect(await readGuardedMutationTables(TASK)).toEqual({
-      task: { title: "Recent", version: 3, lastMutationId: recent.result.mutationId },
+    expect(await readGuardedMutationTables(TEAM)).toEqual({
+      team: { name: "Recent", version: 3, lastMutationId: recent.result.mutationId },
       mutationReceipts: 1,
       auditEvents: 2,
       outboxEvents: 2,

@@ -153,11 +153,15 @@ export const member = sqliteTable(
     status: text("status", { enum: MEMBER_STATUSES })
       .notNull()
       .default("active"),
+    /** Guarded-mutation version and stamp (TASK-033) for role and status changes. */
+    version: integer("version").notNull().default(1),
+    lastMutationId: text("last_mutation_id"),
     createdAt: text("created_at").notNull().default(utcNowIsoSql),
     updatedAt: text("updated_at").notNull().default(utcNowIsoSql),
   },
   (table) => [
     index("member_role_idx").on(table.role),
+    check("member_version_check", sql`${sql.identifier(table.version.name)} >= 1`),
     check(
       "member_role_check",
       sql`${sql.identifier(table.role.name)} IN ('owner', 'director', 'cto', 'staff')`,

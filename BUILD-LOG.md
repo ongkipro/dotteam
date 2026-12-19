@@ -299,3 +299,21 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `instr()` search on `name_normalized`, no FTS5; hand-written service worker;
   no `recharts` in Batch 01; `createInitialBaseline` duplicate ids and auth-row
   purges move to Batch 03.
+
+## 2026-12-20 — TASK-033 domain schema v1 (Batch 01 Wave 1.0)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-033`); integrated by `p1`
+  through `RUN-20261219T212042Z-362280a7` (R3).
+- Migration `0004_domain_schema_v1.sql` drops `spike_actor`/`spike_task`, moves
+  `audit_event`/`mutation_receipt` actor foreign keys to `user.id` keeping rows,
+  adds `member.version`/`last_mutation_id`, `file_object.last_mutation_id`, and
+  creates `team`, `team_membership`, `project`, `project_team`. Guard actor is an
+  active `member` row; allowlist `team`/`project`/`member`.
+- Lane 1: drizzle-kit 0.31.11 output was not D1-safe (`PRAGMA foreign_keys`
+  ignored inside D1's migration transaction, spike table dropped before its
+  dependants were rebuilt, member copy of absent columns); hand-edited with a
+  header comment, `PRAGMA defer_foreign_keys = on` held until COMMIT (switching
+  it off forgets earlier violations, proven by probe). Upgrade test on a second
+  test-only D1 proves row preservation and full rollback on an orphan actor.
+- R3 review (`antigravity/gemini-4-neon` `high`) `APPROVE`; 1 Low deferred to
+  `TASK-036` (pre-`0004` `spike_task` receipt parse), 3 Info doc wordings.

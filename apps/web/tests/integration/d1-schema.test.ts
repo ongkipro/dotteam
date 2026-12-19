@@ -9,17 +9,12 @@ import {
 } from "../../src/db/bound-parameters";
 import { batchInChunks } from "../../src/db/chunked-batch";
 import { createDb } from "../../src/db/client";
-import { spikeActor, spikeTask } from "../../src/db/schema";
+import { member, project, team } from "../../src/db/schema";
 import { utcIsoShiftedFromNowSql } from "../../src/db/utc-timestamp";
-import { resetSpikeTables } from "../helpers/db-spike-reset";
+import { resetDomainTables } from "../helpers/db-domain-reset";
 
-const SPIKE_TABLES = [
-  "audit_event",
-  "mutation_receipt",
-  "outbox_event",
-  "spike_actor",
-  "spike_task",
-];
+// TASK-005/006 mutation ledger tables (0000, actor FK moved to `user` by 0004).
+const MUTATION_LEDGER_TABLES = ["audit_event", "mutation_receipt", "outbox_event"];
 
 // TASK-007 identity tables from 0001_auth_identity.sql.
 const AUTH_TABLES = [
@@ -37,22 +32,28 @@ const INVITATION_TABLES = ["invitation"];
 // TASK-009 private upload lifecycle tables from 0003_files_lifecycle.sql.
 const FILE_TABLES = ["file_object", "file_revision", "upload_reservation"];
 
+// TASK-033 domain schema v1 from 0004_domain_schema_v1.sql.
+const DOMAIN_TABLES = ["project", "project_team", "team", "team_membership"];
+
 const ALL_TABLES = [
-  ...SPIKE_TABLES,
+  ...MUTATION_LEDGER_TABLES,
   ...AUTH_TABLES,
   ...INVITATION_TABLES,
   ...FILE_TABLES,
+  ...DOMAIN_TABLES,
 ].sort();
 
 const UTC_ISO_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
-// spike_actor insert binds id, display_name and the literal 'active' status
-// default; the strftime() timestamp defaults are inlined SQL, not parameters.
-const SPIKE_ACTOR_INSERT_BUDGET = { boundParametersPerItem: 3 };
+// team insert binds id, name, name_normalized and the literal version default
+// 1; the strftime() timestamp defaults are inlined SQL, not parameters.
+const TEAM_INSERT_BUDGET = { boundParametersPerItem: 4 };
 const ID_LIST_BUDGET = { boundParametersPerItem: 1 };
 
+const OWNER_USER_ID = "user-owner";
+
 beforeEach(async () => {
-  await resetSpikeTables();
+  await resetDomainTables();
 });
 
 async function listAppTables(): Promise<string[]> {
@@ -62,22 +63,65 @@ async function listAppTables(): Promise<string[]> {
   return results.map((row) => row.name);
 }
 
-async function countSpikeActors(): Promise<number> {
+async function listIndexes(table: string): Promise<{ name: string; unique: number }[]> {
+  const { results } = await env.DB.prepare(
+    "SELECT name, \"unique\" FROM pragma_index_list(?) WHERE origin = 'c' ORDER BY name",
+  )
+    .bind(table)
+    .all<{ name: string; unique: number }>();
+  return results;
+}
+
+async function countTeams(): Promise<number> {
   const [row] = await createDb(env.DB)
     .select({ value: count() })
-    .from(spikeActor);
+    .from(team);
   return row?.value ?? 0;
 }
 
-function syntheticActorIds(total: number): string[] {
+function syntheticTeamIds(total: number): string[] {
   return Array.from(
     { length: total },
-    (_, index) => `actor-${String(index).padStart(3, "0")}`,
+    (_, index) => `team-${String(index).padStart(3, "0")}`,
   );
 }
 
-describe("D1 spike schema migrations", () => {
-  it("applies the drizzle migrations and creates the spike, identity and file tables", async () => {
+function syntheticTeams(ids: readonly string[]) {
+  return ids.map((id) => ({ id, name: `Synthetic ${id}`, nameNormalized: `synthetic ${id}` }));
+}
+
+async function seedOwnerUser(): Promise<void> {
+  await env.DB.prepare("INSERT INTO user (id, name, email) VALUES (?, ?, ?)")
+    .bind(OWNER_USER_ID, "Synthetic Owner", "owner@dotteam.test")
+    .run();
+}
+
+function insertProject(columns: Record<string, string | number | null>) {
+  const values = {
+    id: "project-1",
+    name: "Synthetic Project",
+    name_normalized: "synthetic project",
+    owner_user_id: OWNER_USER_ID,
+    created_by_user_id: OWNER_USER_ID,
+    ...columns,
+  };
+  const names = Object.keys(values);
+  return env.DB.prepare(
+    `INSERT INTO project (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
+  )
+    .bind(...Object.values(values))
+    .run();
+}
+
+async function countRows(table: string): Promise<number> {
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS value FROM ${table}`).first<{
+    value: number;
+  }>();
+  return row?.value ?? 0;
+}
+
+describe("D1 schema migrations", () => {
+  it("applies the drizzle migrations and creates the ledger, identity, file and domain tables", async () => {
     const { results } = await env.DB.prepare(
       "SELECT name FROM d1_migrations ORDER BY id",
     ).all<{ name: string }>();
@@ -86,22 +130,32 @@ describe("D1 spike schema migrations", () => {
       "0001_auth_identity.sql",
       "0002_invitation_lifecycle.sql",
       "0003_files_lifecycle.sql",
+      "0004_domain_schema_v1.sql",
     ]);
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
   });
 
+  it("leaves no spike_ table behind", async () => {
+    const { results } = await env.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE name GLOB 'spike_*' OR name GLOB '__new_*'",
+    ).all();
+    expect(results).toEqual([]);
+  });
+
   it("re-applies cleanly from scratch after dropping every table", async () => {
     await env.DB.batch(
       [
+        "project_team",
+        "team_membership",
+        "project",
+        "team",
         "file_revision",
         "file_object",
         "upload_reservation",
         "audit_event",
         "mutation_receipt",
         "outbox_event",
-        "spike_task",
-        "spike_actor",
         "invitation",
         "member",
         "session",
@@ -117,29 +171,178 @@ describe("D1 spike schema migrations", () => {
     await applyD1Migrations(env.DB, env.TEST_D1_MIGRATIONS);
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
-    expect(await countSpikeActors()).toBe(0);
+    expect(await countTeams()).toBe(0);
   });
 
-  it("gives spike_task a version and last_mutation_id", async () => {
-    const db = createDb(env.DB);
-    await db.insert(spikeTask).values({ id: "task-1", title: "Synthetic task" });
+  it("declares the TASK-033 indexes", async () => {
+    expect(await listIndexes("team")).toEqual([
+      { name: "team_last_mutation_id_idx", unique: 0 },
+      { name: "team_name_normalized_uq", unique: 1 },
+    ]);
+    expect(await listIndexes("team_membership")).toEqual([
+      { name: "team_membership_user_id_idx", unique: 0 },
+    ]);
+    expect(await listIndexes("project")).toEqual([
+      { name: "project_last_mutation_id_idx", unique: 0 },
+      { name: "project_name_normalized_idx", unique: 0 },
+      { name: "project_updated_at_idx", unique: 0 },
+    ]);
+    expect(await listIndexes("project_team")).toEqual([
+      { name: "project_team_team_id_idx", unique: 0 },
+    ]);
+    expect(await listIndexes("file_object")).toEqual([
+      { name: "file_object_last_mutation_id_idx", unique: 0 },
+    ]);
+  });
+});
 
-    const [row] = await db.select().from(spikeTask);
+describe("TASK-033 domain schema constraints", () => {
+  beforeEach(async () => {
+    await seedOwnerUser();
+  });
+
+  it("gives a team and a member version 1 and no last_mutation_id", async () => {
+    const db = createDb(env.DB);
+    await db.insert(team).values({ id: "team-1", name: "Alpha", nameNormalized: "alpha" });
+    await db.insert(member).values({ id: "member-1", userId: OWNER_USER_ID, role: "owner" });
+
+    const [teamRow] = await db.select().from(team);
+    const [memberRow] = await db.select().from(member);
+    expect(teamRow).toMatchObject({ version: 1, lastMutationId: null });
+    expect(memberRow).toMatchObject({ status: "active", version: 1, lastMutationId: null });
+  });
+
+  it("applies the project column defaults", async () => {
+    await insertProject({});
+
+    const [row] = await createDb(env.DB).select().from(project);
     expect(row).toMatchObject({
-      id: "task-1",
+      brief: "",
+      needsOwner: false,
+      lifecycle: "draft",
+      reportingMode: "finite",
+      publicationCadenceDays: 7,
+      requiresOwnerApproval: false,
+      startDate: null,
+      targetDate: null,
       version: 1,
       lastMutationId: null,
     });
+    expect(row?.createdAt).toMatch(UTC_ISO_SECOND);
+    expect(row?.updatedAt).toMatch(UTC_ISO_SECOND);
   });
+
+  it("accepts calendar dates with start on or before target", async () => {
+    await insertProject({ id: "project-same-day", start_date: "2026-12-21", target_date: "2026-12-21" });
+    await insertProject({ id: "project-leap", start_date: "2028-02-29", target_date: null });
+
+    expect(await countRows("project")).toBe(2);
+  });
+
+  it.each([
+    ["an overflowing start date 2026-02-30", { start_date: "2026-02-30" }],
+    ["an overflowing target date 2026-02-30", { target_date: "2026-02-30" }],
+    ["a non-leap 2027-02-29", { start_date: "2027-02-29" }],
+    ["a timestamp instead of a date", { start_date: "2026-12-21T00:00:00Z" }],
+    ["a target before the start", { start_date: "2026-12-21", target_date: "2026-12-20" }],
+    ["an unknown lifecycle", { lifecycle: "archived" }],
+    ["an unknown reporting mode", { reporting_mode: "monthly" }],
+    ["a zero publication cadence", { publication_cadence_days: 0 }],
+    ["a needs_owner of 2", { needs_owner: 2 }],
+    ["a requires_owner_approval of -1", { requires_owner_approval: -1 }],
+    ["a version of 0", { version: 0 }],
+    ["a space-delimited updated_at", { updated_at: "2026-12-21 10:00:00" }],
+  ])("rejects %s through a CHECK constraint", async (_label, columns) => {
+    await expect(insertProject(columns)).rejects.toThrow(/CHECK constraint failed/);
+    expect(await countRows("project")).toBe(0);
+  });
+
+  it.each([["owner_user_id"], ["created_by_user_id"]])(
+    "rejects a NULL project %s",
+    async (column) => {
+      await expect(insertProject({ [column]: null })).rejects.toThrow(/NOT NULL constraint failed/);
+      expect(await countRows("project")).toBe(0);
+    },
+  );
+
+  it("rejects a project owner that is not a user", async () => {
+    await expect(insertProject({ owner_user_id: "user-missing" })).rejects.toThrow(
+      /FOREIGN KEY constraint failed/,
+    );
+  });
+
+  it("rejects a duplicate normalized team name", async () => {
+    const insertTeam = env.DB.prepare(
+      "INSERT INTO team (id, name, name_normalized) VALUES (?, ?, ?)",
+    );
+    await insertTeam.bind("team-1", "Alpha Team", "alpha team").run();
+
+    await expect(insertTeam.bind("team-2", "ALPHA  team", "alpha team").run()).rejects.toThrow(
+      /UNIQUE constraint failed: team\.name_normalized/,
+    );
+    expect(await countTeams()).toBe(1);
+  });
+
+  it("rejects a duplicate team or project link", async () => {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO team (id, name, name_normalized) VALUES ('team-1', 'Alpha', 'alpha')"),
+      env.DB.prepare(
+        "INSERT INTO team_membership (team_id, user_id) VALUES ('team-1', ?)",
+      ).bind(OWNER_USER_ID),
+    ]);
+    await insertProject({});
+    await env.DB.prepare(
+      "INSERT INTO project_team (project_id, team_id) VALUES ('project-1', 'team-1')",
+    ).run();
+
+    await expect(
+      env.DB.prepare("INSERT INTO team_membership (team_id, user_id) VALUES ('team-1', ?)")
+        .bind(OWNER_USER_ID)
+        .run(),
+    ).rejects.toThrow(/UNIQUE constraint failed/);
+    await expect(
+      env.DB.prepare(
+        "INSERT INTO project_team (project_id, team_id) VALUES ('project-1', 'team-1')",
+      ).run(),
+    ).rejects.toThrow(/UNIQUE constraint failed/);
+    await expect(
+      env.DB.prepare(
+        "INSERT INTO project_team (project_id, team_id) VALUES ('project-1', 'team-missing')",
+      ).run(),
+    ).rejects.toThrow(/FOREIGN KEY constraint failed/);
+  });
+
+  it.each(["audit_event", "mutation_receipt"])(
+    "rejects a %s actor that is not a user",
+    async (table) => {
+      const statement =
+        table === "audit_event"
+          ? env.DB.prepare(
+              `INSERT INTO audit_event
+                 (id, actor_id, transport, action, resource_type, resource_id, resource_version, mutation_id, payload_json)
+               VALUES ('audit-1', ?, 'web', 'team.rename', 'team', 'team-1', 1, 'mutation-1', '{}')`,
+            )
+          : env.DB.prepare(
+              `INSERT INTO mutation_receipt
+                 (id, actor_id, idempotency_key, operation, payload_digest, mutation_id, resource_type, resource_id, resource_version, result_json)
+               VALUES ('receipt-1', ?, 'key-1', 'team.rename', 'digest', 'mutation-1', 'team', 'team-1', 1, '{}')`,
+            );
+
+      await expect(statement.bind("actor-not-a-user").run()).rejects.toThrow(
+        /FOREIGN KEY constraint failed/,
+      );
+      await statement.bind(OWNER_USER_ID).run();
+      expect(await countRows(table)).toBe(1);
+    },
+  );
 });
 
 describe("DEC-029 UTC ISO-8601 timestamps", () => {
   it("defaults text timestamps to strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", async () => {
     const db = createDb(env.DB);
-    await db.insert(spikeActor).values({ id: "actor-ts", displayName: "Synthetic" });
+    await db.insert(team).values(syntheticTeams(["team-ts"]));
 
-    const [row] = await db.select().from(spikeActor);
-    expect(row?.status).toBe("active");
+    const [row] = await db.select().from(team);
     expect(row?.createdAt).toMatch(UTC_ISO_SECOND);
     expect(row?.updatedAt).toMatch(UTC_ISO_SECOND);
   });
@@ -153,28 +356,28 @@ describe("DEC-029 UTC ISO-8601 timestamps", () => {
   ])("rejects a %s value through the CHECK constraint", async (_label, value) => {
     await expect(
       env.DB.prepare(
-        "INSERT INTO spike_actor (id, display_name, created_at) VALUES (?, ?, ?)",
+        "INSERT INTO team (id, name, name_normalized, created_at) VALUES (?, ?, ?, ?)",
       )
-        .bind("actor-bad-ts", "Synthetic", value)
+        .bind("team-bad-ts", "Synthetic", "synthetic", value)
         .run(),
     ).rejects.toThrow(/CHECK constraint failed/);
-    expect(await countSpikeActors()).toBe(0);
+    expect(await countTeams()).toBe(0);
   });
 
   it("filters ranges with strftime-formatted bounds", async () => {
     const db = createDb(env.DB);
-    await db.insert(spikeActor).values({ id: "actor-range", displayName: "Synthetic" });
+    await db.insert(team).values(syntheticTeams(["team-range"]));
 
     const recent = await db
-      .select({ id: spikeActor.id })
-      .from(spikeActor)
-      .where(gte(spikeActor.createdAt, utcIsoShiftedFromNowSql("-1 hour")));
+      .select({ id: team.id })
+      .from(team)
+      .where(gte(team.createdAt, utcIsoShiftedFromNowSql("-1 hour")));
     const future = await db
-      .select({ id: spikeActor.id })
-      .from(spikeActor)
-      .where(gte(spikeActor.createdAt, utcIsoShiftedFromNowSql("+1 hour")));
+      .select({ id: team.id })
+      .from(team)
+      .where(gte(team.createdAt, utcIsoShiftedFromNowSql("+1 hour")));
 
-    expect(recent).toEqual([{ id: "actor-range" }]);
+    expect(recent).toEqual([{ id: "team-range" }]);
     expect(future).toEqual([]);
   });
 });
@@ -201,7 +404,7 @@ describe("D1 bound-parameter chunk math", () => {
   });
 
   it("splits 250 ids into 100 + 100 + 50 and keeps order", () => {
-    const ids = syntheticActorIds(250);
+    const ids = syntheticTeamIds(250);
     const chunks = chunkByBoundParameters(ids, ID_LIST_BUDGET);
 
     expect(chunks.map((chunk) => chunk.length)).toEqual([100, 100, 50]);
@@ -213,32 +416,32 @@ describe("D1 bound-parameter chunk math", () => {
 describe("batchInChunks against local D1", () => {
   it("inserts and reads 250 ids with every statement within 100 bound parameters", async () => {
     const db = createDb(env.DB);
-    const ids = syntheticActorIds(250);
+    const ids = syntheticTeamIds(250);
     const boundParameterCounts: number[] = [];
 
     const insertResults = await batchInChunks(
       db,
       ids,
-      SPIKE_ACTOR_INSERT_BUDGET,
+      TEAM_INSERT_BUDGET,
       (chunk) => {
         const statement = db
-          .insert(spikeActor)
-          .values(chunk.map((id) => ({ id, displayName: `Synthetic ${id}` })));
+          .insert(team)
+          .values(syntheticTeams(chunk));
         boundParameterCounts.push(statement.toSQL().params.length);
         return statement;
       },
     );
 
-    expect(insertResults).toHaveLength(Math.ceil(250 / 33));
+    expect(insertResults).toHaveLength(Math.ceil(250 / 25));
     expect(Math.max(...boundParameterCounts)).toBeLessThanOrEqual(D1_MAX_BOUND_PARAMETERS);
-    expect(boundParameterCounts.reduce((sum, value) => sum + value, 0)).toBe(250 * 3);
-    expect(await countSpikeActors()).toBe(250);
+    expect(boundParameterCounts.reduce((sum, value) => sum + value, 0)).toBe(250 * 4);
+    expect(await countTeams()).toBe(250);
 
     const selectResults = await batchInChunks(db, ids, ID_LIST_BUDGET, (chunk) =>
       db
-        .select({ id: spikeActor.id, createdAt: spikeActor.createdAt })
-        .from(spikeActor)
-        .where(inArray(spikeActor.id, chunk)),
+        .select({ id: team.id, createdAt: team.createdAt })
+        .from(team)
+        .where(inArray(team.id, chunk)),
     );
 
     expect(selectResults.map((rows) => rows.length)).toEqual([100, 100, 50]);
@@ -249,36 +452,36 @@ describe("batchInChunks against local D1", () => {
 
   it("rejects an under-declared budget before any statement executes", async () => {
     const db = createDb(env.DB);
-    const ids = syntheticActorIds(250);
+    const ids = syntheticTeamIds(250);
 
     await expect(
       batchInChunks(db, ids, { boundParametersPerItem: 1 }, (chunk) =>
         db
-          .insert(spikeActor)
-          .values(chunk.map((id) => ({ id, displayName: `Synthetic ${id}` }))),
+          .insert(team)
+          .values(syntheticTeams(chunk)),
       ),
     ).rejects.toThrow(/above the D1 limit of 100/);
-    expect(await countSpikeActors()).toBe(0);
+    expect(await countTeams()).toBe(0);
   });
 
   it("commits all chunks atomically or none of them", async () => {
     const db = createDb(env.DB);
-    const ids = [...syntheticActorIds(249), "actor-000"];
+    const ids = [...syntheticTeamIds(249), "team-000"];
 
     await expect(
-      batchInChunks(db, ids, SPIKE_ACTOR_INSERT_BUDGET, (chunk) =>
+      batchInChunks(db, ids, TEAM_INSERT_BUDGET, (chunk) =>
         db
-          .insert(spikeActor)
-          .values(chunk.map((id) => ({ id, displayName: `Synthetic ${id}` }))),
+          .insert(team)
+          .values(syntheticTeams(chunk)),
       ),
     ).rejects.toThrow();
-    expect(await countSpikeActors()).toBe(0);
+    expect(await countTeams()).toBe(0);
   });
 
   it("returns an empty result without calling D1 for no items", async () => {
     const db = createDb(env.DB);
     const results = await batchInChunks(db, [] as string[], ID_LIST_BUDGET, (chunk) =>
-      db.select().from(spikeActor).where(inArray(spikeActor.id, chunk)),
+      db.select().from(team).where(inArray(team.id, chunk)),
     );
     expect(results).toEqual([]);
   });

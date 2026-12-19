@@ -258,10 +258,10 @@ function isUniqueConstraintError(error: unknown): boolean {
 }
 
 /**
- * Creates the user, credential account, active membership, bridging
- * `spike_actor` row and audit event, and marks the invitation accepted, in
- * one D1 batch. Two concurrent acceptances of the same token serialize in D1;
- * the second finds the invitation no longer pending and writes nothing.
+ * Creates the user, credential account, active membership and audit event,
+ * and marks the invitation accepted, in one D1 batch. Two concurrent
+ * acceptances of the same token serialize in D1; the second finds the
+ * invitation no longer pending and writes nothing.
  */
 export async function acceptInvitation(
   d1: D1Database,
@@ -323,12 +323,6 @@ export async function acceptInvitation(
            RETURNING role`,
         )
         .bind(userId, invitationId, mutationId, memberId),
-      d1
-        .prepare(
-          `INSERT INTO spike_actor (id, display_name, status)
-           SELECT ?1, ?4, 'active' WHERE ${acceptedInThisBatch}`,
-        )
-        .bind(userId, invitationId, mutationId, input.name),
       d1
         .prepare(
           `INSERT INTO audit_event

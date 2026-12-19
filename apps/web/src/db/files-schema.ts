@@ -107,8 +107,11 @@ export const fileObject = sqliteTable(
     /** Tombstone: once set, no route serves any revision of this attachment. */
     deletedAt: text("deleted_at"),
     deletedByUserId: text("deleted_by_user_id").references(() => user.id),
+    /** Per-batch stamp for gated child statements (TASK-033). */
+    lastMutationId: text("last_mutation_id"),
   },
   (table) => [
+    index("file_object_last_mutation_id_idx").on(table.lastMutationId),
     check(
       "file_object_tombstone_check",
       sql`(${sql.identifier(table.deletedAt.name)} IS NULL) = (${sql.identifier(table.deletedByUserId.name)} IS NULL)`,

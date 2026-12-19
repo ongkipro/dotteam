@@ -20,13 +20,13 @@ export const AUTH_ORIGIN = new URL(env.BETTER_AUTH_URL).origin;
 // Children before parents because D1 enforces foreign keys.
 const AUTH_TABLES_CHILD_FIRST = [
   "audit_event",
+  "mutation_receipt",
   "member",
   "session",
   "account",
   "verification",
   "auth_rate_limit",
   "user",
-  "spike_actor",
 ] as const;
 
 export async function resetAuthTables(): Promise<void> {

@@ -5,7 +5,7 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 //
 // 1. A conditional UPDATE bumps `version`, stamps a fresh per-request
 //    `last_mutation_id` and only matches when the row is at the expected version
-//    and the actor is still active.
+//    and the actor still has an active `member` row (`member.user_id = actorId`).
 // 2. The audit, receipt and outbox inserts are `INSERT … SELECT … FROM <row>
 //    WHERE id = ? AND last_mutation_id = ?`, so they only produce rows when step
 //    1 changed this row in this batch. A zero-row UPDATE (stale version,
@@ -23,7 +23,9 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
  * `updated_at` columns.
  */
 export const GUARDED_MUTATION_COLUMNS = {
-  spike_task: ["title"],
+  team: ["name", "name_normalized"],
+  project: ["owner_user_id", "needs_owner", "lifecycle"],
+  member: ["role", "status"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type GuardedResourceTable = keyof typeof GUARDED_MUTATION_COLUMNS;
@@ -89,7 +91,7 @@ export interface StoredMutationReceipt {
 }
 
 export interface GuardedMutationState {
-  /** `null` when the actor does not exist. */
+  /** The actor's `member.status`; `null` when the actor has no membership. */
   actorStatus: string | null;
   /** `null` when the resource row does not exist. */
   resourceVersion: number | null;
@@ -144,7 +146,7 @@ export function buildGuardedMutationBatch<TTable extends GuardedResourceTable>(
       `UPDATE ${table}
        SET ${assignments}, version = version + 1, last_mutation_id = ?, updated_at = ${UTC_ISO_NOW_SQL_TEXT}
        WHERE id = ? AND version = ?
-         AND EXISTS (SELECT 1 FROM spike_actor WHERE id = ? AND status = 'active')`,
+         AND EXISTS (SELECT 1 FROM member WHERE user_id = ? AND status = 'active')`,
     )
     .bind(...values, input.mutationId, input.resourceId, input.expectedVersion, input.actorId);
 
@@ -255,7 +257,7 @@ export async function readGuardedMutationState(
     throw new TypeError(`table ${String(query.resourceTable)} is not a guarded resource table`);
   }
   const [actorRows, resourceRows, receiptRows] = await d1.batch([
-    d1.prepare("SELECT status FROM spike_actor WHERE id = ?").bind(query.actorId),
+    d1.prepare("SELECT status FROM member WHERE user_id = ?").bind(query.actorId),
     d1.prepare(`SELECT version FROM ${query.resourceTable} WHERE id = ?`).bind(query.resourceId),
     d1
       .prepare(

@@ -26,6 +26,10 @@ export default defineConfig(async () => {
                 configPath: "./wrangler.jsonc",
               },
               miniflare: {
+                // Test-only second D1 for the 0003 -> 0004 upgrade test
+                // (tests/integration/d1-schema-upgrade.test.ts); `DB` keeps
+                // the fully migrated schema.
+                d1Databases: { TEST_MIGRATION_DB: "test-migration-db" },
                 bindings: {
                   APP_ENV: "test",
                   // Synthetic test-only auth bindings; never read .dev.vars.

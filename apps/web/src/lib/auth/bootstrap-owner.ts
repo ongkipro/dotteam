@@ -4,15 +4,13 @@
  * There is no HTTP route for this: it runs from integration tests and from the
  * local-only `bootstrap-owner-cli.mjs` command. It refuses when any `owner`
  * membership exists (any status), and writes the user, credential account,
- * owner membership, bridging `spike_actor` row and `audit_event` in one D1
- * `batch()` (one SQLite transaction). Every insert is guarded inside SQL, so a
+ * owner membership and `audit_event` (actor `user.id`) in one D1 `batch()`
+ * (one SQLite transaction). Every insert is guarded inside SQL, so a
  * concurrent bootstrap that commits first leaves this batch writing nothing.
  *
- * The `spike_actor` row exists only because the TASK-005 spike `audit_event`
- * references `spike_actor(id)`; it is a bridge until the Batch 01 anchor
- * replaces the spike tables. Membership and revocation authority is solely the
- * `member` table. The same command also performs owner break-glass recovery
- * (`breakGlassOwner` below, TASK-008).
+ * Membership and revocation authority is solely the `member` table. The same
+ * command also performs owner break-glass recovery (`breakGlassOwner` below,
+ * TASK-008).
  *
  * This module keeps runtime imports out (type-only imports are erased), so
  * Node can load it directly through type stripping from the CLI.
@@ -118,12 +116,6 @@ export async function bootstrapOwner(
          SELECT ?, ?, 'owner', 'active' WHERE ${userInserted}`,
       )
       .bind(memberId, userId, userId),
-    d1
-      .prepare(
-        `INSERT INTO spike_actor (id, display_name, status)
-         SELECT ?, ?, 'active' WHERE ${userInserted}`,
-      )
-      .bind(userId, name, userId),
     d1
       .prepare(
         `INSERT INTO audit_event

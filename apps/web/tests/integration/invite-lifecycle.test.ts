@@ -541,7 +541,6 @@ describe("concurrent acceptance", () => {
     expect(await countRows("member")).toBe(2);
     expect(await countRows("user")).toBe(2);
     expect(await countRows("account")).toBe(2);
-    expect(await countRows("spike_actor")).toBe(2);
     expect(
       (await auditActions()).filter((action) => action === INVITATION_AUDIT_ACTIONS.accepted),
     ).toHaveLength(1);

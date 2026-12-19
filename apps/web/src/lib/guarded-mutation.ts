@@ -27,6 +27,7 @@ export type GuardedMutationErrorCode =
   | "IDEMPOTENCY_CONFLICT";
 
 export interface GuardedMutationCommand<TTable extends GuardedResourceTable> {
+  /** `user.id` of the acting user; only an active `member` row may write. */
   actorId: string;
   transport: MutationTransport;
   /** Caller-created, non-secret operation key, reused on every retry. */
