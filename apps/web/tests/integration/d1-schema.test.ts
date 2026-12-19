@@ -21,6 +21,18 @@ const SPIKE_TABLES = [
   "spike_task",
 ];
 
+// TASK-007 identity tables from 0001_auth_identity.sql.
+const AUTH_TABLES = [
+  "account",
+  "auth_rate_limit",
+  "member",
+  "session",
+  "user",
+  "verification",
+];
+
+const ALL_TABLES = [...SPIKE_TABLES, ...AUTH_TABLES].sort();
+
 const UTC_ISO_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
 // spike_actor insert binds id, display_name and the literal 'active' status
@@ -54,17 +66,16 @@ function syntheticActorIds(total: number): string[] {
 }
 
 describe("D1 spike schema migrations", () => {
-  it("applies the drizzle migration and creates only the spike tables", async () => {
+  it("applies the drizzle migrations and creates the spike and identity tables", async () => {
     const { results } = await env.DB.prepare(
       "SELECT name FROM d1_migrations ORDER BY id",
     ).all<{ name: string }>();
-    expect(results.map((row) => row.name)).toEqual(["0000_spike_schema.sql"]);
+    expect(results.map((row) => row.name)).toEqual([
+      "0000_spike_schema.sql",
+      "0001_auth_identity.sql",
+    ]);
 
-    const tables = await listAppTables();
-    expect(tables).toEqual(SPIKE_TABLES);
-    for (const betterAuthTable of ["user", "session", "account", "verification"]) {
-      expect(tables).not.toContain(betterAuthTable);
-    }
+    expect(await listAppTables()).toEqual(ALL_TABLES);
   });
 
   it("re-applies cleanly from scratch after dropping every table", async () => {
@@ -75,6 +86,12 @@ describe("D1 spike schema migrations", () => {
         "outbox_event",
         "spike_task",
         "spike_actor",
+        "member",
+        "session",
+        "account",
+        "verification",
+        "auth_rate_limit",
+        "user",
         "d1_migrations",
       ].map((table) => env.DB.prepare(`DROP TABLE IF EXISTS ${table}`)),
     );
@@ -82,7 +99,7 @@ describe("D1 spike schema migrations", () => {
 
     await applyD1Migrations(env.DB, env.TEST_D1_MIGRATIONS);
 
-    expect(await listAppTables()).toEqual(SPIKE_TABLES);
+    expect(await listAppTables()).toEqual(ALL_TABLES);
     expect(await countSpikeActors()).toBe(0);
   });
 

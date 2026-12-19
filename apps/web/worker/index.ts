@@ -1,4 +1,11 @@
 import { Hono, type MiddlewareHandler } from "hono";
+import {
+  API_ME_PATH,
+  handleAuthRequest,
+  handleMe,
+  requireActiveMember,
+  type WorkerEnv,
+} from "./auth";
 import { API_HEALTH_PATH, createHealthPayload } from "./health";
 import {
   PRIVATE_ROUTE_HEADERS,
@@ -10,8 +17,6 @@ import {
   SHARE_LINK_DENIAL_HTML,
   SHARE_LINK_DENIAL_STATUS,
 } from "./share-link-denial";
-
-type WorkerEnv = { Bindings: Env };
 
 const NOT_FOUND_BODY = { ok: false, error: "NOT_FOUND" } as const;
 
@@ -34,6 +39,13 @@ app.use("/files/*", routeHeaders(PRIVATE_ROUTE_HEADERS));
 app.use("/p/*", routeHeaders(UNLISTED_ROUTE_HEADERS));
 
 app.get(API_HEALTH_PATH, (c) => c.json(createHealthPayload(), 200));
+
+// Better Auth (TASK-007): sign-in, sign-out, session and reset flows.
+app.on(["GET", "POST"], "/api/auth/*", handleAuthRequest);
+
+// Every versioned API route requires a session plus an active D1 membership.
+app.use("/api/v1/*", requireActiveMember);
+app.get(API_ME_PATH, handleMe);
 
 app.all("/api/*", (c) => c.json(NOT_FOUND_BODY, 404));
 

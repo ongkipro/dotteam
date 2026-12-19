@@ -2,3 +2,8 @@
 # Copy to apps/web/.dev.vars for local development; never commit .dev.vars.
 # Integration tests define their own bindings in vitest.config.ts so CI needs no .dev.vars.
 APP_ENV=development
+# Better Auth (TASK-007). Generate the secret locally (at least 32 characters),
+# for example with `openssl rand -base64 32`; never reuse it outside local dev.
+BETTER_AUTH_SECRET=replace-with-local-random-secret-of-32-plus-characters
+# Must equal the origin that serves the app (Vite dev server by default).
+BETTER_AUTH_URL=http://localhost:5173

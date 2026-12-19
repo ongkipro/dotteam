@@ -1,14 +1,23 @@
 {
-  "activeRun": null,
+  "activeRun": "RUN-20261219T175141Z-43a7573f",
+  "activeTask": "TASK-007",
+  "capability": "better-auth-security",
+  "job": "implementation",
   "lastRun": {
     "finishedAt": "2026-12-19T17:50:14Z",
     "result": "PASS",
     "runId": "RUN-20261219T174407Z-c75e5890"
   },
-  "observedHead": "8f0ec1219e291f4ee5735415b957ed4b346f3dcb",
+  "model": "cc/claude-opus-5-5",
+  "observedHead": "331a299a649393cbe1237f550c9fe4ca71d59491",
   "observedState": "READY",
   "project": "dotteam",
+  "provider": "9router-fantastico",
+  "reasoningEffort": "high",
+  "requirement": "AC-02",
+  "risk": "R3",
   "schemaVersion": 1,
   "statusAuthority": "STATUS.md",
-  "updatedAt": "2026-12-19T17:50:14Z"
+  "updatedAt": "2026-12-19T18:18:01Z",
+  "worker": "pi-worker-b5e7f653"
 }

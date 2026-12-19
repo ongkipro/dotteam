@@ -9,8 +9,9 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 
-// Batch 00a D1 spike tables (TASK-005). Better Auth core tables (user, session,
-// account, verification) are owned by TASK-007 and intentionally absent here.
+// Batch 00a D1 spike tables (TASK-005). Identity tables (Better Auth core plus
+// app-owned membership and rate limit, TASK-007) live in ./auth-schema.
+export * from "./auth-schema";
 
 export const spikeActor = sqliteTable(
   "spike_actor",

@@ -5,7 +5,7 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-135708d8
+Primary-Worker: pi-worker-b5e7f653
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
@@ -75,10 +75,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-19 TASK-003 (`RUN-20261219T172724Z-0afb4d10`, R3, `PASS`; reviewer
-  `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE`): pure
-  domain rules and spec 12 fixture in `packages/shared`, 133 unit tests;
-  `project-check --full .` VERIFIED.
 - 2026-12-19 TASK-002 (`RUN-20261219T174104Z-efaf209f`, R3, `PASS`; reviewer
   `antigravity/gemini-4-neon` `high` `APPROVE`, action SHAs verified with
   `gh api`): `.github/workflows/ci.yml`, `actionlint` VERIFIED.
@@ -86,3 +82,7 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `antigravity/gemini-4-neon` `high` `APPROVE`, 5 low deferred): guarded D1
   mutation, idempotency, audit/outbox atomicity; 44 integration tests;
   `project-check --full .` VERIFIED.
+- 2026-12-19 TASK-007 (`RUN-20261219T175141Z-43a7573f`, R3, `PASS`; reviewer
+  `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE` with
+  live workerd probes of 24 auth endpoints): Better Auth `1.7.30` on D1,
+  next-request revocation, owner bootstrap; `project-check --full .` VERIFIED.

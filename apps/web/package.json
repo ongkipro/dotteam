@@ -9,6 +9,7 @@
     "preview": "vite build && vite preview",
     "cf-typegen": "wrangler types --strict-vars=false",
     "db:generate": "drizzle-kit generate",
+    "auth:bootstrap-owner": "node src/lib/auth/bootstrap-owner-cli.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tests/integration/tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
@@ -17,6 +18,7 @@
   },
   "dependencies": {
     "@dotteam/shared": "workspace:*",
+    "better-auth": "1.7.30",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.3",
     "react": "19.3.1",

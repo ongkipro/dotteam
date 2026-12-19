@@ -630,3 +630,33 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - `ci-local` PASS for the TASK-002 commit `8f0ec12` (act 0.2.99, 2026-12-20
   00:48 WIB). Run it directly, not inside `heavy-run --lock dotteam-env`:
   `ci-local` takes its own `ci-local-docker` lock and a nested call fails.
+
+## 2026-12-19 — TASK-007 Better Auth, owner bootstrap and revocation (Wave 0.2)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-007`); integrated by `p1`
+  through `RUN-20261219T175141Z-43a7573f`. Lockfile and migration writer.
+- `better-auth@1.7.30` exact pin (`1.7.31` was under the 24 h minimum release
+  age) with its Drizzle adapter; migration `0001_auth_identity.sql`; core
+  tables store dates as `DEC-029` text through a custom column type (the
+  adapter's own text conversion keeps milliseconds and breaks ordering).
+- Lane 1: custom D1 rate-limit storage (Better Auth's database storage keeps
+  integer ms); bootstrap writes rows directly with Better Auth's hasher in one
+  guarded batch (refuses when any owner exists, concurrent-safe, audited) and
+  inserts a bridging `spike_actor` row so the spike `audit_event` foreign key
+  holds — `member` alone holds membership authority until the Batch 01 anchor;
+  minimum password length 12; Better Auth skips origin checks under
+  `NODE_ENV=test`, so origin and CSRF checks are forced on.
+- Sign-in CPU: scrypt costs ~100 ms per hash locally, above the Workers Free
+  10 ms limit — Workers Paid required (`DEC-004` evidence; re-measure in Batch 09).
+- R3 review 1 (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`: a
+  suspended member could still call `update-user`/`change-password` and a
+  `/api/v1` lookup refreshed their session before the membership check;
+  `/reset-password/:token` and unknown auth paths escaped rate limiting and
+  grew rows without bound. Fixed with a deny-by-default membership gate before
+  every session-authenticated `/api/auth/*` endpoint (`hooks.before`), bounded
+  per-IP rate-limit buckets, origin enforcement on `/api/v1/*`, and secret
+  placeholder rejection; re-review `APPROVE` after live probes of 24 endpoints.
+- Open: sign-in/out not yet audited; session purge not scheduled; a
+  suspended member keeps a stale cookie until sign-out (every gated endpoint
+  denies it); offboarding session deletion and break-glass recovery go to
+  `TASK-008`.

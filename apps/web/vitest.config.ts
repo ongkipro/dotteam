@@ -28,6 +28,9 @@ export default defineConfig(async () => {
               miniflare: {
                 bindings: {
                   APP_ENV: "test",
+                  // Synthetic test-only auth bindings; never read .dev.vars.
+                  BETTER_AUTH_SECRET: "test-only-synthetic-secret-0123456789abcdefghij",
+                  BETTER_AUTH_URL: "https://dotteam.test",
                   TEST_D1_MIGRATIONS: d1Migrations,
                 },
               },

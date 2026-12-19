@@ -7,6 +7,9 @@
   "vars": {
     "APP_ENV": "local"
   },
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL"]
+  },
   "assets": {
     "not_found_handling": "single-page-application",
     "binding": "ASSETS",
