@@ -542,3 +542,26 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - R3 review `antigravity/gemini-4-neon` `high`: `APPROVE`. Deferred low nits:
   explicit 100/101 chunk and nullable `dispatched_at` assertions; a
   `resource_version >= 1` check (revisit in `TASK-006`).
+
+## 2026-12-19 — TASK-004 Worker-first routing and response headers (Wave 0.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-004`); integrated by `p1`
+  through `RUN-20261219T172243Z-dc80be9b`.
+- `run_worker_first` lists `/api`, `/mcp`, `/.well-known`, `/files`, `/p`, each
+  bare and with `/*` (bare paths otherwise get SPA `index.html` with 200).
+- Worker-first responses: `Cache-Control: private, no-store`, deny-all CSP,
+  `nosniff`, `X-Frame-Options: DENY`; `/p/*` adds `X-Robots-Tag: noindex,
+  noarchive` and `Referrer-Policy: no-referrer` and returns one neutral `404`
+  HTML denial for every token. `/api/health` now sends `private, no-store`.
+- Lane 1: `/.well-known/oauth-protected-resource` returns JSON `404` (RFC 9728
+  "no metadata") until `TASK-014`; static app uses `strict-origin-when-cross-
+  origin` because `no-referrer` makes POSTs send `Origin: null` and would break
+  Better Auth's origin check; static CSP comes from `public/_headers` (asset
+  hits) plus the Worker `ASSETS` fallback; `style-src 'unsafe-inline'` stays
+  until the inline `index.html` style goes in the Batch 01 anchor.
+- Lane 2: share denial is a minimal HTML page ("This link is unavailable"),
+  status `404` not `410` so it never reveals that a link once existed.
+- Gotcha: `_headers` is not applied by `vite dev` (only build/preview).
+- R3 review `antigravity/gemini-4-neon` `high`: `APPROVE` after live preview
+  probes. Deferred low nits: literal header assertions in `routing.test.ts`,
+  and a JSONC-tolerant parse of `wrangler.jsonc` in that test.

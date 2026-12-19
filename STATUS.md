@@ -5,17 +5,16 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-47e22a9f
+Primary-Worker: pi-worker-2716c0c1
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 0.1 in progress. `TASK-005` (`RUN-20261219T171703Z-b7a1be76`, R3) finished
-`PASS` and is committed locally: D1 spike schema, single Drizzle migration and
-the 100-parameter chunked batch helper. Next action: integrate `TASK-004`
-(routing and headers), then `TASK-003` (domain rules) and `TASK-002` (CI), all
-already implemented in their worktrees.
+Wave 0.1 in progress. `TASK-005` and `TASK-004` (`RUN-20261219T172243Z-dc80be9b`,
+R3) finished `PASS` and are committed locally. Next action: integrate
+`TASK-003` (domain rules) and `TASK-002` (CI); Wave 0.2 `TASK-006` is being
+built in its worktree and `TASK-007` starts now.
 
 ## Next
 
@@ -76,11 +75,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-19 TASK-031 (`RUN-20261219T163154Z-1906ec7c`, R2, `PASS`): recorded
-  `DEC-031` (incl. two-lane addendum) and `DEC-032`, fixed Batch 00a contracts,
-  reconciled `docs/spec/02`/`06`/`08`/`09`/`12`, retired `TASK-BOOTSTRAP`;
-  5/5 checks and `delivery-ledger verify` PASS. Older evidence:
-  `docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`.
 - 2026-12-19 TASK-019 (`RUN-20261219T164426Z-98769253`, R3, `PASS`; reviewer
   `antigravity/gemini-4-neon` `high`: `REQUEST_CHANGES` → fixed → `APPROVE`):
   workspace scaffold, `DEC-011` Accepted, `/api/health` and JSON `404` incl.
@@ -91,3 +85,7 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `antigravity/gemini-4-neon` `high` `APPROVE`): 5 spike tables with `DEC-029`
   timestamp `CHECK`s, `0000_spike_schema.sql`, 250-id chunked insert/read;
   `project-check --full .` VERIFIED.
+- 2026-12-19 TASK-004 (`RUN-20261219T172243Z-dc80be9b`, R3, `PASS`; reviewer
+  `antigravity/gemini-4-neon` `high` `APPROVE` with live `vite preview` probes):
+  Worker-first routing for five route classes, private/unlisted headers,
+  neutral share denial, static CSP; `project-check --full .` VERIFIED.

@@ -41,7 +41,7 @@ design/refs/*
 |---|---|
 | `*` | 6 |
 | `apps/*` | 1 |
-| `apps/web/*` | 16 |
+| `apps/web/*` | 17 |
 | `packages/*` | 1 |
 | `scripts/*` | 1 |
 | `design/refs/*` | 1 |
@@ -98,17 +98,18 @@ Workspace monorepo created in `TASK-019` (`DEC-010`, pins in `DEC-011`); reposit
 - [apps](apps): deployable applications; only `apps/web` exists, and new apps need a `DECISIONS.md` entry (`DEC-010`).
 - [apps/web](apps/web): React/Vite UI plus Hono Cloudflare Worker; every web/Worker config lives here.
 - [apps/web/package.json](apps/web/package.json): `@dotteam/web` exact `DEC-011` pins and package scripts (`db:generate` runs `drizzle-kit generate`; `typecheck` runs four `tsc` projects, `test` runs Vitest projects `unit` and `integration`).
-- [apps/web/wrangler.jsonc](apps/web/wrangler.jsonc): local-only Worker config (`compatibility_date` `2026-12-01`, `nodejs_compat`, synthetic `DB` D1 with `migrations_dir: "drizzle"`, `FILES` R2, `ASSETS` with `run_worker_first: ["/api", "/api/*"]` and SPA fallback); no account ID, routes or hosted observability (`DEC-030`). Protected path; R3.
+- [apps/web/wrangler.jsonc](apps/web/wrangler.jsonc): local-only Worker config (`compatibility_date` `2026-12-01`, `nodejs_compat`, synthetic `DB` D1 with `migrations_dir: "drizzle"`, `FILES` R2, `ASSETS` with `run_worker_first` for `/api`, `/mcp`, `/.well-known`, `/files` and `/p` (each bare and `/*`, `TASK-004`) and SPA fallback); no account ID, routes or hosted observability (`DEC-030`). Protected path; R3.
 - [apps/web/drizzle.config.ts](apps/web/drizzle.config.ts): generate-only Drizzle Kit config (`dialect: "sqlite"`, schema `./src/db/schema.ts`, out `./drizzle`, `strict`); no remote driver or credentials (`DEC-030`). Run via `pnpm --dir apps/web run db:generate`. R3.
 - [apps/web/drizzle](apps/web/drizzle): single D1 migration source (`migrations_dir: "drizzle"` in `wrangler.jsonc`); `0000_spike_schema.sql` creates the five `TASK-005` spike tables with `DEC-029` `strftime` defaults and round-trip `CHECK` constraints; `meta/` holds the Drizzle journal and snapshot. Protected path; regenerate, never hand-edit; R3.
 - [apps/web/src/db](apps/web/src/db): Drizzle D1 layer: `schema.ts` (spike tables `spike_actor`, `spike_task` with `version`/`last_mutation_id`, `mutation_receipt` with unique `(actor_id, idempotency_key)` and `mutation_id`, `audit_event`, `outbox_event`; no Better Auth tables), `client.ts` (`createDb(env.DB)`), `utc-timestamp.ts` (`DEC-029` default, range-bound and `CHECK` helpers), `bound-parameters.ts` (D1 100-bound-parameter chunk math) and `chunked-batch.ts` (`batchInChunks`: one atomic `batch()` with a per-statement parameter guard).
 - [apps/web/worker-configuration.d.ts](apps/web/worker-configuration.d.ts): generated `Env` types from `pnpm run cf-typegen` (`wrangler types --strict-vars=false`); regenerate, never hand-edit.
-- [apps/web/worker](apps/web/worker): Worker entry `index.ts` (Hono, default export only): `GET /api/health` 200 JSON `no-store`, JSON `404` for unknown `/api/*`, otherwise `ASSETS`; `health.ts` holds the health payload.
+- [apps/web/worker](apps/web/worker): Worker entry `index.ts` (Hono, default export only): route-class middleware sets `private, no-store` plus a deny-all CSP, `nosniff` and `X-Frame-Options: DENY` on `/api/*`, `/mcp/*`, `/.well-known/*` and `/files/*`; `GET /api/health` returns 200 JSON; other paths in those classes (including `/.well-known/oauth-protected-resource` until `TASK-014`) return JSON `404`; `/p/*` returns one neutral share-link denial (`404` HTML, `noindex, noarchive`, `no-referrer`); everything else goes to `ASSETS` with the static-app security headers. `security-headers.ts` holds the header constants, `share-link-denial.ts` the fixed denial page, `health.ts` the health payload.
 - [apps/web/src](apps/web/src): React client; `src/app/` is the placeholder shell (white page, `DotTeam`), no designed components yet.
 - [apps/web/index.html](apps/web/index.html): Vite HTML entry with `<title>DotTeam</title>`.
+- [apps/web/public](apps/web/public): static files copied into the asset build; `_headers` applies the static-app CSP, frame protection, `nosniff` and referrer policy to asset hits (`TASK-004`; kept identical to `STATIC_APP_SECURITY_HEADERS` by `routing.test.ts`; not applied by `vite dev`).
 - [apps/web/vite.config.ts](apps/web/vite.config.ts): Vite with `@vitejs/plugin-react` and `@cloudflare/vite-plugin` in `wrangler.jsonc` mode.
 - [apps/web/vitest.config.ts](apps/web/vitest.config.ts): Vitest projects `unit` (Node, `tests/unit`) and `integration` (`workerd` via `@cloudflare/vitest-plugin`, config-defined `APP_ENV: "test"`, no `.dev.vars`; reads `drizzle/` via `readD1Migrations` into the test-only `TEST_D1_MIGRATIONS` binding, applied by the `tests/helpers/db-apply-migrations.ts` setup file).
-- [apps/web/tests](apps/web/tests): `unit/` Node tests and `integration/` `workerd` tests (health route, unknown `/api/*` 404, local `DB`/`FILES` bindings; `helpers/db-*` (migration setup, spike-table reset, test `Env` typing) and `integration/d1-schema.test.ts` (migrations from scratch, `DEC-029` checks, 250-id chunked insert/read)).
+- [apps/web/tests](apps/web/tests): `unit/` Node tests and `integration/` `workerd` tests (health route, unknown `/api/*` 404, local `DB`/`FILES` bindings; `helpers/db-*` (migration setup, spike-table reset, test `Env` typing) and `integration/routing.test.ts` (Worker-first route classes, headers, neutral share denial, `_headers` parity) and `integration/d1-schema.test.ts` (migrations from scratch, `DEC-029` checks, 250-id chunked insert/read)).
 - [apps/web/eslint.config.js](apps/web/eslint.config.js): ESLint flat config via `defineConfig` with `typescript-eslint`.
 - [apps/web/tsconfig.json](apps/web/tsconfig.json): shared strict compiler base (`ES2023`, `Bundler` resolution, `noUncheckedIndexedAccess`) extended by the app, worker and node projects.
 - [apps/web/tsconfig.app.json](apps/web/tsconfig.app.json): strict browser project for `src/app/` and `src/components/`.

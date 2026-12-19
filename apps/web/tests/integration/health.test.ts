@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { API_HEALTH_PATH, createHealthPayload } from "../../worker/health";
 
 describe("Worker health endpoint and local bindings", () => {
-  it("answers GET /api/health with JSON and no-store header", async () => {
+  it("answers GET /api/health with JSON and private, no-store header", async () => {
     const response = await exports.default.fetch(
       `http://example.com${API_HEALTH_PATH}`,
     );
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");
-    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(await response.json()).toEqual(createHealthPayload());
   });
 
@@ -19,7 +19,7 @@ describe("Worker health endpoint and local bindings", () => {
 
     expect(response.status).toBe(404);
     expect(response.headers.get("content-type")).toContain("application/json");
-    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ ok: false, error: "NOT_FOUND" });
   });
 
@@ -28,7 +28,7 @@ describe("Worker health endpoint and local bindings", () => {
 
     expect(response.status).toBe(404);
     expect(response.headers.get("content-type")).toContain("application/json");
-    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ ok: false, error: "NOT_FOUND" });
   });
 
