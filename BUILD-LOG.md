@@ -364,3 +364,20 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   - TASK-032 follow-ups: `tw-animate-css` not installed (TASK-049 reopens TASK-032 if primitives need it); `bootstrap-owner-cli.mjs` `envFiles: []` still loads `.dev.vars` (fix with the TASK-041 seed CLI); `security-headers.ts` comment about inline style is stale (TASK-043 CSP); `vite build` transiently copies a developer `.dev.vars` into `dist` before `prepare-state.mjs` deletes it (Low).
   - Wave 1.0 wave-end gate: project-check --full VERIFIED (working tree incl. TASK-032), codemap current, ci-local PASS on 3f9ebb9 and, re-run, on db5fb48 (first run read HEAD before the TASK-032 commit).
   - Wave 1.2 brief notes: TASK-039 should put accountable-owner eligibility (active member, leader in a participating team) inside the guarded create SQL, not only the TASK-050 pre-check (suspension race); TASK-051 needs `session`/`verification` deletes in the guarded child allowlist (TASK-036 allowlist covers only `project_team`/`team_membership`) — reopen guard paths or let p1 extend at that time; `tests/integration/tsconfig.json` lacks `../helpers/perm-*.ts` (type-checked via imports); `requireSecret` rules duplicated in `src/lib/api` (TASK-035) and `create-auth.ts`.
+
+## 2026-12-20 — TASK-050 actor scope and project visibility (Batch 01 Wave 1.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-050`); integrated by `p1`
+  through `RUN-20261219T221818Z-d89e76be` (R3).
+- Adds `src/lib/permissions/`: `loadActorScope` (role, status and sorted team
+  ids in one uncached D1 `batch()`; non-active member → no scope),
+  `projectVisibility(scope)` (single SQL fragment for detail, list, count and
+  picker; constant two bound parameters; hidden equals absent) and project
+  authority helpers (Staff create refused, Director/CTO own teams only,
+  owner-only `requiresOwnerApproval`, accountable-owner eligibility → 422).
+- Evidence: 39 `perm` tests incl. the contract fixture matrix; local p95 1–3 ms
+  at 1,000 projects with covering primary-key plans; reviewer mutation probe
+  (drop `EXISTS`) failed 10 tests and restored by hash.
+- R3 review `APPROVE` with one Low (ARCHITECTURE threat-table intro omitted
+  `TASK-050`, fixed before finish; checks re-recorded) and two Info items carried
+  to the Wave 1.2 brief notes.

@@ -5,16 +5,16 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-c77a6fa6
+Primary-Worker: pi-worker-35858cc9
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 1.1: `TASK-036` finished `PASS` (`RUN-20261219T215855Z-eb1275fe`, R3
-review `REQUEST_CHANGES` then `APPROVE`) and is committed locally. Next action:
-integrate `TASK-050` (permission scope), then `TASK-035` (API envelope), each
-with an independent R3 review.
+Wave 1.1: `TASK-036` and `TASK-050` finished `PASS` and are committed locally.
+Next action: integrate `TASK-035` (API error envelope, request id, signed
+cursors; R3 because of `worker/auth.ts`) with an independent R3 review, then the
+Wave 1.1 end gate.
 
 ## Next
 
@@ -75,9 +75,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-033 (`RUN-20261219T212042Z-362280a7`, R3, `PASS`; review
-  `antigravity/gemini-4-neon` `high` `APPROVE`): six integration suites,
-  `codemap-check` and `project-check --full` VERIFIED; 26 files, 444 tests.
 - 2026-12-20 TASK-032 (`RUN-20261219T212911Z-e1bfbf67`, R2 declared, R3
   effective via protected lockfile, `PASS`; visual verdict + review
   `antigravity/gemini-4-neon` `high` `APPROVE`, 5/5 screenshots PASS):
@@ -85,3 +82,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 - 2026-12-20 TASK-036 (`RUN-20261219T215855Z-eb1275fe`, R3, `PASS`; review
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` → `APPROVE`):
   `d1-mutation` 149 tests, `project-check --full` VERIFIED; 31 files, 552 tests.
+- 2026-12-20 TASK-050 (`RUN-20261219T221818Z-d89e76be`, R3, `PASS`; review
+  `antigravity/gemini-4-neon` `high` `APPROVE`): `perm` 39 tests, p95 1–3 ms
+  at 1,000 projects, `project-check --full` VERIFIED.
