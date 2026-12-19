@@ -588,3 +588,18 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   plus fail-closed invoice/allocation checks; re-review `APPROVE`, 0 findings.
 - Open: `createInitialBaseline` does not reject duplicate milestone ids
   (revisit when Batch 01 persists baselines).
+
+## 2026-12-19 — TASK-002 CI baseline workflow (Wave 0.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-002`); integrated by `p1`
+  through `RUN-20261219T174104Z-efaf209f`.
+- `.github/workflows/ci.yml`: `push` to `main` and `pull_request` only,
+  `contents: read`, `persist-credentials: false`, SHA-pinned
+  `actions/checkout` v7.0.1, `pnpm/action-setup` v6.1.1 (version from
+  `packageManager`), `actions/setup-node` v7.2.0 (Node 24, pnpm cache); runs
+  Markdown links, contrast, frozen install, typecheck, lint, test, build. No
+  secrets, Cloudflare credentials or deploy.
+- Gotcha: `ci-local` clones with `git clone --local` into `$TMPDIR`; `/tmp` is
+  tmpfs on this host, so hardlinks fail ("Invalid cross-device link"). Run
+  `TMPDIR=$HOME/.cache/tmp ci-local --rev <sha>`.
+- Hosted run stays deferred until an owner push request (`DEC-030`).

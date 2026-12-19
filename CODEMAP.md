@@ -134,6 +134,7 @@ Spike D1 schema (`TASK-005`) lives in [apps/web/src/db](apps/web/src/db) with it
 
 - [scripts](scripts): repository helper scripts (no secrets or production credentials).
 - [scripts/check-md-links.py](scripts/check-md-links.py): deterministic checker validating relative Markdown links, `#heading` anchors, code-fence exclusion, repo-root confinement, and invisible-character/conflict-marker hygiene.
+- [.github/workflows/ci.yml](.github/workflows/ci.yml): `CI` workflow (`TASK-002`, `AC-19`) on `push` to `main` and `pull_request`; one `verify` job on `ubuntu-latest` (20 min timeout, `contents: read`, `persist-credentials: false`, PR-only cancel-in-progress) runs `check-md-links.py`, `contrast-check.py`, then `pnpm install --frozen-lockfile`, `typecheck`, `lint`, `test` (incl. `workerd` integration without `.dev.vars`) and `build`; actions pinned by full commit SHA, no secrets, Cloudflare credentials, `pull_request_target` or deploy. Protected path; R3.
 
 Workspace manifests and the encapsulated web/Worker configs inside `apps/web/` are listed under [Entry points](#entry-points) (`TASK-019`, `DEC-010`, `DEC-011`).
 

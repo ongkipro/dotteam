@@ -5,16 +5,16 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-c035366c
+Primary-Worker: pi-worker-c1a39d0b
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 0.1 in progress. `TASK-005`, `TASK-004` and `TASK-003`
-(`RUN-20261219T172724Z-0afb4d10`, R3) finished `PASS` and are committed locally.
-Next action: integrate `TASK-002` (CI), then Wave 0.2 `TASK-006` (built in its
-worktree); `TASK-007` is being built in its worktree.
+Wave 0.1 complete: `TASK-005`, `TASK-004`, `TASK-003` and `TASK-002`
+(`RUN-20261219T174104Z-efaf209f`, R3) finished `PASS` and are committed
+locally; `ci-local` on the TASK-002 commit runs next. Next action: Wave 0.2
+`TASK-006` integration (built in its worktree); `TASK-007` is being built.
 
 ## Next
 
@@ -75,10 +75,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-19 TASK-005 (`RUN-20261219T171703Z-b7a1be76`, R3, `PASS`; reviewer
-  `antigravity/gemini-4-neon` `high` `APPROVE`): 5 spike tables with `DEC-029`
-  timestamp `CHECK`s, `0000_spike_schema.sql`, 250-id chunked insert/read;
-  `project-check --full .` VERIFIED.
 - 2026-12-19 TASK-004 (`RUN-20261219T172243Z-dc80be9b`, R3, `PASS`; reviewer
   `antigravity/gemini-4-neon` `high` `APPROVE` with live `vite preview` probes):
   Worker-first routing for five route classes, private/unlisted headers,
@@ -87,3 +83,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE`): pure
   domain rules and spec 12 fixture in `packages/shared`, 133 unit tests;
   `project-check --full .` VERIFIED.
+- 2026-12-19 TASK-002 (`RUN-20261219T174104Z-efaf209f`, R3, `PASS`; reviewer
+  `antigravity/gemini-4-neon` `high` `APPROVE`, action SHAs verified with
+  `gh api`): `.github/workflows/ci.yml`, `actionlint` VERIFIED.
