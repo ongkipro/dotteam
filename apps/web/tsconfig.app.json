@@ -3,7 +3,12 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    "paths": {
+      "@/components/*": ["./src/components/*"],
+      "@/hooks/*": ["./src/app/hooks/*"],
+      "@/lib/utils": ["./src/app/lib/utils.ts"]
+    }
   },
   "include": [
     "src/app/**/*.ts",

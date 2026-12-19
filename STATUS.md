@@ -5,16 +5,16 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-9d077440
+Primary-Worker: pi-worker-786bf8d7
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 1.0: `TASK-033` finished `PASS` (`RUN-20261219T212042Z-362280a7`, R3
-review `APPROVE`) and is committed locally. Next action: integrate `TASK-032`
-(client toolchain, lockfile writer) on the rebased `main`, then launch Wave 1.1
-(`TASK-036` ‖ `TASK-050` ‖ `TASK-035`).
+Wave 1.0 complete: `TASK-033` and `TASK-032` finished `PASS` and are committed
+locally. Next action: wave-end gate (`project-check`, ledger verify,
+`ci-local`), then Wave 1.1 `TASK-036` ‖ `TASK-050` ‖ `TASK-035` in worktrees
+(integration 036 → 050 → 035).
 
 ## Next
 
@@ -75,9 +75,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-19 TASK-012 (`RUN-20261219T193320Z-93d0a852`, R2, `PASS`; ADR cold
-  review `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE`):
-  `ADR-0001` Accepted, `DEC-003`/`DEC-004` Superseded; md-links VERIFIED.
 - 2026-12-20 Batch 00a wave-end gate on `eeb531c`: `project-check --full`
   VERIFIED (4/4), `delivery-ledger verify` VERIFIED, `codemap --check` current,
   `ci-local` PASS. Batch 01 contracts: cold review `REQUEST_CHANGES` ×2, delta
@@ -85,3 +82,7 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 - 2026-12-20 TASK-033 (`RUN-20261219T212042Z-362280a7`, R3, `PASS`; review
   `antigravity/gemini-4-neon` `high` `APPROVE`): six integration suites,
   `codemap-check` and `project-check --full` VERIFIED; 26 files, 444 tests.
+- 2026-12-20 TASK-032 (`RUN-20261219T212911Z-e1bfbf67`, R2 declared, R3
+  effective via protected lockfile, `PASS`; visual verdict + review
+  `antigravity/gemini-4-neon` `high` `APPROVE`, 5/5 screenshots PASS):
+  frozen install, typecheck, lint, theme-palette, app-boot e2e VERIFIED.

@@ -1,0 +1,17 @@
+@import "tailwindcss";
+@import "./theme.css";
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+
+  html {
+    /* 16 px root at the default browser size; user font scaling still applies. */
+    font-size: 100%;
+  }
+
+  body {
+    @apply min-h-dvh bg-background font-sans text-base text-foreground antialiased md:text-sm;
+  }
+}

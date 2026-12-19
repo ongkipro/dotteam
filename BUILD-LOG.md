@@ -317,3 +317,24 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   test-only D1 proves row preservation and full rollback on an orphan actor.
 - R3 review (`antigravity/gemini-4-neon` `high`) `APPROVE`; 1 Low deferred to
   `TASK-036` (pre-`0004` `spike_task` receipt parse), 3 Info doc wordings.
+
+## 2026-12-20 — TASK-032 client toolchain, A1a theme, route skeleton (Wave 1.0)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-032`); integrated by `p1`
+  through `RUN-20261219T212911Z-e1bfbf67` (declared R2; protected
+  `pnpm-lock.yaml` raised the boundary to R3).
+- Exact pins after the 24 h release-age check: TanStack Router 1.171.0 /
+  router-plugin 1.170.1, Query 5.108.9, Table 8.21.3 (v8 per `DEC-029`),
+  react-hook-form 7.93.0, @hookform/resolvers 7.0.22, zod 4.6.7, Tailwind 4.3.5,
+  lucide-react 1.94.0, sonner 2.0.8, 13 `@radix-ui/react-*`, @playwright/test
+  1.66.1.
+- Lane 1: preview reads a build-time `dist/<worker>/.dev.vars` copy, so
+  `prepare-state.mjs` deletes it and test secrets come from process env;
+  `getPlatformProxy` needs a non-empty absent `envFiles` path (an empty list
+  still loads `.dev.vars`); `{ queryClient }` router context so `TASK-037` can
+  handle `401` without touching `main.tsx`; root font size 100 %.
+- First `frozen-install` record was `UNVERIFIED` (Git-visible change during
+  the first install on `main`); the re-run recorded `PASS` with every file
+  identical to the worker tree.
+- Visual verdict + code review (`antigravity/gemini-4-neon` `high`) `APPROVE`,
+  5/5 screenshots PASS; 1 Low (`.dev.vars` copied into `dist` transiently).

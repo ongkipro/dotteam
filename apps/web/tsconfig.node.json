@@ -1,13 +1,15 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM"],
     "types": ["node"]
   },
   "include": [
     "vite.config.ts",
     "vitest.config.ts",
     "drizzle.config.ts",
-    "tests/unit/**/*.ts"
+    "playwright.config.ts",
+    "tests/unit/**/*.ts",
+    "tests/e2e/**/*.ts"
   ]
 }
