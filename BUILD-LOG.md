@@ -381,3 +381,25 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - R3 review `APPROVE` with one Low (ARCHITECTURE threat-table intro omitted
   `TASK-050`, fixed before finish; checks re-recorded) and two Info items carried
   to the Wave 1.2 brief notes.
+
+## 2026-12-20 — TASK-035 API envelope, request ids and cursors (Batch 01 Wave 1.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-035`); integrated by `p1`
+  through `RUN-20261219T222744Z-9f47e8e0` (R3, `worker/auth.ts` floor).
+- Adds `worker/api-error.ts` (`apiError` envelope with fixed per-code messages,
+  `assignRequestId` fresh UUID per request on `/api/*`, `/files/*`, `/mcp/*`,
+  `/.well-known/*`, `logFailure`), `onError` → `503 TEMPORARILY_UNAVAILABLE`,
+  `src/lib/api/{cursor,page-request}.ts` (HKDF-SHA-256 key from
+  `BETTER_AUTH_SECRET`, HMAC-SHA-256 cursors bound to actor, resource and
+  filter+sort hash; bad cursor → 422 before any row read; unusable secret → 503),
+  `src/app/api/client.ts` (`apiRequest`) and `packages/shared/src/contracts/common.ts`.
+  Better Auth bodies unchanged; the five existing suites assert the envelope via
+  `expectApiError`.
+- R3 review 1 `REQUEST_CHANGES`: `assertSameOriginPath` bypass via tab/CR/LF
+  stripped by WHATWG URL parsing (Medium), uncapped direct `verifyCursor`, non-
+  strict `pageSchema`/`fieldErrorsSchema` (Low), two 503 logs without request id.
+  Fix pass with 8 mutation probes; re-review `APPROVE` (full BMP sweep, 0 origin
+  bypasses). ARCHITECTURE client bullet corrected (stale since `TASK-032`).
+- Follow-ups: `OBSERVABILITY.md` runbook should mention `X-Request-Id`/`requestId`
+  log matching; one shared secret-rules helper for `create-auth.ts` and
+  `cursor.ts`; later list tasks keep sort values short (cursor ≤ 1024 chars).

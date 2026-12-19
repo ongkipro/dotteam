@@ -1,4 +1,5 @@
 import { Hono, type MiddlewareHandler } from "hono";
+import { apiError, assignRequestId, logFailure } from "./api-error";
 import {
   API_ME_PATH,
   handleAuthRequest,
@@ -30,7 +31,14 @@ import {
   SHARE_LINK_DENIAL_STATUS,
 } from "./share-link-denial";
 
-const NOT_FOUND_BODY = { ok: false, error: "NOT_FOUND" } as const;
+/** Route classes whose Worker-generated errors use the JSON envelope. */
+const PRIVATE_ROUTE_CLASSES = ["/api", "/mcp", "/.well-known", "/files"] as const;
+
+function isPrivateRoutePath(path: string): boolean {
+  return PRIVATE_ROUTE_CLASSES.some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  );
+}
 
 function routeHeaders(
   values: Readonly<Record<string, string>>,
@@ -44,10 +52,11 @@ function routeHeaders(
 const app = new Hono<WorkerEnv>();
 
 // Worker-first route classes; keep in sync with `assets.run_worker_first`.
-app.use("/api/*", routeHeaders(PRIVATE_ROUTE_HEADERS));
-app.use("/mcp/*", routeHeaders(PRIVATE_ROUTE_HEADERS));
-app.use("/.well-known/*", routeHeaders(PRIVATE_ROUTE_HEADERS));
-app.use("/files/*", routeHeaders(PRIVATE_ROUTE_HEADERS));
+// Every response in a private class carries a fresh `X-Request-Id`.
+app.use("/api/*", assignRequestId, routeHeaders(PRIVATE_ROUTE_HEADERS));
+app.use("/mcp/*", assignRequestId, routeHeaders(PRIVATE_ROUTE_HEADERS));
+app.use("/.well-known/*", assignRequestId, routeHeaders(PRIVATE_ROUTE_HEADERS));
+app.use("/files/*", assignRequestId, routeHeaders(PRIVATE_ROUTE_HEADERS));
 app.use("/p/*", routeHeaders(UNLISTED_ROUTE_HEADERS));
 
 app.get(API_HEALTH_PATH, (c) => c.json(createHealthPayload(), 200));
@@ -62,21 +71,21 @@ app.post(API_FILES_PATH, handleCreateFile);
 app.post(API_FILE_REVISIONS_PATH, handleReplaceFile);
 app.delete(API_FILE_PATH, handleTombstoneFile);
 
-app.all("/api/*", (c) => c.json(NOT_FOUND_BODY, 404));
+app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 
 // Remote MCP endpoint arrives in Batch 05 / TASK-014.
-app.all("/mcp/*", (c) => c.json(NOT_FOUND_BODY, 404));
+app.all("/mcp/*", (c) => apiError(c, "NOT_FOUND"));
 
 // Includes `/.well-known/oauth-protected-resource`: absent metadata is a 404
 // (RFC 9728) until TASK-014 publishes it; never the SPA `index.html`.
-app.all("/.well-known/*", (c) => c.json(NOT_FOUND_BODY, 404));
+app.all("/.well-known/*", (c) => apiError(c, "NOT_FOUND"));
 
 // Private file downloads (TASK-009): same session + active-member gate, then a
 // D1 lookup of the allowed revision on every request; never a public R2 URL.
 app.use("/files/*", requireActiveMember);
 app.get(FILE_DOWNLOAD_PATH, handleDownloadLatestRevision);
 app.get(FILE_REVISION_DOWNLOAD_PATH, handleDownloadPinnedRevision);
-app.all("/files/*", (c) => c.json(NOT_FOUND_BODY, 404));
+app.all("/files/*", (c) => apiError(c, "NOT_FOUND"));
 
 app.all("/p/*", (c) => c.html(SHARE_LINK_DENIAL_HTML, SHARE_LINK_DENIAL_STATUS));
 
@@ -88,6 +97,17 @@ app.all("*", async (c) => {
   const response = new Response(assetResponse.body, assetResponse);
   setHeaders(response.headers, STATIC_APP_SECURITY_HEADERS);
   return response;
+});
+
+// An unexpected handler error never leaks its text: private route classes get
+// `503 TEMPORARILY_UNAVAILABLE` in the envelope (docs/spec/07).
+app.onError((error, c) => {
+  if (isPrivateRoutePath(c.req.path)) {
+    logFailure(c, "unhandled worker error", error);
+    return apiError(c, "TEMPORARILY_UNAVAILABLE");
+  }
+  console.error("unhandled worker error", error.message);
+  return c.text("Internal Server Error", 500);
 });
 
 export default {

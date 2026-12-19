@@ -5,6 +5,7 @@ import {
   uploadFileRevision,
   type FileUploadResult,
 } from "../src/lib/files/file-upload";
+import { apiError, logFailure, requestIdOf } from "./api-error";
 import type { WorkerEnv } from "./auth";
 
 // Private file routes (TASK-009). Uploads and tombstones live under the gated
@@ -17,17 +18,6 @@ export const API_FILE_REVISIONS_PATH = "/api/v1/files/:fileId/revisions" as cons
 export const API_FILE_PATH = "/api/v1/files/:fileId" as const;
 export const FILE_DOWNLOAD_PATH = "/files/:fileId" as const;
 export const FILE_REVISION_DOWNLOAD_PATH = "/files/:fileId/revisions/:revisionId" as const;
-
-const NOT_FOUND_BODY = { ok: false, error: "NOT_FOUND" } as const;
-const FORBIDDEN_BODY = { ok: false, error: "FORBIDDEN" } as const;
-const TEMPORARILY_UNAVAILABLE_BODY = {
-  ok: false,
-  error: "TEMPORARILY_UNAVAILABLE",
-} as const;
-
-function logFailure(message: string, error: unknown): void {
-  console.error(message, error instanceof Error ? error.message : "unknown error");
-}
 
 /**
  * `attachment` disposition with an ASCII fallback and an RFC 5987/6266
@@ -49,16 +39,9 @@ function uploadResponse(c: Context<WorkerEnv>, result: FileUploadResult): Respon
       201,
     );
   }
-  switch (result.code) {
-    case "VALIDATION_FAILED":
-      return c.json({ ok: false, error: "VALIDATION_FAILED", reason: result.reason }, 422);
-    case "FORBIDDEN":
-      return c.json(FORBIDDEN_BODY, 403);
-    case "NOT_FOUND":
-      return c.json(NOT_FOUND_BODY, 404);
-    case "TEMPORARILY_UNAVAILABLE":
-      return c.json(TEMPORARILY_UNAVAILABLE_BODY, 503);
-  }
+  return result.code === "VALIDATION_FAILED"
+    ? apiError(c, result.code, { reason: result.reason })
+    : apiError(c, result.code);
 }
 
 async function handleUpload(c: Context<WorkerEnv>, fileId: string | undefined): Promise<Response> {
@@ -72,8 +55,8 @@ async function handleUpload(c: Context<WorkerEnv>, fileId: string | undefined): 
     });
     return uploadResponse(c, result);
   } catch (error) {
-    logFailure("file upload failed closed", error);
-    return c.json(TEMPORARILY_UNAVAILABLE_BODY, 503);
+    logFailure(c, "file upload failed closed", error);
+    return apiError(c, "TEMPORARILY_UNAVAILABLE");
   }
 }
 
@@ -98,12 +81,10 @@ export async function handleTombstoneFile(c: Context<WorkerEnv>): Promise<Respon
     if (result.ok) {
       return c.json({ ok: true }, 200);
     }
-    return result.code === "NOT_FOUND"
-      ? c.json(NOT_FOUND_BODY, 404)
-      : c.json(FORBIDDEN_BODY, 403);
+    return apiError(c, result.code);
   } catch (error) {
-    logFailure("file tombstone failed closed", error);
-    return c.json(TEMPORARILY_UNAVAILABLE_BODY, 503);
+    logFailure(c, "file tombstone failed closed", error);
+    return apiError(c, "TEMPORARILY_UNAVAILABLE");
   }
 }
 
@@ -114,19 +95,23 @@ async function handleDownload(
   try {
     const revision = await findDownloadableRevision(c.env.DB, c.req.param("fileId") ?? "", revisionId);
     if (!revision) {
-      return c.json(NOT_FOUND_BODY, 404);
+      return apiError(c, "NOT_FOUND");
     }
     const object = await c.env.FILES.get(revision.objectKey);
     if (!object) {
       // The attachment exists but its bytes are unavailable: an explicit
       // unavailable state, never the object key (docs/spec/06 §File lifecycle).
-      console.error("attached file revision has no object", revision.revisionId);
-      return c.json(TEMPORARILY_UNAVAILABLE_BODY, 503);
+      console.error("attached file revision has no object", requestIdOf(c), revision.revisionId);
+      return apiError(c, "TEMPORARILY_UNAVAILABLE");
     }
     if (object.size !== revision.byteSize) {
       object.body.cancel().catch(() => undefined);
-      console.error("file object size differs from its revision", revision.revisionId);
-      return c.json(TEMPORARILY_UNAVAILABLE_BODY, 503);
+      console.error(
+        "file object size differs from its revision",
+        requestIdOf(c),
+        revision.revisionId,
+      );
+      return apiError(c, "TEMPORARILY_UNAVAILABLE");
     }
     return new Response(object.body, {
       status: 200,
@@ -137,8 +122,8 @@ async function handleDownload(
       },
     });
   } catch (error) {
-    logFailure("file download failed closed", error);
-    return c.json(TEMPORARILY_UNAVAILABLE_BODY, 503);
+    logFailure(c, "file download failed closed", error);
+    return apiError(c, "TEMPORARILY_UNAVAILABLE");
   }
 }
 

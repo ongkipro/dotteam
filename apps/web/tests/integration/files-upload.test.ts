@@ -9,6 +9,7 @@ import {
   PRIVATE_CACHE_CONTROL,
   WORKER_RESPONSE_CONTENT_SECURITY_POLICY,
 } from "../../worker/security-headers";
+import { expectApiError } from "../helpers/api-envelope";
 import {
   bootstrapSignedInOwner,
   chunkedStream,
@@ -38,9 +39,8 @@ beforeEach(async () => {
 });
 
 async function expectValidationFailed(response: Response, reason: string): Promise<void> {
-  expect(response.status).toBe(422);
   expect(response.headers.get("cache-control")).toBe(PRIVATE_CACHE_CONTROL);
-  expect(await response.json()).toEqual({ ok: false, error: "VALIDATION_FAILED", reason });
+  await expectApiError(response, 422, "VALIDATION_FAILED", { reason });
 }
 
 /** The single reservation was marked failed, nothing was attached and no object remains. */
@@ -360,8 +360,7 @@ describe("interrupted uploads", () => {
       contentLength: String(bytes.byteLength),
     });
 
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ ok: false, error: "FORBIDDEN" });
+    await expectApiError(response, 403, "FORBIDDEN");
     await expectRejectedReservation("ATTACH_REJECTED");
   });
 });

@@ -1,7 +1,9 @@
+import type { ApiErrorBody, ApiErrorCode } from "@dotteam/shared/contracts/common";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileModifyAccess } from "../../src/db/file-store";
 import { PRIVATE_CACHE_CONTROL } from "../../worker/security-headers";
+import { expectApiError } from "../helpers/api-envelope";
 import { AUTH_ORIGIN } from "../helpers/auth-fixtures";
 import {
   bootstrapSignedInOwner,
@@ -41,12 +43,14 @@ async function upload(
   return (await response.json()) as UploadedFileBody;
 }
 
-async function expectJsonError(response: Response, status: number, error: string): Promise<void> {
-  expect(response.status).toBe(status);
+async function expectJsonError(
+  response: Response,
+  status: number,
+  error: ApiErrorCode,
+): Promise<ApiErrorBody> {
   expect(response.headers.get("cache-control")).toBe(PRIVATE_CACHE_CONTROL);
-  expect(response.headers.get("content-type")).toContain("application/json");
   expect(response.headers.get("content-disposition")).toBeNull();
-  expect(await response.json()).toEqual({ ok: false, error });
+  return expectApiError(response, status, error);
 }
 
 async function downloadedBytes(response: Response): Promise<Uint8Array> {
@@ -119,22 +123,55 @@ describe("download authorization through /files/*", () => {
   });
 });
 
-describe("attached revision whose R2 object is missing", () => {
-  it("answers 503 TEMPORARILY_UNAVAILABLE without revealing the object key", async () => {
-    const { file, revision } = await upload(owner, "evidence.png", syntheticPng());
+describe("attached revision whose R2 object is unavailable", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function uploadedObjectKey(): Promise<string> {
     const [reservation] = await listReservations();
     const objectKey = reservation?.object_key ?? "";
     expect(objectKey).not.toBe("");
+    return objectKey;
+  }
+
+  it("answers 503 TEMPORARILY_UNAVAILABLE without revealing the object key", async () => {
+    const { file, revision } = await upload(owner, "evidence.png", syntheticPng());
+    const objectKey = await uploadedObjectKey();
     await env.FILES.delete(objectKey);
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     for (const path of [`/files/${file.id}`, `/files/${file.id}/revisions/${revision.id}`]) {
       const response = await sendFileRequest("GET", path, owner.cookie);
       const text = await response.clone().text();
       expect(text).not.toContain(objectKey);
       expect(text).not.toContain(revision.id);
-      await expectJsonError(response, 503, "TEMPORARILY_UNAVAILABLE");
+      const envelope = await expectJsonError(response, 503, "TEMPORARILY_UNAVAILABLE");
+      expect(consoleError).toHaveBeenLastCalledWith(
+        "attached file revision has no object",
+        envelope.requestId,
+        revision.id,
+      );
     }
     expect(await countFileRows()).toEqual({ objects: 1, revisions: 1 });
+  });
+
+  it("answers 503 and logs the request ID when the object size differs from the revision", async () => {
+    const { file, revision } = await upload(owner, "evidence.png", syntheticPng());
+    const objectKey = await uploadedObjectKey();
+    await env.FILES.put(objectKey, new Uint8Array(7));
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const response = await sendFileRequest("GET", `/files/${file.id}`, owner.cookie);
+
+    const text = await response.clone().text();
+    expect(text).not.toContain(objectKey);
+    const envelope = await expectJsonError(response, 503, "TEMPORARILY_UNAVAILABLE");
+    expect(consoleError).toHaveBeenLastCalledWith(
+      "file object size differs from its revision",
+      envelope.requestId,
+      revision.id,
+    );
   });
 });
 
@@ -244,14 +281,9 @@ describe("cross-site request forgery on cookie-authenticated /api/v1/* writes", 
   ] as const;
 
   async function expectOriginMismatch(response: Response): Promise<void> {
-    expect(response.status).toBe(403);
     expect(response.headers.get("cache-control")).toBe(PRIVATE_CACHE_CONTROL);
     expect(response.headers.get("set-cookie")).toBeNull();
-    expect(await response.json()).toEqual({
-      ok: false,
-      error: "FORBIDDEN",
-      reason: "ORIGIN_MISMATCH",
-    });
+    await expectApiError(response, 403, "FORBIDDEN", { reason: "ORIGIN_MISMATCH" });
   }
 
   it.each(REJECTED_ORIGINS)(

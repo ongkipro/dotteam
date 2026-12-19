@@ -12,6 +12,7 @@ import {
   isActiveMembership,
   type Membership,
 } from "../src/lib/auth/membership";
+import { apiError, logFailure } from "./api-error";
 
 export interface AuthenticatedPrincipal {
   user: { id: string; email: string; name: string };
@@ -21,25 +22,11 @@ export interface AuthenticatedPrincipal {
 
 export type WorkerEnv = {
   Bindings: Env;
-  Variables: { principal: AuthenticatedPrincipal };
+  Variables: { principal: AuthenticatedPrincipal; requestId: string };
 };
-
-const AUTH_REQUIRED_BODY = { ok: false, error: "AUTH_REQUIRED" } as const;
-const FORBIDDEN_BODY = { ok: false, error: "FORBIDDEN" } as const;
-const NOT_FOUND_BODY = { ok: false, error: "NOT_FOUND" } as const;
-const TEMPORARILY_UNAVAILABLE_BODY = {
-  ok: false,
-  error: "TEMPORARILY_UNAVAILABLE",
-} as const;
 
 /** Methods that never change state; every other method needs a same-origin `Origin`. */
 const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS"]);
-
-const ORIGIN_MISMATCH_BODY = {
-  ok: false,
-  error: "FORBIDDEN",
-  reason: "ORIGIN_MISMATCH",
-} as const;
 
 function executionCtxOf(c: Context<WorkerEnv>): BackgroundTaskContext | undefined {
   try {
@@ -74,7 +61,7 @@ function hasSameOriginForUnsafeMethod(c: Context<WorkerEnv>): boolean {
  */
 export async function handleAuthRequest(c: Context<WorkerEnv>): Promise<Response> {
   if (!isServingOrigin(c)) {
-    return c.json(NOT_FOUND_BODY, 404);
+    return apiError(c, "NOT_FOUND");
   }
   return createAuth(c.env, executionCtxOf(c)).handler(c.req.raw);
 }
@@ -146,24 +133,21 @@ export const requireActiveMember: MiddlewareHandler<WorkerEnv> = async (c, next)
   let outcome: GateOutcome;
   try {
     if (!isServingOrigin(c)) {
-      return c.json(NOT_FOUND_BODY, 404);
+      return apiError(c, "NOT_FOUND");
     }
     if (!hasSameOriginForUnsafeMethod(c)) {
-      return c.json(ORIGIN_MISMATCH_BODY, 403);
+      return apiError(c, "FORBIDDEN", { reason: "ORIGIN_MISMATCH" });
     }
     outcome = await resolvePrincipal(c);
   } catch (error) {
-    console.error(
-      "auth gate failed closed",
-      error instanceof Error ? error.message : "unknown error",
-    );
-    return c.json(TEMPORARILY_UNAVAILABLE_BODY, 503);
+    logFailure(c, "auth gate failed closed", error);
+    return apiError(c, "TEMPORARILY_UNAVAILABLE");
   }
   if (outcome.kind === "unauthenticated") {
-    return c.json(AUTH_REQUIRED_BODY, 401);
+    return apiError(c, "AUTH_REQUIRED");
   }
   if (outcome.kind === "forbidden") {
-    return c.json(FORBIDDEN_BODY, 403);
+    return apiError(c, "FORBIDDEN");
   }
 
   c.set("principal", outcome.principal);

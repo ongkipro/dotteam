@@ -12,6 +12,7 @@ import {
   SHARE_LINK_DENIAL_HTML,
   SHARE_LINK_DENIAL_STATUS,
 } from "../../worker/share-link-denial";
+import { expectApiError } from "../helpers/api-envelope";
 import staticHeadersSource from "../../public/_headers?raw";
 import wranglerConfigSource from "../../wrangler.jsonc?raw";
 
@@ -38,9 +39,7 @@ function expectPrivateWorkerHeaders(response: Response): void {
 }
 
 async function expectJsonNotFound(response: Response): Promise<void> {
-  expect(response.status).toBe(404);
-  expect(response.headers.get("content-type")).toContain("application/json");
-  expect(await response.json()).toEqual({ ok: false, error: "NOT_FOUND" });
+  await expectApiError(response, 404, "NOT_FOUND");
 }
 
 // Cloudflare `run_worker_first` route pattern: `*` matches any character run.

@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { API_HEALTH_PATH, createHealthPayload } from "../../worker/health";
+import { expectApiError } from "../helpers/api-envelope";
 
 describe("Worker health endpoint and local bindings", () => {
   it("answers GET /api/health with JSON and private, no-store header", async () => {
@@ -17,19 +18,15 @@ describe("Worker health endpoint and local bindings", () => {
   it("returns 404 JSON for unknown /api/* routes", async () => {
     const response = await exports.default.fetch("http://example.com/api/x");
 
-    expect(response.status).toBe(404);
-    expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({ ok: false, error: "NOT_FOUND" });
+    await expectApiError(response, 404, "NOT_FOUND");
   });
 
   it("returns 404 JSON for the bare /api path", async () => {
     const response = await exports.default.fetch("http://example.com/api");
 
-    expect(response.status).toBe(404);
-    expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({ ok: false, error: "NOT_FOUND" });
+    await expectApiError(response, 404, "NOT_FOUND");
   });
 
   it("exposes local D1, R2, and config-defined test bindings without .dev.vars", async () => {

@@ -15,6 +15,7 @@ import {
   resetAuthTables,
   signIn,
 } from "../helpers/auth-fixtures";
+import { expectApiError } from "../helpers/api-envelope";
 
 const ME_PATH = "/api/v1/me";
 const OWNER_CREDENTIALS = { email: TEST_OWNER.email, password: TEST_OWNER.password };
@@ -141,8 +142,7 @@ describe("email + password sign-in through /api/auth/*", () => {
       body: JSON.stringify(OWNER_CREDENTIALS),
     });
 
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({ ok: false, error: "NOT_FOUND" });
+    await expectApiError(response, 404, "NOT_FOUND");
     expect(await countRows("session")).toBe(0);
   });
 });
@@ -151,9 +151,8 @@ describe("protected /api/v1/* with next-request D1 revocation", () => {
   it("requires a session", async () => {
     const response = await getApi(ME_PATH);
 
-    expect(response.status).toBe(401);
     expect(response.headers.get("cache-control")).toBe(PRIVATE_CACHE_CONTROL);
-    expect(await response.json()).toEqual({ ok: false, error: "AUTH_REQUIRED" });
+    await expectApiError(response, 401, "AUTH_REQUIRED");
   });
 
   it("rejects a forged session cookie", async () => {
@@ -191,8 +190,7 @@ describe("protected /api/v1/* with next-request D1 revocation", () => {
       expect(await countRows("session")).toBe(1);
 
       const denied = await getApi(ME_PATH, cookie);
-      expect(denied.status).toBe(403);
-      expect(await denied.json()).toEqual({ ok: false, error: "FORBIDDEN" });
+      await expectApiError(denied, 403, "FORBIDDEN");
 
       await env.DB.prepare("UPDATE member SET status = 'active'").run();
       expect((await getApi(ME_PATH, cookie)).status).toBe(200);
@@ -343,8 +341,7 @@ describe("session lifetime on /api/v1/*", () => {
 
     const response = await getApi(ME_PATH, cookie);
 
-    expect(response.status).toBe(401);
-    expect(await response.json()).toEqual({ ok: false, error: "AUTH_REQUIRED" });
+    await expectApiError(response, 401, "AUTH_REQUIRED");
     expect(await countRows("session")).toBe(0);
   });
 
@@ -355,9 +352,8 @@ describe("session lifetime on /api/v1/*", () => {
       headers: { Cookie: cookie },
     });
 
-    expect(response.status).toBe(404);
     expect(response.headers.get("cache-control")).toBe(PRIVATE_CACHE_CONTROL);
-    expect(await response.json()).toEqual({ ok: false, error: "NOT_FOUND" });
+    await expectApiError(response, 404, "NOT_FOUND");
   });
 
   it("fails closed with 503 when D1 cannot answer", async () => {
@@ -381,8 +377,7 @@ describe("session lifetime on /api/v1/*", () => {
     );
     await waitOnExecutionContext(ctx);
 
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ ok: false, error: "TEMPORARILY_UNAVAILABLE" });
+    await expectApiError(response, 503, "TEMPORARILY_UNAVAILABLE");
   });
 });
 
