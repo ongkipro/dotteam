@@ -480,3 +480,34 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Evidence: `RUN-20261219T163154Z-1906ec7c` `PASS` (R2, boundary PASS);
   `md-links`, `policy-lint`, `codemap-check`, `contrast-check`, `memory-check`
   executed PASS; `delivery-ledger verify` VERIFIED.
+
+## 2026-12-19 — TASK-019 Workspace monorepo and apps/web toolchain scaffold (Wave 0.0)
+
+- A `worker` child (Claude Opus 5.5 `high`) rebuilt the verified `85b69c4`
+  root scaffold inside `apps/web/` and `packages/shared/` in worktree
+  `task-019`; `p1` integrated it on `main` through
+  `RUN-20261219T164426Z-98769253`.
+- Root keeps only `package.json` (forwarding runner, `pnpm@12.21.0`, Node
+  `>=24`), `pnpm-workspace.yaml` (`apps/*`, `packages/*`, `allowBuilds` off for
+  `esbuild`/`workerd`) and `pnpm-lock.yaml`. `DEC-011` pins re-verified
+  unchanged and promoted to `Accepted`.
+- Worker: Hono, default export only; `/api/health` 200 JSON `no-store`; JSON
+  `404` for `/api` and unknown `/api/*`; `run_worker_first: ["/api", "/api/*"]`.
+  `wrangler.jsonc` is local-only (synthetic `DB`/`FILES`, no account, routes or
+  hosted observability per `DEC-030`).
+- Lane 1 decision (`p1`): `tsconfig.worker.json` pre-includes `src/lib/` and
+  `src/db/`, `tsconfig.app.json` pre-includes `src/components/`, and
+  `tsconfig.node.json` pre-includes `drizzle.config.ts`, so `TASK-003`/`005`/
+  `006` and Batch 01 need no toolchain edits (evidence: typecheck passes with
+  absent include targets).
+- R3 review `antigravity/gemini-4-neon` `high`: first pass `REQUEST_CHANGES`
+  (stale CODEMAP/AGENTS layout text, bare `/api` SPA fallthrough, missing
+  `drizzle.config.ts` include) → fixed → second pass `APPROVE`; three low
+  nits applied.
+- Evidence: `project-check --full .` VERIFIED (typecheck, lint, `unit` 2 +
+  `integration` 4 tests, build); placeholder renders at 390 and 1440 px with
+  zero console errors (`docs/evidence/task-019/`).
+- Gotchas: `delivery-ledger review-boundary` must follow the latest
+  `check-boundary` (a later `check-boundary` invalidates it); `pnpm run preview
+  -- --port N` does not change Vite's port, so run `pnpm exec vite preview
+  --port N` inside `apps/web`.

@@ -39,7 +39,10 @@ design/refs/*
 
 | Coverage pattern | Members |
 |---|---|
-| `*` | 2 |
+| `*` | 6 |
+| `apps/*` | 1 |
+| `apps/web/*` | 14 |
+| `packages/*` | 1 |
 | `scripts/*` | 1 |
 | `design/refs/*` | 1 |
 
@@ -62,12 +65,12 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Acceptance scenarios and synthetic fixture](docs/spec/12-acceptance-and-traceability.md): `AC-01`..`AC-20` and deterministic synthetic numbers (`50%` v1, `40%` v2, `IDR 5,000,000` net cash).
 - [Executable task queue and run protocol](TASKS.md): sole open work queue (`TASK-*`) and `delivery-ledger` run commands.
 - [Current workflow state and blockers](STATUS.md): single workflow-state authority (`READY` / `IMPLEMENTING` / `BLOCKED`) and active review metadata.
-- [Architectural and product decisions](DECISIONS.md): single decision index (`DEC-001`..`DEC-030`; future `ADR-NNNN` files under `docs/adr/`).
+- [Architectural and product decisions](DECISIONS.md): single decision index (`DEC-001`..`DEC-032`; future `ADR-NNNN` files under `docs/adr/`).
 
 ## System and development
 
-- [AGENTS.md](AGENTS.md): repository-specific operating rules, skill routing, pre-dev verification commands, planned `apps/web/` monorepo layout (`DEC-010`), `DEC-029` local foundation guardrails, `DEC-030` local-first delivery policy, test strategy, and definition of done.
-- [ARCHITECTURE.md](ARCHITECTURE.md): as-built system description, pre-development `DEC-001`..`DEC-030` baseline, boundaries, and threat register; describes only what exists on disk today.
+- [AGENTS.md](AGENTS.md): repository-specific operating rules, skill routing, governance and workspace commands, present and planned `apps/web/` + `packages/*` monorepo layout (`DEC-010`), `DEC-029` local foundation guardrails, `DEC-030` local-first delivery policy, `DEC-031` autonomous execution and two-lane decision rules, test strategy, and definition of done.
+- [ARCHITECTURE.md](ARCHITECTURE.md): as-built system description (local `TASK-019` scaffold: Hono `/api/health` Worker, placeholder shell, synthetic `DB`/`FILES` bindings), `DEC-001`..`DEC-032` decision summary, boundaries, and threat register; describes only what exists on disk today.
 - [PRD.md](PRD.md): root index pointing to canonical `docs/PRD.md`; never duplicates requirements.
 - [TASKS.md](TASKS.md): sole open execution queue for Batch 00 and beyond, with `DEC-031` standing acceptance and the Batch 00a parallel wave plan; finished contracts archive to `docs/archive/`.
 - [STATUS.md](STATUS.md): authoritative workflow state, blockers, and verification evidence (kept under 12 KB).
@@ -75,18 +78,41 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [RELEASE.md](RELEASE.md): release boundary, risk tier, and rollback contract reserved for hosted releases.
 - [OBSERVABILITY.md](OBSERVABILITY.md): post-deploy HTTP probe contract and incident runbook.
 - [BUILD-LOG.md](BUILD-LOG.md): durable chronological record of completed work and verification outcomes.
-- [README.md](README.md): repository overview, `DEC-001`..`DEC-030` pre-development baseline, quick links, and verification quickstart.
+- [README.md](README.md): repository overview, local `Batch 00a` status, `DEC-001`..`DEC-032` baseline, quick links, and workspace + documentation quickstart.
 - [docs/spec/01-product-benchmark.md](docs/spec/01-product-benchmark.md): approved 21-product benchmark matrix and synthesis rules.
 - [docs/spec/09-delivery-roadmap.md](docs/spec/09-delivery-roadmap.md): local `Batch 00a`–`08` vs deferred Final Deployment Phase (`DEC-030`), first vertical slice, and open-decision ownership.
 - [docs/spec/11-apple-design-review.md](docs/spec/11-apple-design-review.md): Apple HIG craft and accessibility review lens (non-native web adaptation).
 - [docs/archive](docs/archive): immutable finished task contracts (`TASKS-YYYY-MM-DD.md`, with a `-b` suffix when one date needs a second file) moved out of `TASKS.md` without renumbering, plus retired ledger-only records such as `TASK-BOOTSTRAP`.
 - [docs/research](docs/research): dated PRD, UI/UX flow audit, and review records.
 
-Planned documentation directories (`docs/evidence/` for executed visual/runtime verification in `TASK-019` and `docs/adr/` for `ADR-0001` in `TASK-012`) are created only when their first real artifact lands.
+- [docs/evidence](docs/evidence): executed runtime and screenshot evidence per task (`docs/evidence/task-NNN/`), first created by `TASK-019`.
+
+The planned `docs/adr/` directory is created by `TASK-012` with `ADR-0001`.
 
 ## Entry points
 
-No runtime or UI entry points exist on disk yet; `apps/web/` (Cloudflare Worker + React/Vite shell) and `packages/shared/` land in `TASK-019` (`DEC-010`).
+Workspace monorepo created in `TASK-019` (`DEC-010`, pins in `DEC-011`); repository root holds only the thin manifests.
+
+- [package.json](package.json): thin root script runner (`pnpm@12.21.0`, Node `>=24`) forwarding `dev`, `build`, `preview`, `cf-typegen`, `lint` and `test` to `apps/web`; `typecheck` also covers `packages/shared`; no web/Worker config at the root.
+- [pnpm-workspace.yaml](pnpm-workspace.yaml): workspace members `apps/*` and `packages/*`; `allowBuilds` keeps `esbuild` and `workerd` install scripts off.
+- [apps](apps): deployable applications; only `apps/web` exists, and new apps need a `DECISIONS.md` entry (`DEC-010`).
+- [apps/web](apps/web): React/Vite UI plus Hono Cloudflare Worker; every web/Worker config lives here.
+- [apps/web/package.json](apps/web/package.json): `@dotteam/web` exact `DEC-011` pins and package scripts (`typecheck` runs four `tsc` projects, `test` runs Vitest projects `unit` and `integration`).
+- [apps/web/wrangler.jsonc](apps/web/wrangler.jsonc): local-only Worker config (`compatibility_date` `2026-12-01`, `nodejs_compat`, synthetic `DB` D1 with `migrations_dir: "drizzle"`, `FILES` R2, `ASSETS` with `run_worker_first: ["/api", "/api/*"]` and SPA fallback); no account ID, routes or hosted observability (`DEC-030`). Protected path; R3.
+- [apps/web/worker-configuration.d.ts](apps/web/worker-configuration.d.ts): generated `Env` types from `pnpm run cf-typegen` (`wrangler types --strict-vars=false`); regenerate, never hand-edit.
+- [apps/web/worker](apps/web/worker): Worker entry `index.ts` (Hono, default export only): `GET /api/health` 200 JSON `no-store`, JSON `404` for unknown `/api/*`, otherwise `ASSETS`; `health.ts` holds the health payload.
+- [apps/web/src](apps/web/src): React client; `src/app/` is the placeholder shell (white page, `DotTeam`), no designed components yet.
+- [apps/web/index.html](apps/web/index.html): Vite HTML entry with `<title>DotTeam</title>`.
+- [apps/web/vite.config.ts](apps/web/vite.config.ts): Vite with `@vitejs/plugin-react` and `@cloudflare/vite-plugin` in `wrangler.jsonc` mode.
+- [apps/web/vitest.config.ts](apps/web/vitest.config.ts): Vitest projects `unit` (Node, `tests/unit`) and `integration` (`workerd` via `@cloudflare/vitest-plugin`, config-defined `APP_ENV: "test"`, no `.dev.vars`).
+- [apps/web/tests](apps/web/tests): `unit/` Node tests and `integration/` `workerd` tests (health route, unknown `/api/*` 404, local `DB`/`FILES` bindings).
+- [apps/web/eslint.config.js](apps/web/eslint.config.js): ESLint flat config via `defineConfig` with `typescript-eslint`.
+- [apps/web/tsconfig.json](apps/web/tsconfig.json): shared strict compiler base (`ES2023`, `Bundler` resolution, `noUncheckedIndexedAccess`) extended by the app, worker and node projects.
+- [apps/web/tsconfig.app.json](apps/web/tsconfig.app.json): strict browser project for `src/app/` and `src/components/`.
+- [apps/web/tsconfig.worker.json](apps/web/tsconfig.worker.json): strict Worker project for `worker/`, `src/lib/` and `src/db/` with generated `Env` types (pre-declared so `TASK-003`/`005`/`006` need no toolchain change).
+- [apps/web/tsconfig.node.json](apps/web/tsconfig.node.json): Node project for `vite.config.ts`, `vitest.config.ts`, `tests/unit` and the pre-declared `drizzle.config.ts` (`TASK-005`).
+- [packages](packages): shared workspace packages; `packages/cli` lands in Batch 05, and `packages/mcp` needs a decision (`DEC-010`).
+- [packages/shared](packages/shared): `@dotteam/shared`, unbuilt TypeScript exported from the `src/index.ts` barrel (empty until `TASK-003` adds domain modules); single contract source for Web, CLI and MCP (`DEC-032`).
 
 ## Features and modules
 
@@ -98,15 +124,15 @@ No runtime or UI entry points exist on disk yet; `apps/web/` (Cloudflare Worker 
 
 ## Data
 
-No database schema, migrations, or local bindings exist on disk yet (`apps/web/wrangler.jsonc` lands in `TASK-019`; `apps/web/src/db/` and `apps/web/drizzle/` land in `TASK-005`).
+No database schema or migrations exist yet. Synthetic local `DB` (D1) and `FILES` (R2) bindings are declared in [apps/web/wrangler.jsonc](apps/web/wrangler.jsonc) (`TASK-019`); `apps/web/src/db/` and `apps/web/drizzle/` land in `TASK-005`.
 
 ## Configuration and build
 
 - [scripts](scripts): repository helper scripts (no secrets or production credentials).
 - [scripts/check-md-links.py](scripts/check-md-links.py): deterministic checker validating relative Markdown links, `#heading` anchors, code-fence exclusion, repo-root confinement, and invisible-character/conflict-marker hygiene.
 
-Workspace manifests (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`) and encapsulated web/Worker configs inside `apps/web/` (`wrangler.jsonc`, `worker-configuration.d.ts`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `tsconfig*.json`, `index.html`) land in `TASK-019` (`DEC-010`, `DEC-011`).
+Workspace manifests and the encapsulated web/Worker configs inside `apps/web/` are listed under [Entry points](#entry-points) (`TASK-019`, `DEC-010`, `DEC-011`); `apps/web/drizzle.config.ts` lands in `TASK-005`.
 
 ## Tests
 
-Pre-development deterministic self-tests run via `python3 -B design/refs/contrast-check.py --self-test` and `python3 -B -O scripts/check-md-links.py --self-test`. Application Vitest suites (`apps/web/tests/unit` and `apps/web/tests/integration`) land in `TASK-019`.
+Documentation self-tests run via `python3 -B design/refs/contrast-check.py --self-test` and `python3 -B -O scripts/check-md-links.py --self-test`. Application Vitest suites live in [apps/web/tests](apps/web/tests) (`unit` on Node, `integration` on `workerd`) and run with `pnpm test`.

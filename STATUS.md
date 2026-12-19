@@ -3,19 +3,19 @@
 Updated: 2026-12-19
 Status: Active
 State: READY
-Review-Risk: R2
-Independent-Review: UNSET
-Primary-Worker: pi-opus-5-5-task-031
-Independent-Reviewer: UNSET
+Review-Risk: R3
+Independent-Review: PASS
+Primary-Worker: pi-worker-91f18d76
+Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-`TASK-031` (`RUN-20261219T163154Z-1906ec7c`, R2) finished `PASS` and is
-committed locally on `main` (zero push): `DEC-031` autonomous local execution
-protocol (with the owner's 23:34 WIB two-lane decision addendum) and `DEC-032`
-Batch 00a–08 technical defaults are `Accepted`. `TASK-001`–`TASK-030` and
-`TASK-BOOTSTRAP` are archived or retired. Next action: Wave 0.0 `TASK-019`.
+Wave 0.0 done: `TASK-019` (`RUN-20261219T164426Z-98769253`, R3) finished
+`PASS` and is committed locally (zero push). The workspace monorepo exists
+(`apps/web/` Hono Worker + placeholder shell, `packages/shared/`), `DEC-011`
+pins are `Accepted`, and `project-check --full .` is `VERIFIED`. Next action:
+Wave 0.1 (`TASK-005` ‖ `TASK-004` ‖ `TASK-003`, then `TASK-002`).
 
 ## Next
 
@@ -75,11 +75,7 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 `OBSERVABILITY.md` owns post-deploy verification probes. After deployment, transition to `SMOKE_TESTING` and run `release-check`. Every configured observability probe must pass before transition to `VERIFIED`.
 
 ## Verification evidence
-- 2026-12-19 TASK-028 (`RUN-20261219T115130Z-739cc967`, R2, `PASS`): formalized
-  `DEC-028` refining `DEC-023` (standalone multi-division `FR-08` `Workflow`
-  independent of `FR-09` docs with `WorkflowVersion` `pinned_version`, optional
-  `nullable doc_id`, flexible evidence, `nullable project_id`) across 10 files;
-  all 9 checks, `security-check .`, and `delivery-ledger verify` PASS.
+
 - 2026-12-19 TASK-029 (`RUN-20261219T122023Z-ca34be3e`, R2, `PASS`): pulled
   `~/dotfiles` (`d89b169` → `25a9c2e`) via `dotsync pull` (`ai-memory-link`,
   `ai-hooks-install`, `ai-policy-lint`, `dotsync doctor`, `ai-doctor` clean) and
@@ -98,3 +94,9 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   reconciled `docs/spec/02`/`06`/`08`/`09`/`12`, retired `TASK-BOOTSTRAP`;
   5/5 checks and `delivery-ledger verify` PASS. Older evidence:
   `docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`.
+- 2026-12-19 TASK-019 (`RUN-20261219T164426Z-98769253`, R3, `PASS`; reviewer
+  `antigravity/gemini-4-neon` `high`: `REQUEST_CHANGES` → fixed → `APPROVE`):
+  workspace scaffold, `DEC-011` Accepted, `/api/health` and JSON `404` incl.
+  bare `/api`, placeholder renders at 390/1440 px
+  (`docs/evidence/task-019/verification.md`); `project-check --full .`
+  VERIFIED.

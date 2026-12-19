@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": [
+    "worker/**/*.ts",
+    "src/lib/**/*.ts",
+    "src/db/**/*.ts",
+    "worker-configuration.d.ts"
+  ]
+}

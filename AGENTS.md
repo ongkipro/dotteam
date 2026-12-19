@@ -12,15 +12,14 @@ AI policy (`~/.config/ai/CORE.md`). Repository content is English.
   for multiple users, teams and projects, with a no-login Client Project Journey
   and one business engine shared by Web, CLI and MCP.
 - Hosting constraint: all hosted components run on Cloudflare ([DEC-002](DECISIONS.md)).
-- Current state: pure pre-development specification and design-token baseline
-  (`docs/PRD.md`, `docs/spec/01`–`12`, A1a 33-token palette and
-  `design/refs/contrast-check.py`, `CODEMAP.md`, `scripts/check-md-links.py`).
-  No application code, workspace manifests, `node_modules`, auth, database
-  schema or deployment exist on disk yet (the premature root-level `TASK-001`
-  scaffold was removed in `TASK-018` in favor of the clean `apps/web/` +
-  `packages/*` monorepo layout in [DEC-010](DECISIONS.md), queued as
-  `TASK-019`). Do not describe any feature or runtime scaffold as implemented
-  until `STATUS.md` records active executed evidence.
+- Current state: local development (`Batch 00a`). `TASK-019` created the clean
+  workspace monorepo ([DEC-010](DECISIONS.md), pins in [DEC-011](DECISIONS.md)):
+  thin root manifests, `apps/web/` (Hono Worker with `/api/health`, React/Vite
+  placeholder shell, Vitest `unit` + `workerd` `integration`, synthetic local
+  `DB`/`FILES` bindings) and an empty `packages/shared/` barrel. No product
+  feature, auth, database schema, CI workflow or deployment exists yet. Do not
+  describe any feature as implemented until `STATUS.md` records executed
+  evidence.
 
 ## Sources of truth
 
@@ -66,29 +65,31 @@ Rules:
 
 ## Repository layout
 
-Present today (pre-development):
+Present today (local development, `Batch 00a`):
 
 | Path | Owner / content |
 |---|---|
-| `docs/` | Canonical PRD (`docs/PRD.md`), spec pack (`docs/spec/01`–`12`), research (`docs/research/`) and archived task contracts (`docs/archive/`); `docs/evidence/` (`TASK-019`) and `docs/adr/` (`TASK-012`) are created on their first real artifact |
+| `docs/` | Canonical PRD (`docs/PRD.md`), spec pack (`docs/spec/01`–`12`), research (`docs/research/`), archived task contracts (`docs/archive/`) and runtime/screenshot evidence (`docs/evidence/task-NNN/`, since `TASK-019`); `docs/adr/` is created with `ADR-0001` in `TASK-012` |
 | `design/refs/` | Candidate visual reference library, A1a review record and contrast checker; `design/compare/` is ignored output |
 | `scripts/` | Repository helper scripts (`check-md-links.py`, later smoke/restore scripts; no secrets) |
+| `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | Thin root workspace orchestration manifests (`apps/*`, `packages/*`, `TASK-019`); no Vite, Vitest, Wrangler, TypeScript, ESLint or HTML configs at repository root |
+| `apps/web/` | Encapsulated web + Worker package (`package.json`, `wrangler.jsonc`, `worker-configuration.d.ts`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `tsconfig*.json`, `index.html`, `.dev.vars.example`; `TASK-019`) |
+| `apps/web/src/app/` | React placeholder shell (Vite, not Next.js; routes arrive with the Batch 01 anchor) |
+| `apps/web/worker/` | Cloudflare Worker entry (`apps/web/worker/index.ts`), Hono routing, Worker-first routes |
+| `apps/web/tests/unit`, `apps/web/tests/integration` | Node and `workerd` Vitest test layers (per `docs/spec/08`) |
+| `packages/shared/` | Shared contracts, schemas and SDK used by Web, CLI and MCP (empty barrel until `TASK-003`) |
 
-Planned workspace layout ([DEC-010](DECISIONS.md), created on demand from `TASK-019` onward):
+Planned workspace layout ([DEC-010](DECISIONS.md), created on demand by the named task):
 
 | Path | Owner / content |
 |---|---|
-| `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | Thin root workspace orchestration manifests (`apps/*`, `packages/*`) created in `TASK-019`; no Vite, Vitest, Wrangler, TypeScript, ESLint or HTML configs at repository root |
-| `apps/web/` | Encapsulated web + Worker package (`package.json`, `wrangler.jsonc`, `worker-configuration.d.ts`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `tsconfig*.json`, `index.html`, `.dev.vars.example` created in `TASK-019`; `drizzle.config.ts` in `TASK-005`) |
-| `apps/web/src/app/` | React routes and responsive shells (Vite, not Next.js; created in `TASK-019`) |
+| `apps/web/drizzle.config.ts` | Drizzle Kit config (created in `TASK-005`) |
 | `apps/web/src/components/ui/` | Shared shadcn/ui-based components (`apps/web/components.json` pinned to `base: "radix"` per [DEC-029](DECISIONS.md)), selective `volum-admin` primitives, and A1a tokens (created in Batch 01; `design/admin-contract.json` holds the `volum-default.json` geometry contract measured locally via `admin-geometry.mjs` at `390, 1366, 1536` px) |
 | `apps/web/src/db/` | Drizzle D1 schema and query adapters (created in `TASK-005`) |
 | `apps/web/src/lib/` | Domain and application services, integrations (created in `TASK-003`) |
-| `apps/web/worker/` | Cloudflare Worker entry (`apps/web/worker/index.ts`), Hono routing, Worker-first routes (created in `TASK-019`) |
 | `apps/web/drizzle/` | Generated D1 migrations and `meta/` (created in `TASK-005`) |
 | `apps/web/public/` | Static assets and PWA manifest (created in `TASK-004` / Batch 01) |
-| `apps/web/tests/unit`, `apps/web/tests/integration` | Node and `workerd` Vitest test layers (created in `TASK-019`; `tests/helpers` in `TASK-003`, `tests/e2e` in feature E2E batches; per `docs/spec/08`) |
-| `packages/shared/` | Shared contracts, schemas and SDK used by Web, CLI and MCP (created in `TASK-019`) |
+| `apps/web/tests/helpers`, `apps/web/tests/e2e` | Prefix-split test helpers (from `TASK-003`, `DEC-031`) and browser E2E suites (feature batches) |
 | `packages/cli/` | `dotteam` terminal client and local stdio MCP bridge (created in Batch 05) |
 | `.github/workflows/` | CI workflows with no production bindings for untrusted PRs (created in `TASK-002`) |
 
@@ -125,7 +126,7 @@ D1 documentation (Context7 first) and record pinned versions.
 
 ## Commands
 
-Active today (pre-development specification & governance checks):
+Governance and documentation checks:
 
 ```bash
 resume-brief                                               # before resuming any session
@@ -138,10 +139,10 @@ python3 -B design/refs/contrast-check.py                   # 33-token A1a palett
 python3 -B scripts/check-md-links.py                       # relative Markdown links, #heading anchors and hygiene
 ```
 
-Planned workspace toolchain commands (enabled once `TASK-019` lands under `DEC-010`/`DEC-011`; root `package.json` forwards to `apps/web/` and `packages/*`):
+Workspace toolchain commands (active since `TASK-019`; root `package.json` forwards to `apps/web/`, and `typecheck` also covers `packages/shared`):
 
 ```bash
-pnpm install --frozen-lockfile        # deterministic workspace install (candidate: Node >=24 LTS, pnpm 12.21.0)
+pnpm install --frozen-lockfile        # deterministic workspace install (Node >=24 LTS, pnpm 12.21.0)
 pnpm run dev                          # local apps/web Vite + Cloudflare Worker dev server
 pnpm run build                        # production apps/web client + Worker bundle
 pnpm run preview                      # build and preview local Worker bundle
@@ -164,7 +165,7 @@ an ignored `apps/web/.dev.vars`, never in tracked files.
 
 ## Test strategy
 
-Pre-development deterministic checks run today (`scripts/check-md-links.py --self-test`, `design/refs/contrast-check.py --self-test`, `codemap --root . --check`, `ai-policy-lint --task-contracts`). Application test layers below activate inside `apps/web/` once `TASK-019` lands:
+Documentation checks (`scripts/check-md-links.py --self-test`, `design/refs/contrast-check.py --self-test`, `codemap --root . --check`, `ai-policy-lint --task-contracts`) run alongside the application test layers inside `apps/web/` (active since `TASK-019`):
 
 | Layer | Command | Real versus substituted dependencies |
 |---|---|---|
