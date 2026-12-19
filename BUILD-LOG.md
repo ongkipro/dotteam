@@ -188,3 +188,45 @@ Record only durable implementation changes, validation evidence, and gotchas tha
   `docs/archive/TASKS-2026-12-17.md`; confirmed `AC-19` remains `Proposed`
   overall and `ARCHITECTURE.md` threats / `OBSERVABILITY.md` runbook entries
   remain unchanged.
+
+## 2026-12-19 — TASK-020 Owner pre-implementation decisions (`DEC-012`–`DEC-017`)
+
+- Executed `TASK-020` (`RUN-20261219T042717Z-f8c23862`, R2) in worktree
+  `~/Projects/.worktrees/dotteam/task-020` from `main` (`8a732af`) with
+  independent Claude Opus 5.5 (`high`) cold review (`VERDICT: APPROVE` on Pass
+  3; N1–N3 polish applied before finishing and checks re-recorded):
+  - `DEC-012` (`Accepted`): Cloudflare Workers Paid (`USD 5/month` base + PAYG,
+    no separate hard spend ceiling, mandatory app-level quotas and usage alerts;
+    confirm active plan on Billing page before Batch 00b).
+  - `DEC-013` (`Accepted`): single organization-wide timezone `Asia/Jakarta`
+    (WIB, `UTC+07:00`), no per-user timezone setting; UTC storage, explicit `WIB`
+    display label.
+  - `DEC-014` (`Accepted`): ISO 4217 multi-currency (`IDR`/`USD` primary) with
+    recorded-date FX lock via Wise Rates API (`GET https://api.wise.com/v1/rates`
+    with `source`, `target`, `time`/`from`/`to`/`group=day`; Bearer token in
+    Worker secret only; owner input cited `/rates`, recorded as `/v1/rates`,
+    re-verify at `docs.wise.com` in Batch 07); persists rate, timestamp,
+    provider/source identifier and source→target pair per entry.
+  - `DEC-015` (`Accepted`): single private internal company workspace (org
+    name/domain withheld while `PUBLIC` under `DEC-006`); job-title roles
+    (`Director`, `CTO`, `Staff`) + divisions mapped onto `docs/spec/08`
+    permission templates; `owner` (`Paduka`) holds full audited access.
+  - `DEC-016` (`Accepted`): direct-post `Recorded` ledger entries
+    (`Expense/reimbursement`, `Receipt/payment`, `Refund`) with no pre-post
+    approval; edits create append-only correction requests approved only by
+    `owner` (`Paduka`); payment status remains separate; `Invoice`/`Budget`
+    carve-out flagged as agent interpretation `Open` before Batch 07.
+  - `DEC-017` (`Accepted`): weekly encrypted D1 export + checksum manifest of
+    referenced immutable R2 revisions in a separate private R2 backup bucket
+    (12 weekly backups retained, `RTO <= 4h`, primary R2 keeps referenced
+    revisions >= 12 weeks; manifest-only limitation and 7-day coordinated backup
+    RPO trade-off vs prior 24h proposal flagged for confirmation in `TASK-015`),
+    alongside D1 Time Travel (7 days Free, 30 days on Workers Paid).
+- **Out-of-scope stale lines deferred (boundary-correct; `DEC-013`/`DEC-016` govern):**
+  - Sweep command 1: `rg -n -i 'Draft → submitted|draft → submit|changes requested|self-approv|approval limit|threshold|timezone|time zone|Asia/Jakarta|RPO|RTO|24 hours|8 hours|exchange-rate' docs/spec/01-*.md docs/spec/03-*.md docs/spec/04-*.md docs/spec/05-*.md docs/spec/06-*.md docs/spec/07-*.md docs/spec/11-*.md docs/PRD.md`
+  - Sweep command 2: `rg -n -i 'RPO|24 hours|per-user|candidate default|submitted|draft → submit|self-approv' docs/spec/04-screen-inventory.md docs/spec/06-architecture-data.md docs/spec/07-api-cli-mcp.md`
+  - `docs/spec/04-screen-inventory.md:31` (`profile/timezone setup`) → superseded by `DEC-013` (fixed org timezone).
+  - `docs/spec/04-screen-inventory.md:193` (`draft → submit → authorized approval` and `self-approval denied`) → superseded by `DEC-016` (direct-post `Recorded`, `owner`-approved append-only corrections).
+  - `docs/spec/06-architecture-data.md:154` (`Asia/Jakarta proposed default`) → superseded by `DEC-013` (accepted org timezone).
+  - Note for `TASK-015`: while primary R2 stays intact, D1 Time Travel (30 days on Workers Paid) gives much tighter D1-only RPO; the 7-day coordinated RPO is worst-case backup-bucket restore.
+- Archived `TASK-020` to `docs/archive/TASKS-2026-12-19.md` and updated `CODEMAP.md` `DEC-001`..`DEC-017` pointer.

@@ -62,7 +62,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Acceptance scenarios and synthetic fixture](docs/spec/12-acceptance-and-traceability.md): `AC-01`..`AC-20` and deterministic synthetic numbers (`50%` v1, `40%` v2, `IDR 5,000,000` net cash).
 - [Executable task queue and run protocol](TASKS.md): sole open work queue (`TASK-*`) and `delivery-ledger` run commands.
 - [Current workflow state and blockers](STATUS.md): single workflow-state authority (`READY` / `IMPLEMENTING` / `BLOCKED`) and active review metadata.
-- [Architectural and product decisions](DECISIONS.md): single decision index (`DEC-001`..`DEC-011`; future `ADR-NNNN` files under `docs/adr/`).
+- [Architectural and product decisions](DECISIONS.md): single decision index (`DEC-001`..`DEC-017`; future `ADR-NNNN` files under `docs/adr/`).
 
 ## System and development
 
@@ -71,7 +71,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [PRD.md](PRD.md): root index pointing to canonical `docs/PRD.md`; never duplicates requirements.
 - [TASKS.md](TASKS.md): sole open execution queue for Batch 00 and beyond; finished contracts archive to `docs/archive/`.
 - [STATUS.md](STATUS.md): authoritative workflow state, blockers, and verification evidence (kept under 12 KB).
-- [DECISIONS.md](DECISIONS.md): canonical decision register (`DEC-001`..`DEC-011`); `ADR-0001` reserved for `TASK-012`.
+- [DECISIONS.md](DECISIONS.md): canonical decision register (`DEC-001`..`DEC-017`); `ADR-0001` reserved for `TASK-012`.
 - [RELEASE.md](RELEASE.md): release boundary, risk tier, and rollback contract reserved for hosted releases.
 - [OBSERVABILITY.md](OBSERVABILITY.md): post-deploy HTTP probe contract and incident runbook.
 - [BUILD-LOG.md](BUILD-LOG.md): durable chronological record of completed work and verification outcomes.

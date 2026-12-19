@@ -42,31 +42,6 @@ No task is in progress.
 
 ## Pending
 
-**Pre-implementation owner gate.** Records the business decisions in
-`docs/spec/09` §Open decisions that agents must not invent. Runs only with the
-owner present; it does not block Batch 00a, which uses synthetic spike tables.
-
-### TASK-020: Owner decision record for pre-implementation open decisions
-- **Requirement:** AC-01 (constraints: AC-02, AC-12, AC-15, AC-20, `docs/spec/09` §Open decisions before implementation)
-- **Risk Level:** R2 (more than three documentation files)
-- **Job:** documentation
-- **Capability:** `adr-record` (decision rows), `admin-product-ux` (role and approval matrix)
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `DECISIONS.md`, `docs/spec/02-feature-specification.md`, `docs/spec/08-security-quality.md`, `docs/spec/09-delivery-roadmap.md`, `docs/spec/10-cloudflare-platform.md`, `docs/spec/12-acceptance-and-traceability.md`
-- **Protected Paths:** None
-- **Canonical Contract Owners:** `product.decisions`
-- **Accepted Invariants:** Every value comes from an explicit owner answer, never from an agent default; decisions in scope are the role/grant and approval-separation matrix, working timezone and date-only semantics, finance currency/approval limits/reporting basis, retention/export/RPO/RTO, and Cloudflare plan with monthly budget ceiling; each answer becomes a new `DEC-012`+ row dated with "Owner decision" evidence; resolved rows in `docs/spec/09` link their DEC ID; unanswered items stay Open with owner and decision point; no paid resource is provisioned.
-- **Depends On:** None
-- **Regression Checks:** `md-links`, `task-contracts`
-- **Done when:** Each answered decision has a `DECISIONS.md` row, `docs/spec/09` reflects resolved and still-open items, and both checks pass.
-- **Verification:** `python3 -B scripts/check-md-links.py && ai-policy-lint --task-contracts TASKS.md docs/archive/*.md`
-- **Reopen Conditions:** The owner changes an answer, or a Batch 00a spike result contradicts a recorded decision.
-- **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Implementing roles, finance or retention; provisioning Cloudflare resources; `ADR-0001` (`TASK-012`)
-- **Escalation Conditions:** The owner is unavailable (leave items Open and note it in `STATUS.md`), or an answer conflicts with an accepted DEC.
-- **Owner Input (2026-12-17, to formalize in this task):** Cloudflare: Workers Paid at USD 5/month base with pay-as-you-go usage beyond included quotas (owner statement; the local Wrangler OAuth token has no billing scope, so confirm in the dashboard Billing page); owner set no separate spend ceiling, and Cloudflare has no hard billing cap, so record app-level usage alerts per `docs/spec/10` §Observability and operating budget. Timezone: all members use `Asia/Jakarta` (WIB); no per-user zone. Currency: multi-currency over ISO 4217 with IDR and USD primary; each entry locks the latest daily FX rate of its recorded date (an entry recorded today keeps today's rate, tomorrow's entries use tomorrow's rate); FX provider: Wise Rates API (`GET https://api.wise.com/rates` with `source`, `target`, and `time`/`from`/`to`/`group=day` for historic daily rates; Bearer token from a Wise account stored only as a Cloudflare Worker secret), chosen by the owner over Google, which has no official public FX API (Google Finance API shut down in 2012; `GOOGLEFINANCE()` is Sheets-only); record it as an explicit external-integration DEC under DEC-002, store the fetched rate and its timestamp per entry so a later provider outage never rewrites history, and re-verify the endpoint against docs.wise.com when implementing. Roles: one private internal company team (organization name and domain withheld while the repository is PUBLIC, DEC-006); roles follow job titles (director, CTO, staff) plus divisions; the owner role ("Paduka") has full access. Finance approval (owner accepted the agent recommendation): applies to every finance entry regardless of who records it; a new entry is posted directly as Recorded with no approval step; editing never overwrites it but creates an append-only correction request that applies only after approval by the Paduka role, keeping the original and the audit trail; payment status stays separate from the correction flow; update `docs/spec/02` and the AC-12 wording (Draft/approve/payment/correction) to this flow. Backup: weekly export of D1 plus a manifest of referenced R2 object revisions into a separate private R2 backup bucket on Cloudflare, alongside D1 Time Travel (30 days on Paid per `docs/spec/10`); recommended defaults to confirm: keep 12 weekly backups and RTO 4 hours, with the restore rehearsal in `TASK-015`.
-
 **Batch 00a — local foundation spike.** Proves on the local Workers runtime the
 mechanics every later batch depends on. Synthetic data only; no Cloudflare
 account resources and no deploy. Mapping of `docs/spec/10` §Batch 00 steps:
@@ -374,4 +349,4 @@ and the owner selects the next batch.
 
 ## Done
 
-Finished task contracts are archived without renumbering in [`docs/archive/TASKS-2026-12-16.md`](docs/archive/TASKS-2026-12-16.md) (`TASK-010`) and [`docs/archive/TASKS-2026-12-17.md`](docs/archive/TASKS-2026-12-17.md) (`TASK-001`, `TASK-016`, `TASK-017`, `TASK-018`).
+Finished task contracts are archived without renumbering in [`docs/archive/TASKS-2026-12-16.md`](docs/archive/TASKS-2026-12-16.md) (`TASK-010`), [`docs/archive/TASKS-2026-12-17.md`](docs/archive/TASKS-2026-12-17.md) (`TASK-001`, `TASK-016`, `TASK-017`, `TASK-018`), and [`docs/archive/TASKS-2026-12-19.md`](docs/archive/TASKS-2026-12-19.md) (`TASK-020`).

@@ -1,46 +1,41 @@
 # Status — dotteam
 
-Updated: 2026-12-17
+Updated: 2026-12-19
 Status: Active
 State: READY
-Review-Risk: R3
+Review-Risk: R2
 Independent-Review: PASS
-Primary-Worker: agy-task-018-worker
-Independent-Reviewer: agy-research-r3-arch-reviewer
+Primary-Worker: agy-task-020-worker
+Independent-Reviewer: opus-5-5-r2-doc-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Pure pre-development specification and A1a design-token repository (`TASK-018`,
-`RUN-20261216T204146Z-bd8330e9`, R3) finished `PASS` on the working tree with
-independent R3 approval (`agy-research-r3-arch-reviewer`, `VERDICT: APPROVE`):
-all 25 premature root-level `TASK-001` scaffold/evidence files and remaining
-empty directories were removed so root holds only the 11 `dotfiles` `.md`
-contracts plus `design/`, `docs/`, and `scripts/`; `DEC-007`/`DEC-008` are
-`Superseded` by `DEC-010` (`Accepted`: clean `apps/web/` + `packages/*`
-monorepo layout) and `DEC-011` (`Proposed`: pure pre-dev baseline preserving
-validated candidate toolchain pins); `TASK-019` replaces `TASK-001` at the head
-of Batch 00a and all contracts/specs (`AGENTS.md`, `ARCHITECTURE.md`,
-`CODEMAP.md`, `README.md`, `OBSERVABILITY.md`, `TASKS.md`, `design/refs/README.md`,
-`docs/PRD.md`, `docs/spec/{06,07,09,10,12}`) are reconciled and pass all 8
-deterministic checks with zero dev/build processes running. `AC-19` remains
-`Proposed` overall until Batch 00a/00b spike tasks complete; `ARCHITECTURE.md`
-threats and `OBSERVABILITY.md` runbook entries are confirmed unchanged.
+`TASK-020` (`RUN-20261219T042717Z-f8c23862`, R2) finished `PASS` and landed on
+`main` with independent Claude Opus 5.5 (`high`) cold review approval (Pass 3
+`VERDICT: APPROVE`): formalized owner pre-implementation decisions
+`DEC-012`–`DEC-017` in `DECISIONS.md` (Cloudflare Workers Paid + usage alerts,
+single org timezone `Asia/Jakarta` WIB, multi-currency `IDR`/`USD` + Wise Rates
+API daily FX lock, org role hierarchy with `owner` / `Paduka` full audited
+access, direct-post `Recorded` finance ledger entries with `owner`-approved
+append-only corrections, and weekly encrypted D1+R2 backup manifest with 12-week
+retention and `RTO <= 4h`) and aligned `docs/spec/` (`02`, `08`, `09`, `10`,
+`12`). Pure pre-development baseline from `TASK-018` (`8a732af`) remains intact
+(`DEC-010`/`DEC-011`). Three out-of-scope stale lines (`docs/spec/04:31,193` and
+`docs/spec/06:154`) are logged in `BUILD-LOG.md` for doc cleanup.
 
 ## Next
 
 Handoff for any device: `git pull`, then `resume-brief`; each task runs in its
 own worktree under `~/Projects/.worktrees/dotteam/<task>` from committed `main`.
 
-1. `TASK-020` (R2, owner present): record owner answers for the open decisions
-   in `docs/spec/09` (role/approval matrix, timezone, finance limits,
-   retention/RPO/RTO, Cloudflare plan and budget) as `DEC-012`+.
-2. `TASK-011` (R3): A1b static HTML prototypes for `UI-01`/`UI-02` with
+1. `TASK-011` (R3): A1b static HTML prototypes for `UI-01`/`UI-02` with
    `ui-audit check` and 320–1440 px screenshots in `docs/evidence/`.
-3. `TASK-019` (R3): clean `apps/web/` + `packages/shared/` monorepo scaffold
+2. `TASK-019` (R3): clean `apps/web/` + `packages/shared/` monorepo scaffold
    per `DEC-010`, re-verifying `DEC-011` candidate pins; then `TASK-002`..`009`
    and `TASK-012` (`ADR-0001`).
-4. Deferred, not yet tasks: final logo (owner), OpenAPI contract for
+3. Deferred, not yet tasks: final logo (owner), stale-line sync for
+   `docs/spec/04:31,193` and `docs/spec/06:154`, OpenAPI contract for
    `docs/spec/07` after `ADR-0001` (`openapi-spec`), Batch 01–09 task contracts
    after `ADR-0001` is accepted.
 
@@ -135,3 +130,9 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `RUN-20261216T203244Z-443d1a76` and `RUN-20261216T203649Z-d7ca8b7c` closed
   `BLOCKED` to expand accepted dirty boundaries cleanly for
   `design/refs/README.md` and `docs/spec/{07,10,12}`.
+- 2026-12-19 TASK-020 (`RUN-20261219T042717Z-f8c23862`, R2,
+  `opus-5-5-r2-doc-reviewer` `9router-fantastico/cc/claude-opus-5-5` `high`
+  Pass 3 `VERDICT: APPROVE`): formalized `DEC-012`–`DEC-017` and aligned
+  `docs/spec/{02,08,09,10,12}`; `md-links` and `task-contracts` PASS,
+  `codemap --root . --check` PASS, `ai-memory-check .` OK, `contrast-check.py --self-test`
+  PASS, `security-check .` clean, `delivery-ledger --repo . verify` VERIFIED.

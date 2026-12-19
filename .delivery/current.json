@@ -1,23 +1,23 @@
 {
   "activeRun": null,
   "lastCheckpoint": {
-    "eventId": "50366b19cd304d139f00e4e110b2a66d",
-    "head": "85b69c45a22df9ade14ec52addc7fca7a4299e7f",
-    "note": "TASK-018 archived; STATUS.md and BUILD-LOG.md synced",
+    "eventId": "a74af648aea94b47b6e197a3b225ce00",
+    "head": "8a732af51f65918784e298834780f3794d4c026e",
+    "note": "TASK-020 ready on main; DEC-012..DEC-017 formalized and archived",
     "runId": null,
     "state": "READY",
-    "time": "2026-12-16T20:43:40Z",
+    "time": "2026-12-19T04:53:50Z",
     "type": "checkpoint"
   },
   "lastRun": {
-    "finishedAt": "2026-12-16T20:42:54Z",
+    "finishedAt": "2026-12-19T04:33:37Z",
     "result": "PASS",
-    "runId": "RUN-20261216T204146Z-bd8330e9"
+    "runId": "RUN-20261219T042717Z-f8c23862"
   },
-  "observedHead": "85b69c45a22df9ade14ec52addc7fca7a4299e7f",
+  "observedHead": "8a732af51f65918784e298834780f3794d4c026e",
   "observedState": "READY",
   "project": "dotteam",
   "schemaVersion": 1,
   "statusAuthority": "STATUS.md",
-  "updatedAt": "2026-12-16T20:43:40Z"
+  "updatedAt": "2026-12-19T04:53:50Z"
 }
