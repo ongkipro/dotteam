@@ -4,7 +4,11 @@ import { check, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 // DEC-029: every SQLite/D1 text timestamp is a UTC ISO-8601 instant with 'T' and
 // 'Z' and second precision, so string comparison equals chronological order.
 // Never use space-delimited datetime('now', ...) or CURRENT_TIMESTAMP.
-const UTC_ISO_FORMAT_SQL = sql.raw("'%Y-%m-%dT%H:%M:%SZ'");
+export const UTC_ISO_FORMAT_SQL_TEXT = "'%Y-%m-%dT%H:%M:%SZ'";
+const UTC_ISO_FORMAT_SQL = sql.raw(UTC_ISO_FORMAT_SQL_TEXT);
+
+/** Raw SQL text of the current UTC instant, for hand-written D1 prepared statements. */
+export const UTC_ISO_NOW_SQL_TEXT = `strftime(${UTC_ISO_FORMAT_SQL_TEXT}, 'now')`;
 
 /** Column default and insert value for the current UTC instant. */
 export const utcNowIsoSql: SQL = sql`(strftime(${UTC_ISO_FORMAT_SQL}, 'now'))`;

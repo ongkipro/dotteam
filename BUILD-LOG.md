@@ -603,3 +603,30 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   tmpfs on this host, so hardlinks fail ("Invalid cross-device link"). Run
   `TMPDIR=$HOME/.cache/tmp ci-local --rev <sha>`.
 - Hosted run stays deferred until an owner push request (`DEC-030`).
+
+## 2026-12-19 — TASK-006 guarded D1 mutation and idempotency (Wave 0.2)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-006`); integrated by `p1`
+  through `RUN-20261219T174407Z-c75e5890`. No migration or dependency change.
+- One `batch()` per mutation: conditional `UPDATE … WHERE id = ? AND version = ?
+  AND EXISTS (active actor)` stamps a fresh `last_mutation_id`; audit, receipt
+  and outbox are `INSERT … SELECT … WHERE last_mutation_id = ?`, so a zero-row
+  update writes nothing; unique `(actor_id, idempotency_key)` rolls back the
+  whole batch. Raw D1 prepared statements (exact SQL and per-statement row
+  counts), not the Drizzle builder.
+- Lane 1: an identical simultaneous request returns the winner's stored
+  receipt (spec 06 retry semantics); a key older than 24 h returns
+  `IDEMPOTENCY_CONFLICT`/`replay_window_expired` even with the same payload;
+  services live in `apps/web/src/lib` until CLI/MCP need them.
+- Mutation probes (file restored from a hashed backup): gating inserts on
+  version instead of `last_mutation_id` fails 7 tests; dropping the active
+  actor guard fails the revoked-after-pre-check test.
+- R3 review `antigravity/gemini-4-neon` `high`: `APPROVE`. Deferred to the
+  Batch 01 domain tables: per-column type/nullability validation
+  (`title: null` surfaces a raw `NOT NULL` error), duplicate-key detection also
+  via `error.cause` or a `NOT EXISTS` receipt predicate, a `mutationId` guard in
+  `buildGuardedMutationBatch`, `replay_window_expired` when a purge races the
+  re-read, and quoted allowlisted identifiers.
+- `ci-local` PASS for the TASK-002 commit `8f0ec12` (act 0.2.99, 2026-12-20
+  00:48 WIB). Run it directly, not inside `heavy-run --lock dotteam-env`:
+  `ci-local` takes its own `ci-local-docker` lock and a nested call fails.
