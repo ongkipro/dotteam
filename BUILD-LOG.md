@@ -245,3 +245,25 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   other hardening; re-review `APPROVE`, 0 findings.
 - Open: no `audit_event` rows or idempotency keys for file actions (Batch 01
   anchor); hosted R2 behaviour unverified until the deployment phase.
+
+## 2026-12-19 — TASK-012 local ADR-0001 (Wave 0.4, Batch 00a outcome)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-012`); integrated by `p1`
+  through `RUN-20261219T193320Z-93d0a852` (R2, docs only; `docs/spec/09`
+  added through a recorded scope expansion).
+- `docs/adr/ADR-0001-cloudflare-runtime-stack.md` records the local Batch 00a
+  outcome, accepted automatically per `DEC-031` (5) (contradicts neither
+  `DEC-002` nor `DEC-030`); supersedes `DEC-003` and `DEC-004`.
+  `docs/evidence/batch-00a/summary.md` lists every task, commit, ledger run and
+  verdict; spec 12 gained a "Batch 00a scenario status" section.
+- Lane 1: queued-work rechecks after membership removal and the `DEC-027` 24 h
+  orphan-upload cleanup go to Batch 03 (first D1 outbox/Cron dispatcher
+  consumer, inbox notifications).
+- Cold review 1 (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`:
+  `project-check` claimed for every run (TASK-002 recorded `actionlint`),
+  four unstated drivers, no auth alternative, Option C dismissed without
+  UI-09 reasoning. Revised; second cold review `APPROVE`.
+- Follow-ups for Batch 01/03 contracts: static guard against `datetime(`,
+  unchecked timestamp columns, direct `auth.api.*` calls, external databases
+  and KV sessions (Batch 01 anchor); scheduled orphan-upload and auth-row
+  purge (Batch 03).

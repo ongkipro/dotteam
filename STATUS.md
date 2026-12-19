@@ -3,18 +3,19 @@
 Updated: 2026-12-19
 Status: Active
 State: READY
-Review-Risk: R3
+Review-Risk: R2
 Independent-Review: PASS
-Primary-Worker: pi-worker-75c9aa81
+Primary-Worker: pi-worker-1cbf88b3
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 0.3 complete: `TASK-008` and `TASK-009` (`RUN-20261219T190113Z-0409a019`,
-R3) finished `PASS` and are committed locally. Next action: Wave 0.4
-`TASK-012` local `ADR-0001` (Batch 00a outcome), then the Batch 01 contract
-anchor.
+Batch 00a complete: every task finished `PASS` and is committed locally;
+`TASK-012` (`RUN-20261219T193320Z-93d0a852`) accepted the local `ADR-0001`
+per `DEC-031` (5). Next action: Batch 00a wave-end gate (`project-check`,
+`delivery-ledger verify`, `ci-local`), archive the Batch 00a contracts, then
+author and start the Batch 01 contracts.
 
 ## Next
 
@@ -75,10 +76,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-19 TASK-007 (`RUN-20261219T175141Z-43a7573f` closed `FAIL` on HEAD movement; verification run `RUN-20261219T181941Z-52a5346a`, R3, `PASS`; reviewer
-  `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE` with
-  live workerd probes of 24 auth endpoints): Better Auth `1.7.30` on D1,
-  next-request revocation, owner bootstrap; `project-check --full .` VERIFIED.
 - 2026-12-19 TASK-008 (`RUN-20261219T183943Z-6de9d907`, R3, `PASS`; reviewer
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE` with
   live workerd probes): invitations, owner-issued recovery, break-glass;
@@ -87,3 +84,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE` with
   live workerd probes): private R2 upload lifecycle, migration `0003`;
   `project-check --full .` VERIFIED.
+- 2026-12-19 TASK-012 (`RUN-20261219T193320Z-93d0a852`, R2, `PASS`; ADR cold
+  review `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE`):
+  `ADR-0001` Accepted, `DEC-003`/`DEC-004` Superseded; md-links VERIFIED.

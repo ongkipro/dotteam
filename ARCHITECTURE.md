@@ -1,7 +1,7 @@
 # Architecture — dotteam
 
-Updated: 2026-12-19
-Expected stack: React + Vite UI, Hono on Cloudflare Workers, D1 + Drizzle, private R2 (DEC-003, Proposed; clean `apps/web` + `packages/*` monorepo boundary in DEC-010, Accepted; toolchain pins in DEC-011, Accepted after TASK-019; local foundation standards in DEC-029, Accepted; 100% local-first development through `Batches 01–08` with hosted deployment deferred to the final phase in DEC-030, Accepted)
+Updated: 2026-12-20
+Stack: React + Vite UI, Hono on Cloudflare Workers, D1 + Drizzle, Better Auth on D1, private R2 ([ADR-0001](docs/adr/ADR-0001-cloudflare-runtime-stack.md), Accepted from the local Batch 00a spike, superseding DEC-003 and DEC-004; clean `apps/web` + `packages/*` monorepo boundary in DEC-010, Accepted; toolchain pins in DEC-011, Accepted after TASK-019; local foundation standards in DEC-029, Accepted; 100% local-first development through `Batches 01–08` with hosted deployment deferred to the final phase in DEC-030, Accepted)
 
 This file records the system **as built**. The proposed design lives in
 [`docs/spec/06-architecture-data.md`](docs/spec/06-architecture-data.md) and
@@ -14,29 +14,32 @@ spec is reconciled or superseded through `DECISIONS.md`.
 | Capability | Decision | Proven operational |
 |---|---|---|
 | Hosting | Cloudflare only (DEC-002, Accepted) | No |
-| Database | D1 + Drizzle (DEC-003, Proposed) | No |
-| Authentication | Invite-only Better Auth on D1 (DEC-004, Proposed) | No |
-| File storage | Private R2 (DEC-003, Proposed) | No |
-| Deployment target | Cloudflare Workers via Wrangler (DEC-003, Proposed) | No (local `workerd` only, DEC-030) |
-| Workspace toolchain | `apps/web` + `packages/shared` monorepo with exact pins (DEC-010, DEC-011, Accepted) | Local only: `project-check --full .` VERIFIED in TASK-019 |
+| Database | D1 + Drizzle (ADR-0001, Accepted) | Local `workerd` D1 only: schema, migrations and guarded batches (TASK-005, TASK-006); hosted: No (DEC-030) |
+| Authentication | Invite-only Better Auth on D1 (ADR-0001, Accepted) | Local `workerd` only: sessions, revocation, rate limit, invitations and recovery (TASK-007, TASK-008); hosted: No |
+| File storage | Private R2 (ADR-0001, Accepted) | Local R2 simulator only: upload, download, replace and tombstone (TASK-009); hosted: No |
+| Deployment target | Cloudflare Workers via Wrangler (ADR-0001, Accepted) | No (local `workerd` only, DEC-030) |
+| Workspace toolchain | `apps/web` + `packages/shared` monorepo with exact pins (DEC-010, DEC-011, Accepted) | Local only: `project-check --full .` VERIFIED in every code-changing Batch 00a run (`TASK-019`, `TASK-003`–`TASK-009`); the `TASK-002` run recorded `actionlint` and `codemap-check` |
+| CI | Read-only GitHub Actions workflow (TASK-002) | Local only: `ci-local` PASS at `8f0ec12`; hosted run waits for an owner push (DEC-030) |
 
 ## Current system
 
-Local workspace scaffold (`TASK-019`, `DEC-010`/`DEC-011`), no product features:
+Local `Batch 00a` foundation (`TASK-019`, `TASK-002`–`TASK-009`; `ADR-0001`): workspace, Worker routing, identity, guarded D1 writes and private uploads; no product screens or business domain tables:
 
 - **Repository root**: governance contracts (`AGENTS.md`, `PRD.md`, `TASKS.md`, `STATUS.md`, `DECISIONS.md`, `RELEASE.md`, `OBSERVABILITY.md`, `BUILD-LOG.md`, `ARCHITECTURE.md`, `CODEMAP.md`, `README.md`), `.delivery/` ledger evidence, and thin workspace manifests (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`) that forward scripts to `apps/web`.
-- **`apps/web/` Worker**: `worker/index.ts` is a Hono app with a default export only. Worker-first route classes (`TASK-004`): `/api/*`, `/mcp/*`, `/.well-known/*` and `/files/*` send `Cache-Control: private, no-store`, a deny-all CSP, `nosniff` and `X-Frame-Options: DENY`; `GET /api/health` returns `200` JSON (`{"ok":true,"service":"dotteam","runtime":"cloudflare-workers"}`) and every other path in those classes returns `404` JSON `{"ok":false,"error":"NOT_FOUND"}`; `/p/*` returns a neutral share-link denial (`404` HTML, `noindex, noarchive`, `no-referrer`); every other path falls through to the `ASSETS` binding (SPA fallback) with the static-app security headers, which `public/_headers` also applies to direct asset hits. `wrangler.jsonc` lists each route class bare and with `/*` in `run_worker_first`, `nodejs_compat`, `compatibility_date` `2026-12-01`, and synthetic local `DB` (D1, all-zero ID, `migrations_dir: "drizzle"`) and `FILES` (R2) bindings with no account ID, routes or hosted observability (`DEC-030`). No route reads `DB` or `FILES` yet.
+- **`apps/web/` Worker**: `worker/index.ts` is a Hono app with a default export only. Worker-first route classes (`TASK-004`): `/api/*`, `/mcp/*`, `/.well-known/*` and `/files/*` send `Cache-Control: private, no-store`, a deny-all CSP, `nosniff` and `X-Frame-Options: DENY`; `GET /api/health` returns `200` JSON (`{"ok":true,"service":"dotteam","runtime":"cloudflare-workers"}`); `GET`/`POST /api/auth/*` go to the Better Auth handler (`TASK-007`, `TASK-008`); `/api/v1/*` and `/files/*` pass the `requireActiveMember` gate and serve `GET /api/v1/me`, `POST /api/v1/files`, `POST /api/v1/files/:fileId/revisions`, `DELETE /api/v1/files/:fileId`, `GET /files/:fileId` and `GET /files/:fileId/revisions/:revisionId` (`TASK-009`); every unmatched path in those classes returns `404` JSON `{"ok":false,"error":"NOT_FOUND"}`; `/p/*` returns a neutral share-link denial (`404` HTML, `noindex, noarchive`, `no-referrer`); every other path falls through to the `ASSETS` binding (SPA fallback) with the static-app security headers, which `public/_headers` also applies to direct asset hits. `wrangler.jsonc` lists each route class bare and with `/*` in `run_worker_first`, `nodejs_compat`, `compatibility_date` `2026-12-01`, and synthetic local `DB` (D1, all-zero ID, `migrations_dir: "drizzle"`) and `FILES` (R2) bindings with no account ID, routes or hosted observability (`DEC-030`). Identity, membership and file routes read `DB`; file routes read and write `FILES`.
 - **`apps/web/` client**: React 19 placeholder shell (`src/app/`), a white page showing `DotTeam`; no designed components, router or UI library yet (installed by the Batch 01 anchor per `DEC-032`).
-- **Tests**: Vitest project `unit` (Node) and `integration` (`workerd` through `@cloudflare/vitest-plugin`, config-defined `APP_ENV: "test"`, no `.dev.vars`) cover the health route, the unknown-`/api/*` 404 and local `DB`/`FILES` access.
-- **`apps/web/` data layer**: Drizzle ORM `0.45.4` / Drizzle Kit `0.31.11` spike schema and chunked batch helper (`TASK-005`); no route uses it yet.
-- **`packages/shared/`**: `@dotteam/shared`, unbuilt TypeScript with an empty `src/index.ts` barrel.
+- **Tests**: Vitest project `unit` (Node) and `integration` (`workerd` through `@cloudflare/vitest-plugin`, config-defined `APP_ENV: "test"` and synthetic auth bindings, no `.dev.vars`) cover the health route, routing and headers, the D1 schema, guarded mutations, sessions, rate limits, invitations, recovery, and file upload and download (25 files, 416 tests passed on 2026-12-20).
+- **`apps/web/` data layer**: Drizzle ORM `0.45.4` / Drizzle Kit `0.31.11` schema, chunked batch helper and guarded mutation (`TASK-005`, `TASK-006`), identity tables (`TASK-007`, `TASK-008`) and file tables (`TASK-009`); see [Data](#data).
+- **`packages/shared/`**: `@dotteam/shared`, unbuilt TypeScript with dependency-free domain rules (`TASK-003`: result, roles, WIB time, progress, task status, project lifecycle, health, triage, workflow, client publication, money, assets); only unit tests import it so far.
+- **CI**: `.github/workflows/ci.yml` (`TASK-002`) runs on `push` to `main` and `pull_request` with `contents: read` and no secrets or deploy.
 - **Specifications and design baseline**: `docs/PRD.md`, `docs/spec/01`–`12`, `docs/research/`, `docs/archive/`, `design/refs/` (A1a references and `contrast-check.py`) and `scripts/check-md-links.py`.
 
-No authentication, domain tables, R2 upload flow, CLI/MCP adapter, CI workflow or hosted Cloudflare deployment exists yet. `packages/cli/`, `.github/workflows/` and `docs/adr/` are created by their owning tasks (`DEC-010`).
+No business domain tables, product screens, CLI/MCP adapter or hosted Cloudflare deployment exists yet. `packages/cli/` is created by its owning task (`DEC-010`).
 
 ## Boundaries
 
-Planned trust boundaries, to be recorded here as each one is implemented:
+Trust boundaries. Boundaries 1 and 4 exist locally since `Batch 00a`; 2, 3 and 5 are planned and are recorded here
+as each one is implemented (until Batch 04, boundary 3 answers every token with the neutral `/p/*` denial):
 
 1. Browser (internal workspace) → Worker API: authenticated session, D1 membership check per request.
 2. CLI and MCP clients → Worker API: scoped credentials, same domain services.
@@ -46,11 +49,10 @@ Planned trust boundaries, to be recorded here as each one is implemented:
 
 ## Threats and controls
 
-Only the routing and response-header boundary exists (`TASK-004`); no component handles
-authentication, data, uploads, webhooks or share links yet. The planned controls are specified in
+The rows below cover the boundaries built in `Batch 00a` (`TASK-004`, `TASK-006`–`TASK-009`). No
+component handles webhooks, client publications or CLI/MCP credentials yet. The planned controls are specified in
 [`docs/spec/08-security-quality.md`](docs/spec/08-security-quality.md); add a
-row here in the same change that implements each boundary (first expected in
-TASK-004, TASK-006, TASK-007 and TASK-009).
+row here in the same change that implements each new boundary.
 
 | Boundary or component | Threat (STRIDE category) | Response: mitigate / eliminate / transfer / accept | Enforced in, tested by |
 |---|---|---|---|
@@ -73,7 +75,7 @@ TASK-004, TASK-006, TASK-007 and TASK-009).
 
 ## Data
 
-Spike schema (`TASK-005`) plus identity tables (`TASK-007`): `apps/web/src/db/schema.ts` defines `spike_actor`, `spike_task` (`version`, `last_mutation_id`), `mutation_receipt`, `audit_event` and `outbox_event`, generated into the single migration source `apps/web/drizzle/` (`0000_spike_schema.sql`). Every text timestamp defaults to `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')` and carries a round-trip `CHECK (col IS strftime('%Y-%m-%dT%H:%M:%SZ', col))` (`DEC-029`; D1 rejects `GLOB`/`LIKE` patterns over 50 bytes, so a pattern check is not used). `batchInChunks` (`src/db/chunked-batch.ts`) splits multi-row writes so no statement exceeds D1's 100 bound parameters and runs all chunks in one atomic `batch()`. `TASK-007` adds `src/db/auth-schema.ts` and `0001_auth_identity.sql` (`user`, `session`, `account`, `verification`, app-owned `member` and `auth_rate_limit`) with the same `DEC-029` text timestamps and checks. `TASK-008` adds `invitation` (`0002`) and `TASK-009` adds `upload_reservation`, `file_object` and `file_revision` (`0003`) with private R2 objects under immutable per-revision keys. `TASK-006` adds the guarded-mutation batch (`src/db/guarded-mutation-batch.ts`) and orchestration (`src/lib/guarded-mutation.ts`); a concurrent identical request returns the winner's stored receipt. No hosted store exists; synthetic local `DB`/`FILES` bindings come from `apps/web/wrangler.jsonc`.
+Spike schema (`TASK-005`) plus identity tables (`TASK-007`): `apps/web/src/db/schema.ts` defines `spike_actor`, `spike_task` (`version`, `last_mutation_id`), `mutation_receipt`, `audit_event` and `outbox_event`, generated into the single migration source `apps/web/drizzle/` (`0000_spike_schema.sql`). Every text timestamp column carries a round-trip `CHECK (col IS strftime('%Y-%m-%dT%H:%M:%SZ', col))`, and every timestamp column with a default defaults to `strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`; event and expiry columns such as `expires_at`, `accepted_at`, `revoked_at` and `deleted_at` have no default (`DEC-029`; D1 rejects `GLOB`/`LIKE` patterns over 50 bytes, so a pattern check is not used). `batchInChunks` (`src/db/chunked-batch.ts`) splits multi-row writes so no statement exceeds D1's 100 bound parameters and runs all chunks in one atomic `batch()`. `TASK-007` adds `src/db/auth-schema.ts` and `0001_auth_identity.sql` (`user`, `session`, `account`, `verification`, app-owned `member` and `auth_rate_limit`) with the same `DEC-029` text timestamps and checks. `TASK-008` adds `invitation` (`0002`) and `TASK-009` adds `upload_reservation`, `file_object` and `file_revision` (`0003`) with private R2 objects under immutable per-revision keys. `TASK-006` adds the guarded-mutation batch (`src/db/guarded-mutation-batch.ts`) and orchestration (`src/lib/guarded-mutation.ts`); a concurrent identical request returns the winner's stored receipt. No hosted store exists; synthetic local `DB`/`FILES` bindings come from `apps/web/wrangler.jsonc`.
 Planned invariants (scoped constraints, whole-rupiah `amount_idr` per `DEC-032`, versioned
 mutations, append-only audit and publications) are in `docs/spec/06` §Logical
 data model.
@@ -88,9 +90,9 @@ hosted Cloudflare provisioning, `--location apac`, hosted `observability`
 logs+traces export, `TASK-013`–`015`, Billing confirmation, and `PRIVATE` switch
 to the Final Post-Development Deployment Phase) decisions (`DEC-001`–`DEC-032`, including the `DEC-031` autonomous local execution protocol and `DEC-032` technical defaults)
 are indexed in `DECISIONS.md` and reconciled across the PRD, spec pack, and
-module references. ADRs will live in `docs/adr/`;
-`ADR-0001` is reserved for the local `Batch 00a` runtime result (`TASK-012`),
-and no ADR file exists yet.
+module references. ADRs live in `docs/adr/`:
+[`ADR-0001`](docs/adr/ADR-0001-cloudflare-runtime-stack.md) records the local
+`Batch 00a` runtime result (`TASK-012`) and supersedes `DEC-003` and `DEC-004`.
 
 ## Verification
 

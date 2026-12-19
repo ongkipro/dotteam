@@ -61,20 +61,20 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Logical data model, D1 batch atomicity, and D1-R2 consistency](docs/spec/06-architecture-data.md): core ERD, `last_mutation_id` guarded D1 batches, 2-phase R2 uploads, and outbox/inbox consistency.
 - [API, CLI, and MCP shared contract](docs/spec/07-api-cli-mcp.md): `/api/v1` parity, `expectedVersion` concurrency, `24`-hour caller idempotency window, side-effect-free CLI `--dry-run`, next-request D1 revocation, proposal-only AI/MCP + 100% deterministic fallback, signed `HMAC-SHA256` GitHub evidence-only webhooks, and MCP transports (`AC-INT-01`..`12`, `DEC-027`).
 - [RBAC, invite-only auth, offboarding, and security gates](docs/spec/08-security-quality.md): next-request D1 revocation, `/api/auth/*` HTTP handler enforcement, `parseRupiah()` & SQLite ISO-8601 `strftime` (`DEC-029`), upload validation, privacy headers, threat controls, tiered `permanent_append_only` + `24h`/`30d`/`12w` post-retention purge schedule (`DEC-027`), and local-first vs deferred hosted gates (`DEC-030`).
-- [Cloudflare Workers, D1, R2, and recovery boundaries](docs/spec/10-cloudflare-platform.md): local `workerd` D1/R2 development (`Batch 00a`–`08`) vs deferred Final Deployment Phase (`--location apac`, hosted `observability`, `TASK-013`–`015` per `DEC-030`), `run_worker_first` routing, Better Auth `/api/auth/*` + SQLite ISO-8601 `strftime` (`DEC-029`), and isolated restore rehearsal.
-- [Acceptance scenarios and synthetic fixture](docs/spec/12-acceptance-and-traceability.md): `AC-01`..`AC-20` and deterministic synthetic numbers (`50%` v1, `40%` v2, `IDR 5,000,000` net cash).
+- [Cloudflare Workers, D1, R2, and recovery boundaries](docs/spec/10-cloudflare-platform.md): local `workerd` D1/R2 development (`Batch 00a`–`08`) vs deferred Final Deployment Phase (`--location apac`, hosted `observability`, `TASK-013`–`015` per `DEC-030`), `run_worker_first` routing, Better Auth `/api/auth/*` + SQLite ISO-8601 `strftime` (`DEC-029`), isolated restore rehearsal, and the `Batch 00a` local outcome per spike step (`ADR-0001`).
+- [Acceptance scenarios and synthetic fixture](docs/spec/12-acceptance-and-traceability.md): `AC-01`..`AC-20`, deterministic synthetic numbers (`50%` v1, `40%` v2, `IDR 5,000,000` net cash), and `Batch 00a` scenario status labels.
 - [Executable task queue and run protocol](TASKS.md): sole open work queue (`TASK-*`) and `delivery-ledger` run commands.
 - [Current workflow state and blockers](STATUS.md): single workflow-state authority (`READY` / `IMPLEMENTING` / `BLOCKED`) and active review metadata.
-- [Architectural and product decisions](DECISIONS.md): single decision index (`DEC-001`..`DEC-032`; future `ADR-NNNN` files under `docs/adr/`).
+- [Architectural and product decisions](DECISIONS.md): single decision index (`DEC-001`..`DEC-032` plus `ADR-0001`; full ADRs under `docs/adr/`).
 
 ## System and development
 
 - [AGENTS.md](AGENTS.md): repository-specific operating rules, skill routing, governance and workspace commands, present and planned `apps/web/` + `packages/*` monorepo layout (`DEC-010`), `DEC-029` local foundation guardrails, `DEC-030` local-first delivery policy, `DEC-031` autonomous execution and two-lane decision rules, test strategy, and definition of done.
-- [ARCHITECTURE.md](ARCHITECTURE.md): as-built system description (local `TASK-019` scaffold: Hono `/api/health` Worker, placeholder shell, synthetic `DB`/`FILES` bindings), `DEC-001`..`DEC-032` decision summary, boundaries, and threat register; describes only what exists on disk today.
+- [ARCHITECTURE.md](ARCHITECTURE.md): as-built system description (local `Batch 00a` foundation per `ADR-0001`: Worker-first routing, Better Auth on D1, guarded D1 mutations, private R2 uploads, CI workflow, placeholder shell), decision summary, boundaries, and threat register; describes only what exists on disk today.
 - [PRD.md](PRD.md): root index pointing to canonical `docs/PRD.md`; never duplicates requirements.
 - [TASKS.md](TASKS.md): sole open execution queue for Batch 00 and beyond, with `DEC-031` standing acceptance and the Batch 00a parallel wave plan; finished contracts archive to `docs/archive/`.
 - [STATUS.md](STATUS.md): authoritative workflow state, blockers, and verification evidence (kept under 12 KB).
-- [DECISIONS.md](DECISIONS.md): canonical decision register (`DEC-001`..`DEC-032`) opening with a one-line index; `DEC-031` autonomous local execution protocol with the two-lane `~/dotfiles` + Dotflow decision rule, `DEC-032` Batch 00a–08 technical defaults; `ADR-0001` reserved for `TASK-012`.
+- [DECISIONS.md](DECISIONS.md): canonical decision register (`DEC-001`..`DEC-032`) opening with a one-line index; `DEC-031` autonomous local execution protocol with the two-lane `~/dotfiles` + Dotflow decision rule, `DEC-032` Batch 00a–08 technical defaults; `ADR-0001` row superseding `DEC-003` and `DEC-004`.
 - [RELEASE.md](RELEASE.md): release boundary, risk tier, and rollback contract reserved for hosted releases.
 - [OBSERVABILITY.md](OBSERVABILITY.md): post-deploy HTTP probe contract and incident runbook.
 - [BUILD-LOG.md](BUILD-LOG.md): durable chronological record of completed work and verification outcomes.
@@ -85,9 +85,8 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [docs/archive](docs/archive): immutable finished task contracts (`TASKS-YYYY-MM-DD.md`, with a `-b` suffix when one date needs a second file) moved out of `TASKS.md` without renumbering, plus retired ledger-only records such as `TASK-BOOTSTRAP`.
 - [docs/research](docs/research): dated PRD, UI/UX flow audit, and review records.
 
-- [docs/evidence](docs/evidence): executed runtime and screenshot evidence per task (`docs/evidence/task-NNN/`), first created by `TASK-019`.
-
-The planned `docs/adr/` directory is created by `TASK-012` with `ADR-0001`.
+- [docs/evidence](docs/evidence): executed runtime and screenshot evidence per task (`docs/evidence/task-NNN/`), first created by `TASK-019`, plus per-batch summaries (`docs/evidence/batch-00a/summary.md`: tasks, commits, ledger runs, checks, reviewer verdicts).
+- [docs/adr](docs/adr): full ADRs (`ADR-NNNN-<slug>.md`, `adr-record` format), each indexed by one `DECISIONS.md` row; `ADR-0001` records the Cloudflare runtime stack proven by the local `Batch 00a` spike. An accepted ADR changes only through a superseding ADR.
 
 ## Entry points
 

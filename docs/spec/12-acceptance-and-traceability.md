@@ -2,7 +2,7 @@
 
 [Back to index](../PRD.md)
 
-Version: 1.2 | Reviewed: 2026-12-15 | Status: requirements and proposed test plan; no application test results
+Version: 1.2 | Reviewed: 2026-12-15 | Status: requirements and proposed test plan; local `Batch 00a` results in [Batch 00a scenario status](#batch-00a-scenario-status)
 
 This document connects the original product brief to implementation evidence. A requirement is not complete merely because a screen, paragraph or tool name exists. Deliver the applicable UI, service, permissions, persistence, failure behavior and evidence together. Targets below are DotTeam proposals to validate in Batch 00, not measured capacity or vendor guarantees.
 
@@ -84,6 +84,26 @@ These numbers are **test assumptions** for a small private-team product with hea
 | Cost | Target plan is Workers Paid (`USD 5/month` base + PAYG, no hard spend ceiling per [DEC-012](../../DECISIONS.md); dashboard Billing confirmation and hosted cost measurement are deferred to the Final Post-Development Deployment Phase per [DEC-030](../../DECISIONS.md)). Record expected requests/CPU, DB reads/writes/storage, file volume, jobs, logs, email and optional AI/PDF usage. Enforce mandatory app-level quotas, owner-configured alerts and operator response before enabling paid/optional features; no assumed free operation. |
 
 Avoid a polling storm: suspend/reduce background refresh, use scoped batched queries, back off after errors and measure database read cost. Freshness targets do not mandate WebSockets. Never use stale read replicas or KV to decide current access just to meet latency targets. Ordinary availability and cost targets must be agreed after the spike; this PRD does not invent a contractual SLA.
+
+## Batch 00a scenario status
+
+Local `workerd` results of `Batch 00a` ([ADR-0001](../adr/ADR-0001-cloudflare-runtime-stack.md), [DEC-030](../../DECISIONS.md)); evidence and ledger runs are listed in [`docs/evidence/batch-00a/summary.md`](../evidence/batch-00a/summary.md). A scenario can have several slices with different statuses; no scenario below is a whole-product Pass. Scenarios not listed stay Proposed.
+
+| ID | Slice | Status | Evidence or dependency |
+|---|---|---|---|
+| AC-01 | Only an owner-issued, unexpired, single-use invitation activates a member; owner role not invitable | Verified with evidence (local) | `TASK-008`; `invite-lifecycle.test.ts` |
+| AC-01 | Cross-team project collaboration, discovery denial, `Director`/`CTO`/`Staff` authority, one accountable owner | Deferred with target batch: Batch 01 (project create/read), Batch 03 (cross-team isolation) | Needs project and team tables |
+| AC-02 | Next protected request fails after suspension on `/api/v1/*`, `/files/*` and session-authenticated `/api/auth/*`; no session extension for a suspended member | Verified with evidence (local) | `TASK-007`, `TASK-009`; `auth-session.test.ts`, `files-access.test.ts` |
+| AC-02 | Open-work reassignment and offboarding transfer | Deferred with target batch: Batch 01 | Needs project, task and custody tables |
+| AC-02 | CLI/MCP revocation; queued work rechecks | Deferred with target batch: Batch 05 (CLI/MCP); queued-work rechecks Batch 03 (first D1 outbox dispatcher consumer, inbox notifications) | Needs credentials and an outbox dispatcher |
+| AC-05 | v1 fixture yields 50 %, Unknown differs from 0 %, WIB health and 7-day override rules (`Staff` override refused) as pure functions | Verified with evidence (unit) | `TASK-003`; `tests/unit/domain/progress.test.ts`, `health.test.ts` |
+| AC-05 | Persisted milestones and health, audited override through the API, UI display | Deferred with target batch: Batch 03 (progress rules) | Needs milestone and health tables and screens |
+| AC-19 | Local runtime integrity: guarded D1 mutation with audit, receipt and outbox atomicity; `strftime` UTC text timestamps; `/api/auth/*` handler; recoverable private R2 uploads; private routes bypass the SPA fallback | Verified with evidence (local, `Batch 00a` slice) | `TASK-004`–`TASK-009`; `routing`, `d1-schema`, `d1-mutation`, `auth`, `invite`, `files` integration suites; the scenario covers `Batches 01–08`, so each batch re-runs them |
+| AC-19 | Hosted staging deployment, `--location apac` bindings, `observability` logs and traces, environment isolation | Deferred — Final Post-Development Deployment Phase | `TASK-013`, `TASK-014`, `Batch 09` |
+| AC-CJ-09 | Private file responses send `private, no-store` and `Content-Disposition: attachment`; tombstoned files return 404; every `/p/*` token gets one neutral 404 | Verified with evidence (local) | `TASK-004`, `TASK-009`; `routing.test.ts`, `files-access.test.ts` |
+| AC-CJ-09 | Published asset withdrawal and project archive policy | Deferred with target batch: Batch 04 | Needs publications and share links |
+| AC-INT-03 | Simultaneous and retried identical requests produce one result; the same key with a changed payload returns `IDEMPOTENCY_CONFLICT`; a lost response is recovered by replaying the stored receipt within 24 h | Verified with evidence (local, service layer on the spike table) | `TASK-006`; `d1-mutation.test.ts`, `d1-mutation-payload-digest.test.ts` |
+| AC-INT-03 | Same behaviour through Web API endpoints, CLI and MCP | Deferred with target batch: Batch 01 (Web API), Batch 05 (CLI/MCP) | Needs domain endpoints and transports |
 
 ## Accessibility and usability evidence
 
