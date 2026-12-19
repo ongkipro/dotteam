@@ -267,3 +267,35 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   unchecked timestamp columns, direct `auth.api.*` calls, external databases
   and KV sessions (Batch 01 anchor); scheduled orphan-upload and auth-row
   purge (Batch 03).
+
+## 2026-12-20 — Batch 00a close and Batch 01 contracts
+
+- Wave-end gate on `eeb531c`: `project-check --full` VERIFIED, `delivery-ledger
+  verify` VERIFIED, `codemap --check` current, `ci-local --rev eeb531c` PASS.
+  Batch 00a contracts moved verbatim to `docs/archive/TASKS-2026-12-20.md`.
+- Batch 01 contracts drafted by a worker child (Claude Opus 5.5 `high`; the first
+  run timed out after writing a complete draft). Cold review 1
+  (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`, 23 findings: error
+  envelope broke exact-body tests outside Allowed Paths, same-wave writers on
+  `worker/**`, contracts and `routeTree.gen.ts`, seed needed lifecycle
+  operations that do not exist, no service-worker registration, 52.6 KB over
+  the `TASKS.md` cap. Revision v2 split oversized tasks (`TASK-049`–`052`).
+  Review 2 `REQUEST_CHANGES`, 10 findings (child-only guarded updates, `version`
+  in read contracts, manifest link in `index.html`, cursor resource binding,
+  closed-project reassignment, Better Auth dialog bodies); `p1` applied them;
+  delta check `APPROVE`.
+- Queue: tranche A (Waves 1.0–1.3) in `TASKS.md` at 47,159 B; tranche B (Waves
+  1.4–1.8) staged in `docs/research/2026-12-20-batch-01-tranche-b.md`. Lane 2
+  summary in `docs/spec/09`; full Dotflow records and reviews in the ignored
+  `design/compare/dotflow/decision-records/`.
+- Lane 1 (sources in the decision record): theme file `theme.css` and test
+  `theme-palette.test.ts` avoid the `diff-risk` `token` R3 pattern;
+  `design/admin-contract.json` copies `volum-default.json`; signed-in UI gate
+  runs on per-width HTML snapshots (fresh Chrome profiles carry no cookie);
+  `@playwright/test` on system Chrome from the anchor; contracts per module in
+  `packages/shared/src/contracts/` without a barrel; additive error envelope
+  with the five exact-body suites updated in `TASK-035`; HMAC-SHA-256 cursors
+  under an HKDF key from `BETTER_AUTH_SECRET` (resource-bound, fail closed);
+  `instr()` search on `name_normalized`, no FTS5; hand-written service worker;
+  no `recharts` in Batch 01; `createInitialBaseline` duplicate ids and auth-row
+  purges move to Batch 03.

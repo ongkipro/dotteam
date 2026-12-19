@@ -1,6 +1,6 @@
 # Status — dotteam
 
-Updated: 2026-12-19
+Updated: 2026-12-20
 Status: Active
 State: READY
 Review-Risk: R2
@@ -11,11 +11,12 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 00a complete: every task finished `PASS` and is committed locally;
-`TASK-012` (`RUN-20261219T193320Z-93d0a852`) accepted the local `ADR-0001`
-per `DEC-031` (5). Next action: Batch 00a wave-end gate (`project-check`,
-`delivery-ledger verify`, `ci-local`), archive the Batch 00a contracts, then
-author and start the Batch 01 contracts.
+Batch 00a closed: wave-end gate `project-check --full` VERIFIED and `ci-local`
+PASS on `eeb531c`; contracts archived in `docs/archive/TASKS-2026-12-20.md`.
+Batch 01 contracts are queued in `TASKS.md` (tranche A, Waves 1.0–1.3:
+`TASK-032`–`037`, `039`, `040`, `042`, `049`, `050`; tranche B staged in
+`docs/research/2026-12-20-batch-01-tranche-b.md`). Next action: Wave 1.0
+`TASK-033` ‖ `TASK-032` in worktrees, integrating 033 → 032.
 
 ## Next
 
@@ -76,10 +77,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-19 TASK-008 (`RUN-20261219T183943Z-6de9d907`, R3, `PASS`; reviewer
-  `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE` with
-  live workerd probes): invitations, owner-issued recovery, break-glass;
-  `project-check --full .` VERIFIED.
 - 2026-12-19 TASK-009 (`RUN-20261219T190113Z-0409a019`, R3, `PASS`; reviewer
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE` with
   live workerd probes): private R2 upload lifecycle, migration `0003`;
@@ -87,3 +84,7 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 - 2026-12-19 TASK-012 (`RUN-20261219T193320Z-93d0a852`, R2, `PASS`; ADR cold
   review `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE`):
   `ADR-0001` Accepted, `DEC-003`/`DEC-004` Superseded; md-links VERIFIED.
+- 2026-12-20 Batch 00a wave-end gate on `eeb531c`: `project-check --full`
+  VERIFIED (4/4), `delivery-ledger verify` VERIFIED, `codemap --check` current,
+  `ci-local` PASS. Batch 01 contracts: cold review `REQUEST_CHANGES` ×2, delta
+  check `APPROVE` (`antigravity/gemini-4-neon` `high`); `ai-policy-lint` 0.
