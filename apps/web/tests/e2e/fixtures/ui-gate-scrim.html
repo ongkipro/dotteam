@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- UI gate fixture (TASK-049): A1a page with an open dialog behind the translucent bg-foreground/50 modal scrim; no contract breach. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UI gate fixture: scrim</title>
+    <style>
+      :root { --color-text: #172033; }
+      html { font-size: 16px; }
+      body { margin: 0; font-family: system-ui, sans-serif; color: #172033; background: #FFFFFF; }
+      main { min-height: 100vh; padding: 24px; }
+      .overlay { position: fixed; inset: 0; z-index: 50; }
+      /* The compiled `bg-foreground/50` utility of dialog.tsx, alert-dialog.tsx and sheet.tsx. */
+      .bg-foreground\/50 { background-color: #17203380; }
+      @supports (color: color-mix(in lab, red, red)) {
+        .bg-foreground\/50 { background-color: color-mix(in oklab, var(--color-text) 50%, transparent); }
+      }
+      .dialog-content { position: fixed; top: 50%; left: 50%; z-index: 50; width: 100%; max-width: 32rem; transform: translate(-50%, -50%); padding: 24px; border: 1px solid #E2E8F0; border-radius: 8px; background: #FFFFFF; }
+      .dialog-content h2 { margin: 0 0 8px; font-size: 18px; }
+      .dialog-content p { margin: 0; color: #475569; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Synthetic project list</h1>
+      <p>Synthetic page behind an open dialog</p>
+    </main>
+    <div data-slot="dialog-overlay" data-state="open" class="overlay bg-foreground/50"></div>
+    <div role="dialog" aria-modal="true" aria-labelledby="dialog-title" data-slot="dialog-content" class="dialog-content">
+      <h2 id="dialog-title">Synthetic dialog</h2>
+      <p>Synthetic dialog body</p>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- UI gate fixture (TASK-049): A1a page with a large dark box placed entirely off-screen; no contract breach. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UI gate fixture: offscreen</title>
+    <style>
+      html { font-size: 16px; }
+      body { margin: 0; font-family: system-ui, sans-serif; color: #172033; background: #FFFFFF; }
+      main { min-height: 100vh; padding: 24px; }
+      .offscreen { position: absolute; top: 0; left: -10000px; width: 2000px; height: 2000px; background: #172033; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Synthetic project list</h1>
+      <p>Synthetic page with an off-screen dark box</p>
+    </main>
+    <div class="offscreen" aria-hidden="true"></div>
+  </body>
+</html>

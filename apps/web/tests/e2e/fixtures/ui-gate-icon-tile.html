@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- UI gate fixture (TASK-049): A1a page whose only contract breach is: a colored icon tile. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UI gate fixture: icon-tile</title>
+    <style>
+      html { font-size: 16px; }
+      body { margin: 0; font-family: system-ui, sans-serif; color: #172033; background: #FFFFFF; }
+      main { min-height: 100vh; padding: 24px; }
+      .tile { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: #EEF2FF; color: #4F46E5; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>A colored icon tile</h1>
+      <div class="tile"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="currentColor"></circle></svg></div>
+      <p>Synthetic metric</p>
+    </main>
+  </body>
+</html>

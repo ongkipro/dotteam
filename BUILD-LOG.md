@@ -403,3 +403,23 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Follow-ups: `OBSERVABILITY.md` runbook should mention `X-Request-Id`/`requestId`
   log matching; one shared secret-rules helper for `create-auth.ts` and
   `cursor.ts`; later list tasks keep sort values short (cursor ≤ 1024 chars).
+
+## 2026-12-20 — TASK-049 ported UI primitives, DataState and UI gate (Batch 01 Wave 1.2)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-049`); integrated by `p1`
+  through `RUN-20261219T231648Z-4f0df014` (R2).
+- 23 radix primitives and `use-mobile` from `volum-admin` `d3abf2b` (imports
+  unchanged, `dark:` removed, A1a colour remaps, `sonner` pinned light), MIT
+  notice in `apps/web/THIRD-PARTY-NOTICES.md`, `components.json` (`new-york` →
+  base `radix`; explicit `base` key rejected by shadcn 4.23), `DataState`
+  (loading, empty, error with manual retry, not-available), `<Toaster />` and a
+  neutral `DataState` not-found in `__root.tsx` (Lane 2), `design/admin-contract.json`
+  verbatim, `ui-gate.mjs` + `saveUiGateSnapshot` + `ui-gate-root.spec.ts`.
+- Lane 1: the gate adds a light-canvas check (plain `ui-audit` passed a dark
+  colour-scheme page); translucent dialog/sheet scrims below alpha 0.75 exempt.
+- Review 1 `REQUEST_CHANGES`: CODEMAP appends lost by `p1`'s extraction script
+  (double-backtick spans; `codemap --check` only checks coverage — verify appends
+  with `codemap --find`), `aria-busy` on the live region, scrim false-fail, sidebar
+  `hsl(var(...))` shadows, width/area edge cases. Fix pass with probes; re-review
+  `APPROVE` (accepted residual: a deliberately mislabelled translucent overlay
+  passes the light-canvas check).

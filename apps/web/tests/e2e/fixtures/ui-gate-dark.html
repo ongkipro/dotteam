@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- UI gate fixture (TASK-049): A1a page whose only contract breach is: a dark variant. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UI gate fixture: dark</title>
+    <style>
+      html { font-size: 16px; }
+      body { margin: 0; font-family: system-ui, sans-serif; color: #172033; background: #FFFFFF; }
+      main { min-height: 100vh; padding: 24px; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #0F172A; color: #F8FAFC; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>A dark variant</h1>
+      <p>Synthetic page with a dark color-scheme variant</p>
+    </main>
+  </body>
+</html>
