@@ -565,3 +565,26 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - R3 review `antigravity/gemini-4-neon` `high`: `APPROVE` after live preview
   probes. Deferred low nits: literal header assertions in `routing.test.ts`,
   and a JSONC-tolerant parse of `wrangler.jsonc` in that test.
+
+## 2026-12-19 — TASK-003 synthetic fixture and pure domain rules (Wave 0.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-003`); integrated by `p1`
+  through `RUN-20261219T172724Z-0afb4d10`. Zero new dependencies.
+- `packages/shared/src/` gains dependency-free modules: `result`, `roles`,
+  `time` (WIB via `Intl` plus fixed `+07:00`), `progress`, `task-status`,
+  `project-lifecycle`, `health`, `triage`, `workflow`, `client-publication`,
+  `assets` and `money` (`parseRupiah()` per `DEC-029`, exponents `IDR` 0 /
+  `USD` 2, BigInt Wise FX, invoices and *termin*, append-only ledger, three
+  financial bases per `DEC-025`). Tests: `apps/web/tests/unit/domain/*`
+  against `tests/helpers/domain-fixture.ts` (every spec 12 fixture number).
+- Lane 2 edge-case defaults recorded as one `docs/spec/09` open-decisions row
+  ("Domain rule edge cases (TASK-003)").
+- R3 review 1 (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`: plural
+  secret field names (`api_keys`) passed the vault-pointer check; Wise FX
+  conversion accepted non-positive input and could round to 0 IDR, and the
+  variance check used float maths; baseline revision accepted duplicate new
+  milestone ids and threw instead of returning `VALIDATION_FAILED`; `isInstant`
+  accepted rolled-over dates (`2026-02-30T…`). All fixed with regression tests,
+  plus fail-closed invoice/allocation checks; re-review `APPROVE`, 0 findings.
+- Open: `createInitialBaseline` does not reject duplicate milestone ids
+  (revisit when Batch 01 persists baselines).

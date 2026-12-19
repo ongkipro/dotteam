@@ -5,16 +5,16 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-2716c0c1
+Primary-Worker: pi-worker-c035366c
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 0.1 in progress. `TASK-005` and `TASK-004` (`RUN-20261219T172243Z-dc80be9b`,
-R3) finished `PASS` and are committed locally. Next action: integrate
-`TASK-003` (domain rules) and `TASK-002` (CI); Wave 0.2 `TASK-006` is being
-built in its worktree and `TASK-007` starts now.
+Wave 0.1 in progress. `TASK-005`, `TASK-004` and `TASK-003`
+(`RUN-20261219T172724Z-0afb4d10`, R3) finished `PASS` and are committed locally.
+Next action: integrate `TASK-002` (CI), then Wave 0.2 `TASK-006` (built in its
+worktree); `TASK-007` is being built in its worktree.
 
 ## Next
 
@@ -75,12 +75,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-19 TASK-019 (`RUN-20261219T164426Z-98769253`, R3, `PASS`; reviewer
-  `antigravity/gemini-4-neon` `high`: `REQUEST_CHANGES` → fixed → `APPROVE`):
-  workspace scaffold, `DEC-011` Accepted, `/api/health` and JSON `404` incl.
-  bare `/api`, placeholder renders at 390/1440 px
-  (`docs/evidence/task-019/verification.md`); `project-check --full .`
-  VERIFIED.
 - 2026-12-19 TASK-005 (`RUN-20261219T171703Z-b7a1be76`, R3, `PASS`; reviewer
   `antigravity/gemini-4-neon` `high` `APPROVE`): 5 spike tables with `DEC-029`
   timestamp `CHECK`s, `0000_spike_schema.sql`, 250-id chunked insert/read;
@@ -89,3 +83,7 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `antigravity/gemini-4-neon` `high` `APPROVE` with live `vite preview` probes):
   Worker-first routing for five route classes, private/unlisted headers,
   neutral share denial, static CSP; `project-check --full .` VERIFIED.
+- 2026-12-19 TASK-003 (`RUN-20261219T172724Z-0afb4d10`, R3, `PASS`; reviewer
+  `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE`): pure
+  domain rules and spec 12 fixture in `packages/shared`, 133 unit tests;
+  `project-check --full .` VERIFIED.
