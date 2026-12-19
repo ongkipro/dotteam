@@ -22,6 +22,13 @@
       "when": 1797704675060,
       "tag": "0002_invitation_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797706893484,
+      "tag": "0003_files_lifecycle",
+      "breakpoints": true
     }
   ]
 }

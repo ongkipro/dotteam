@@ -34,7 +34,15 @@ const AUTH_TABLES = [
 // TASK-008 invitation lifecycle from 0002_invitation_lifecycle.sql.
 const INVITATION_TABLES = ["invitation"];
 
-const ALL_TABLES = [...SPIKE_TABLES, ...AUTH_TABLES, ...INVITATION_TABLES].sort();
+// TASK-009 private upload lifecycle tables from 0003_files_lifecycle.sql.
+const FILE_TABLES = ["file_object", "file_revision", "upload_reservation"];
+
+const ALL_TABLES = [
+  ...SPIKE_TABLES,
+  ...AUTH_TABLES,
+  ...INVITATION_TABLES,
+  ...FILE_TABLES,
+].sort();
 
 const UTC_ISO_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
@@ -69,7 +77,7 @@ function syntheticActorIds(total: number): string[] {
 }
 
 describe("D1 spike schema migrations", () => {
-  it("applies the drizzle migrations and creates the spike and identity tables", async () => {
+  it("applies the drizzle migrations and creates the spike, identity and file tables", async () => {
     const { results } = await env.DB.prepare(
       "SELECT name FROM d1_migrations ORDER BY id",
     ).all<{ name: string }>();
@@ -77,6 +85,7 @@ describe("D1 spike schema migrations", () => {
       "0000_spike_schema.sql",
       "0001_auth_identity.sql",
       "0002_invitation_lifecycle.sql",
+      "0003_files_lifecycle.sql",
     ]);
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
@@ -85,6 +94,9 @@ describe("D1 spike schema migrations", () => {
   it("re-applies cleanly from scratch after dropping every table", async () => {
     await env.DB.batch(
       [
+        "file_revision",
+        "file_object",
+        "upload_reservation",
         "audit_event",
         "mutation_receipt",
         "outbox_event",

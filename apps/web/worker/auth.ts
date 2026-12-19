@@ -32,6 +32,15 @@ const TEMPORARILY_UNAVAILABLE_BODY = {
   error: "TEMPORARILY_UNAVAILABLE",
 } as const;
 
+/** Methods that never change state; every other method needs a same-origin `Origin`. */
+const SAFE_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS"]);
+
+const ORIGIN_MISMATCH_BODY = {
+  ok: false,
+  error: "FORBIDDEN",
+  reason: "ORIGIN_MISMATCH",
+} as const;
+
 function executionCtxOf(c: Context<WorkerEnv>): BackgroundTaskContext | undefined {
   try {
     return c.executionCtx;
@@ -43,6 +52,19 @@ function executionCtxOf(c: Context<WorkerEnv>): BackgroundTaskContext | undefine
 /** Auth and session-bearing APIs are served only on the `BETTER_AUTH_URL` origin. */
 function isServingOrigin(c: Context<WorkerEnv>): boolean {
   return new URL(c.req.url).origin === authOrigin(c.env);
+}
+
+/**
+ * CSRF defense for cookie-authenticated state changes (docs/spec/08): an
+ * unsafe method must carry an `Origin` header equal to the `BETTER_AUTH_URL`
+ * origin. A missing, opaque (`null`) or foreign `Origin` is refused, on top
+ * of the `SameSite=Lax` session cookie.
+ */
+function hasSameOriginForUnsafeMethod(c: Context<WorkerEnv>): boolean {
+  if (SAFE_METHODS.has(c.req.method)) {
+    return true;
+  }
+  return c.req.header("Origin") === authOrigin(c.env);
 }
 
 /**
@@ -116,6 +138,8 @@ async function resolvePrincipal(c: Context<WorkerEnv>): Promise<GateOutcome> {
  * Protected `/api/*` gate: loads the session from D1 (cookie cache bypassed)
  * and re-reads the D1 membership on every request, so a committed suspension
  * or removal denies the very next request carrying the same cookie (DEC-004).
+ * Unsafe methods without a same-origin `Origin` are refused with `403` before
+ * the session is read, so no handler (D1 write or R2 put) runs for them.
  * Fails closed with `503` when D1 cannot answer.
  */
 export const requireActiveMember: MiddlewareHandler<WorkerEnv> = async (c, next) => {
@@ -123,6 +147,9 @@ export const requireActiveMember: MiddlewareHandler<WorkerEnv> = async (c, next)
   try {
     if (!isServingOrigin(c)) {
       return c.json(NOT_FOUND_BODY, 404);
+    }
+    if (!hasSameOriginForUnsafeMethod(c)) {
+      return c.json(ORIGIN_MISMATCH_BODY, 403);
     }
     outcome = await resolvePrincipal(c);
   } catch (error) {

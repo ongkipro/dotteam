@@ -9,6 +9,7 @@
     "../helpers/db-*.ts",
     "../helpers/auth-*.ts",
     "../helpers/invite-*.ts",
+    "../helpers/files-*.ts",
     "../../worker-configuration.d.ts"
   ]
 }
