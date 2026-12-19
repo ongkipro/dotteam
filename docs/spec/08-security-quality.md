@@ -33,7 +33,7 @@ Record actor, origin, action, resource, before/after redacted diff, timestamp, r
 | Flow | Required behavior |
 |---|---|
 | Bootstrap | One controlled owner setup; disable public organization/account activation paths |
-| Invitation | Intended organization and verified identity, bounded role/scope, random single-use token stored hashed, expiry/revoke/reissue, no role elevation through acceptance payload |
+| Invitation | Intended organization and verified identity, bounded role/scope, random single-use token stored hashed, expiry/revoke/reissue, no role elevation through acceptance payload. Local baseline (`TASK-008`): identity proof is possession of the owner-handed, email-bound single-use token; `email_verified` stays false until an email factor exists (Batch 09) |
 | Sign-in/session | Auth provider performs credential verification; secure HttpOnly cookies, appropriate SameSite/CSRF behavior, explicit allowed origins and audiences; no custom password crypto |
 | Recovery | Verified recovery path that does not weaken invite-only access or privileged factors; account enumeration resistant; lost privileged access has an audited recovery procedure. Local baseline: an owner-issued, random, single-use, hashed recovery URL from the Better Auth reset flow handed over manually (TTL `60` minutes), invitations expiring after `7` days, every issue and use audited, and owner break-glass through the controlled local bootstrap command ([DEC-032](../../DECISIONS.md)) |
 | Privileged identity | Prefer MFA/passkeys for owners/admin/finance; chosen factors and step-up flow must pass Worker/browser/CLI compatibility tests before claiming support. MFA/passkeys are `Deferred` to `Batch 09`, before any real user or record ([DEC-032](../../DECISIONS.md)) |

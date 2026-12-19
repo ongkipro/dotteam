@@ -5,17 +5,16 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-b5e7f653
+Primary-Worker: pi-worker-d401d43c
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 0.2 complete: `TASK-006` and `TASK-007` (verification run
-`RUN-20261219T181941Z-52a5346a`, R3) finished `PASS` and are committed
-locally. Next action: Wave 0.3 `TASK-008` (invitations and recovery,
-migration `0002`) and `TASK-009` (private R2 uploads) are being built in
-parallel worktrees.
+Wave 0.3 in progress: `TASK-008` (`RUN-20261219T183943Z-6de9d907`, R3)
+finished `PASS` and is committed locally. Next action: integrate `TASK-009`
+(private R2 uploads; migration regenerated as `0003`), then Wave 0.4
+`TASK-012` local `ADR-0001`.
 
 ## Next
 
@@ -76,9 +75,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-19 TASK-002 (`RUN-20261219T174104Z-efaf209f`, R3, `PASS`; reviewer
-  `antigravity/gemini-4-neon` `high` `APPROVE`, action SHAs verified with
-  `gh api`): `.github/workflows/ci.yml`, `actionlint` VERIFIED.
 - 2026-12-19 TASK-006 (`RUN-20261219T174407Z-c75e5890`, R3, `PASS`; reviewer
   `antigravity/gemini-4-neon` `high` `APPROVE`, 5 low deferred): guarded D1
   mutation, idempotency, audit/outbox atomicity; 44 integration tests;
@@ -87,3 +83,7 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE` with
   live workerd probes of 24 auth endpoints): Better Auth `1.7.30` on D1,
   next-request revocation, owner bootstrap; `project-check --full .` VERIFIED.
+- 2026-12-19 TASK-008 (`RUN-20261219T183943Z-6de9d907`, R3, `PASS`; reviewer
+  `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` then `APPROVE` with
+  live workerd probes): invitations, owner-issued recovery, break-glass;
+  `project-check --full .` VERIFIED.

@@ -8,6 +8,7 @@
     "./**/*.ts",
     "../helpers/db-*.ts",
     "../helpers/auth-*.ts",
+    "../helpers/invite-*.ts",
     "../../worker-configuration.d.ts"
   ]
 }

@@ -7,6 +7,7 @@ import {
   AUTH_PASSWORD_MAX_LENGTH,
   AUTH_PASSWORD_MIN_LENGTH,
 } from "./bootstrap-owner";
+import { createIdentityPlugin, IDENTITY_PATHS } from "./identity-plugin";
 import {
   findMembership,
   findMembershipBySessionToken,
@@ -20,7 +21,25 @@ import {
 export const AUTH_BASE_PATH = "/api/auth" as const;
 
 /** Reset-token lifetime for the owner-issued recovery URL (DEC-032: 60 minutes). */
-const RESET_PASSWORD_TOKEN_TTL_SECONDS = 60 * 60;
+export const RESET_PASSWORD_TOKEN_TTL_SECONDS = 60 * 60;
+
+/**
+ * Better Auth paths not served over HTTP. Recovery is owner-issued only
+ * (DEC-032): the self-service reset request is closed, and the owner endpoint
+ * `/recovery/issue` runs the same Better Auth reset flow in process.
+ */
+export const DISABLED_AUTH_PATHS: readonly string[] = ["/request-password-reset"];
+
+/**
+ * Better Auth route patterns refused with 404 in `hooks.before`, for routes
+ * `disabledPaths` cannot reach (it matches exact pathnames only). The
+ * `GET /reset-password/:token` callback would answer as a token-validity
+ * oracle and redirect the plaintext token into a query string; DotTeam hands
+ * the token over only in the `/reset-password#token=…` fragment.
+ */
+export const DISABLED_AUTH_ROUTE_PATTERNS: ReadonlySet<string> = new Set([
+  "/reset-password/:token",
+]);
 const BETTER_AUTH_SECRET_MIN_LENGTH = 32;
 /** The `BETTER_AUTH_SECRET` value shipped in `apps/web/.dev.vars.example`. */
 const BETTER_AUTH_SECRET_EXAMPLE_PLACEHOLDER =
@@ -29,15 +48,16 @@ const BETTER_AUTH_SECRET_EXAMPLE_PLACEHOLDER =
 /**
  * Better Auth endpoint paths a suspended, removed or membership-less user may
  * still call with a session cookie: none of them reads or extends the session
- * (sign-in cannot create one for an inactive member; sign-out deletes it).
- * Every other endpoint is denied for such a cookie (`MEMBERSHIP_INACTIVE`).
+ * (sign-in cannot create one for an inactive member; sign-out deletes it;
+ * reset-password and invitation acceptance are token-authenticated and check
+ * the target membership themselves). Every other endpoint is denied for such
+ * a cookie (`MEMBERSHIP_INACTIVE`).
  */
 export const MEMBERSHIP_EXEMPT_AUTH_PATHS: ReadonlySet<string> = new Set([
   "/sign-in/email",
   "/sign-out",
-  "/request-password-reset",
   "/reset-password",
-  "/reset-password/:token",
+  IDENTITY_PATHS.acceptInvitation,
   "/ok",
   "/error",
 ]);
@@ -87,6 +107,7 @@ function requireSecret(secret: string | undefined): string {
 export function createAuth(env: AuthEnv, executionCtx?: BackgroundTaskContext) {
   const origin = authOrigin(env);
   const db = createDb(env.DB);
+  const identity = createIdentityPlugin({ d1: env.DB, origin });
   let routePaths: readonly string[] = [];
 
   const auth = betterAuth({
@@ -100,6 +121,10 @@ export function createAuth(env: AuthEnv, executionCtx?: BackgroundTaskContext) {
       schema: { user, session, account, verification },
     }),
     telemetry: { enabled: false },
+    disabledPaths: [...DISABLED_AUTH_PATHS],
+    plugins: [identity.plugin],
+    // Reset tokens are stored as SHA-256 digests, never in plaintext (DEC-032).
+    verification: { storeIdentifier: "hashed" },
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,
@@ -107,6 +132,8 @@ export function createAuth(env: AuthEnv, executionCtx?: BackgroundTaskContext) {
       maxPasswordLength: AUTH_PASSWORD_MAX_LENGTH,
       resetPasswordTokenExpiresIn: RESET_PASSWORD_TOKEN_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
+      sendResetPassword: identity.sendResetPassword,
+      onPasswordReset: identity.onPasswordReset,
     },
     session: {
       cookieCache: { enabled: false },
@@ -126,6 +153,10 @@ export function createAuth(env: AuthEnv, executionCtx?: BackgroundTaskContext) {
         "/request-password-reset": { window: 60, max: 3 },
         "/reset-password": { window: 60, max: 3 },
         "/reset-password/*": { window: 60, max: 3 },
+        [IDENTITY_PATHS.acceptInvitation]: { window: 60, max: 5 },
+        [IDENTITY_PATHS.issueRecovery]: { window: 60, max: 5 },
+        [IDENTITY_PATHS.createInvitation]: { window: 60, max: 10 },
+        [IDENTITY_PATHS.revokeInvitation]: { window: 60, max: 10 },
       },
     },
     advanced: {
@@ -150,6 +181,9 @@ export function createAuth(env: AuthEnv, executionCtx?: BackgroundTaskContext) {
       // of an inactive member is refused before Better Auth reads, refreshes
       // or acts on the session (next-request revocation, DEC-004).
       before: createAuthMiddleware(async (ctx) => {
+        if (DISABLED_AUTH_ROUTE_PATTERNS.has(ctx.path)) {
+          throw new APIError("NOT_FOUND", { message: "Not Found" });
+        }
         if (MEMBERSHIP_EXEMPT_AUTH_PATHS.has(ctx.path)) {
           return;
         }

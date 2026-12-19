@@ -667,3 +667,29 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   (procedural) and verification run `RUN-20261219T181941Z-52a5346a` re-executed
   all checks on `bf7589b` and finished `PASS` with the same R3 approval. Wrap-up
   now runs `finish` alone and commits only after it succeeds.
+
+## 2026-12-19 — TASK-008 invitation lifecycle and recovery path (Wave 0.3)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-008`); integrated by `p1`
+  through `RUN-20261219T183943Z-6de9d907`. Migration writer (`0002`).
+- Better Auth plugin `dotteam-identity` under `/api/auth/*` (origin check, D1
+  rate limit and membership gate apply): owner-only invitation create/revoke,
+  token-authenticated accept, owner-issued recovery. Invitation tokens are
+  256-bit Web Crypto values stored as SHA-256 and handed over in the URL
+  fragment; accept writes user, account, member, bridging `spike_actor` and
+  audit in one guarded batch; every failure is one neutral `400`.
+- Recovery: Better Auth reset tokens stored hashed (60 min, single-use),
+  issued only by the owner and handed over manually; self-service
+  `/request-password-reset` disabled; `GET /reset-password/:token` refused.
+  Break-glass is `auth:bootstrap-owner --break-glass` (CLI only, audited).
+- Lane 2: owner is not invitable (a leaked link must not create a second
+  owner); reissue is explicit revoke then create; a suspended inviter voids
+  pending invitations.
+- R3 review 1 (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`: a
+  suspended member could redeem an earlier recovery token; a stale suspended
+  cookie blocked invitation accept. Fixed (target membership re-check before
+  hashing, accept exempt from the session gate, reset-token GET 404, Origin
+  parity on reset); re-review `APPROVE`.
+- Open (Batch 01 offboarding): delete pending reset tokens and sessions on
+  suspension; invitation purge (`DEC-027`); invitation list endpoint;
+  `/invite` and `/reset-password` pages.

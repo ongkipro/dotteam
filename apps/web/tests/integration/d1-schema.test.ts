@@ -31,7 +31,10 @@ const AUTH_TABLES = [
   "verification",
 ];
 
-const ALL_TABLES = [...SPIKE_TABLES, ...AUTH_TABLES].sort();
+// TASK-008 invitation lifecycle from 0002_invitation_lifecycle.sql.
+const INVITATION_TABLES = ["invitation"];
+
+const ALL_TABLES = [...SPIKE_TABLES, ...AUTH_TABLES, ...INVITATION_TABLES].sort();
 
 const UTC_ISO_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
@@ -73,6 +76,7 @@ describe("D1 spike schema migrations", () => {
     expect(results.map((row) => row.name)).toEqual([
       "0000_spike_schema.sql",
       "0001_auth_identity.sql",
+      "0002_invitation_lifecycle.sql",
     ]);
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
@@ -86,6 +90,7 @@ describe("D1 spike schema migrations", () => {
         "outbox_event",
         "spike_task",
         "spike_actor",
+        "invitation",
         "member",
         "session",
         "account",

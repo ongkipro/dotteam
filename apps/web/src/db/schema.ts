@@ -10,8 +10,10 @@ import {
 import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 
 // Batch 00a D1 spike tables (TASK-005). Identity tables (Better Auth core plus
-// app-owned membership and rate limit, TASK-007) live in ./auth-schema.
+// app-owned membership and rate limit, TASK-007) live in ./auth-schema; the
+// invitation lifecycle (TASK-008) lives in ./invitation-schema.
 export * from "./auth-schema";
+export * from "./invitation-schema";
 
 export const spikeActor = sqliteTable(
   "spike_actor",
