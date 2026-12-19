@@ -35,13 +35,13 @@ Candidate internal base path: `/api/v1`. Keep public snapshot reads behind the s
 | Audit | Actor, delegated identity/client where applicable, transport, operation, resource, before/after version, reason and correlation ID; redacted payload |
 | Compatibility | Shared SDK and schema version; additive changes by default, documented migration/deprecation for breaking changes; reject unsupported writes explicitly |
 
-Candidate operations include projects list/get/create/update, task list/get/create/transition, updates, check-ins, milestone verification, summary reads, workflow steps, finance drafts/reads, asset reads/assignment, knowledge search, client draft/preview/publish/revoke, exports and audit reads. Exposure is permission-specific; not every domain command becomes an agent tool.
+Candidate operations include projects list/get/create/update, task list/get/create/transition, updates, check-ins, milestone verification, summary reads, workflow steps, direct-post `IDR`-primary finance ledger recording/reads, `owner`-only correction requests, invoice/budget drafts, asset reads/assignment, knowledge search, client draft/preview/publish/revoke, exports and audit reads. Exposure is permission-specific; not every domain command becomes an agent tool.
 
 ### Concurrency, retries and jobs
 
 Use the shared `expectedVersion` field for mutable records. The server returns a conflict with the current authorized revision and safe resolution guidance; no last-writer-wins for task acceptance, scope, money or publication. A retry cannot turn rejected work into approved work. Multi-record commands follow the atomic-write rules in [06 Architecture & data](06-architecture-data.md). This proposed API uses body-level version checks; an HTTP conditional-request variant would need its own documented semantics.
 
-Before sending a mutation, the client creates and retains a non-secret operation ID/idempotency key so it still has a reconciliation handle if the response is lost. Idempotency is scoped to organization, actor/client, operation and key, with a canonical request hash. Reusing the same key and payload returns the prior authorized receipt; different payload returns `IDEMPOTENCY_CONFLICT`. Recheck current access before replaying a stored response. Persist the receipt with the domain outcome; two simultaneous requests must not both create records. Define and document the replay-retention window before write release. After that window, reconcile by operation/business ID rather than blindly resending. Financial records, imports and publications additionally require durable uniqueness/invariant checks; expiry of a retry key is not permission to duplicate them.
+Before sending a mutation, the client creates and retains a non-secret operation ID/idempotency key so it still has a reconciliation handle if the response is lost. Idempotency is scoped to organization, actor/client, operation and key, with a canonical request hash. Reusing the same key and payload returns the prior authorized receipt; different payload returns `IDEMPOTENCY_CONFLICT`. Recheck current access before replaying a stored response. Persist the receipt with the domain outcome; two simultaneous requests must not both create records. Per [DEC-027](../../DECISIONS.md), the default idempotency replay-retention window is **`24 hours`** (technical `MutationReceipt` / `IntegrationReceipt` rows auto-purge after **`30 days`**, while committed domain records and `AuditEvent` rows stay `permanent_append_only`). After that window, reconcile by operation/business ID rather than blindly resending. Financial records, imports and publications additionally require durable uniqueness/invariant checks; expiry of a retry key is not permission to duplicate them.
 
 Retry only transient failures with bounded exponential backoff and jitter; respect rate-limit instructions. Validation, authorization and revision conflicts require a changed decision, not automatic retries. After a connection timeout, query by the caller-known operation ID or retry the identical request with the same key; do not issue a new key until the earlier outcome is reconciled. A server request ID known only from the lost response is insufficient. A canceled HTTP/MCP request may already have committed: canceling the wait is not a rollback. Deferred jobs expose queued/running/succeeded/failed/canceled status, retry count and safe error. Recheck authorization and resource state before an asynchronous sensitive effect or download. Completion means the promised result exists, not merely that a job was queued.
 
@@ -59,18 +59,18 @@ The MCP adapter maps these same domain outcomes into the selected protocol's too
 
 ## Authentication and capabilities
 
-Browser sessions, CLI credentials and agent grants are distinct credential surfaces with the same domain policy. Invite-only membership and revocation apply to all of them. Token scopes are a ceiling; each request also checks current membership, project/field grants and action policy. A remembered project ID, consent screen or token claim alone cannot grant access after offboarding.
+Browser sessions, CLI credentials and agent grants are distinct credential surfaces with the same domain policy. Invite-only membership and **immediate next-request D1 revocation** apply uniformly across Web, CLI, and MCP (`stdio` and remote Streamable HTTP) with **zero KV cache grace period** ([DEC-004](../../DECISIONS.md), [DEC-027](../../DECISIONS.md)). Token scopes are a ceiling; each request also checks current membership, project/field grants and action policy. A remembered project ID, consent screen or token claim alone cannot grant access after offboarding.
 
 | Proposed capability | Typical identity | Boundaries |
 |---|---|---|
 | `projects:read`, `tasks:read`, `updates:read` | Member or delegated agent | Authorized teams/projects only |
 | `tasks:write`, `updates:write` | Member or explicitly granted agent | Allowed fields/transitions, assigned scope and concurrency rules |
 | `knowledge:read`, `reports:read` | Scoped user/agent | Same underlying record and field permissions, including exports |
-| `finance:read`, `expenses:draft` | Finance user or separately approved agent | No implicit approval, payment, reversal or unrestricted export |
+| `finance:read`, `expenses:record`, `invoices:draft` | Authorized finance user (`expenses:record` posts direct `Recorded` `IDR`-primary cash entries per [DEC-016](../../DECISIONS.md) and [DEC-021](../../DECISIONS.md); delegated agents remain read/proposal-only unless explicitly granted) | No correction approval (`owner`-only), payment execution, silent overwrite, or unrestricted export |
 | `assets:read`, `assets:assign` | Authorized operations role | Assignment is a separate mutation, not implied by read |
 | `client:draft`, `client:preview` | Manager or delegated drafting agent | Internal draft only |
 | `client:publish`, `client:revoke` | Authorized human publisher | Human review/confirmation policy; excluded from default MCP write tools |
-| `admin:*`, approval/reversal/permanent-delete actions | Explicit human role and review | No broad wildcard grant to an agent by default |
+| `admin:*`, approval/reversal/permanent-delete actions | Explicit human role (`owner` / `Paduka`-exclusive for org user/role admin, `Recorded` finance correction approvals, and manual unreferenced *hard purge* with mandatory non-empty audit reason per [DEC-020](../../DECISIONS.md), [DEC-021](../../DECISIONS.md), and [DEC-027](../../DECISIONS.md)) | Strictly denied (`403 FORBIDDEN`) to agents and non-owners; no broad wildcard grant |
 
 Names are candidate scopes, not configured OAuth settings. A user's CLI profile selects an allowed workspace and environment; show them in `whoami` and destructive-action previews. Service accounts must be separate, expiring/revocable and attributable to an owner. Never reuse an owner/admin token for the whole team. No token may bypass the resource/field policy.
 
@@ -95,7 +95,8 @@ dotteam update create
 dotteam checkin
 dotteam workflow status
 dotteam finance summary
-dotteam expense draft
+dotteam expense record
+dotteam finance correct-request
 dotteam asset list
 dotteam asset renewals
 dotteam client preview DT-001
@@ -103,7 +104,7 @@ dotteam report weekly --format markdown
 dotteam mcp serve --stdio
 ```
 
-Follow GitHub CLI-style discoverability: help, consistent verbs, table/JSON/Markdown output, documented nonzero exit codes, stable machine-readable stdout and diagnostics on stderr. Noninteractive commands must never hang for a prompt; missing required input/auth returns an actionable error. `--dry-run` validates and shows the permitted intended diff without committing, sending messages, reserving approvals or creating billable jobs. It does not guarantee a later commit: permissions/versions are checked again. An explicit confirmation flag only skips a UI prompt where policy permits; it cannot bypass an approval or manufacture a human identity for an agent.
+Follow GitHub CLI-style discoverability: help, consistent verbs, table/JSON/Markdown output, documented nonzero exit codes, stable machine-readable stdout and diagnostics on stderr. Noninteractive commands must never hang for a prompt; missing required input/auth returns an actionable error. Per [DEC-027](../../DECISIONS.md), `--dry-run` is strictly side-effect-free: it validates permissions, `expectedVersion`, and shows the permitted intended diff without D1 writes, outbox events, notifications, reserving approvals, or creating billable jobs. It does not guarantee a later commit: permissions/versions are checked again. An explicit confirmation flag only skips a UI prompt where policy permits; it cannot bypass an approval or manufacture a human identity for an agent.
 
 Prefer browser-based scoped login with a tested callback/PKCE flow. If unattended tokens are enabled, issue dedicated short-lived/revocable credentials through authorized administration. Keep credentials in an OS credential store or an approved restricted runtime secret mechanism; never echo them, place them in command-line arguments, commit them in MCP configuration, or expose them to logs. No silent plaintext fallback when a credential store is unavailable. `logout` removes local credentials and explains any remaining server grants; expose server-side grant revocation as a distinct authorized action.
 
@@ -120,7 +121,7 @@ CLI calls the API, never D1 directly. Offline mode in the initial release report
 | Team | get_team_workload |
 | Workflow | list_workflows, start_workflow, get_workflow_status, complete_step |
 | Knowledge | search_knowledge, get_sop |
-| Finance | get_financial_summary, get_project_finance, create_expense_draft |
+| Finance | get_financial_summary, get_project_finance, record_expense, request_finance_correction |
 | Assets | list_assets, get_asset, get_renewals |
 | Client | draft_client_update, preview_client_update |
 | Reports | get_weekly_summary, get_risk_summary, generate_report |
@@ -157,11 +158,11 @@ Remote endpoint candidate: `https://app.<your-domain>/mcp`. Candidate clients in
 
 ## Human and agent operations
 
-AI may retrieve scoped context, draft summaries, propose priorities, post authorized low-risk updates and submit work evidence. It must not grant permissions, approve its own work/expenses, publish snapshots, permanently delete records or make financial decisions by default. Human approval is an authenticated independent action tied to the exact proposed change and version; an agent's assertion of approval or a tool-call confirmation is insufficient. Show proposed fields, scope and consequences for review. No LLM is required for deterministic summaries, progress, finance or task execution.
+Per [DEC-027](../../DECISIONS.md), scoped AI and MCP agents operate on a strict **proposal-only** guardrail: they may retrieve scoped context, propose drafts (`draft_proposed`), propose priorities, and attach explicitly permitted low-risk work evidence, but are strictly denied (**`403 FORBIDDEN`**) from self-approving tasks (`Done`), verifying weighted milestones, approving `ScopeChange`/baseline revisions, publishing or revoking client snapshots, recording/approving finance corrections, changing user/role grants, or executing purges. All retrieved documents, comments, and provider payloads are treated strictly as **untrusted data** (blocking prompt-injection privilege escalation). Floating AI chat-bot widgets across operational screens are explicitly rejected; AI review lives in DotTeam's structured white review queue (`Attio`/`Twenty` + `shadcn/ui` Side Peek Drawer + `Vercel Activity Log` rows). Human approval is an authenticated independent action tied to the exact proposed change and version; an agent's assertion of approval or a tool-call confirmation is insufficient. Show proposed fields, scope and consequences for review. When AI is disabled or unavailable, **100% of core project, progress, WIB health, workflow, asset, and financial operations execute deterministically without degradation**.
 
 ## Provider events, import and delivery
 
-GitHub flow: link an authorized repo to a project/task → receive branch/PR/CI evidence → preserve original URL, source actor, event and timestamps → reviewer checks acceptance → authorized completion. CI green is evidence, not business approval. Follow [GitHub's signature validation guidance](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) over the original body; verify the active installation/repository mapping and event allowlist before accepting it. Deduplicate provider/delivery IDs; out-of-order or delayed events must not overwrite newer evidence. Use explicit source version comparison or a scoped provider re-read where available. A webhook has a mapped service identity; an arbitrary sender name cannot become a DotTeam manager. Private repository contents never flow automatically into client snapshots.
+GitHub flow ([DEC-027](../../DECISIONS.md)): link an authorized repo to a project/task (explicit repository-to-project mapping) → verify `HMAC-SHA256` signature over the raw request body → deduplicate `delivery_id` with out-of-order protection → attach merged PRs and `GitHub Status Checks` strictly as candidate **`Evidence`** preserving original URL, source actor, event, and timestamps → human Reviewer verifies acceptance → authorized completion. Passing CI or a merged PR is **never** business approval and **never** auto-transitions tasks to `Done`, auto-verifies milestones, or auto-publishes private repository contents to `UI-09` (`Done` remains explicit human Reviewer sign-off per [DEC-022](../../DECISIONS.md)). Follow [GitHub's signature validation guidance](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) over the original body; verify the active installation/repository mapping and event allowlist before accepting it. Use explicit source version comparison or a scoped provider re-read where available. A webhook has a mapped service identity; an arbitrary sender name cannot become a DotTeam manager. Private repository contents never flow automatically into client snapshots.
 
 Imports require a preview/dry run, field mapping, row validation, duplicate policy and a source/batch ID. Import only authorized fields; preserve source timestamps separately from import time. Reject unsupported relations or show per-row errors without partial success being mislabeled as complete. Record each bounded atomic batch and reconciliation results. Credentials, private tokens and unsafe formula/file content are excluded. No bidirectional conflict policy is implied by a one-time import.
 

@@ -2,7 +2,9 @@
 
 [Reference index](../README.md) · [Quality review](../visual-quality.md) · [Canonical PRD](../../../docs/PRD.md) · [Screen inventory](../../../docs/spec/04-screen-inventory.md)
 
-**FR-04 · A2 UI-05/06; B expansion · AC-03, AC-05, AC-14, AC-16, AC-17** | Candidate research, not approved UI or new requirements. Review date: 2026-12-15.
+**FR-04 · A2 UI-05/06; B expansion · AC-03, AC-05, AC-14, AC-16, AC-17** | Candidate research, not approved UI or new requirements. Reviewed 2026-12-15; updated 2026-12-19 ([DEC-018](../../../DECISIONS.md), [DEC-019](../../../DECISIONS.md), [DEC-020](../../../DECISIONS.md), [DEC-022](../../../DECISIONS.md)).
+
+> **Owner decision alignment (2026-12-19 — [DEC-018](../../../DECISIONS.md), [DEC-019](../../../DECISIONS.md), [DEC-020](../../../DECISIONS.md), [DEC-022](../../../DECISIONS.md)):** `Linear` white-canvas priority queue (`#FFFFFF` + `#4F46E5`, never dark theme) + `Attio`/`Twenty` + `shadcn/ui` right-hand Side Peek Drawer are primary layout drivers, while `ClickUp`, `Trello`, and `Plane` remain secondary feature-scope references only. Transitioning `In progress → In review` requires `>= 1` ready `Evidence` item; only an authorized Reviewer (`Director`/`CTO`/`owner` or designated project reviewer) can sign off `Done` (`Staff` self-`Done` returns `403 FORBIDDEN`; `Request Changes` returns the task to `In progress` with the same assignee while preserving prior evidence); rendered UI verification executes directly on real React/Vite shells (`TASK-011` static HTML retired).
 
 ## Design job
 
@@ -12,11 +14,12 @@ Find, execute, review and unblock work without losing task context.
 
 | Official source | Pattern to study | Provenance |
 |---|---|---|
-| [Linear My Issues](https://linear.app/docs/my-issues) | Personal work grouping | Carried from existing reference index |
-| [ClickUp task views](https://help.clickup.com/hc/en-us/articles/6310172583831-Use-Task-views) | Multiple views of work | Carried from existing reference index |
-| [Trello cards and lists](https://support.atlassian.com/trello/docs/add-and-customize-cards-and-lists/) | Card hierarchy and list actions | Carried from existing reference index |
-| [Plane work item views](https://docs.plane.so/core-concepts/views) | Saved filters and layouts over shared records | Source text reviewed this pass |
-| [Plane create work items](https://docs.plane.so/introduction/tutorials/create-work-items) | Peek drawer and full record view | Source text reviewed this pass |
+| [Linear My Issues](https://linear.app/docs/my-issues) | Primary white-canvas personal work priority queue ([DEC-019](../../../DECISIONS.md)) | Carried from existing reference index |
+| [Attio table views](https://attio.com/help/reference/managing-your-data/views/create-and-manage-table-views) | Primary `shadcn/ui` + `Attio`/`Twenty` dense list and right-hand Side Peek Drawer ([DEC-019](../../../DECISIONS.md)) | Aligned 2026-12-19 |
+| [ClickUp task views](https://help.clickup.com/hc/en-us/articles/6310172583831-Use-Task-views) | Secondary feature-scope reference only (multiple views of work; [DEC-019](../../../DECISIONS.md)) | Carried from existing reference index |
+| [Trello cards and lists](https://support.atlassian.com/trello/docs/add-and-customize-cards-and-lists/) | Secondary feature-scope reference only (card hierarchy and list actions; [DEC-019](../../../DECISIONS.md)) | Carried from existing reference index |
+| [Plane work item views](https://docs.plane.so/core-concepts/views) | Secondary feature-scope reference only (saved filters and layouts over shared records; [DEC-019](../../../DECISIONS.md)) | Source text reviewed this pass |
+| [Plane create work items](https://docs.plane.so/introduction/tutorials/create-work-items) | Secondary feature-scope reference only (peek drawer and full record view concepts; [DEC-019](../../../DECISIONS.md)) | Source text reviewed this pass |
 
 The source pages are reading/viewing targets, not copied UI assets. No signed-in vendor walkthrough, pixel-level comparison or license permission for external screenshots was established.
 

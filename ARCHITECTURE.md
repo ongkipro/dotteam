@@ -1,7 +1,7 @@
 # Architecture — dotteam
 
-Updated: 2026-12-17
-Expected stack: React + Vite UI, Hono on Cloudflare Workers, D1 + Drizzle, private R2 (DEC-003, Proposed; clean `apps/web` + `packages/*` monorepo boundary in DEC-010, Accepted; candidate toolchain pins in DEC-011, Proposed)
+Updated: 2026-12-19
+Expected stack: React + Vite UI, Hono on Cloudflare Workers, D1 + Drizzle, private R2 (DEC-003, Proposed; clean `apps/web` + `packages/*` monorepo boundary in DEC-010, Accepted; candidate toolchain pins in DEC-011, Proposed; local foundation standards in DEC-029, Accepted; 100% local-first development through `Batches 01–08` with hosted deployment deferred to the final phase in DEC-030, Accepted)
 
 This file records the system **as built**. The proposed design lives in
 [`docs/spec/06-architecture-data.md`](docs/spec/06-architecture-data.md) and
@@ -60,9 +60,17 @@ data model.
 
 ## Decisions
 
-Accepted constraints are indexed in `DECISIONS.md`. ADRs will live in `docs/adr/`;
-`ADR-0001` is reserved for the Batch 00a runtime result (`TASK-012`), and no ADR
-file exists yet.
+Accepted pre-development product, UI benchmark, security, retention,
+business-logic, local `~/dotfiles` `25a9c2e` foundation (`DEC-029`), and 100%
+local-first delivery sequencing (`DEC-030` — running `Batch 00a` through
+`Batches 01–08` on local Vite + local `workerd` D1/R2 while deferring all
+hosted Cloudflare provisioning, `--location apac`, hosted `observability`
+logs+traces export, `TASK-013`–`015`, Billing confirmation, and `PRIVATE` switch
+to the Final Post-Development Deployment Phase) decisions (`DEC-001`–`DEC-030`)
+are indexed in `DECISIONS.md` and reconciled across the PRD, spec pack, and
+module references ahead of `TASK-019`. ADRs will live in `docs/adr/`;
+`ADR-0001` is reserved for the local `Batch 00a` runtime result (`TASK-012`),
+and no ADR file exists yet.
 
 ## Verification
 

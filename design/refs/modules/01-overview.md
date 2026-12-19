@@ -30,7 +30,7 @@ The source pages are reading/viewing targets, not copied UI assets. No signed-in
 
 **Primary journey:** Metric source opens a filtered list; action opens the original task or approval; Back restores period and filters.
 
-**Required state studies:** No assignments vs no matches; partial finance failure; stale data; unknown metric; role removal.
+**Required state studies:** No assignments vs no matches; partial finance failure (Batch 07+ only; Finance is omitted from `UI-01` during Wave 1 behind the capability/module registry per [DEC-018](../../../DECISIONS.md)); stale data; unknown metric; role removal.
 
 **Reject:** Equal-card bento grid, invented trend, owner data on member home, scope changes by viewport.
 

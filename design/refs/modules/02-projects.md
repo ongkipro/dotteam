@@ -2,7 +2,9 @@
 
 [Reference index](../README.md) · [Quality review](../visual-quality.md) · [Canonical PRD](../../../docs/PRD.md) · [Screen inventory](../../../docs/spec/04-screen-inventory.md)
 
-**FR-02 · A1 UI-02 / A2 UI-03 · AC-01, AC-05, AC-06, AC-17** | Candidate research, not approved UI or new requirements. Review date: 2026-12-15.
+**FR-02 · A1 UI-02 / A2 UI-03 · AC-01, AC-05, AC-06, AC-17** | Candidate research, not approved UI or new requirements. Reviewed 2026-12-15; updated 2026-12-19 ([DEC-018](../../../DECISIONS.md), [DEC-019](../../../DECISIONS.md), [DEC-020](../../../DECISIONS.md), [DEC-022](../../../DECISIONS.md), [DEC-024](../../../DECISIONS.md)).
+
+> **Owner decision alignment (2026-12-19 — [DEC-018](../../../DECISIONS.md), [DEC-019](../../../DECISIONS.md), [DEC-020](../../../DECISIONS.md), [DEC-022](../../../DECISIONS.md), [DEC-024](../../../DECISIONS.md)):** `Linear` (white-canvas structural adaptation on `#FFFFFF` + `#4F46E5`, never dark theme) + `Attio`/`Twenty` + `shadcn/ui` tables and right-hand Side Peek Drawer are primary layout drivers, while `monday` and `Asana` remain secondary feature-scope references only. Project health is deterministic in `Asia/Jakarta` WIB (`On track` / `At risk` / `Off track` + 1-line factual reason) with optional 7-day expiring audited `Director`/`CTO`/`owner` override always showing computed base health (`Staff` `403 FORBIDDEN`). `Finite` projects (`reporting_mode = 'finite'`) report `weighted_milestone_pct`, whereas `Retainer` projects (`reporting_mode = 'retainer'`) hide artificial `0–100%` lifecycle progress bars and show `period_kpi_summary` (missing actuals labeled `Unknown`, never `0`). Strategic projects support optional per-project `requiresOwnerApproval` gating baseline/scope changes and client publication to `owner` (`Paduka`); rendered UI verification executes directly on real React/Vite shells (`TASK-011` static HTML retired).
 
 ## Design job
 
@@ -12,10 +14,10 @@ Understand project health, current phase and accountable next action; find or op
 
 | Official source | Pattern to study | Provenance |
 |---|---|---|
-| [Linear projects](https://linear.app/docs/projects) | Project summary and milestones | Carried from existing reference index |
-| [monday portfolio](https://support.monday.com/hc/en-us/articles/13337066797202-The-portfolio-solution) | Portfolio scope, status and milestones | Carried from existing reference index |
-| [Asana timeline](https://help.asana.com/s/article/plan-and-execute-projects-with-timeline) | Dated bars, milestones and dependencies | Source text reviewed this pass |
-| [Attio table views](https://attio.com/help/reference/managing-your-data/views/create-and-manage-table-views) | Table configuration and record context | Carried from existing reference index |
+| [Linear projects](https://linear.app/docs/projects) | Primary white-canvas project summary, weighted milestones, and deterministic health ([DEC-019](../../../DECISIONS.md), [DEC-022](../../../DECISIONS.md)) | Carried from existing reference index |
+| [monday portfolio](https://support.monday.com/hc/en-us/articles/13337066797202-The-portfolio-solution) | Secondary feature-scope reference only (portfolio scope, status and milestones; [DEC-019](../../../DECISIONS.md)) | Carried from existing reference index |
+| [Asana timeline](https://help.asana.com/s/article/plan-and-execute-projects-with-timeline) | Secondary feature-scope reference only (dated bars, milestones and dependencies; [DEC-019](../../../DECISIONS.md)) | Source text reviewed this pass |
+| [Attio table views](https://attio.com/help/reference/managing-your-data/views/create-and-manage-table-views) | Primary table configuration, Side Peek Drawer, and record context ([DEC-019](../../../DECISIONS.md)) | Carried from existing reference index |
 
 The source pages are reading/viewing targets, not copied UI assets. No signed-in vendor walkthrough, pixel-level comparison or license permission for external screenshots was established.
 

@@ -2,7 +2,9 @@
 
 [Reference index](../README.md) · [Quality review](../visual-quality.md) · [Canonical PRD](../../../docs/PRD.md) · [Screen inventory](../../../docs/spec/04-screen-inventory.md)
 
-**FR-03 · A2 / UI-04; B / D expansion · AC-03, AC-04, AC-14, AC-17** | Candidate research, not approved UI or new requirements. Review date: 2026-12-15.
+**FR-03 · A2 / UI-04; B / D expansion · AC-03, AC-04, AC-14, AC-17** | Candidate research, not approved UI or new requirements. Reviewed 2026-12-15; updated 2026-12-19 ([DEC-018](../../../DECISIONS.md), [DEC-019](../../../DECISIONS.md), [DEC-022](../../../DECISIONS.md)).
+
+> **Owner decision alignment (2026-12-19 — [DEC-018](../../../DECISIONS.md), [DEC-019](../../../DECISIONS.md), [DEC-022](../../../DECISIONS.md)):** `Basecamp` contextual project home + `Linear` white-canvas chronology (`#FFFFFF` + `#4F46E5`) are primary layout drivers, while `Slack` threads and Activity remain secondary feature-scope references only (no full chat replacement). `Handover` retains sending team/owner custody until receiver `Acknowledge` (`Request Changes` keeps sender custody), triggering an automated `24h` `Asia/Jakarta` WIB escalation to leadership Inbox if unacknowledged; once-daily WIB auto-populated check-ins summarize linked tasks/evidence/blockers with zero duplicate manual reporting; rendered UI verification executes directly on real React/Vite shells (`TASK-011` static HTML retired).
 
 ## Design job
 
@@ -12,10 +14,10 @@ Coordinate project work asynchronously with traceable decisions, evidence and ha
 
 | Official source | Pattern to study | Provenance |
 |---|---|---|
-| [Basecamp features](https://basecamp.com/features) | Project communication and check-ins | Carried from existing reference index |
-| [Linear project updates](https://linear.app/docs/initiative-and-project-updates) | Structured health and update context | Carried from existing reference index |
-| [Slack threads](https://slack.com/help/articles/115000769927-Use-threads-to-organize-discussions) | Thread-specific context and notification preferences | Source text reviewed this pass |
-| [Slack Activity](https://slack.com/help/articles/19693583638803-Get-your-work-done-from-the-Activity-view) | Dense/detailed inbox and filters | Source text reviewed this pass |
+| [Basecamp features](https://basecamp.com/features) | Primary contextual project home, handover cards, and auto-populated check-ins ([DEC-019](../../../DECISIONS.md), [DEC-022](../../../DECISIONS.md)) | Carried from existing reference index |
+| [Linear project updates](https://linear.app/docs/initiative-and-project-updates) | Primary white-canvas structured health and update chronology ([DEC-019](../../../DECISIONS.md), [DEC-022](../../../DECISIONS.md)) | Carried from existing reference index |
+| [Slack threads](https://slack.com/help/articles/115000769927-Use-threads-to-organize-discussions) | Secondary feature-scope reference only (thread-specific context and notification preferences; [DEC-019](../../../DECISIONS.md)) | Source text reviewed this pass |
+| [Slack Activity](https://slack.com/help/articles/19693583638803-Get-your-work-done-from-the-Activity-view) | Secondary feature-scope reference only (dense/detailed inbox and filters; [DEC-019](../../../DECISIONS.md)) | Source text reviewed this pass |
 
 The source pages are reading/viewing targets, not copied UI assets. No signed-in vendor walkthrough, pixel-level comparison or license permission for external screenshots was established.
 

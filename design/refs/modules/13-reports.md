@@ -13,7 +13,9 @@ Compare periods and discover the source of each metric without manually duplicat
 | Official source | Pattern to study | Provenance |
 |---|---|---|
 | [monday portfolio](https://support.monday.com/hc/en-us/articles/13337066797202-The-portfolio-solution) | Portfolio scope, status and milestones | Carried from existing reference index |
-| [Stripe balance summary](https://docs.stripe.com/reports/balance) | Period selection, reconciled totals and itemized breakdown; not DotTeam accounting rules | Source text reviewed this pass |
+| [Mercury Accounting](https://mercury.com/accounting-integrations) | **Accepted Batch 07 financial cash-ledger report benchmark ([DEC-025](../../../DECISIONS.md)):** `IDR`-primary `Net Cash Movement` (`net_cash_idr`) and tabular drill-down ledger (never labeled `Profit` or total revenue) | Accepted 2026-12-19 (Cluster C Dotflow decision) |
+| [Ramp Budgets](https://ramp.com/budgets) | **Accepted Batch 07 budget-utilization report benchmark ([DEC-025](../../../DECISIONS.md)):** `Total Budget` vs `Actuals` vs `Committed`, monthly `Jan`–`Dec` comparison bars, and Division/Project/Category `Remaining` vs orange `Overage` utilization rows | Accepted 2026-12-19 (Cluster C Dotflow decision) |
+| [Stripe balance summary](https://docs.stripe.com/reports/balance) | Historical source-text reading only; **not adopted as a visual benchmark** ([DEC-019](../../../DECISIONS.md); permanently replaced by `Mercury Accounting` + `Ramp Budget` per [DEC-025](../../../DECISIONS.md)) | Source text reviewed 2026-12-15; rejected 2026-12-19 |
 | [Teamwork profitability](https://support.teamwork.com/projects/reports/profitability-report) | Project cost and revenue reporting | Carried from existing reference index |
 | [Statusbrew report structure](https://statusbrew.com/help/articles/understanding-reports) | Reporting period, source and widgets | Source text reviewed this pass |
 | [Statusbrew shared reports](https://statusbrew.com/help/articles/shared-links-for-reports) | Read-only shared reports and expiry; live-data policy is not adopted | Source text reviewed this pass |
@@ -30,11 +32,11 @@ The source pages are reading/viewing targets, not copied UI assets. No signed-in
 
 ## Interaction and visual states
 
-**Primary journey:** Select period, open a source metric, verify same records and export filtered result. Client report uses approved snapshot version, not internal live report.
+**Primary journey:** Select period, open a source metric, verify same records and export filtered result. Financial reports strictly separate `Net Cash Movement` (`net_cash_idr`), `Budget Utilization` (`Total Budget` vs `Actual Paid + Committed Unpaid` / orange `Overage`), and `Estimated Project Gross Margin` (`Approved Contract Value IDR - Direct Paid & Committed Costs`, keeping shared overhead/SaaS at company/division scope), while denying `Staff` (`403 FORBIDDEN`) on financial reports and scoping `Director`/`CTO` to assigned divisions/projects ([DEC-025](../../../DECISIONS.md)). Client report uses approved snapshot version, not internal live report.
 
-**Required state studies:** Partial report, unknown actual, stale data, empty period, restricted metric, export failure.
+**Required state studies:** Partial report, unknown actual, stale data, empty period, restricted metric (`Staff` `403 FORBIDDEN` on financial reports), `Budget` `Overage` highlight without mixing unpaid `Committed` into `Net Cash Movement`, export failure.
 
-**Reject:** Random independent numbers, unlabeled axes, charts for decoration, leaking restricted totals, external link showing live private data.
+**Reject:** Random independent numbers, unlabeled axes, charts for decoration, equating `Net Cash Movement` with `Profit`, mixing unpaid `Committed` commitments into cash balances, leaking restricted totals to `Staff` or `UI-09`, external link showing live private data.
 
 ## Review handoff
 

@@ -39,7 +39,7 @@ AI policy (`~/.config/ai/CORE.md`). Repository content is English.
 | Durable implementation history | [`BUILD-LOG.md`](BUILD-LOG.md) |
 | Execution evidence | `.delivery/` (written only by `delivery-ledger`) |
 | Review records and research | `docs/research/` |
-| Runtime, screenshot and restore evidence | `docs/evidence/` (created on first executed artifact in `TASK-011` / `TASK-019`) |
+| Runtime, screenshot and restore evidence | `docs/evidence/` (created on first executed artifact in `TASK-019`) |
 | Finished task contracts, old status | `docs/archive/` |
 
 Rules:
@@ -70,7 +70,7 @@ Present today (pre-development):
 
 | Path | Owner / content |
 |---|---|
-| `docs/` | Canonical PRD (`docs/PRD.md`), spec pack (`docs/spec/01`–`12`), research (`docs/research/`) and archived task contracts (`docs/archive/`); `docs/evidence/` (`TASK-011` / `TASK-019`) and `docs/adr/` (`TASK-012`) are created on their first real artifact |
+| `docs/` | Canonical PRD (`docs/PRD.md`), spec pack (`docs/spec/01`–`12`), research (`docs/research/`) and archived task contracts (`docs/archive/`); `docs/evidence/` (`TASK-019`) and `docs/adr/` (`TASK-012`) are created on their first real artifact |
 | `design/refs/` | Candidate visual reference library, A1a review record and contrast checker; `design/compare/` is ignored output |
 | `scripts/` | Repository helper scripts (`check-md-links.py`, later smoke/restore scripts; no secrets) |
 
@@ -81,7 +81,7 @@ Planned workspace layout ([DEC-010](DECISIONS.md), created on demand from `TASK-
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | Thin root workspace orchestration manifests (`apps/*`, `packages/*`) created in `TASK-019`; no Vite, Vitest, Wrangler, TypeScript, ESLint or HTML configs at repository root |
 | `apps/web/` | Encapsulated web + Worker package (`package.json`, `wrangler.jsonc`, `worker-configuration.d.ts`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `tsconfig*.json`, `index.html`, `.dev.vars.example` created in `TASK-019`; `drizzle.config.ts` in `TASK-005`) |
 | `apps/web/src/app/` | React routes and responsive shells (Vite, not Next.js; created in `TASK-019`) |
-| `apps/web/src/components/ui/` | Shared shadcn/ui-based components and tokens (created in Batch 01) |
+| `apps/web/src/components/ui/` | Shared shadcn/ui-based components (`apps/web/components.json` pinned to `base: "radix"` per [DEC-029](DECISIONS.md)), selective `volum-admin` primitives, and A1a tokens (created in Batch 01; `design/admin-contract.json` holds the `volum-default.json` geometry contract measured locally via `admin-geometry.mjs` at `390, 1366, 1536` px) |
 | `apps/web/src/db/` | Drizzle D1 schema and query adapters (created in `TASK-005`) |
 | `apps/web/src/lib/` | Domain and application services, integrations (created in `TASK-003`) |
 | `apps/web/worker/` | Cloudflare Worker entry (`apps/web/worker/index.ts`), Hono routing, Worker-first routes (created in `TASK-019`) |
@@ -171,7 +171,7 @@ Pre-development deterministic checks run today (`scripts/check-md-links.py --sel
 | Static | `pnpm run typecheck && pnpm run lint` | None |
 | Unit | `pnpm test --project unit` | Node Vitest; pure domain rules (progress, transitions, money, permissions) |
 | Integration | `pnpm test --project integration` | Vitest in `workerd` via `@cloudflare/vitest-plugin` with config-defined test bindings and local D1/R2 (real SQLite semantics; no `.dev.vars`) |
-| Browser | Playwright / `agent-browser` on critical journeys (`docs/spec/12`, planned for feature batches; `TASK-019` covers placeholder shell render) | Local Worker + synthetic fixture |
+| Browser | Playwright / `agent-browser` + `admin-geometry.mjs` (`volum-default.json` geometry contract at `390, 1366, 1536` px per [DEC-029](DECISIONS.md)) on critical journeys (`docs/spec/12`, planned for feature batches; `TASK-019` covers placeholder shell render) | Local Worker + synthetic fixture |
 
 ## Working rules
 
@@ -188,12 +188,8 @@ Pre-development deterministic checks run today (`scripts/check-md-links.py --sel
   family is preferred when available but not required; self-review never counts.
 - The repository is public: synthetic fixtures only. No real staff, client or
   financial data, account IDs, domains, tokens or `.env`/`.dev.vars` content.
-- Approval gates: `wrangler deploy`, provisioning Cloudflare resources, DNS,
-  paid features, remote D1 writes, repository visibility changes and
-  commit/push require an explicit owner request. Local `apps/web/wrangler.jsonc` with
-  synthetic identifiers is allowed in the public repository; account IDs, real
-  domains and remote bindings wait for the DEC-006 PRIVATE repository switch
-  before Batch 00b.
+- Local foundation standards ([DEC-029](DECISIONS.md), aligned with `~/dotfiles` `25a9c2e`): selectively adopt `volum-admin` (`~/Projects/volum-admin`) UI primitives and the `volum-default.json` geometry contract (`design/admin-contract.json` measured locally via `admin-geometry.mjs` at `390, 1366, 1536` px, `THIRD-PARTY-NOTICES.md` attribution when copying template primitives; strictly exclude `@clerk/react`, `src/stores/auth-store.ts`, `_authenticated` client-only demo guards, demo routes/fixtures, and dark theme/default palette); pin `apps/web/components.json` to single headless primitive library `base: "radix"` (never mix `@radix-ui/react-*` and `@base-ui/react`); use functional `lucide-react` icons only (zero `Sparkles` / `Stars` / `lucide-sparkles` / magic-wand glyphs anywhere, including `FR-15` AI draft queues); parse Rupiah (`amount_idr`) strings solely via strict `parseRupiah()` (`/^(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)$/` + safe integer bounds, strictly forbidding `z.coerce.number().int()` and JS `Number()` coercion); route security-sensitive `Better Auth` flows (`sign-in`, `password reset`, `invite accept`) through the Worker `/api/auth/*` HTTP handler (`auth.handler(request)`) with `BETTER_AUTH_URL` matching the serving origin (never direct `auth.api.*` calls bypassing rate-limit/origin middleware); format all SQLite/D1 UTC text timestamps and range predicates uniformly via `strftime('%Y-%m-%dT%H:%M:%SZ', ...)` (never space-delimited `datetime('now', ...)`); and restore worktree mutation probes strictly from a pre-probe byte backup (`cp` + hash check), never `git checkout -- <file>`.
+- Approval gates & 100% local-first development ([DEC-030](DECISIONS.md)): development runs **100% locally** from `Batch 00a` (`TASK-019`, `TASK-002`..`009`, `TASK-012` local `ADR-0001`) straight through `Batches 01–08` on local Vite + local `workerd` D1/R2 with zero Cloudflare login, zero remote bindings, and zero `wrangler deploy`. `wrangler deploy`, provisioning Cloudflare resources (`--location apac` for D1/R2, optional `locationHint: "apac-se"` DO, hosted `observability` logs+traces export), Billing confirmation ([DEC-012](DECISIONS.md)), DNS, paid features, remote D1 writes, `PUBLIC → PRIVATE` repository visibility switch ([DEC-006](DECISIONS.md)), `TASK-013`–`015`, `Batch 09` production gates, and commit/push all require an explicit owner request and wait for the **Final Post-Development Deployment Phase** ([DEC-030](DECISIONS.md)). Local `apps/web/wrangler.jsonc` with synthetic identifiers is allowed in the public repository during local development.
 - The separate `dottask` project is permanently independent ([DEC-005](DECISIONS.md));
   do not migrate, reuse or connect `dottask` data.
 

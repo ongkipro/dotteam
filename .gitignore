@@ -13,6 +13,7 @@ coverage/
 
 # OS & local agent/runtime artifacts
 .DS_Store
+.agents/
 .pi/
 .wrangler/
 
