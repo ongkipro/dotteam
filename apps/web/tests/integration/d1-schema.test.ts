@@ -12,7 +12,6 @@ import { createDb } from "../../src/db/client";
 import { member, project, team } from "../../src/db/schema";
 import { utcIsoShiftedFromNowSql } from "../../src/db/utc-timestamp";
 import { resetDomainTables } from "../helpers/db-domain-reset";
-import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
 
 // TASK-005/006 mutation ledger tables (0000, actor FK moved to `user` by 0004).
 const MUTATION_LEDGER_TABLES = ["audit_event", "mutation_receipt", "outbox_event"];
@@ -36,16 +35,12 @@ const FILE_TABLES = ["file_object", "file_revision", "upload_reservation"];
 // TASK-033 domain schema v1 from 0004_domain_schema_v1.sql.
 const DOMAIN_TABLES = ["project", "project_team", "team", "team_membership"];
 
-// TASK-054 daily-execution tables from 0005_domain_schema_v2.sql.
-const EXECUTION_TABLES = [...EXECUTION_TABLES_CHILD_FIRST];
-
 const ALL_TABLES = [
   ...MUTATION_LEDGER_TABLES,
   ...AUTH_TABLES,
   ...INVITATION_TABLES,
   ...FILE_TABLES,
   ...DOMAIN_TABLES,
-  ...EXECUTION_TABLES,
 ].sort();
 
 const UTC_ISO_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -126,7 +121,7 @@ async function countRows(table: string): Promise<number> {
 }
 
 describe("D1 schema migrations", () => {
-  it("applies the drizzle migrations and creates the ledger, identity, file, domain and execution tables", async () => {
+  it("applies the drizzle migrations and creates the ledger, identity, file and domain tables", async () => {
     const { results } = await env.DB.prepare(
       "SELECT name FROM d1_migrations ORDER BY id",
     ).all<{ name: string }>();
@@ -136,7 +131,6 @@ describe("D1 schema migrations", () => {
       "0002_invitation_lifecycle.sql",
       "0003_files_lifecycle.sql",
       "0004_domain_schema_v1.sql",
-      "0005_domain_schema_v2.sql",
     ]);
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
@@ -152,7 +146,6 @@ describe("D1 schema migrations", () => {
   it("re-applies cleanly from scratch after dropping every table", async () => {
     await env.DB.batch(
       [
-        ...EXECUTION_TABLES_CHILD_FIRST,
         "project_team",
         "team_membership",
         "project",
