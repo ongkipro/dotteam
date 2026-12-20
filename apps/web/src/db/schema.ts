@@ -16,11 +16,12 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // limit, TASK-007) live in ./auth-schema; the invitation lifecycle (TASK-008)
 // lives in ./invitation-schema; the private R2 upload lifecycle tables
 // (TASK-009) live in ./files-schema; teams and projects (TASK-033) live in
-// ./domain-schema.
+// ./domain-schema; daily execution (TASK-054) lives in ./execution-schema.
 export * from "./auth-schema";
 export * from "./invitation-schema";
 export * from "./files-schema";
 export * from "./domain-schema";
+export * from "./execution-schema";
 
 export const mutationReceipt = sqliteTable(
   "mutation_receipt",

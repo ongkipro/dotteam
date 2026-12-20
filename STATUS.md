@@ -83,6 +83,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `7ae0c59`: `e2e-all` 107/107, `ui-gate-all` 192/192, `project-check`,
   `codemap-check`, `md-links`, `ci-local`, `ledger-verify`; visual verdict 3
   `ACCEPT` 52/52 (`cc/claude-fable-5-2` `high`, `DEC-031` (4) tertiary).
-- 2026-12-20 TASK-054 (`RUN-20261220T161511Z-fabb97dd`, R3): migration `0005`
+- 2026-12-20 TASK-054 (`RUN-20261220T163626Z-ff33a2ca`, R3; first run closed `FAIL` on a premature commit): migration `0005`
   with the 13 daily-execution tables; execution-schema 87/87; R3 review
   `cc/claude-fable-5-2` `high` `APPROVE` (5 Low, 6 Info carried).
