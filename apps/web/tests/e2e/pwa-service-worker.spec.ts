@@ -280,12 +280,17 @@ test("an offline navigation shows the offline page, never a stored app page; Ret
       background: getComputedStyle(document.body).backgroundColor,
       overflowX: document.documentElement.scrollWidth - window.innerWidth,
       retryHeight: document.querySelector(".offline-retry")!.getBoundingClientRect().height,
+      // The Retry outline is a control: the A1a control boundary, not the hairline (docs/spec/03).
+      retryBorder: ["Top", "Right", "Bottom", "Left"].map(
+        (side) => getComputedStyle(document.querySelector(".offline-retry")!)[`border${side}Color` as "borderTopColor"],
+      ),
       wordmarkLoaded: (document.querySelector(".offline-wordmark") as HTMLImageElement).naturalWidth > 0,
     }));
     expect(layout.background).toBe("rgb(255, 255, 255)");
     expect(layout.overflowX).toBe(0);
     expect(layout.wordmarkLoaded).toBe(true);
     expect(layout.retryHeight).toBe(viewport.width < 768 ? 44 : 36);
+    expect(layout.retryBorder).toEqual(Array(4).fill("rgb(124, 140, 163)"));
     await saveUiGateSnapshot(page, PWA_GATE_GROUP, "offline");
     await page.screenshot({ path: testInfo.outputPath(`offline-${viewport.width}.png`), fullPage: true });
   }

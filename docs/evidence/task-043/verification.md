@@ -113,3 +113,19 @@ R3 review 1 fix pass (same backup and hash rule; every restore `hash-ok`):
 | f4 | Only `headers.delete("Content-Encoding")` removed | Not caught by `e2e:pwa`: the local server does not compress, and Playwright does not route the followed redirect, so no test can serve an encoded `/offline`. Caught only by the `routing.test.ts` source check |
 | f5 | Old guard put back on the overlay step (`button[aria-haspopup='menu']`) | Not caught: the CSP test passes and the account menu is never opened. This is the silent skip the review found |
 | f6 | Unconditional step, account menu trigger missing | Killed: `toHaveAttribute` finds no element |
+
+## Reopen 2026-12-20 — offline Retry control boundary (`RUN-20261220T141922Z-1a38c0f6`)
+
+The second `TASK-048` visual verdict (`antigravity/gemini-4-neon`, `high`) rejected
+`pwa/offline-390` and `pwa/offline-1536`: the Retry outline used the decorative
+`#E2E8F0` hairline instead of the `#7C8CA3` control boundary (`docs/spec/03`).
+`public/offline.css` now uses `#7C8CA3`, `public/sw.js` `PRECACHE_REVISION` moved to
+`37f60fd8e8fe5035` (the revision test demanded it after the CSS change), and the
+offline navigation test asserts the computed border colour on all four sides at
+390, 1366 and 1536 px. `offline-390.png`, `offline-1366.png` and `offline-1536.png`
+were re-captured from that test.
+
+| Probe | Mutation | Result |
+|---|---|---|
+| r1 | Retry border back to `#E2E8F0` (run with `-g "offline navigation"` so the revision test does not fail first) | Killed: `retryBorder` expected four `rgb(124, 140, 163)` (restored, hash ok) |
+| r2 | CSS changed without a new `PRECACHE_REVISION` | Killed: revision test (`set PRECACHE_REVISION … "37f60fd8e8fe5035"`) |

@@ -3,18 +3,18 @@
 Updated: 2026-12-20
 Status: Active
 State: READY
-Review-Risk: R2
-Independent-Review: NOT_REQUIRED
-Primary-Worker: acp-worker-task053
-Independent-Reviewer: gemini-4-neon-r3-reviewer
+Review-Risk: R3
+Independent-Review: PASS
+Primary-Worker: p1-9router-claude-opus-5-5
+Independent-Reviewer: pi-reviewer-37957700
 Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 01 closing: the second `TASK-048` visual verdict accepted the `TASK-053`
-fixes but rejected the offline page's Retry border (hairline instead of the
-control boundary). Next action: reopened `TASK-043` run for `public/offline.css`,
-then `TASK-048` again on the new final commit.
+Batch 01 closing: reopened `TASK-043` (offline Retry control boundary) finished
+`PASS` after its R3 review and is committed locally. Next action: `TASK-048`
+third attempt on the new final commit (pre-pass, fresh screenshots, new
+cross-family visual verdict), then archive Batch 01 and queue Batch 02 tranche A.
 
 ## Next
 
@@ -75,13 +75,12 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-045 (`RUN-20261220T092745Z-305109ad`, R2 contract, effective
-  R3; review `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` fixed in-run,
-  delta `APPROVE`): `workspace-overview` e2e and UI gate, session UI gate, full
-  Playwright, `project-check`.
 - 2026-12-20 TASK-047 (`RUN-20261220T110359Z-39744219`, R3, `PASS`; review
   `antigravity/gemini-4-neon` `high` `APPROVE`): `member-admin` e2e and UI gate,
   `session` e2e, full Playwright, `project-check`.
 - 2026-12-20 TASK-053 (`RUN-20261220T123930Z-aeeca662`, R2): `ui-primitives-e2e`,
   `e2e-all` 107/107 (after a paging fix in the new spec), `ui-gate-all` 192/192,
   `project-check`; probes 3/3 caught.
+- 2026-12-20 TASK-043 reopen (`RUN-20261220T141922Z-1a38c0f6`, R3; review
+  `antigravity/gemini-4-neon` `high`): `routing-tests`, `pwa-e2e`, `pwa-ui-gate`,
+  `codemap-check`, `project-check`; probes 2/2 caught.

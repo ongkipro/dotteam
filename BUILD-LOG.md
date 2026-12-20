@@ -628,3 +628,15 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `TASK-043` is reopened (new run, same contract) for the boundary fix, the
   `PRECACHE_REVISION` bump its spec enforces and an assertion on the computed
   border. `TASK-048` re-runs on the next final commit.
+
+## 2026-12-20 — TASK-043 reopened: offline Retry control boundary
+
+- `p1` run `RUN-20261220T141922Z-1a38c0f6` (R3, same contract): `public/offline.css`
+  Retry border `#E2E8F0` → `#7C8CA3`; `public/sw.js` `PRECACHE_REVISION`
+  `37f60fd8e8fe5035` (demanded by the revision test, so installed clients re-precache);
+  the offline navigation test asserts the computed border on all four sides at 390,
+  1366 and 1536 px; offline PNGs re-captured. Probes 2/2 caught (`p1`), reviewer
+  probe 1 caught, all restored by hash.
+- Review `antigravity/gemini-4-neon` `high` `APPROVE`; Info carried: no explicit
+  `:active` style on `.offline-retry` (`docs/spec/03` pressed = muted), border
+  style/width not asserted separately.
