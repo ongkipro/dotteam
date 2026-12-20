@@ -76,8 +76,9 @@ const AUTH_ROUTES = [
   { path: "/reset-password", routeId: "/reset-password", heading: "Recovery link not valid" },
 ] as const;
 
-// Private paths behind the `/app` session boundary (TASK-037). Every one but
-// More is still a placeholder; More holds Sign out since the shell (TASK-038).
+// Private paths behind the `/app` session boundary (TASK-037). More holds Sign
+// out since the shell (TASK-038); `hasScreen` marks paths whose screen landed
+// (their own specs cover the content); the rest are still placeholders.
 const APP_ROUTES = [
   { path: "/app", routeId: "/app/" },
   { path: "/app/work", routeId: "/app/work" },
@@ -86,7 +87,7 @@ const APP_ROUTES = [
   { path: "/app/projects", routeId: "/app/projects/" },
   { path: "/app/projects/synthetic-project-1", routeId: "/app/projects/$projectId" },
   { path: "/app/settings/members", routeId: "/app/settings/members" },
-  { path: "/app/settings/teams", routeId: "/app/settings/teams" },
+  { path: "/app/settings/teams", routeId: "/app/settings/teams", hasScreen: true },
 ] as const;
 
 test("each declared Batch 01 path mounts its own route", async ({ page }, testInfo) => {
@@ -110,7 +111,7 @@ test("each declared Batch 01 path mounts its own route", async ({ page }, testIn
     await expect(placeholder, route.path).toHaveAttribute("data-route-id", route.routeId);
     if ("holdsSignOut" in route) {
       await expect(placeholder.getByRole("button", { name: "Sign out" }), route.path).toBeVisible();
-    } else {
+    } else if (!("hasScreen" in route)) {
       await expect(placeholder, route.path).toHaveText("Not available yet");
     }
     await expect(page, route.path).toHaveTitle("DotTeam");

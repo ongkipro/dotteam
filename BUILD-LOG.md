@@ -442,3 +442,30 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   route Allowed Paths corrected to the flat TanStack files already on disk
   (`routes/app.projects.index.tsx`, `app.projects.$projectId.tsx`,
   `app.settings.teams.tsx`, `app.settings.members.tsx`, `app.index.tsx`).
+
+## 2026-12-20 — TASK-052 Teams settings screen (Batch 01 Wave 1.6)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-052`, parallel with
+  `TASK-046`/`044`); integrated by `p1` through `RUN-20261220T065238Z-4aee211f`
+  (R2, boundary `PASS`). The first run `RUN-20261220T065217Z-70e94483` was
+  started with `UI-01` instead of the contract's `AC-01` and closed `FAIL`
+  before any check (bookkeeping; `p1` now copies the requirement from the
+  contract line).
+- Owner-only `/app/settings/teams`: team table with a non-modal row actions
+  menu, create/rename/add/remove dialogs (one `Idempotency-Key` per open
+  dialog, `expectedVersion`, 409 reload showing what changed, owner-eligibility
+  refusal inline, removal confirmed in the same dialog), project queries
+  invalidated after every team command; non-owners get the neutral not-found
+  with no team request. `features/settings-nav/` Members | Teams links for
+  `TASK-047`.
+- Lane 2 (worker, Dotflow): tabs as route links, row actions in a menu (three
+  buttons do not fit at 390 px), confirmation inside the dialog (no stacked
+  modals), conflict recovery in place.
+- `p1` ruling for the wave: `app-boot.spec.ts` is patched only on `main` during
+  each integration (parallel workers would conflict); it gains a `hasScreen`
+  flag that keeps the `data-route-id` check. The `TASK-043` carry closes: with
+  `'unsafe-inline'` removed, the modal dialog scroll lock and Radix Select each
+  inject one inline `<style>` (measured); `ARCHITECTURE.md` updated.
+- Carried: the e2e run leaves `Synthetic Team <id>` rows for later suites in
+  the same run; the header still reads "Settings" above a Director's
+  not-found (`TASK-038` path title).
