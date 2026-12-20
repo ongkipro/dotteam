@@ -162,3 +162,9 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   mobile tab bar can cover a focused element near the bottom; unused
   `src/app/not-available-yet.tsx`; tooltip `animate-in` classes are inert without
   `tw-animate-css` (no new dependency in Batch 02).
+
+## 2026-12-20 — Wave 2.0 end gate (Batch 02)
+
+- On `de5e5a6` (`TASK-054`, `TASK-056`, `TASK-055`): `project-check --full`
+  VERIFIED 4/4, `codemap` 380/380, ledger VERIFIED, unwrapped `ci-local` PASS,
+  full Playwright 112/112, full UI gate 200 snapshots, 0 FAIL.
