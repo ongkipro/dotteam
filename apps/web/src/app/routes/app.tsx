@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   createFileRoute,
   Outlet,
@@ -7,42 +6,32 @@ import {
 } from "@tanstack/react-router";
 import { DataState } from "@/components/data-state/data-state";
 import { AccessRemoved } from "../features/session/access-removed";
-import {
-  AccessRemovedError,
-  meQueryOptions,
-  requireSession,
-} from "../features/session/session-query";
-import { SignOutButton } from "../features/session/sign-out-button";
+import { AccessRemovedError, requireSession } from "../features/session/session-query";
+import { AppShell } from "../features/shell/app-shell";
+import { ShellNotFound } from "../features/shell/shell-pages";
+import { useShellMe } from "../features/shell/use-shell-me";
 
 /**
  * `/app` layout: the session boundary (TASK-037). Every private route renders
  * only after `/api/v1/me` confirms an active member; `401` goes to
- * `/sign-in?next=`, `403` to the neutral access-removed screen.
+ * `/sign-in?next=`, `403` to the neutral access-removed screen. An unknown
+ * `/app/*` path passes the same boundary, then shows a neutral not-found
+ * state inside the shell (TASK-038).
  */
 export const Route = createFileRoute("/app")({
   beforeLoad: ({ context, location }) => requireSession(context.queryClient, location.href),
   component: AppLayout,
   errorComponent: AppBoundaryError,
+  notFoundComponent: ShellNotFound,
 });
 
-/**
- * Minimal signed-in bar (64 px, the `volum-default` header height) until the
- * shell (TASK-038) replaces it and moves sign-out into its user menu.
- */
+/** The responsive shell (TASK-038) around every private page. */
 function AppLayout() {
-  const { data: me } = useQuery(meQueryOptions);
+  const me = useShellMe();
   return (
-    <>
-      <header className="flex h-16 items-center justify-end gap-3 border-b border-border bg-background px-4">
-        {me ? (
-          <p className="min-w-0 truncate text-sm text-text-secondary">
-            Signed in as <span className="font-medium text-foreground">{me.user.name}</span>
-          </p>
-        ) : null}
-        <SignOutButton />
-      </header>
+    <AppShell me={me}>
       <Outlet />
-    </>
+    </AppShell>
   );
 }
 

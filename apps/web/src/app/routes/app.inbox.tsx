@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { NotAvailableYet } from "../not-available-yet";
+import { ShellNotAvailableYet } from "../features/shell/shell-pages";
 
 export const Route = createFileRoute("/app/inbox")({
-  component: NotAvailableYet,
+  component: ShellNotAvailableYet,
 });

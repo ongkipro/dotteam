@@ -342,3 +342,28 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Accepted: reassigning to the current owner bumps the version only; the
   workerd test log carries ~33 pre-existing "FOREIGN KEY constraint failed"
   lines from older suites (exit 0) — clean up before `TASK-048`.
+
+## 2026-12-20 — TASK-038 responsive app shell (Batch 01 Wave 1.4)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-038`); integrated by `p1`
+  through `RUN-20261220T033132Z-2f4e59bf` (R3: the pre-approved extension edits
+  `session-boundary.spec.ts`).
+- Shell around every `/app` page: role allow-list navigation registry (Settings
+  for `owner` only, unknown role nothing, disabled modules omitted), 256/48 px
+  collapsible sidebar ≥ 1024 px, 48 px rail 768–1023 px, five ≥ 44 px bottom
+  tabs < 768 px, 64 px header, skip link, account popover around the unchanged
+  `SignOutButton`, neutral not-found behind the session boundary.
+- `p1` rulings: (Lane 1) geometry follows `design/admin-contract.json`
+  (`DEC-029`); `docs/spec/03` shell table reconciled in this change (old
+  240/216 px sidebar, 64 px rail, 56 px header superseded). (Lane 2, Dotflow)
+  More current on `/app/settings/*`, 32 px rail icons, plain-text header title.
+- Review 1 `REQUEST_CHANGES`: the shell renders "signed in as" lowercase, so
+  the case-sensitive private-text watcher in `session-boundary.spec.ts` was
+  vacuously false. Fix pass watches the persona name case-insensitively with a
+  positive control, adds collapsed-sidebar and 768 px rail account-menu tests;
+  probe (delete `queryClient.clear()`) caught by worker and reviewer.
+  Re-review `APPROVE`.
+- Carried: indigo `bg-primary` tooltip in the `TASK-049` primitive, focus-ring
+  offset and `scroll-padding-top` for the sticky header (next task touching
+  `components/ui/` or `styles/index.css`); `docs/evidence/task-038/verification.md`
+  still counts 7 shell tests (now 8) — refresh in the Batch 01 evidence pass.

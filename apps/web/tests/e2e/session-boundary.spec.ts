@@ -38,18 +38,29 @@ async function returnToTab(page: Page): Promise<void> {
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 }
 
-/** From now on, records whether any rendered text of the page contains `text`. */
+type TextWatch = { seen: boolean; observer?: MutationObserver };
+
+/**
+ * Records whether the page's rendered text contains `text` (case-insensitive)
+ * now or after any later DOM change. Replaces an earlier watch of this page.
+ */
 async function watchForText(page: Page, text: string): Promise<() => Promise<boolean>> {
   await page.evaluate((needle) => {
-    const flag = { seen: false };
-    (window as unknown as { __privateTextSeen: typeof flag }).__privateTextSeen = flag;
-    new MutationObserver(() => {
-      if (document.body.innerText.includes(needle)) flag.seen = true;
-    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+    const target = window as unknown as { __privateTextSeen?: TextWatch };
+    target.__privateTextSeen?.observer?.disconnect();
+    const lowered = needle.toLowerCase();
+    const watch: TextWatch = { seen: false };
+    const check = () => {
+      if (document.body.innerText.toLowerCase().includes(lowered)) watch.seen = true;
+    };
+    check();
+    watch.observer = new MutationObserver(check);
+    watch.observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    target.__privateTextSeen = watch;
   }, text);
   return () =>
     page.evaluate(
-      () => (window as unknown as { __privateTextSeen: { seen: boolean } }).__privateTextSeen.seen,
+      () => (window as unknown as { __privateTextSeen: TextWatch }).__privateTextSeen.seen,
     );
 }
 
@@ -130,17 +141,24 @@ test("sign-out ends the session and leaves no cached /api/v1/me data", async ({ 
   const signedInAs = `Signed in as ${OWNER_PERSONA.name}`;
   await expect(page.getByText(signedInAs)).toBeVisible();
   await snapshotAtGateWidths(page, testInfo, "app-signed-in");
+  // Positive control: the watch below sees the member's name the mounted
+  // shell renders (account menu), so its `false` after sign-out means something.
+  const sawNameWhileSignedIn = await watchForText(page, OWNER_PERSONA.name);
+  expect(await sawNameWhileSignedIn()).toBe(true);
 
   const meStatuses: number[] = [];
   page.on("response", (response) => {
     if (new URL(response.url()).pathname === ME_PATH) meStatuses.push(response.status());
   });
   const signOut = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/sign-out");
+  // Sign out sits in the shell's account menu (TASK-038).
+  await page.getByRole("button", { name: /^Account menu/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   expect((await signOut).status()).toBe(200);
   await page.waitForURL(`${E2E_ORIGIN}/sign-in`);
   await expect(authMain(page)).toHaveAttribute("data-auth-state", "idle");
-  const sawPrivateText = await watchForText(page, signedInAs);
+  const sawPrivateText = await watchForText(page, OWNER_PERSONA.name);
+  expect(await sawPrivateText()).toBe(false);
 
   // Back is a same-document navigation into /app: with a cached /api/v1/me
   // answer the boundary would render it without asking the Worker.

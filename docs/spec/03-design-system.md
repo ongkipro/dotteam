@@ -239,13 +239,12 @@ Spacing: 4, 8, 12, 16, 20, 24, 32, 40, 48. Suggested controls: compact 32px, reg
 
 | Shell mode | Layout dimensions / behavior |
 |---|---|
-| Wide desktop (1440+) | 240px sidebar, 56px header, 24–32px main gutter; optional 360–420px detail when remaining content is readable; collapse sidebar to 64px rail |
-| Compact desktop (1024–1439) | 216px or 64px rail; 56px header; 20–24px gutter; contextual detail as overlay if needed |
-| Tablet (768–1023) | 64px labeled/tooltip-accessible rail or modal navigation, 56px header, 16–20px gutter; detail overlay/full page; portrait/landscape adapted by available width |
-| Mobile (<768) | 56px contextual header, 16px gutter (12px at narrow widths if needed), five-tab bottom bar with 56px content plus safe-area inset; full-page detail or sheet; keyboard open must not hide composer/action |
+| Desktop (1024+) | 256px sidebar collapsible to a 48px icon rail (state kept per browser), 64px header, 24–32px main gutter; optional 360–420px detail when remaining content is readable |
+| Tablet (768–1023) | 48px icon rail with tooltip and accessible-name labels, 64px header, 16–20px gutter; detail overlay/full page; portrait/landscape adapted by available width |
+| Mobile (<768) | 64px contextual header, 16px gutter (12px at narrow widths if needed), five-tab bottom bar with ≥ 44×44px targets plus safe-area inset; full-page detail or sheet; keyboard open must not hide composer/action |
 | Client landing | no internal shell; independent header, generous editorial spacing, status and publication time early; wide/narrow layouts follow spec 05 |
 
-These dimensions are not fixed widths on narrow or zoomed screens: use min/max and wrap; when space is insufficient collapse or stack. Desktop and tablet navigation offer workspace, My Work, Inbox, Projects, Updates, Calendar, Teams, Operations, Resources, Reports, Integrations, Settings according to grants and enabled modules. The mobile five destinations stay stable: Home, Work, Projects, Inbox, More; More groups authorized secondary destinations. Selected state, badge count, keyboard focus, collapsed rail accessible name, overlay dismissal and neutral denied route are explicitly reviewed. A parent group is not a permission grant. Scope and role remain unchanged on resize; show current workspace/team/filter in accessible text. Do not hide an urgent action by switching viewport; show count and a route to the same records.
+Shell geometry follows the `volum-default.json` contract in `design/admin-contract.json` adopted by [DEC-029](../../DECISIONS.md) (reconciled in `TASK-038`; the earlier 240/216px sidebar, 64px rail and 56px header values are superseded). These dimensions are not fixed widths on narrow or zoomed screens: use min/max and wrap; when space is insufficient collapse or stack. Desktop and tablet navigation offer workspace, My Work, Inbox, Projects, Updates, Calendar, Teams, Operations, Resources, Reports, Integrations, Settings according to grants and enabled modules. The mobile five destinations stay stable: Home, Work, Projects, Inbox, More; More groups authorized secondary destinations. Selected state, badge count, keyboard focus, collapsed rail accessible name, overlay dismissal and neutral denied route are explicitly reviewed. A parent group is not a permission grant. Scope and role remain unchanged on resize; show current workspace/team/filter in accessible text. Do not hide an urgent action by switching viewport; show count and a route to the same records.
 
 ### Approved UI locale and owner review
 
