@@ -11,10 +11,10 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 01 closing: `TASK-053` (visual-gate fixes) finished `PASS` and is
-committed locally. Next action: re-run `TASK-048` (Batch 01 gate) on the new
-final commit with fresh screenshots and a new cross-family visual verdict, then
-archive Batch 01 and queue Batch 02 tranche A (`TASK-054`–`062`).
+Batch 01 closing: the second `TASK-048` visual verdict accepted the `TASK-053`
+fixes but rejected the offline page's Retry border (hairline instead of the
+control boundary). Next action: reopened `TASK-043` run for `public/offline.css`,
+then `TASK-048` again on the new final commit.
 
 ## Next
 

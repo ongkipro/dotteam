@@ -612,3 +612,19 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `textarea`, `checkbox`, `dropdown-menu` items, `label`, `tabs`, `sidebar` and
   the `select` chevron; shared `member-admin-fixture.ts` `openMemberAction` should
   page like the spec helper.
+
+## 2026-12-20 — TASK-048 second attempt rejected (offline Retry boundary)
+
+- `TASK-048` (`RUN-20261220T134510Z-24c332e2`) on `09bd3c6`: pre-pass `e2e-all`
+  107/107 and `ui-gate-all` 192/192; 52 PNGs re-rendered on the commit. The
+  independent visual verdict (`antigravity/gemini-4-neon` `high`, pinned subagent)
+  accepted the three `TASK-053` fixes but REJECTED `pwa/offline-390` and
+  `pwa/offline-1536`: `public/offline.css` gives the Retry outline control the
+  `#E2E8F0` hairline instead of the `#7C8CA3` control boundary (`docs/spec/03`:
+  decorative dividers are not control boundaries). The static page is outside the
+  React `Button`, so `TASK-053` could not reach it.
+- Per the contract escalation the run closed `FAIL` with no check recorded, the
+  draft gate documents were set aside again (now against `09bd3c6`), and
+  `TASK-043` is reopened (new run, same contract) for the boundary fix, the
+  `PRECACHE_REVISION` bump its spec enforces and an assertion on the computed
+  border. `TASK-048` re-runs on the next final commit.
