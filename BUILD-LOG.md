@@ -423,3 +423,34 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `hsl(var(...))` shadows, width/area edge cases. Fix pass with probes; re-review
   `APPROVE` (accepted residual: a deliberately mislabelled translucent overlay
   passes the light-canvas check).
+
+## 2026-12-20 — TASK-039 project Web API with TASK-036 guard reopen (Batch 01 Wave 1.2)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-039`); integrated by `p1`
+  through `RUN-20261219T234644Z-b5204911` (R3), allowed paths extended to the
+  TASK-036 guard paths (Lane 1, `DEC-031` (10)).
+- `src/lib/projects/{project-read,project-create}.ts`, `worker/projects.ts`,
+  `contracts/projects.ts`, `src/app/api/projects.ts`: create (`draft`, guarded
+  create with `project_team` children, `project.created` outbox), list (keyset
+  `updated_at`/`id`, `q` via `instr(name_normalized, …)`, signed cursor), detail
+  and summary, all under `projectVisibility`; hidden equals absent 404; field
+  allowlist incl. `version`; local search p95 3–5 ms at 1,000 projects (no FTS5).
+- Lane 2: rows carry owner and team display names (needed by `TASK-044`, already
+  visible to members); summary counts every visible `needs_owner` project; UI-02
+  invalid filters fall back to no filter.
+- Guard reopen: `src/db/guarded-root-conditions.ts` (`actor_in_teams`,
+  `eligible_project_owner`; guard-rendered, `json_each(?)` bound) ANDed into the
+  root INSERT; `PRECONDITION_FAILED` after the actor and receipt checks. Closes
+  the pre-check race (suspension or team removal between pre-check and write).
+- R3 review 1 `REQUEST_CHANGES`: sparse `teamIds` passed `every()` and became
+  `[null]`, making `actor_in_teams` true in SQL (Medium); the owner-eligibility
+  pre-check broke same-key replay after the owner was suspended (Medium); stale
+  Accept clause; owner bypass without `status = 'active'`. Fix pass (index loop
+  + `Object.hasOwn`, null-safe SQL, eligibility checked only by the guard,
+  caller-authority 403 checks kept before replay per spec 07); re-review `APPROVE`.
+- Accepted: a creator demoted to Staff after the pre-check is not a root
+  condition (no role-change path yet).
+- Carried notes:
+  - Wave 1.1 wave-end gate on 38f9e30: project-check --full VERIFIED (4/4), delivery-ledger verify READY, codemap current (164), md-links 0 broken, ai-policy-lint exit 0, ci-local PASS (first attempt wrongly wrapped in heavy-run → nested ci-local-docker lock error; re-run unwrapped).
+  - TASK-049 follow-ups for later waves: `design/admin-contract.json` header-height allows only 64 px while spec 03 says 56 px (TASK-038 shell must resolve via Lane 1/2, not edit the contract silently); overlays have no enter/exit animation until `tw-animate-css` lands through a TASK-032 reopen; `DataState` loading/empty/error states are only typechecked until their first real screen (TASK-044 etc.) tests them; ui-gate adds a light-canvas check because `ui-audit` alone passes a dark color-scheme page.
+  - TASK-039 Lane 1 (p1): pre-check race (owner eligibility, Director own teams) closed inside the TASK-039 run by reopening TASK-036 guard paths (allowlisted guard-rendered root conditions `eligible_project_owner`, `actor_in_teams`; typed `PRECONDITION_FAILED`).

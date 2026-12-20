@@ -21,6 +21,15 @@ import {
 } from "./files";
 import { API_HEALTH_PATH, createHealthPayload } from "./health";
 import {
+  API_PROJECT_PATH,
+  API_PROJECT_SUMMARY_PATH,
+  API_PROJECTS_PATH,
+  handleCreateProject,
+  handleGetProject,
+  handleListProjects,
+  handleProjectSummary,
+} from "./projects";
+import {
   PRIVATE_ROUTE_HEADERS,
   STATIC_APP_SECURITY_HEADERS,
   UNLISTED_ROUTE_HEADERS,
@@ -70,6 +79,11 @@ app.get(API_ME_PATH, handleMe);
 app.post(API_FILES_PATH, handleCreateFile);
 app.post(API_FILE_REVISIONS_PATH, handleReplaceFile);
 app.delete(API_FILE_PATH, handleTombstoneFile);
+// Projects (TASK-039): `summary` is registered before `:projectId`.
+app.get(API_PROJECT_SUMMARY_PATH, handleProjectSummary);
+app.get(API_PROJECTS_PATH, handleListProjects);
+app.post(API_PROJECTS_PATH, handleCreateProject);
+app.get(API_PROJECT_PATH, handleGetProject);
 
 app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 

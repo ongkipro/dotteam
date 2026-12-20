@@ -16,6 +16,12 @@ import {
   type GuardedMutationChanges,
   type GuardedResourceTable,
 } from "./guarded-columns";
+import {
+  orderGuardedRootConditions,
+  renderGuardedRootCondition,
+  validateGuardedRootConditions,
+  type GuardedRootCondition,
+} from "./guarded-root-conditions";
 import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 
 // Guarded D1 mutation (TASK-006, TASK-036; docs/spec/06 §State and consistency,
@@ -29,7 +35,10 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 //    `member` row (`member.user_id = actorId`) and no receipt exists yet for
 //    (actor, idempotency key). A create binds the creator column from the
 //    actor id and, when it sets an owner-only flag to 1, requires that active
-//    member row to have `role = 'owner'`.
+//    member row to have `role = 'owner'`. A create may also carry allowlisted
+//    root conditions (`guarded-root-conditions.ts`) ANDed into the same WHERE,
+//    so a fact checked before the batch (an eligible owner, the actor's
+//    teams) is checked again inside the transaction that writes.
 // 2. Child inserts, audit, receipt and outbox are `INSERT … SELECT … FROM
 //    <root> WHERE id = ? AND last_mutation_id = ?`, child deletes carry the
 //    same `EXISTS` gate, so a zero-row root statement (stale version,
@@ -100,6 +109,8 @@ export interface GuardedCreateBatchInput<TTable extends GuardedResourceTable>
   resourceId: string;
   values: GuardedCreateValues<TTable>;
   children?: readonly GuardedChildStatement<TTable>[];
+  /** Extra conditions the root INSERT must satisfy; rendered and bound by the guard. */
+  rootConditions?: readonly GuardedRootCondition[];
   auditPayloadJson: string;
   outboxPayloadJson: string;
 }
@@ -162,6 +173,8 @@ export interface GuardedMutationState {
   actorRole: string | null;
   /** Current `version` per queried resource; `null` when the row does not exist. */
   resourceVersions: (number | null)[];
+  /** Whether each queried root condition holds now, in query order. */
+  rootConditionsHold: boolean[];
   receipt: StoredMutationReceipt | null;
 }
 
@@ -487,6 +500,7 @@ export function buildGuardedMutationBatch(
  * the creator column bound to the actor id (only for an active-member actor,
  * an active `owner` when an owner-only flag is 1, and an unused key), then
  * gated child inserts, audit, receipt and outbox, and the receipt read-back.
+ * Every `rootConditions` entry must also hold, or the root writes nothing.
  */
 export function buildGuardedCreateBatch<TTable extends GuardedResourceTable>(
   d1: D1Database,
@@ -495,7 +509,13 @@ export function buildGuardedCreateBatch<TTable extends GuardedResourceTable>(
   assertIdentity(input);
   assertResource(input.resourceTable, input.resourceId);
   const table: GuardedResourceTable = input.resourceTable;
-  assertFieldErrors(validateGuardedCreate(table, input.values, input.children));
+  assertFieldErrors([
+    ...validateGuardedCreate(table, input.values, input.children),
+    ...validateGuardedRootConditions(table, input.rootConditions),
+  ]);
+  const conditions = orderGuardedRootConditions(input.rootConditions).map((condition) =>
+    renderGuardedRootCondition(condition, input.actorId),
+  );
   const spec = guardedTableSpec(table);
   const values = orderedColumns(
     spec.createColumns,
@@ -512,8 +532,15 @@ export function buildGuardedCreateBatch<TTable extends GuardedResourceTable>(
       d1,
       `INSERT INTO ${quoteIdentifier(table)} (${columns.join(", ")})
        SELECT ?, ${values.map(() => "?, ").join("")}1, ?
-       WHERE ${rootGuardSql(guardedCreateRequiresOwner(table, input.values))}`,
-      [input.resourceId, ...values.map(([, value]) => value), input.mutationId, ...rootGuardParams(input)],
+       WHERE ${rootGuardSql(guardedCreateRequiresOwner(table, input.values))}${conditions.map((condition) => `
+         AND ${condition.sql}`).join("")}`,
+      [
+        input.resourceId,
+        ...values.map(([, value]) => value),
+        input.mutationId,
+        ...rootGuardParams(input),
+        ...conditions.flatMap((condition) => condition.params),
+      ],
     ),
     "root",
   );
@@ -678,7 +705,8 @@ export async function executeGuardedMutationBatch(
 /**
  * Reads, in one consistent batch, what the orchestration needs to decide a
  * command: actor status, the stored receipt for (actor, idempotency key) with
- * its 24-hour replay-window flag, and the current version of each resource.
+ * its 24-hour replay-window flag, the current version of each resource, and
+ * whether each root condition holds (the same SQL the root INSERT uses).
  */
 export async function readGuardedMutationState(
   d1: D1Database,
@@ -686,12 +714,17 @@ export async function readGuardedMutationState(
     actorId: string;
     idempotencyKey: string;
     resources: readonly GuardedResourceRef[];
+    rootConditions?: readonly GuardedRootCondition[];
   },
 ): Promise<GuardedMutationState> {
   for (const resource of query.resources) {
     assertResource(resource.resourceTable, resource.resourceId);
   }
-  const [actorRows, receiptRows, ...resourceRows] = await d1.batch([
+  assertFieldErrors(validateGuardedRootConditions(undefined, query.rootConditions));
+  const conditions = (query.rootConditions ?? []).map((condition) =>
+    renderGuardedRootCondition(condition, query.actorId),
+  );
+  const [actorRows, receiptRows, ...readRows] = await d1.batch([
     d1.prepare(`SELECT "status", "role" FROM "member" WHERE "user_id" = ?`).bind(query.actorId),
     d1
       .prepare(
@@ -705,7 +738,12 @@ export async function readGuardedMutationState(
         .prepare(`SELECT "version" FROM ${quoteIdentifier(resource.resourceTable)} WHERE "id" = ?`)
         .bind(resource.resourceId),
     ),
+    ...conditions.map((condition) =>
+      prepareBound(d1, `SELECT ${condition.sql} AS "holds"`, condition.params),
+    ),
   ]);
+  const resourceRows = readRows.slice(0, query.resources.length);
+  const conditionRows = readRows.slice(query.resources.length);
 
   const [actor] = (actorRows?.results ?? []) as { status: string; role: string }[];
   const [receipt] = (receiptRows?.results ?? []) as {
@@ -719,6 +757,9 @@ export async function readGuardedMutationState(
     actorRole: actor?.role ?? null,
     resourceVersions: resourceRows.map(
       (rows) => ((rows.results ?? []) as { version: number }[])[0]?.version ?? null,
+    ),
+    rootConditionsHold: conditionRows.map(
+      (rows) => ((rows.results ?? []) as { holds: number }[])[0]?.holds === 1,
     ),
     receipt:
       receipt === undefined

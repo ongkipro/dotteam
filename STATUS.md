@@ -5,15 +5,15 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-c6eeede0
+Primary-Worker: pi-worker-8ea33a41
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 1.2: `TASK-049` finished `PASS` and is committed locally. Next action:
-integrate `TASK-039` (project API, R3) together with its TASK-036 guard reopen
-(root conditions closing the pre-check race), then `TASK-034` static guards.
+Wave 1.2: `TASK-039` and `TASK-049` finished `PASS` and are committed locally.
+Next action: integrate `TASK-034` (static guards, R2) and re-run `pnpm lint` on
+the combined code, then the Wave 1.2 end gate and Wave 1.3.
 
 ## Next
 
@@ -74,12 +74,12 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-050 (`RUN-20261219T221818Z-d89e76be`, R3, `PASS`; review
-  `antigravity/gemini-4-neon` `high` `APPROVE`): `perm` 39 tests, p95 1–3 ms
-  at 1,000 projects, `project-check --full` VERIFIED.
 - 2026-12-20 TASK-035 (`RUN-20261219T222744Z-9f47e8e0`, R3, `PASS`; review
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` → `APPROVE`): six
   required suites, `project-check --full` VERIFIED; 31 files, 569 tests.
 - 2026-12-20 TASK-049 (`RUN-20261219T231648Z-4f0df014`, R2, `PASS`; review
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` → `APPROVE`): ui-gate-root
   e2e 15 tests, gate PASS at 390/1366/1536, `project-check --full` VERIFIED.
+- 2026-12-20 TASK-039 (`RUN-20261219T234644Z-b5204911`, R3, `PASS`, with a
+  TASK-036 guard reopen; review `antigravity/gemini-4-neon` `high`
+  `REQUEST_CHANGES` → `APPROVE`): `project-api` 116, root conditions 39 tests.

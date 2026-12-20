@@ -32,19 +32,27 @@ import {
   type StoredMutationReceipt,
   type StoredMutationResult,
 } from "../db/guarded-mutation-batch";
+import {
+  orderGuardedRootConditions,
+  validateGuardedRootConditions,
+  type GuardedRootCondition,
+  type GuardedRootConditionKind,
+} from "../db/guarded-root-conditions";
 import { canonicalJson, sha256PayloadDigest } from "./payload-digest";
 
 // Orchestration of guarded mutations (TASK-006, TASK-036): validate, digest,
-// check the actor and the idempotency receipt, then run the single guarded D1
-// batch (update, create or composite) and classify a rejected batch. Error
-// codes follow docs/spec/07 §Concurrency, retries and jobs.
+// check the actor, the idempotency receipt and any create root conditions,
+// then run the single guarded D1 batch (update, create or composite) and
+// classify a rejected batch. Error codes follow docs/spec/07 §Concurrency,
+// retries and jobs.
 
 export type GuardedMutationErrorCode =
   | "VALIDATION_FAILED"
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "VERSION_CONFLICT"
-  | "IDEMPOTENCY_CONFLICT";
+  | "IDEMPOTENCY_CONFLICT"
+  | "PRECONDITION_FAILED";
 
 interface GuardedCommandBase {
   /** `user.id` of the acting user; only an active `member` row may write. */
@@ -80,6 +88,12 @@ export interface GuardedCreateCommand<TTable extends GuardedResourceTable> exten
    */
   values: GuardedCreateValues<TTable>;
   children?: readonly GuardedChildStatement<TTable>[];
+  /**
+   * Allowlisted conditions the root INSERT must also satisfy, checked in SQL
+   * in the same transaction as the write. They gate the write and are not
+   * part of the payload digest, so a stored receipt still replays.
+   */
+  rootConditions?: readonly GuardedRootCondition[];
 }
 
 export interface GuardedCompositeCommand extends GuardedCommandBase {
@@ -106,7 +120,9 @@ export type GuardedMutationFailure =
       code: "IDEMPOTENCY_CONFLICT";
       /** `payload_mismatch`: same key, different payload. `replay_window_expired`: key older than 24 h. */
       reason: "payload_mismatch" | "replay_window_expired";
-    };
+    }
+  /** The actor may write, but a create root condition does not hold; nothing was written. */
+  | { ok: false; code: "PRECONDITION_FAILED"; condition: GuardedRootConditionKind };
 
 export type GuardedMutationResult = GuardedMutationSuccess | GuardedMutationFailure;
 
@@ -166,6 +182,7 @@ export async function prepareGuardedMutation<TTable extends GuardedResourceTable
     fieldErrors,
     shape: "update",
     requireOwner: false,
+    rootConditions: [],
     digestPayload: () => ({
       operation: command.operation,
       resourceType: step.resourceTable,
@@ -190,7 +207,10 @@ export async function prepareGuardedCreate<TTable extends GuardedResourceTable>(
   if (!isGuardedResourceTable(command.resourceTable)) {
     fieldErrors.push(resourceTableError());
   } else {
-    fieldErrors.push(...validateGuardedCreate(command.resourceTable, command.values, command.children));
+    fieldErrors.push(
+      ...validateGuardedCreate(command.resourceTable, command.values, command.children),
+      ...validateGuardedRootConditions(command.resourceTable, command.rootConditions),
+    );
   }
   const children = nonEmpty(command.children);
   // The digest excludes the generated id, so a retry with the same key replays.
@@ -201,6 +221,7 @@ export async function prepareGuardedCreate<TTable extends GuardedResourceTable>(
     shape: "create",
     requireOwner:
       fieldErrors.length === 0 && guardedCreateRequiresOwner(command.resourceTable, command.values),
+    rootConditions: fieldErrors.length === 0 ? orderGuardedRootConditions(command.rootConditions) : [],
     digestPayload: () => ({
       operation: command.operation,
       resourceType: command.resourceTable,
@@ -216,6 +237,7 @@ export async function prepareGuardedCreate<TTable extends GuardedResourceTable>(
         resourceId,
         values: command.values,
         children: command.children,
+        rootConditions: command.rootConditions,
         auditPayloadJson: canonicalJson({ values: command.values, children }),
         outboxPayloadJson: canonicalJson({ values: command.values, children }),
       }),
@@ -234,6 +256,7 @@ export async function prepareGuardedComposite(
     fieldErrors,
     shape: "composite",
     requireOwner: false,
+    rootConditions: [],
     digestPayload: () => ({
       operation: command.operation,
       steps: steps.map((step) => ({
@@ -260,6 +283,8 @@ interface GuardedPreparation {
   shape: CommandShape;
   /** The actor must be an active `owner`; the batch enforces the same in SQL. */
   requireOwner: boolean;
+  /** Create root conditions in canonical order; empty for updates and composites. */
+  rootConditions: readonly GuardedRootCondition[];
   digestPayload: () => unknown;
   resources: () => GuardedResourceRef[];
   expectedVersions: () => number[];
@@ -289,10 +314,18 @@ async function prepareGuarded(
     actorId: command.actorId,
     idempotencyKey: command.idempotencyKey,
     resources: preparation.resources(),
+    rootConditions: preparation.rootConditions,
   };
 
   const actorAllowed = (state: GuardedMutationState): boolean =>
     state.actorStatus === "active" && (!preparation.requireOwner || state.actorRole === "owner");
+
+  // First root condition (canonical order) that does not hold, or `null`.
+  const failedCondition = (state: GuardedMutationState): GuardedMutationFailure | null => {
+    const index = state.rootConditionsHold.indexOf(false);
+    const condition = index === -1 ? undefined : preparation.rootConditions[index];
+    return condition === undefined ? null : { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind };
+  };
 
   const state = await readGuardedMutationState(d1, stateQuery);
   if (!actorAllowed(state)) {
@@ -300,6 +333,10 @@ async function prepareGuarded(
   }
   if (state.receipt !== null) {
     return { status: "resolved", result: resolveStoredReceipt(state.receipt, payloadDigest) };
+  }
+  const preconditionFailure = failedCondition(state);
+  if (preconditionFailure !== null) {
+    return { status: "resolved", result: preconditionFailure };
   }
 
   const commit = async (): Promise<GuardedMutationResult> => {
@@ -335,6 +372,14 @@ async function prepareGuarded(
         return { ok: false, code: "VERSION_CONFLICT", currentVersion, ...step };
       }
     }
+    if (outcome.reason === "guard_rejected") {
+      // The root guard matched no row: a root condition that held at the
+      // pre-check may have stopped holding before the batch.
+      const conditionFailure = failedCondition(after);
+      if (conditionFailure !== null) {
+        return conditionFailure;
+      }
+    }
     if (outcome.reason === "constraint_violated") {
       return {
         ok: false,
@@ -342,8 +387,9 @@ async function prepareGuarded(
         fieldErrors: constraintFieldErrors(outcome.constraint, shape),
       };
     }
-    // Actor active, every row at its expected version and no receipt left: a
-    // receipt for this key blocked the guard and was purged before the re-read.
+    // Actor active, every row at its expected version, every root condition
+    // holding and no receipt left: a receipt for this key blocked the guard and
+    // was purged before the re-read.
     return { ok: false, code: "IDEMPOTENCY_CONFLICT", reason: "replay_window_expired" };
   };
 

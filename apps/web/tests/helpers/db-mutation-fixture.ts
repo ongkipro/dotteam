@@ -4,7 +4,8 @@ import { UTC_ISO_FORMAT_SQL_TEXT } from "../../src/db/utc-timestamp";
 
 // Synthetic fixture and four-table snapshot for the guarded-mutation tests
 // (TASK-006, moved to `team` by TASK-033, extended for create, child
-// statements and composites by TASK-036). Pair with resetDomainTables() from
+// statements and composites by TASK-036, root conditions by the TASK-036
+// reopen for TASK-039). Pair with resetDomainTables() from
 // db-domain-reset.ts.
 
 /** Inserts a synthetic user without any membership row. */
@@ -50,6 +51,12 @@ export async function seedProject(id: string, ownerUserId: string, version = 1):
 
 export async function seedTeamMembership(teamId: string, userId: string): Promise<void> {
   await env.DB.prepare("INSERT INTO team_membership (team_id, user_id) VALUES (?, ?)")
+    .bind(teamId, userId)
+    .run();
+}
+
+export async function removeTeamMembership(teamId: string, userId: string): Promise<void> {
+  await env.DB.prepare("DELETE FROM team_membership WHERE team_id = ? AND user_id = ?")
     .bind(teamId, userId)
     .run();
 }
