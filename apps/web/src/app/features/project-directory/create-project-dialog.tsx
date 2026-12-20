@@ -47,7 +47,7 @@ import {
   toCreateProjectInput,
   type CreateProjectFormValues,
 } from "./create-project-form";
-import { BOUNDED_LOADING_PULSE, REPORTING_MODE_LABELS } from "./project-format";
+import { BOUNDED_LOADING_PULSE, REPORTING_MODE_LABELS } from "./project-display";
 import { useCompleteList } from "./use-complete-list";
 
 // UI-02 "New project" (TASK-044): a dialog, full screen below 768 px, for the

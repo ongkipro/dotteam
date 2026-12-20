@@ -633,7 +633,7 @@ test("fixture: a Director sees the notice without Assign; the owner's assignment
   const dialog = assignDialog(page);
   const options = dialog.getByRole("radio");
   await expect(options).toHaveCount(3);
-  await expect(dialog.getByRole("radio", { name: choiceName(OWNER_PERSONA.name, "Workspace owner") })).toHaveCount(1);
+  await expect(dialog.getByRole("radio", { name: choiceName(OWNER_PERSONA.name, "owner") })).toHaveCount(1);
   const directorChoice = dialog.getByRole("radio", {
     name: choiceName(fixture.director.name, `Director · ${fixture.teamName}`),
   });

@@ -1,4 +1,4 @@
-import { PROJECT_LIFECYCLE_LABELS, WIB_TIME_ZONE, type OrgRole } from "@dotteam/shared";
+import { PROJECT_LIFECYCLE_LABELS, type OrgRole } from "@dotteam/shared";
 import type {
   ProjectDirectorySearch,
   ProjectListItem,
@@ -10,6 +10,8 @@ import type {
 // TASK-039 summary and drills down to UI-02 with the directory search that
 // lists exactly the rows that field counts (same visibility predicate, same
 // filter), so an Overview count and its directory list never disagree.
+// Dates and times are formatted only by the shared `ui.format` module
+// (`lib/format.ts`).
 
 export type ProjectSummary = ProjectSummaryResponse["summary"];
 
@@ -69,30 +71,6 @@ export const RECENT_PROJECTS_SEARCH: ProjectDirectorySearch = {};
 
 /** Rows a summary list shows before "View all". */
 export const OVERVIEW_LIST_LIMIT = 5;
-
-const WIB_TIME_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: WIB_TIME_ZONE,
-});
-
-const WIB_DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: WIB_TIME_ZONE,
-});
-
-/** UTC instant → `14:05 WIB` (DEC-013). */
-export function formatWibTime(instant: string): string {
-  return `${WIB_TIME_FORMAT.format(new Date(instant))} WIB`;
-}
-
-/** UTC instant → its WIB calendar day, e.g. `12 May 2027`. */
-export function formatWibDate(instant: string): string {
-  return WIB_DATE_FORMAT.format(new Date(instant));
-}
 
 export function lifecycleLabel(lifecycle: ProjectListItem["lifecycle"]): string {
   return PROJECT_LIFECYCLE_LABELS[lifecycle];

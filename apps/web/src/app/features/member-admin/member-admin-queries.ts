@@ -1,4 +1,3 @@
-import { ROLE_LABELS, WIB_TIME_ZONE } from "@dotteam/shared";
 import type { MemberOwnedProject } from "@dotteam/shared/contracts/member-admin";
 import type {
   InvitationListItem,
@@ -218,11 +217,6 @@ export const INVITATION_STATUS_TEXT: Readonly<Record<InvitationListStatus, strin
   expired: "Expired",
 };
 
-/** `owner` is shown as the workspace owner; the other roles by their label. */
-export function roleText(role: OwnerMemberDirectoryItem["role"]): string {
-  return role === "owner" ? "Workspace owner" : ROLE_LABELS[role];
-}
-
 /** A directory row's display name; the email stands in for an empty name. */
 export function memberDisplayName(member: Pick<OwnerMemberDirectoryItem, "name" | "email">): string {
   return member.name.trim() === "" ? member.email : member.name;
@@ -234,18 +228,6 @@ export function teamNamesOf(teamIds: readonly string[], teams: ReadonlyMap<strin
     const name = teams.get(teamId);
     return name === undefined ? [] : [name];
   });
-}
-
-const instantFormat = new Intl.DateTimeFormat("en", {
-  dateStyle: "medium",
-  timeStyle: "short",
-  hourCycle: "h23",
-  timeZone: WIB_TIME_ZONE,
-});
-
-/** `2027-01-11T02:30:00Z` → `Jan 11, 2027, 09:30 WIB`. */
-export function formatWibInstant(instant: string): string {
-  return `${instantFormat.format(new Date(instant))} WIB`;
 }
 
 /** One choice of a transfer picker. */

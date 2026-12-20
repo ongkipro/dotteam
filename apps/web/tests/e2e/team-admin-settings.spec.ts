@@ -258,6 +258,9 @@ test("removing an accountable owner's last team is refused inline, naming the pr
   await expect(notice).toContainText("This member cannot be removed yet");
   await expect(notice).toContainText("Client Portal Refresh");
   await expect(notice).toContainText("Reassign the owner first.");
+  // The refusal drops the confirmation question (TASK-059): the lead line states the outcome.
+  await expect(dialog).not.toContainText(`Remove ${director.name} from Delivery?`);
+  await expect(dialog).toContainText(`${director.name} stays in Delivery.`);
   // The refused action is not offered again; Back and Escape stay.
   await expect(dialog.getByRole("button", { name: "Remove member" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Back" })).toBeVisible();

@@ -3,16 +3,12 @@ import { createColumnHelper, type VisibilityState } from "@tanstack/react-table"
 import { useRef, useState } from "react";
 import { DataTable } from "@/components/data-table/data-table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import {
-  formatCalendarDate,
-  formatInstantDate,
-  lifecycleLabel,
-  NOT_SET,
-  teamNames,
-} from "./project-format";
+import { formatCalendarDate, formatWibInstant } from "../../lib/format";
+import { lifecycleLabel, NOT_SET, teamNames } from "./project-display";
 
 // UI-02 table (>= 768 px): Name, Lifecycle, Accountable owner, Teams, Target
-// date, Updated. Lifecycle is text, dates are tabular; a long name is
+// date, Updated (the WIB instant, so its column is the widest after Name).
+// Lifecycle is text, dates are tabular; a long name is
 // truncated and its full text is the button's name and, when cut, a tooltip.
 // The name button is the row's 24 px keyboard target (WCAG 2.5.8).
 
@@ -59,6 +55,32 @@ function DateText({ value, format }: { value: string | null; format: (value: str
   );
 }
 
+/**
+ * The `formatWibInstant` text in the Updated column. It stays on one line
+ * where the column is wide enough and wraps only between the date and the
+ * time (`Dec 21, 2026,` / `03:19 WIB`) where it is not, such as 1024–1199 px
+ * with the sidebar expanded, so the time is never clipped (TASK-059).
+ */
+function UpdatedText({ value }: { value: string | null }) {
+  if (value === null) {
+    return <DateText value={null} format={formatWibInstant} />;
+  }
+  const text = formatWibInstant(value);
+  const split = text.lastIndexOf(", ");
+  return (
+    <time dateTime={value} className="whitespace-normal tabular-nums">
+      {split < 0 ? (
+        text
+      ) : (
+        <>
+          <span className="whitespace-nowrap">{text.slice(0, split + 1)}</span>{" "}
+          <span className="whitespace-nowrap">{text.slice(split + 2)}</span>
+        </>
+      )}
+    </time>
+  );
+}
+
 /** Accountable owner, with an explained needs-owner flag (no unexplained dot). */
 export function OwnerText({ project }: { project: ProjectListItem }) {
   return (
@@ -76,25 +98,25 @@ const PROJECT_COLUMNS = [
     id: "name",
     header: "Name",
     cell: (info) => <ProjectNameButton name={info.getValue()} />,
-    meta: { headClassName: "w-[34%]" },
+    meta: { headClassName: "w-[31%]" },
   }),
   column.accessor("lifecycle", {
     id: "lifecycle",
     header: "Lifecycle",
     cell: (info) => lifecycleLabel(info.getValue()),
-    meta: { headClassName: "w-[10%]" },
+    meta: { headClassName: "w-[9%]" },
   }),
   column.accessor((project) => project.owner.name, {
     id: "owner",
     header: "Accountable owner",
     cell: (info) => <OwnerText project={info.row.original} />,
-    meta: { headClassName: "w-[18%]" },
+    meta: { headClassName: "w-[16%]" },
   }),
   column.accessor(teamNames, {
     id: "teams",
     header: "Teams",
     cell: (info) => <span className="block truncate">{info.getValue()}</span>,
-    meta: { headClassName: "w-[16%]" },
+    meta: { headClassName: "w-[14%]" },
   }),
   column.accessor("targetDate", {
     id: "targetDate",
@@ -105,8 +127,8 @@ const PROJECT_COLUMNS = [
   column.accessor("updatedAt", {
     id: "updatedAt",
     header: "Updated",
-    cell: (info) => <DateText value={info.getValue()} format={formatInstantDate} />,
-    meta: { headClassName: "w-[11%]" },
+    cell: (info) => <UpdatedText value={info.getValue()} />,
+    meta: { headClassName: "w-[19%]" },
   }),
 ];
 

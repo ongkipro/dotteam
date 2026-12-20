@@ -1,12 +1,13 @@
 import { MEMBER_ADMIN_REASONS, MEMBER_OWNED_PROJECTS_MAX } from "@dotteam/shared/contracts/member-admin";
 import type { OwnerMemberDirectoryItem } from "@dotteam/shared/contracts/members";
-import { useMemo, useState, type RefObject } from "react";
+import { useId, useMemo, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import { useMemberOwnedProjects, useRemoveMember } from "../../api/member-admin";
 import {
+  isForbidden,
   memberDisplayName,
   useMemberCommandFollowUp,
   useWholeOwnerDirectory,
@@ -20,7 +21,10 @@ import {
   errorNotice,
   MemberCommandNotice,
   MemberDialog,
+  NO_NEWER_VERSION_REASON,
+  NotOwnerState,
   refusalNotice,
+  SubmitBlockedReason,
   type MemberNotice,
 } from "./member-dialog";
 import {
@@ -43,7 +47,9 @@ export interface RemoveMemberDialogProps {
  * one eligible new owner per open project they own and a required audited
  * reason. A project created for the member behind the open dialog comes back
  * as `422 TRANSFER_REQUIRED`; the dialog reloads the list and asks for that
- * owner too. One idempotency key per open dialog.
+ * owner too. One idempotency key per open dialog. A `409` whose reload finds
+ * no newer version keeps the submit off; a `403` on any read, the
+ * owned-projects read included, shows the not-owner state.
  */
 export function RemoveMemberDialog({ member: openedMember, returnFocusRef, onClose }: RemoveMemberDialogProps) {
   const [idempotencyKey] = useState(() => crypto.randomUUID());
@@ -55,6 +61,9 @@ export function RemoveMemberDialog({ member: openedMember, returnFocusRef, onClo
   const [notice, setNotice] = useState<MemberNotice | null>(null);
   /** A refusal retrying cannot fix: only Close stays. */
   const [blocked, setBlocked] = useState(false);
+  /** The `409` reload found no newer version: submitting again can only conflict. */
+  const [noNewerVersion, setNoNewerVersion] = useState(false);
+  const blockedReasonId = useId();
   const owned = useMemberOwnedProjects(member.id);
   const directory = useWholeOwnerDirectory();
   const teams = useWholeTeamList();
@@ -118,6 +127,7 @@ export function RemoveMemberDialog({ member: openedMember, returnFocusRef, onClo
         case "version-conflict": {
           const [, latest] = await Promise.all([owned.refetch(), followUp.reloadMember(member)]);
           if (latest !== null) setMember(latest);
+          setNoNewerVersion(!failure.ownedProjectsChanged && latest === null);
           setNotice(
             conflictNotice(
               failure.ownedProjectsChanged
@@ -141,8 +151,9 @@ export function RemoveMemberDialog({ member: openedMember, returnFocusRef, onClo
   }
 
   const loading = owned.isPending || directory.status === "loading" || teams.status === "loading";
+  const notOwner =
+    isForbidden(owned.error) || directory.status === "not-owner" || teams.status === "not-owner";
   const loadError = owned.isError || directory.status === "error" || teams.status === "error";
-  const notOwner = directory.status === "not-owner" || teams.status === "not-owner";
   const refused = blocked || tooMany;
   const noCandidate = projects.some((project) => candidatesOf(project).length === 0);
 
@@ -159,7 +170,7 @@ export function RemoveMemberDialog({ member: openedMember, returnFocusRef, onClo
       returnFocusRef={returnFocusRef}
       onClose={onClose}
     >
-      {notOwner ? <DataState state="not-available" title="Only the workspace owner can manage members." /> : null}
+      {notOwner ? <NotOwnerState /> : null}
       {!notOwner && loadError ? (
         <DataState
           state="error"
@@ -206,6 +217,9 @@ export function RemoveMemberDialog({ member: openedMember, returnFocusRef, onClo
             />
           )}
           {notice ? <MemberCommandNotice notice={notice} /> : null}
+          {!refused && noNewerVersion ? (
+            <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
+          ) : null}
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="outline" className={DIALOG_BUTTON}>
@@ -216,7 +230,8 @@ export function RemoveMemberDialog({ member: openedMember, returnFocusRef, onClo
               <Button
                 type="button"
                 variant="destructive"
-                disabled={removeMember.isPending || owned.isFetching || noCandidate}
+                disabled={removeMember.isPending || owned.isFetching || noCandidate || noNewerVersion}
+                aria-describedby={noNewerVersion ? blockedReasonId : undefined}
                 className={DIALOG_BUTTON}
                 onClick={() => void confirmRemoval()}
               >

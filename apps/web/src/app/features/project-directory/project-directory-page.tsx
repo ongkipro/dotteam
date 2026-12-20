@@ -18,7 +18,7 @@ import {
 } from "./directory-filters";
 import { DirectoryToolbar } from "./directory-toolbar";
 import { ProjectCards } from "./project-cards";
-import { BOUNDED_LOADING_PULSE } from "./project-format";
+import { BOUNDED_LOADING_PULSE } from "./project-display";
 import { ProjectPeek } from "./project-peek";
 import { ProjectTable } from "./project-table";
 import { useCompleteList } from "./use-complete-list";
@@ -27,6 +27,8 @@ import { useCompleteList } from "./use-complete-list";
 // filter chips, then the caller's visible projects as a table (>= 768 px) or
 // cards, paged by cursor with "Load more". Data comes only from the
 // `src/app/api/` hooks, so the Worker's visibility rule decides every row.
+// A permission-denied list shows no search, filters or New project, and the
+// filtered-empty state carries the only Reset filters.
 
 /** Which non-data state the list shows (`data-directory-state`). */
 type DirectoryState = "loading" | "error" | "denied" | "first-run-empty" | "filtered-empty" | "list";
@@ -174,20 +176,24 @@ export function ProjectDirectoryPage({
       break;
   }
 
+  const denied = state === "denied";
   return (
     <main data-route-id={routeId} className="flex min-w-0 flex-col gap-4 bg-background p-4 md:p-6">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl leading-8 font-semibold text-foreground">Projects</h1>
-        {canCreate ? <CreateProjectDialog me={me} /> : null}
+        {canCreate && !denied ? <CreateProjectDialog me={me} /> : null}
       </div>
-      <DirectoryToolbar
-        filters={filters}
-        onChange={change}
-        onReset={reset}
-        teams={teams.items}
-        teamsFailed={teams.isError}
-        mobile={mobile}
-      />
+      {denied ? null : (
+        <DirectoryToolbar
+          filters={filters}
+          onChange={change}
+          onReset={reset}
+          showReset={state !== "filtered-empty"}
+          teams={teams.items}
+          teamsFailed={teams.isError}
+          mobile={mobile}
+        />
+      )}
       <section aria-label="Project list" data-directory-state={state} className="flex min-w-0 flex-col gap-4">
         {content}
       </section>

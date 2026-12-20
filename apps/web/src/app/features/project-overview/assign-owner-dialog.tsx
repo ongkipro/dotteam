@@ -1,3 +1,4 @@
+import { ROLE_LABELS } from "@dotteam/shared";
 import type { ProjectDetail } from "@dotteam/shared/contracts/projects";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent, type RefObject } from "react";
@@ -33,12 +34,6 @@ const FULL_SCREEN_BELOW_MD =
 
 /** 44 px touch targets below 768 px; the contract's 36 px desktop buttons from `md`. */
 const DIALOG_BUTTON = "h-11 md:h-9";
-
-const ROLE_TEXT: Readonly<Record<EligibleOwner["role"], string>> = {
-  owner: "Workspace owner",
-  director: "Director",
-  cto: "CTO",
-};
 
 const CHOICE_REQUIRED = "Choose a new accountable owner.";
 const CONFLICT_MESSAGE =
@@ -309,15 +304,15 @@ function OwnerChoice({
 }) {
   const detail =
     owner.role === "owner"
-      ? ROLE_TEXT.owner
-      : `${ROLE_TEXT[owner.role]} · ${owner.sharedTeamNames.join(", ")}`;
+      ? ROLE_LABELS.owner
+      : `${ROLE_LABELS[owner.role]} · ${owner.sharedTeamNames.join(", ")}`;
   return (
     <label
       className={cn(
-        "flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2",
+        "group flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-border px-3 py-2",
         "hover:bg-surface has-[:checked]:border-brand has-[:checked]:bg-soft-indigo",
         "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
-        "has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-70",
+        "has-[:disabled]:cursor-not-allowed has-[:disabled]:bg-muted has-[:disabled]:hover:bg-muted",
       )}
     >
       <input
@@ -330,8 +325,8 @@ function OwnerChoice({
         className="size-4 shrink-0 accent-brand outline-none"
       />
       <span className="flex min-w-0 flex-col">
-        <span className="font-medium break-words text-foreground">{displayName(owner.name)}</span>
-        <span className="break-words text-text-secondary">{detail}</span>
+        <span className="font-medium break-words text-foreground group-has-[:disabled]:text-muted-foreground">{displayName(owner.name)}</span>
+        <span className="break-words text-text-secondary group-has-[:disabled]:text-muted-foreground">{detail}</span>
       </span>
     </label>
   );

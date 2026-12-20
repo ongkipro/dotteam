@@ -167,10 +167,20 @@ export function RemoveTeamMemberDialog({ team: openedTeam, returnFocusRef, onClo
       ) : null}
       {directory.status === "ready" && chosen !== null ? (
         <div className="flex flex-col gap-4">
+          {/* After a refusal the question is gone: the lead line states the outcome above the notice. */}
           <p ref={stepHeadingRef} tabIndex={-1} className="text-foreground outline-none">
-            Remove <strong className="font-semibold">{memberDisplayName(chosen)}</strong> from{" "}
-            <strong className="font-semibold">{team.name}</strong>? They lose access to projects they see only
-            through this team.
+            {refused ? (
+              <>
+                <strong className="font-semibold">{memberDisplayName(chosen)}</strong> stays in{" "}
+                <strong className="font-semibold">{team.name}</strong>.
+              </>
+            ) : (
+              <>
+                Remove <strong className="font-semibold">{memberDisplayName(chosen)}</strong> from{" "}
+                <strong className="font-semibold">{team.name}</strong>? They lose access to projects they see only
+                through this team.
+              </>
+            )}
           </p>
           {notice ? <TeamCommandNotice notice={notice} /> : null}
           <DialogFooter>

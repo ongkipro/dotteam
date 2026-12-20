@@ -74,7 +74,8 @@ test("owner sees the tabs, the member table with role, status and teams as text,
   await expect(memberRow(page, director.email).getByRole("cell").nth(3)).toHaveText("Delivery");
   const suspended = SEED_E2E_PERSONAS.directorOps;
   await expect(memberRow(page, suspended.email).getByRole("cell").nth(2)).toHaveText("Suspended");
-  await expect(memberRow(page, OWNER_PERSONA.email).getByRole("cell").nth(1)).toHaveText("Workspace owner");
+  // One owner label on every screen: `ROLE_LABELS.owner`, as in the account menu (TASK-059).
+  await expect(memberRow(page, OWNER_PERSONA.email).getByRole("cell").nth(1)).toHaveText("owner");
   await expect(actionsButton(page, OWNER_PERSONA.name)).toHaveCount(0);
   // Status is plain text: no badge, no colored chip.
   await expect(membersTable(page).locator("[data-slot=badge]")).toHaveCount(0);

@@ -234,3 +234,50 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   reserve/attach team-removal race are untested; p95 values are local timer
   resolution; spent-key replace on an unknown id untested; `file-upload.ts`
   header and `gateFileMutation` comments give the short gate order.
+
+## 2026-12-20 — TASK-059 Batch 01 screen carries (Batch 02 Wave 2.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-059`); integrated by `p1`
+  through `RUN-20261220T193222Z-37afdf42` (R3). Every feature date goes through
+  `lib/format.ts` (`project-format.ts`/`overview-format.ts` replaced by
+  `project-display.ts`/`overview-definitions.ts`); role names only via
+  `ROLE_LABELS` (lowercase `owner` everywhere); the denied directory hides
+  search, filters and New project; the filtered-empty state holds the one
+  Reset filters; the invalid recovery link offers Back to sign in; offboarding
+  dialogs show a not-owner state (owned-projects `403`, Close only) and keep
+  submit disabled with a one-line reason after a `409` with no newer version;
+  no primitive under `src/components/ui/` uses `opacity-`; solid danger
+  hover/pressed; offline Retry states. Worker probes 9/9.
+- `p1` added: `assign-owner-dialog.tsx` disabled owner rows are muted, not
+  faded (unit scan for disabled-state opacity in the six feature dirs, probe
+  caught).
+- Review `cc/claude-fable-5-2` `high` (no shell; `p1` ran its measurement
+  probe) `APPROVE`. Medium found and fixed during review: the full WIB instant
+  was clipped in the 19% Updated column at 1024–1199 px with the sidebar
+  expanded (1024 px: 158 px text in a 136 px cell, table scrolled 751/718);
+  `UpdatedText` now wraps only between date and time (text unchanged), with a
+  1024/1100 px e2e check (probe caught at overflow 34 px). The first version of
+  that check counted `<time>` client rects (3 for two spans) and failed on the
+  real code; line boxes are now counted from `Range` rects. Low 1 fixed after
+  the verdict (re-check `APPROVE`): a second no-newer-version test drives
+  Change role and Reinstate (probes on both dialogs caught). The new
+  offboarding one-line check tolerates sub-pixel heights (failed once at
+  20.00003 px). The ledger refused the first `PASS` because
+  `docs/evidence/task-059/` was written after the checks (it is in the task's
+  surface): write evidence before the final recorded run.
+- Final tree: the 8 required checks `PASS`; full Playwright 116 passed,
+  1 flake (`project-overview-screen.spec.ts:603`, toast not found after a
+  successful assignment; `--repeat-each 3` 24/24, then 8/8);
+  `ui-gate-project-overview` `PASS`, 206 gate snapshots; `project-check`
+  VERIFIED. Earlier flake: `project-overview-screen.spec.ts:451` (refetch 404,
+  24/24 on repeat). Evidence: `docs/evidence/task-059/` (42 screens, 11
+  ui-primitives, `verification.md`).
+- Carried (Lows/Info): `DISABLED_OPACITY` misses `peer-disabled:`,
+  `group-disabled:`, `data-[disabled]:` and stacked variants;
+  `format-usage.test.ts` misses destructured/indexed `Intl.DateTimeFormat`,
+  `toDateString()` and role names in JSX text; the mobile filter sheet keeps
+  its own Reset filters; `button.tsx` hovers still use `bg-primary/90` and
+  `bg-secondary/80`; "No newer version found" also shows when the reload
+  itself failed; `formatWibInstant` throws on an impossible instant; the
+  one-line/two-line checks depend on test-machine fonts; two Batch 01/02 e2e
+  flakes above (`:451`, `:603`).

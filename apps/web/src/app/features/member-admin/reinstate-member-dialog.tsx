@@ -1,5 +1,5 @@
 import type { OwnerMemberDirectoryItem } from "@dotteam/shared/contracts/members";
-import { useState, type RefObject } from "react";
+import { useId, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
@@ -12,7 +12,9 @@ import {
   errorNotice,
   MemberCommandNotice,
   MemberDialog,
+  NO_NEWER_VERSION_REASON,
   refusalNotice,
+  SubmitBlockedReason,
   type MemberNotice,
 } from "./member-dialog";
 
@@ -25,12 +27,16 @@ export interface ReinstateMemberDialogProps {
 /**
  * Reinstates a suspended member (TASK-051
  * `POST /api/v1/members/:userId/reinstate`) after a confirmation. One
- * idempotency key per open dialog; `409` reloads the member and stays inline.
+ * idempotency key per open dialog; `409` reloads the member and stays inline,
+ * and when the reload finds no newer version the submit stays off.
  */
 export function ReinstateMemberDialog({ member: openedMember, returnFocusRef, onClose }: ReinstateMemberDialogProps) {
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [member, setMember] = useState(openedMember);
   const [notice, setNotice] = useState<MemberNotice | null>(null);
+  /** The `409` reload found no newer version: submitting again can only conflict. */
+  const [noNewerVersion, setNoNewerVersion] = useState(false);
+  const blockedReasonId = useId();
   const reinstate = useReinstateMember();
   const followUp = useMemberCommandFollowUp();
   const name = memberDisplayName(member);
@@ -48,6 +54,7 @@ export function ReinstateMemberDialog({ member: openedMember, returnFocusRef, on
         case "version-conflict": {
           const latest = await followUp.reloadMember(member);
           if (latest !== null) setMember(latest);
+          setNoNewerVersion(latest === null);
           setNotice(
             conflictNotice(
               latest === null
@@ -78,6 +85,9 @@ export function ReinstateMemberDialog({ member: openedMember, returnFocusRef, on
     >
       <div className="flex flex-col gap-4">
         {notice ? <MemberCommandNotice notice={notice} /> : null}
+        {!refused && noNewerVersion ? (
+          <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
+        ) : null}
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="outline" className={DIALOG_BUTTON}>
@@ -87,7 +97,8 @@ export function ReinstateMemberDialog({ member: openedMember, returnFocusRef, on
           {refused ? null : (
             <Button
               type="button"
-              disabled={reinstate.isPending}
+              disabled={reinstate.isPending || noNewerVersion}
+              aria-describedby={noNewerVersion ? blockedReasonId : undefined}
               className={DIALOG_BUTTON}
               onClick={() => void confirmReinstatement()}
             >

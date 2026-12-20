@@ -12,15 +12,14 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { useProject } from "../../api/projects";
+import { formatCalendarDate, formatWibInstant } from "../../lib/format";
 import {
   BOUNDED_LOADING_PULSE,
-  formatCalendarDate,
-  formatInstantDateTime,
   lifecycleLabel,
   NOT_SET,
   REPORTING_MODE_LABELS,
   teamNames,
-} from "./project-format";
+} from "./project-display";
 
 // UI-02 peek: a right `Sheet` over the directory (full width below 768 px)
 // with the project's owner, teams, dates and brief, and "Open project". The
@@ -122,7 +121,7 @@ export function ProjectPeek({
               <Property label="Reporting">{REPORTING_MODE_LABELS[project.reportingMode]}</Property>
               <Property label="Updated">
                 <time dateTime={project.updatedAt} className="tabular-nums">
-                  {formatInstantDateTime(project.updatedAt)}
+                  {formatWibInstant(project.updatedAt)}
                 </time>
               </Property>
             </dl>

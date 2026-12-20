@@ -162,14 +162,18 @@ async function sectionOrder(page: Page): Promise<(string | null)[]> {
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-overview-section")));
 }
 
-/** `HH:mm` of a UTC instant in Asia/Jakarta. */
-function wibTime(instant: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
+/** `formatWibInstant` output, e.g. `Jan 11, 2027, 09:30 WIB` (`src/app/lib/format.ts`, TASK-059). */
+const WIB_INSTANT = String.raw`[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} WIB`;
+
+/** The expected `formatWibInstant` text of a UTC instant, computed independently of the app. */
+function wibInstantText(instant: string): string {
+  const text = new Intl.DateTimeFormat("en", {
+    dateStyle: "medium",
+    timeStyle: "short",
     hourCycle: "h23",
     timeZone: "Asia/Jakarta",
   }).format(new Date(instant));
+  return `${text} WIB`;
 }
 
 function isSummaryRequest(url: URL): boolean {
@@ -285,7 +289,7 @@ test("owner: scope and as-of header, needs attention before the counts, counts e
   await expect(main).toHaveAttribute("data-overview-state", "ready");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Overview"]);
   await expect(main.locator("[data-slot=overview-scope]")).toHaveText(
-    `All workspace projects · as of ${wibTime(summary.summary.computedAt)} WIB`,
+    `All workspace projects · as of ${wibInstantText(summary.summary.computedAt)}`,
   );
   await expect(main.locator("[data-slot=overview-scope] time")).toHaveAttribute("datetime", summary.summary.computedAt);
   expect(await sectionOrder(page)).toEqual(["needs-attention", "counts", "recent"]);
@@ -328,6 +332,17 @@ test("owner: scope and as-of header, needs attention before the counts, counts e
       numerals: getComputedStyle(element).fontVariantNumeric,
     }));
   expect(countValueStyle).toEqual({ size: "28px", numerals: "tabular-nums" });
+  // Each count is visibly a link at rest (TASK-059): an underlined brand label, not only a hover.
+  await page.mouse.move(0, 0);
+  const countLabelStyle = await countLink(page, "draft")
+    .locator("[data-slot=overview-count-label]")
+    .evaluate((element) => ({
+      line: getComputedStyle(element).textDecorationLine,
+      color: getComputedStyle(element).color,
+    }));
+  expect(countLabelStyle).toEqual({ line: "underline", color: "rgb(79, 70, 229)" });
+  // Recently updated rows carry the same `ui.format` WIB instant.
+  await expect(recent.locator("time").first()).toHaveText(new RegExp(`^${WIB_INSTANT}$`));
   await snapshot(page, testInfo, "leader-owner");
 
   // 390 px: the same reading order stacked; every link is a 44 px target; nothing scrolls sideways.
@@ -364,7 +379,7 @@ test("a Delivery Director: leader layout scoped to the Director's projects, noth
 
   await expect(overviewMain(page)).toHaveAttribute("data-overview-layout", "leader");
   await expect(overviewMain(page).locator("[data-slot=overview-scope]")).toHaveText(
-    /^Projects you own or your teams take part in · as of \d{2}:\d{2} WIB$/,
+    new RegExp(`^Projects you own or your teams take part in · as of ${WIB_INSTANT}$`),
   );
   expect(await sectionOrder(page)).toEqual(["needs-attention", "counts", "recent"]);
   const attention = section(page, "needs-attention");
@@ -401,7 +416,7 @@ test("Ops Staff: their projects first, then the same counts scoped to Ops (Deliv
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Your projects", "Project counts"]);
   await expect(section(page, "needs-attention")).toHaveCount(0);
   await expect(main.locator("[data-slot=overview-scope]")).toHaveText(
-    /^Projects you own or your teams take part in · as of \d{2}:\d{2} WIB$/,
+    new RegExp(`^Projects you own or your teams take part in · as of ${WIB_INSTANT}$`),
   );
 
   const yours = section(page, "your-projects");

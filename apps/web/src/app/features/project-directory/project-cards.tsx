@@ -1,5 +1,6 @@
 import type { ProjectListItem } from "@dotteam/shared/contracts/projects";
-import { formatCalendarDate, lifecycleLabel, NOT_SET, teamNames } from "./project-format";
+import { formatCalendarDate } from "../../lib/format";
+import { lifecycleLabel, NOT_SET, teamNames } from "./project-display";
 
 // UI-02 card list (< 768 px): one tappable card per project. Long names wrap;
 // nothing scrolls sideways.

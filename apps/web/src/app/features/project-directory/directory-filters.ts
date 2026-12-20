@@ -3,7 +3,7 @@ import {
   type ProjectDirectorySearch,
 } from "@dotteam/shared/contracts/projects";
 import type { TeamListItem } from "@dotteam/shared/contracts/teams";
-import { lifecycleLabel } from "./project-format";
+import { lifecycleLabel } from "./project-display";
 
 // Project Directory filters (UI-02). The URL search, validated by the shared
 // `projectDirectorySearchSchema`, is the only filter state, so filters survive

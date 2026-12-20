@@ -90,7 +90,7 @@ export function OwnedProjectList({ projects, label }: { projects: readonly Membe
 
 function leaderDetail(leader: EligibleLeader): string {
   return leader.role === "owner"
-    ? "Workspace owner"
+    ? ROLE_LABELS.owner
     : `${ROLE_LABELS[leader.role]} · ${leader.sharedTeamNames.join(", ")}`;
 }
 

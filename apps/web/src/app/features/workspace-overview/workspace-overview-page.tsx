@@ -5,11 +5,10 @@ import { RefreshCw } from "lucide-react";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
 import { projectQueryKeys, useProjectList, useProjectSummary } from "../../api/projects";
+import { formatWibInstant } from "../../lib/format";
 import { useShellMe } from "../shell/use-shell-me";
 import { OverviewCounts, type OverviewCountsState } from "./overview-counts";
 import {
-  formatWibDate,
-  formatWibTime,
   isLeaderRole,
   lifecycleLabel,
   NEEDS_ATTENTION_SEARCH,
@@ -19,14 +18,14 @@ import {
   RECENT_PROJECTS_SEARCH,
   teamNames,
   type ProjectSummary,
-} from "./overview-format";
+} from "./overview-definitions";
 import { OverviewProjectList, overviewListState, StaleNotice } from "./overview-section";
 
 // UI-01 Workspace Overview, Batch 01 slice (`ui.workspace-overview`,
 // TASK-045). Reads only the TASK-039 summary and list hooks, so every count,
 // list and drill-down shares the Worker's visibility rule and filters.
 //
-// - Leaders (owner, Director, CTO): header with scope and "as of HH:mm WIB",
+// - Leaders (owner, Director, CTO): header with scope and "as of <WIB instant>",
 //   Needs attention (needs-owner projects), the four counts, then the five
 //   most recently updated projects.
 // - Staff: header, their projects first, then the same counts.
@@ -43,7 +42,7 @@ function describeRecent(project: ProjectListItem) {
     <>
       {lifecycleLabel(project.lifecycle)} · Updated{" "}
       <time dateTime={project.updatedAt} className="tabular-nums">
-        {formatWibDate(project.updatedAt)}
+        {formatWibInstant(project.updatedAt)}
       </time>
       {project.needsOwner ? <span className="font-medium text-warning-text"> · Needs owner</span> : null}
     </>
@@ -168,7 +167,7 @@ export function WorkspaceOverviewPage() {
       <>
         {countsState === "stale" && summary !== undefined ? (
           <StaleNotice onRetry={() => void summaryQuery.refetch()} retrying={summaryQuery.isFetching}>
-            Could not refresh. This is as of {formatWibTime(summary.computedAt)}.
+            Could not refresh. This is as of {formatWibInstant(summary.computedAt)}.
           </StaleNotice>
         ) : null}
         <DataState
@@ -216,7 +215,7 @@ export function WorkspaceOverviewPage() {
               <>
                 {" · as of "}
                 <time dateTime={summary.computedAt} className="tabular-nums">
-                  {formatWibTime(summary.computedAt)}
+                  {formatWibInstant(summary.computedAt)}
                 </time>
               </>
             ) : null}

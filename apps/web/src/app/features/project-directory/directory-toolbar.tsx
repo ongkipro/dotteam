@@ -47,6 +47,8 @@ export interface DirectoryToolbarProps {
   filters: DirectoryFilters;
   onChange: (patch: DirectoryFilterPatch) => void;
   onReset: () => void;
+  /** Off while the filtered-empty state shows its own Reset filters, so the page has one. */
+  showReset: boolean;
   /** Every team, once the complete list loaded. */
   teams: readonly TeamListItem[] | undefined;
   teamsFailed: boolean;
@@ -294,7 +296,7 @@ function MobileFilterSheet({
 }
 
 export function DirectoryToolbar(props: DirectoryToolbarProps) {
-  const { filters, onChange, onReset, teams, teamsFailed, mobile } = props;
+  const { filters, onChange, onReset, showReset, teams, teamsFailed, mobile } = props;
   const search = (
     <SearchField
       value={filters.q}
@@ -371,7 +373,7 @@ export function DirectoryToolbar(props: DirectoryToolbarProps) {
         options={OWNERSHIP_OPTIONS}
         onSelect={(ownership) => onChange({ needsOwner: needsOwnerFrom(ownership ?? ANY_VALUE) })}
       />
-      {hasActiveFilters(filters) ? <ResetButton onReset={onReset} /> : null}
+      {showReset && hasActiveFilters(filters) ? <ResetButton onReset={onReset} /> : null}
     </div>
   );
 }

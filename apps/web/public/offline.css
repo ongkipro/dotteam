@@ -3,7 +3,8 @@
  * precached by public/sw.js, so it cannot use the built Tailwind CSS; it
  * repeats the A1a values it needs (docs/spec/03): white canvas, system fonts,
  * 16 px root, text #172033 / #475569, control boundary #7C8CA3 (never the
- * decorative #E2E8F0 hairline on a control), indigo focus ring.
+ * decorative #E2E8F0 hairline on a control), indigo focus ring, and the
+ * secondary button states: hover surface #F8FAFC, pressed muted #F1F5F9.
  */
 
 *,
@@ -78,6 +79,10 @@ body {
 
 .offline-retry:hover {
   background: #F8FAFC;
+}
+
+.offline-retry:active {
+  background: #F1F5F9;
 }
 
 .offline-retry:focus-visible {

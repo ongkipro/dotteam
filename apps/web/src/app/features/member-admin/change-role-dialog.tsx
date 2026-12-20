@@ -15,8 +15,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useChangeMemberRole, useMemberOwnedProjects } from "../../api/member-admin";
 import {
+  isForbidden,
   memberDisplayName,
-  roleText,
   useMemberCommandFollowUp,
   useWholeOwnerDirectory,
   useWholeTeamList,
@@ -29,7 +29,10 @@ import {
   errorNotice,
   MemberCommandNotice,
   MemberDialog,
+  NO_NEWER_VERSION_REASON,
+  NotOwnerState,
   refusalNotice,
+  SubmitBlockedReason,
   type MemberNotice,
 } from "./member-dialog";
 import {
@@ -55,7 +58,9 @@ export interface ChangeRoleDialogProps {
  * Changes an active member's role among Director, CTO and Staff (TASK-051
  * `PUT /api/v1/members/:userId/role`). Staff cannot own projects, so a
  * demotion to Staff names one eligible new owner per open project the member
- * owns. One idempotency key per open dialog.
+ * owns. One idempotency key per open dialog. A `409` whose reload finds no
+ * newer version keeps the submit off; a `403` on any read, the owned-projects
+ * read included, shows the not-owner state.
  */
 export function ChangeRoleDialog({ member: openedMember, returnFocusRef, onClose }: ChangeRoleDialogProps) {
   const [idempotencyKey] = useState(() => crypto.randomUUID());
@@ -67,6 +72,9 @@ export function ChangeRoleDialog({ member: openedMember, returnFocusRef, onClose
   const [notice, setNotice] = useState<MemberNotice | null>(null);
   /** A refusal retrying cannot fix: only Close stays. */
   const [blocked, setBlocked] = useState(false);
+  /** The `409` reload found no newer version: submitting again can only conflict. */
+  const [noNewerVersion, setNoNewerVersion] = useState(false);
+  const blockedReasonId = useId();
   const owned = useMemberOwnedProjects(member.id);
   const directory = useWholeOwnerDirectory();
   const teams = useWholeTeamList();
@@ -94,6 +102,8 @@ export function ChangeRoleDialog({ member: openedMember, returnFocusRef, onClose
     demotes && (owned.isError || directory.status === "error" || teams.status === "error");
   const tooMany = demotes && owned.data?.truncated === true;
   const noCandidate = demotes && projects.some((project) => candidatesOf(project).length === 0);
+  const notOwner =
+    isForbidden(owned.error) || directory.status === "not-owner" || teams.status === "not-owner";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -136,13 +146,14 @@ export function ChangeRoleDialog({ member: openedMember, returnFocusRef, onClose
         case "version-conflict": {
           const [, latest] = await Promise.all([owned.refetch(), followUp.reloadMember(member)]);
           if (latest !== null) setMember(latest);
+          setNoNewerVersion(!failure.ownedProjectsChanged && latest === null);
           setNotice(
             conflictNotice(
               failure.ownedProjectsChanged
                 ? "A project this member owns changed. Review the new owners, then save again."
                 : latest === null
                   ? "Someone else changed this member. Close this dialog to see the latest version."
-                  : `Someone else changed this member while this dialog was open. They are now ${roleText(latest.role)}. Save again to apply your choice to the latest version, or cancel.`,
+                  : `Someone else changed this member while this dialog was open. They are now ${ROLE_LABELS[latest.role]}. Save again to apply your choice to the latest version, or cancel.`,
             ),
           );
           break;
@@ -167,101 +178,115 @@ export function ChangeRoleDialog({ member: openedMember, returnFocusRef, onClose
   return (
     <MemberDialog
       title={`Change role of ${name}`}
-      description={`Current role: ${roleText(member.role)}. Directors and CTOs lead their teams' projects; Staff work on assigned tasks and cannot own projects.`}
+      description={`Current role: ${ROLE_LABELS[member.role]}. Directors and CTOs lead their teams' projects; Staff work on assigned tasks and cannot own projects.`}
       returnFocusRef={returnFocusRef}
       onClose={onClose}
     >
-      <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-        {blocked ? null : (
-          <div className="grid gap-2">
-            <Label htmlFor={selectId} className={roleMessage ? "text-destructive" : undefined}>
-              New role
-            </Label>
-            <Select
-              value={role}
-              disabled={changeRole.isPending}
-              onValueChange={(value) => {
-                setRole(value);
-                setRoleMessage(null);
-                setShowMissing(false);
-                setNotice(null);
-              }}
-            >
-              <SelectTrigger
-                id={selectId}
-                aria-invalid={roleMessage !== null}
-                aria-describedby={roleMessage ? roleErrorId : undefined}
-                className="w-full data-[size=default]:h-11 md:data-[size=default]:h-9"
-              >
-                <SelectValue placeholder="Choose a role" />
-              </SelectTrigger>
-              <SelectContent>
-                {roleChoices.map((candidate) => (
-                  <SelectItem key={candidate} value={candidate}>
-                    {ROLE_LABELS[candidate]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {roleMessage ? (
-              <p id={roleErrorId} role="alert" className="text-sm text-destructive">
-                {roleMessage}
-              </p>
-            ) : null}
-          </div>
-        )}
-        {!blocked && transfersError ? (
-          <DataState
-            state="error"
-            title="The projects and possible new owners could not be loaded."
-            onRetry={retryTransfers}
-            retrying={owned.isFetching}
-          />
-        ) : null}
-        {!blocked && !transfersError && transfersLoading ? (
-          <DataState state="loading" className={STILL_LOADING_STATE} label="Loading owned projects…" rows={2} />
-        ) : null}
-        {!blocked && tooMany ? (
-          <MemberCommandNotice
-            notice={refusalNotice(
-              "Too many projects for one role change",
-              `${name} owns more than ${MEMBER_OWNED_PROJECTS_MAX} open projects. Reassign some on their project pages first.`,
-            )}
-          />
-        ) : null}
-        {!blocked && demotes && !transfersLoading && !transfersError && !tooMany && projects.length > 0 ? (
-          <>
-            <p className="text-foreground">Choose who takes over each open project {name} owns.</p>
-            <ProjectTransferFields
-              projects={projects}
-              candidatesOf={candidatesOf}
-              choices={choices}
-              onChoose={(projectId, ownerUserId) => setChoices((current) => ({ ...current, [projectId]: ownerUserId }))}
-              showMissing={showMissing}
-              disabled={changeRole.isPending}
-            />
-          </>
-        ) : null}
-        {notice ? <MemberCommandNotice notice={notice} /> : null}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-              {blocked ? "Close" : "Cancel"}
-            </Button>
-          </DialogClose>
+      {notOwner ? (
+        <NotOwnerState />
+      ) : (
+        <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
           {blocked ? null : (
-            <Button
-              type="submit"
-              disabled={
-                changeRole.isPending || transfersLoading || transfersError || tooMany || noCandidate || (demotes && owned.isFetching)
-              }
-              className={DIALOG_BUTTON}
-            >
-              {changeRole.isPending ? "Saving…" : "Save role"}
-            </Button>
+            <div className="grid gap-2">
+              <Label htmlFor={selectId} className={roleMessage ? "text-destructive" : undefined}>
+                New role
+              </Label>
+              <Select
+                value={role}
+                disabled={changeRole.isPending}
+                onValueChange={(value) => {
+                  setRole(value);
+                  setRoleMessage(null);
+                  setShowMissing(false);
+                  setNotice(null);
+                }}
+              >
+                <SelectTrigger
+                  id={selectId}
+                  aria-invalid={roleMessage !== null}
+                  aria-describedby={roleMessage ? roleErrorId : undefined}
+                  className="w-full data-[size=default]:h-11 md:data-[size=default]:h-9"
+                >
+                  <SelectValue placeholder="Choose a role" />
+                </SelectTrigger>
+                <SelectContent>
+                  {roleChoices.map((candidate) => (
+                    <SelectItem key={candidate} value={candidate}>
+                      {ROLE_LABELS[candidate]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {roleMessage ? (
+                <p id={roleErrorId} role="alert" className="text-sm text-destructive">
+                  {roleMessage}
+                </p>
+              ) : null}
+            </div>
           )}
-        </DialogFooter>
-      </form>
+          {!blocked && transfersError ? (
+            <DataState
+              state="error"
+              title="The projects and possible new owners could not be loaded."
+              onRetry={retryTransfers}
+              retrying={owned.isFetching}
+            />
+          ) : null}
+          {!blocked && !transfersError && transfersLoading ? (
+            <DataState state="loading" className={STILL_LOADING_STATE} label="Loading owned projects…" rows={2} />
+          ) : null}
+          {!blocked && tooMany ? (
+            <MemberCommandNotice
+              notice={refusalNotice(
+                "Too many projects for one role change",
+                `${name} owns more than ${MEMBER_OWNED_PROJECTS_MAX} open projects. Reassign some on their project pages first.`,
+              )}
+            />
+          ) : null}
+          {!blocked && demotes && !transfersLoading && !transfersError && !tooMany && projects.length > 0 ? (
+            <>
+              <p className="text-foreground">Choose who takes over each open project {name} owns.</p>
+              <ProjectTransferFields
+                projects={projects}
+                candidatesOf={candidatesOf}
+                choices={choices}
+                onChoose={(projectId, ownerUserId) => setChoices((current) => ({ ...current, [projectId]: ownerUserId }))}
+                showMissing={showMissing}
+                disabled={changeRole.isPending}
+              />
+            </>
+          ) : null}
+          {notice ? <MemberCommandNotice notice={notice} /> : null}
+          {!blocked && noNewerVersion ? (
+            <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
+          ) : null}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                {blocked ? "Close" : "Cancel"}
+              </Button>
+            </DialogClose>
+            {blocked ? null : (
+              <Button
+                type="submit"
+                disabled={
+                  changeRole.isPending ||
+                  transfersLoading ||
+                  transfersError ||
+                  tooMany ||
+                  noCandidate ||
+                  noNewerVersion ||
+                  (demotes && owned.isFetching)
+                }
+                aria-describedby={noNewerVersion ? blockedReasonId : undefined}
+                className={DIALOG_BUTTON}
+              >
+                {changeRole.isPending ? "Saving…" : "Save role"}
+              </Button>
+            )}
+          </DialogFooter>
+        </form>
+      )}
     </MemberDialog>
   );
 }

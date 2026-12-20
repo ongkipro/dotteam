@@ -3,10 +3,12 @@ import { useId } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StaleNotice } from "./overview-section";
-import { formatWibTime, OVERVIEW_COUNTS, type ProjectSummary } from "./overview-format";
+import { formatWibInstant } from "../../lib/format";
+import { OVERVIEW_COUNTS, type ProjectSummary } from "./overview-definitions";
 
 // The four project counts of UI-01 as plain labelled numbers, each a link to
-// UI-02 filtered to the rows it counts. A number appears only from a loaded
+// UI-02 filtered to the rows it counts; the underlined brand label marks the
+// link at rest, not only on hover. A number appears only from a loaded
 // summary: loading shows a still skeleton and a failed first load an error,
 // never a `0`. After a failed refresh the last counts stay, labelled stale.
 
@@ -68,9 +70,14 @@ export function OverviewCounts({
                   to="/app/projects"
                   search={count.search}
                   data-overview-count={count.id}
-                  className="flex min-h-11 flex-col gap-1 rounded-md px-3 py-2 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex min-h-11 flex-col gap-1 rounded-md px-3 py-2 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <span className="text-sm text-text-secondary">{count.label}</span>
+                  <span
+                    data-slot="overview-count-label"
+                    className="text-sm text-brand underline decoration-1 underline-offset-4 group-hover:text-brand-hover"
+                  >
+                    {count.label}
+                  </span>
                   <span
                     data-slot="overview-count-value"
                     className="text-[28px] leading-9 font-semibold text-foreground tabular-nums"
@@ -85,7 +92,7 @@ export function OverviewCounts({
         </ul>
         {state === "stale" ? (
           <StaleNotice onRetry={onRetry} retrying={retrying}>
-            Could not refresh. These counts are as of {formatWibTime(summary.computedAt)}.
+            Could not refresh. These counts are as of {formatWibInstant(summary.computedAt)}.
           </StaleNotice>
         ) : null}
       </>

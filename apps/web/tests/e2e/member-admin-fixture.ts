@@ -230,8 +230,20 @@ export type MemberMenuItem =
   | "Reinstate"
   | "Remove";
 
+/**
+ * Opens a member's row action. A full suite run fills the directory past its
+ * first page, so this pages with "Load more members" until the row renders.
+ */
 export async function openMemberAction(page: Page, name: string, item: MemberMenuItem): Promise<void> {
-  await actionsButton(page, name).click();
+  const button = actionsButton(page, name);
+  const loadMore = page.getByRole("button", { name: "Load more members" });
+  await expect(loadMore.or(button).first()).toBeVisible();
+  while ((await button.count()) === 0) {
+    await expect(loadMore).toBeEnabled();
+    await loadMore.click();
+    await expect(loadMore.or(button).first()).toBeVisible();
+  }
+  await button.click();
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 }
 

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
-import { BOUNDED_LOADING_PULSE, OVERVIEW_LIST_LIMIT } from "./overview-format";
+import { BOUNDED_LOADING_PULSE, OVERVIEW_LIST_LIMIT } from "./overview-definitions";
 
 // Building blocks of the UI-01 sections: the stale line shown after a failed
 // refresh, and a compact project list (Needs attention, Recently updated,

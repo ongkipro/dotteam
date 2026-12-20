@@ -1,3 +1,4 @@
+import { ROLE_LABELS } from "@dotteam/shared";
 import type { OwnerMemberDirectoryItem } from "@dotteam/shared/contracts/members";
 import { Ellipsis, KeyRound, RotateCcw, ShieldCheck, UserMinus, UserX, Users } from "lucide-react";
 import { Fragment, useRef, type ComponentType } from "react";
@@ -10,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MEMBER_STATUS_TEXT, memberDisplayName, roleText, teamNamesOf } from "./member-admin-queries";
+import { MEMBER_STATUS_TEXT, memberDisplayName, teamNamesOf } from "./member-admin-queries";
 
 export type MemberRowAction =
   | "change-role"
@@ -110,11 +111,11 @@ function MemberRow({
           <span className="font-medium break-words text-foreground">{name}</span>
           <span className="break-all text-text-secondary">{member.email}</span>
           <span className="text-text-secondary md:hidden">
-            {roleText(member.role)} · {MEMBER_STATUS_TEXT[member.status]} · {teamsText}
+            {ROLE_LABELS[member.role]} · {MEMBER_STATUS_TEXT[member.status]} · {teamsText}
           </span>
         </div>
       </TableCell>
-      <TableCell className="hidden text-foreground md:table-cell">{roleText(member.role)}</TableCell>
+      <TableCell className="hidden text-foreground md:table-cell">{ROLE_LABELS[member.role]}</TableCell>
       <TableCell className="hidden text-foreground md:table-cell">{MEMBER_STATUS_TEXT[member.status]}</TableCell>
       <TableCell className="hidden break-words whitespace-normal text-text-secondary md:table-cell">
         {teamsText}

@@ -22,7 +22,7 @@
  * page, icon or manifest gets a new cache even without a new app build.
  * tests/e2e/pwa-service-worker.spec.ts recomputes it and prints the new value.
  */
-const PRECACHE_REVISION = "37f60fd8e8fe5035";
+const PRECACHE_REVISION = "7cf04517ffc70068";
 
 /** Build id from the registration URL (the hashed entry chunk name). */
 const BUILD_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;

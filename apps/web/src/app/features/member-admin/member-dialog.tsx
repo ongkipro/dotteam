@@ -1,13 +1,18 @@
 import { CircleAlert, TriangleAlert } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
+import { DataState } from "@/components/data-state/data-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { MEMBER_COMMAND_FORBIDDEN_MESSAGE } from "./member-command-failure";
 
 // Shell and notices of every Members settings dialog (TASK-047): full-screen
 // below 768 px (docs/spec/03 "mobile full-screen"), a centered 512 px dialog
@@ -27,6 +32,41 @@ export const DIALOG_BUTTON = "h-11 md:h-9";
  * content with no pause control (WCAG 2.2.2, the UI gate's `loop-pause`).
  */
 export const STILL_LOADING_STATE = "[&_[data-slot=skeleton]]:animate-none";
+
+/**
+ * A dialog read answered `403` or the non-owner row shape: the caller is no
+ * longer the `owner`, so the dialog shows nothing of the member's data and
+ * offers only Close.
+ */
+export function NotOwnerState() {
+  return (
+    <div className="flex flex-col gap-4">
+      <DataState state="not-available" title={MEMBER_COMMAND_FORBIDDEN_MESSAGE} />
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+            Close
+          </Button>
+        </DialogClose>
+      </DialogFooter>
+    </div>
+  );
+}
+
+/**
+ * Why the submit button stays off after a `409` whose reload found no newer
+ * version of the member: sending the same version again can only conflict.
+ */
+export const NO_NEWER_VERSION_REASON = "No newer version found. Reopen this dialog.";
+
+/** One-line reason beside a disabled submit; the button names it with `aria-describedby`. */
+export function SubmitBlockedReason({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <p id={id} data-slot="submit-blocked-reason" className="text-sm text-text-secondary">
+      {children}
+    </p>
+  );
+}
 
 export interface MemberDialogProps {
   title: string;

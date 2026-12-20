@@ -4,6 +4,7 @@ import {
   cachedQueries,
   changeRoleThroughApi,
   clearGateSnapshots,
+  commandHeaders,
   createLeaderFixture,
   createProject,
   createTeam,
@@ -167,7 +168,7 @@ test("remove needs a reason and an eligible owner per project; a project added b
   await firstPicker.click();
   // Eligible: the workspace owner and the team's CTO, never the leaving Director.
   await expect(page.getByRole("option")).toHaveText([
-    `${OWNER_PERSONA.name} · Workspace owner`,
+    `${OWNER_PERSONA.name} · owner`,
     `${cto.name} · CTO · ${team.name}`,
   ]);
   await page.keyboard.press("Escape");
@@ -207,7 +208,7 @@ test("remove needs a reason and an eligible owner per project; a project added b
   }
   await page.setViewportSize(DESKTOP);
 
-  await chooseOption(page, latePicker, `${OWNER_PERSONA.name} · Workspace owner`);
+  await chooseOption(page, latePicker, `${OWNER_PERSONA.name} · owner`);
   const removed = page.waitForResponse((response) => commandPath("remove")(new URL(response.url()).pathname));
   await dialog.getByRole("button", { name: "Remove member" }).click();
   expect((await removed).status()).toBe(200);
@@ -419,5 +420,154 @@ test("too many owned projects are refused honestly: no confirm button, the API's
   await expect(dialog.getByRole("button", { name: "Remove member" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(memberRow(page, member.email)).toContainText("Active");
+  expect(errors).toEqual([]);
+});
+
+/** A Worker-shaped error envelope (`apiErrorBodySchema`). */
+function errorEnvelope(status: number, error: string, message: string) {
+  return {
+    status,
+    contentType: "application/json",
+    body: JSON.stringify({ ok: false, error, message, requestId: "synthetic-request-id" }),
+  };
+}
+
+test("a 403 on the owned-projects read turns each offboarding dialog into the not-owner state with only Close", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const member = await createInvitedMember("staff");
+  await signIn(page.context(), OWNER_PERSONA);
+  await openMembersPage(page);
+  const commands = recordRequests(page, "POST", (pathname) => pathname.startsWith(`${MEMBERS_API}/`));
+  const ownedMatcher = (url: URL) => url.pathname.startsWith(`${MEMBERS_API}/`) && url.pathname.endsWith("/owned-projects");
+  await page.route(ownedMatcher, (route) => route.fulfill(errorEnvelope(403, "FORBIDDEN", "Forbidden.")));
+
+  const dialogs = [
+    { item: "Suspend", title: `Suspend ${member.name}` },
+    { item: "Remove", title: `Remove ${member.name}` },
+    { item: "Change role", title: `Change role of ${member.name}` },
+  ] as const;
+  for (const { item, title } of dialogs) {
+    await openMemberAction(page, member.name, item);
+    const dialog = page.getByRole("dialog", { name: title });
+    const notOwner = dialog.locator("[data-slot=data-state][data-status=not-available]");
+    await expect(notOwner).toContainText("Only the workspace owner can manage members.");
+    // Not the generic load error, and nothing of the member's data or controls.
+    await expect(dialog.locator("[data-slot=data-state][data-status=error]")).toHaveCount(0);
+    await expect(dialog.getByRole("textbox", { name: "Reason" })).toHaveCount(0);
+    await expect(dialog.getByRole("combobox")).toHaveCount(0);
+    await expect(dialog.getByRole("button")).toHaveText(["Close"]);
+    if (item === "Suspend") {
+      await snapshot(page, testInfo, "offboarding-not-owner", GATE_VIEWPORTS);
+      await page.setViewportSize(DESKTOP);
+    }
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(actionsButton(page, member.name)).toBeFocused();
+  }
+  await page.unroute(ownedMatcher);
+  expect(commands).toHaveLength(0);
+  expect(errors).toEqual([]);
+});
+
+test("a 409 whose reload finds no newer version keeps submit disabled with a one-line reason", async ({ page }, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const member = await createInvitedMember("staff");
+  await signIn(page.context(), OWNER_PERSONA);
+  await openMembersPage(page);
+
+  for (const { item, title, command, submit } of [
+    { item: "Suspend", title: `Suspend ${member.name}`, command: "suspend", submit: "Suspend member" },
+    { item: "Remove", title: `Remove ${member.name}`, command: "remove", submit: "Remove member" },
+  ] as const) {
+    const sent = recordRequests(page, "POST", commandPath(command));
+    // The Worker answers 409 although nobody changed the member: the reload brings no newer version.
+    const matcher = (url: URL) => commandPath(command)(url.pathname);
+    await page.route(matcher, (route) =>
+      route.fulfill(errorEnvelope(409, "VERSION_CONFLICT", "The member changed. Reload and try again.")),
+    );
+    await openMemberAction(page, member.name, item);
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toContainText(`${member.name} owns no open projects.`);
+    await dialog.getByRole("textbox", { name: "Reason" }).fill(`Synthetic TASK-059 ${command}.`);
+    const button = dialog.getByRole("button", { name: submit });
+    const conflict = page.waitForResponse((response) => commandPath(command)(new URL(response.url()).pathname));
+    await button.click();
+    expect((await conflict).status()).toBe(409);
+    await expect(dialog.locator("[data-notice=conflict]")).toContainText("Close this dialog to see the latest version.");
+    const reason = dialog.locator("[data-slot=submit-blocked-reason]");
+    await expect(reason).toHaveText("No newer version found. Reopen this dialog.");
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAccessibleDescription("No newer version found. Reopen this dialog.");
+    // One line at every gate width.
+    for (const viewport of GATE_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      const lineHeight = await reason.evaluate((el) => Number.parseFloat(getComputedStyle(el).lineHeight));
+      // One line: below 1.5 line heights (a sub-pixel box height such as
+      // 20.00003 for a 20 px line must not fail the check).
+      expect((await reason.boundingBox())?.height).toBeLessThan(lineHeight * 1.5);
+    }
+    if (command === "suspend") {
+      await snapshot(page, testInfo, "offboarding-no-newer-version", GATE_VIEWPORTS);
+    }
+    await page.setViewportSize(DESKTOP);
+    // The same request shape as before TASK-059: one command sent, nothing resent.
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0]?.body ?? "{}")).toMatchObject({ reason: `Synthetic TASK-059 ${command}.` });
+    expect(sent[0]?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.unroute(matcher);
+  }
+  await expect(memberRow(page, member.email)).toContainText("Active");
+  expect(errors).toEqual([]);
+});
+
+test("a 409 whose reload finds no newer version also keeps Change role and Reinstate disabled", async ({ page }) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const active = await createInvitedMember("staff");
+  const suspended = await createInvitedMember("staff");
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  try {
+    const row = await directoryRow(owner, suspended.email);
+    const response = await owner.post(`${MEMBERS_API}/${encodeURIComponent(row.id)}/suspend`, {
+      headers: commandHeaders(),
+      data: { reason: "Synthetic TASK-059 suspension before a reinstate.", expectedVersion: row.version },
+    });
+    expect(response.status()).toBe(200);
+  } finally {
+    await owner.dispose();
+  }
+  await signIn(page.context(), OWNER_PERSONA);
+  await openMembersPage(page);
+
+  for (const { member, item, title, command, method, submit } of [
+    { member: active, item: "Change role", title: `Change role of ${active.name}`, command: "role", method: "PUT", submit: "Save role" },
+    { member: suspended, item: "Reinstate", title: `Reinstate ${suspended.name}`, command: "reinstate", method: "POST", submit: "Reinstate member" },
+  ] as const) {
+    const sent = recordRequests(page, method, commandPath(command));
+    // The Worker answers 409 although nobody changed the member: the reload brings no newer version.
+    const matcher = (url: URL) => commandPath(command)(url.pathname);
+    await page.route(matcher, (route) =>
+      route.fulfill(errorEnvelope(409, "VERSION_CONFLICT", "The member changed. Reload and try again.")),
+    );
+    await openMemberAction(page, member.name, item);
+    const dialog = page.getByRole("dialog", { name: title });
+    if (command === "role") {
+      await chooseOption(page, dialog.getByRole("combobox", { name: "New role" }), "CTO");
+    }
+    const button = dialog.getByRole("button", { name: submit });
+    const conflict = page.waitForResponse((response) => commandPath(command)(new URL(response.url()).pathname));
+    await button.click();
+    expect((await conflict).status()).toBe(409);
+    await expect(dialog.locator("[data-slot=submit-blocked-reason]")).toHaveText("No newer version found. Reopen this dialog.");
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAccessibleDescription("No newer version found. Reopen this dialog.");
+    expect(sent, command).toHaveLength(1);
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.unroute(matcher);
+  }
   expect(errors).toEqual([]);
 });

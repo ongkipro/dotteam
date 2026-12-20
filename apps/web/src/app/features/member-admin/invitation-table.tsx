@@ -3,7 +3,8 @@ import type { InvitationListItem } from "@dotteam/shared/contracts/members";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatWibInstant, INVITATION_STATUS_TEXT } from "./member-admin-queries";
+import { formatWibInstant } from "../../lib/format";
+import { INVITATION_STATUS_TEXT } from "./member-admin-queries";
 
 export interface InvitationTableProps {
   invitations: readonly InvitationListItem[];

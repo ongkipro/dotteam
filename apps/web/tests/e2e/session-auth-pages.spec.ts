@@ -368,6 +368,9 @@ test.describe("/reset-password", () => {
     await expect(invalidHeading).toBeVisible();
     await expect(authMain(page)).toHaveAttribute("data-auth-state", "error");
     await expect(page.getByRole("alert")).toHaveText(RECOVERY_INVALID);
+    // TASK-059: no dead end; the invalid link offers the way back to sign-in.
+    const backToSignIn = page.getByRole("link", { name: "Back to sign in" });
+    await expect(backToSignIn).toHaveAttribute("href", "/sign-in");
     await snapshotAtGateWidths(page, testInfo, "reset-error");
 
     const member = await createInvitedMember("staff");
@@ -387,7 +390,11 @@ test.describe("/reset-password", () => {
       expect((await response).status()).toBe(400);
       await expect(invalidHeading).toBeVisible();
       await expect(page.getByRole("alert")).toHaveText(RECOVERY_INVALID);
+      await expect(backToSignIn).toBeVisible();
     }
+    await backToSignIn.click();
+    await page.waitForURL((url) => url.pathname === "/sign-in");
+    await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
     expect(errors).toEqual([]);
   });
 

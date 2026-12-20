@@ -36,6 +36,8 @@ const COLUMNS = ["Name", "Lifecycle", "Accountable owner", "Teams", "Target date
 const DIRECTOR = SEED_E2E_PERSONAS.directorDelivery;
 const STAFF_OPS = SEED_E2E_PERSONAS.staffOps;
 const STAFF_DELIVERY = SEED_E2E_PERSONAS.staffDelivery;
+/** `formatWibInstant` output, e.g. `Jan 11, 2027, 09:30 WIB` (`src/app/lib/format.ts`). */
+const WIB_INSTANT_TEXT = /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} WIB$/;
 
 test.describe.configure({ mode: "serial" });
 
@@ -200,6 +202,34 @@ test("owner at 1366 px: the white table, Load more by cursor, a truncated long n
   });
   // Lifecycle is text; no KPI strip, chart or health dot.
   await expect(table.locator("tbody tr").first().locator("td").nth(1)).toHaveText("Draft");
+  // Updated is the `ui.format` WIB instant on one line (TASK-059).
+  const updated = table.locator("tbody tr").first().locator("td").nth(5).locator("time");
+  await expect(updated).toHaveText(WIB_INSTANT_TEXT);
+  // Line boxes of the instant: distinct rounded tops of its text fragments
+  // (the `<time>` holds two spans, so its own client rects count fragments).
+  const updatedLines = () =>
+    updated.evaluate((time) => {
+      const range = document.createRange();
+      range.selectNodeContents(time);
+      return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size;
+    });
+  expect(await updatedLines()).toBe(1);
+  // Where the column is too narrow for one line (1024 and 1100 px with the
+  // sidebar expanded) the instant wraps between date and time, never clipped.
+  for (const width of [1024, 1100]) {
+    await page.setViewportSize({ width, height: 800 });
+    const fit = await updated.evaluate((time) => {
+      const cell = time.closest("td")!;
+      return {
+        overflow: cell.scrollWidth - cell.clientWidth,
+        timeInsideCell: time.getBoundingClientRect().right <= cell.getBoundingClientRect().right + 0.5,
+      };
+    });
+    expect(fit, `${width} px`).toEqual({ overflow: 0, timeInsideCell: true });
+    expect(await updatedLines(), `${width} px`).toBe(2);
+    await expect(updated).toHaveText(WIB_INSTANT_TEXT);
+  }
+  await page.setViewportSize(DESKTOP);
   await expect(page.locator("svg[role=img], canvas, [data-slot=chart]")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await snapshot(page, testInfo, "list-owner");
@@ -244,6 +274,9 @@ test("owner at 1366 px: the white table, Load more by cursor, a truncated long n
   expect(searchOf(page).get("needsOwner")).toBe("true");
   await expect(listState(page)).toHaveAttribute("data-directory-state", "filtered-empty");
   await expect(listState(page)).toContainText("No projects match these filters");
+  // One Reset filters on the page: the empty state's (TASK-059).
+  await expect(page.getByRole("button", { name: "Reset filters" })).toHaveCount(1);
+  await expect(listState(page).getByRole("button", { name: "Reset filters" })).toBeVisible();
   await snapshot(page, testInfo, "filtered-empty");
   await page.setViewportSize(DESKTOP);
   await page.reload();
@@ -288,8 +321,10 @@ test("the peek keeps list context, returns focus to its row, and Back from /app/
   await expect(peek).toBeVisible();
   await expect(peek).toContainText("Dara Delivery Director");
   await expect(peek).toContainText("Delivery, Engineering");
-  await expect(peek).toContainText("11 Jan 2027");
-  await expect(peek).toContainText("30 Apr 2027");
+  // `ui.format` dates (TASK-059): the same `en` medium style as every Batch 01 screen.
+  await expect(peek).toContainText("Jan 11, 2027");
+  await expect(peek).toContainText("Apr 30, 2027");
+  await expect(peek.locator("time").last()).toHaveText(WIB_INSTANT_TEXT);
   await expect(peek).toContainText("Synthetic brief for Shared Delivery Platform.");
   await expect(peek.getByRole("link", { name: "Open project" })).toBeVisible();
   expect((await peek.boundingBox())!.x).toBeGreaterThan(DESKTOP.width / 2);
@@ -547,7 +582,15 @@ test("loading, error with retry and denied states render at runtime", async ({ p
   await expect(listState(page)).toContainText("You do not have access to projects.");
   await expect(listState(page)).toContainText("If you need access, ask the workspace owner.");
   await expect(tableNames(page)).toHaveCount(0);
+  // No toolbar above a denied state (TASK-059): no search, filters or New project.
+  await expect(searchBox(page)).toHaveCount(0);
+  await expect(page.locator("[data-filter-chip]")).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Filter projects" })).toHaveCount(0);
+  await expect(newProjectButton(page)).toHaveCount(0);
   await snapshot(page, testInfo, "denied");
+  await page.setViewportSize(MOBILE);
+  await expect(page.getByRole("button", { name: /^Filters/ })).toHaveCount(0);
+  await expect(searchBox(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

@@ -74,6 +74,10 @@ export function ResetPasswordPage() {
         <p role="alert" className="text-text-secondary">
           {RECOVERY_INVALID_MESSAGE}
         </p>
+        {/* No dead end: the person can still reach sign-in from here. */}
+        <Button asChild variant="outline" className="h-11 w-full md:h-9">
+          <Link to={SIGN_IN_PATH}>Back to sign in</Link>
+        </Button>
       </AuthLayout>
     );
   }
