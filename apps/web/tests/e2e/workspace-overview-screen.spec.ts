@@ -1,0 +1,560 @@
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+  type Route,
+  type TestInfo,
+} from "@playwright/test";
+import { SEED_E2E_PERSONAS, seedProjectNamesVisibleTo } from "./helpers/seed-personas";
+import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
+import {
+  createInvitedMember,
+  OWNER_PERSONA,
+  openPersonaApi,
+  signInPersona,
+  useSyntheticClientIp,
+  type Persona,
+} from "./helpers/session-personas";
+import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+
+// TASK-045: UI-01 Workspace Overview (`/app`) with the seeded owner, Director
+// and Staff personas (TASK-041). Every expected number is read from the
+// persona's own project API in the same test (other suites in the run create
+// projects), by walking the list for the count's filter, so a count is proved
+// equal to the rows that filter lists. `gate:workspace-overview` gates the
+// snapshots this suite writes to `design/compare/ui-gate/workspace-overview`.
+
+const GATE_GROUP = "workspace-overview";
+const MOBILE = { width: 390, height: 844 } as const;
+const DESKTOP = { width: 1366, height: 768 } as const;
+const WIDE = { width: 1536, height: 864 } as const;
+/** DEC-031 (7) gate widths. */
+const GATE_VIEWPORTS = [MOBILE, DESKTOP, WIDE] as const;
+type Viewport = { width: number; height: number };
+
+const PROJECTS_PATH = "/api/v1/projects";
+const SUMMARY_PATH = "/api/v1/projects/summary";
+const LIST_LIMIT = 5;
+const MIN_TOUCH_PX = 44;
+/** Retries of a failing query (3, with backoff) end within this time. */
+const RETRIES_TIMEOUT = 20_000;
+/** A runtime-state test waits for up to three rounds of query retries. */
+const STATE_TEST_TIMEOUT = 90_000;
+
+const DIRECTOR = SEED_E2E_PERSONAS.directorDelivery;
+const STAFF_OPS = SEED_E2E_PERSONAS.staffOps;
+
+type CountId = "active" | "draft" | "on_hold" | "needs_owner";
+
+/** Each count with the exact UI-02 search its drill-down must carry. */
+const COUNTS: readonly { id: CountId; label: string; query: string; search: [string, string][] }[] = [
+  { id: "active", label: "Active", query: "lifecycle=active", search: [["lifecycle", "active"]] },
+  { id: "draft", label: "Draft", query: "lifecycle=draft", search: [["lifecycle", "draft"]] },
+  { id: "on_hold", label: "On hold", query: "lifecycle=on_hold", search: [["lifecycle", "on_hold"]] },
+  { id: "needs_owner", label: "Needs owner", query: "needsOwner=true", search: [["needsOwner", "true"]] },
+];
+
+interface ListRow {
+  id: string;
+  name: string;
+}
+
+interface Expected {
+  /** Rows the list API returns for each count's filter (every page). */
+  counts: Record<CountId, number>;
+  /** The newest rows of the unfiltered list, in order. */
+  recent: string[];
+  total: number;
+  needsOwnerNames: string[];
+}
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async () => {
+  // Only this run's snapshots may reach the gate.
+  await rm(path.join(UI_GATE_DIR, GATE_GROUP), { recursive: true, force: true });
+});
+
+/** Every row of `GET /api/v1/projects?<query>`, following `nextCursor`. */
+async function listAll(api: APIRequestContext, query: string): Promise<ListRow[]> {
+  const rows: ListRow[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: string = `${PROJECTS_PATH}?${query ? `${query}&` : ""}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const response = await api.get(page);
+    expect(response.status(), page).toBe(200);
+    const body = (await response.json()) as { items: ListRow[]; nextCursor: string | null };
+    rows.push(...body.items);
+    cursor = body.nextCursor;
+  } while (cursor !== null);
+  return rows;
+}
+
+/** What `persona` may see, from its own list API (TASK-050 scope). */
+async function expectedFor(persona: Persona): Promise<Expected> {
+  const api = await openPersonaApi(persona);
+  try {
+    const counts = {} as Record<CountId, number>;
+    for (const count of COUNTS) {
+      counts[count.id] = (await listAll(api, count.query)).length;
+    }
+    const all = await listAll(api, "");
+    const needsOwner = await listAll(api, "needsOwner=true");
+    return {
+      counts,
+      recent: all.slice(0, LIST_LIMIT).map((row) => row.name),
+      total: all.length,
+      needsOwnerNames: needsOwner.map((row) => row.name),
+    };
+  } finally {
+    await api.dispose();
+  }
+}
+
+function overviewMain(page: Page): Locator {
+  return page.locator("main[data-route-id='/app/']");
+}
+
+function section(page: Page, name: string): Locator {
+  return overviewMain(page).locator(`[data-overview-section="${name}"]`);
+}
+
+function countLink(page: Page, id: CountId): Locator {
+  return overviewMain(page).locator(`[data-overview-count="${id}"]`);
+}
+
+function rowNames(list: Locator): Locator {
+  return list.locator("[data-slot=overview-project-name]");
+}
+
+async function openOverview(page: Page, persona: Persona, viewport: Viewport): Promise<void> {
+  await page.setViewportSize(viewport);
+  await useSyntheticClientIp(page.context());
+  await signInPersona(page.context(), persona);
+  await page.goto("/app");
+  await expect(overviewMain(page)).toBeVisible();
+}
+
+/** The number a count link shows. */
+async function shownCount(page: Page, id: CountId): Promise<number> {
+  const text = await countLink(page, id).locator("[data-slot=overview-count-value]").innerText();
+  const match = /^(\d+)\b/.exec(text.trim());
+  if (!match) throw new Error(`count ${id} shows no number: ${text}`);
+  return Number(match[1]);
+}
+
+async function expectCounts(page: Page, expected: Expected): Promise<void> {
+  await expect(section(page, "counts")).toHaveAttribute("data-section-state", "ready");
+  for (const count of COUNTS) {
+    await expect(countLink(page, count.id).locator("span").first()).toHaveText(count.label);
+    expect(await shownCount(page, count.id), count.label).toBe(expected.counts[count.id]);
+  }
+}
+
+/** `data-overview-section` values in DOM order. */
+async function sectionOrder(page: Page): Promise<(string | null)[]> {
+  return overviewMain(page)
+    .locator("[data-overview-section]")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-overview-section")));
+}
+
+/** `HH:mm` of a UTC instant in Asia/Jakarta. */
+function wibTime(instant: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(instant));
+}
+
+function isSummaryRequest(url: URL): boolean {
+  return url.pathname === SUMMARY_PATH;
+}
+
+function isListRequest(url: URL): boolean {
+  return url.pathname === PROJECTS_PATH;
+}
+
+function unavailable(route: Route) {
+  return route.fulfill({
+    status: 503,
+    contentType: "application/json",
+    headers: { "X-Request-Id": "synthetic-request-045" },
+    body: JSON.stringify({
+      ok: false,
+      error: "TEMPORARILY_UNAVAILABLE",
+      message: "The service is temporarily unavailable.",
+      requestId: "synthetic-request-045",
+    }),
+  });
+}
+
+/** No sideways page scroll and one `<main>`. */
+async function expectPageFits(page: Page): Promise<void> {
+  await expect(page.locator("main")).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+}
+
+/** No invented metric surface: chart, sparkline, progress bar or meter. */
+async function expectNoChart(page: Page): Promise<void> {
+  const main = overviewMain(page);
+  await expect(main.locator("svg[role=img], canvas, [data-slot=chart]")).toHaveCount(0);
+  await expect(main.getByRole("progressbar")).toHaveCount(0);
+  await expect(main.getByRole("meter")).toHaveCount(0);
+  expect(await main.innerText()).not.toMatch(/\d\s?%/);
+}
+
+/** Waits until no transition runs, so a snapshot and screenshot show the settled layout. */
+async function settle(page: Page): Promise<void> {
+  await page.mouse.move(0, 0);
+  await page.mouse.move(1, 1);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    const finite = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
+    await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
+/** Saves `<name>-<width>.html` gate snapshots and screenshots of the current page at each viewport. */
+async function snapshot(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  viewports: readonly Viewport[] = GATE_VIEWPORTS,
+): Promise<void> {
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await settle(page);
+    await saveUiGateSnapshot(page, GATE_GROUP, name);
+    await page.screenshot({ path: testInfo.outputPath(`${name}-${viewport.width}.png`) });
+  }
+}
+
+/** Rows UI-02 lists for the current URL, after loading every page. */
+async function directoryRowCount(page: Page): Promise<number> {
+  const state = page.locator("section[data-directory-state]");
+  await expect(state).toHaveAttribute("data-directory-state", /^(list|filtered-empty)$/);
+  if ((await state.getAttribute("data-directory-state")) === "filtered-empty") {
+    return 0;
+  }
+  const loadMore = page.getByRole("button", { name: "Load more" });
+  while ((await loadMore.count()) > 0) {
+    const before = await page.locator("[data-slot=data-table] tbody [data-peek-trigger]").count();
+    await loadMore.click();
+    await expect
+      .poll(() => page.locator("[data-slot=data-table] tbody [data-peek-trigger]").count())
+      .toBeGreaterThan(before);
+    await expect(page.getByRole("button", { name: "Loading more…" })).toHaveCount(0);
+  }
+  return page.locator("[data-slot=data-table] tbody [data-peek-trigger]").count();
+}
+
+/** Each count drills down to UI-02 with exactly its typed search, which lists exactly that many rows. */
+async function expectDrillDowns(page: Page, expected: Expected): Promise<void> {
+  for (const count of COUNTS) {
+    await countLink(page, count.id).click();
+    await page.waitForURL((url) => url.pathname === "/app/projects");
+    expect([...new URL(page.url()).searchParams.entries()], count.label).toEqual(count.search);
+    await expect(page.locator("main[data-route-id='/app/projects/']")).toBeVisible();
+    expect(await directoryRowCount(page), `${count.label} rows in UI-02`).toBe(expected.counts[count.id]);
+    await page.goBack();
+    await page.waitForURL((url) => url.pathname === "/app");
+    await expect(section(page, "counts")).toHaveAttribute("data-section-state", "ready");
+  }
+}
+
+test("owner: scope and as-of header, needs attention before the counts, counts equal to the UI-02 rows of each drill-down, five recent projects", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const expected = await expectedFor(OWNER_PERSONA);
+  expect(expected.needsOwnerNames).toContain("Warehouse Safety Review");
+  const summaryResponse = page.waitForResponse((response) => new URL(response.url()).pathname === SUMMARY_PATH);
+  await openOverview(page, OWNER_PERSONA, DESKTOP);
+  const summary = (await (await summaryResponse).json()) as { summary: { computedAt: string } };
+
+  const main = overviewMain(page);
+  await expect(main).toHaveAttribute("data-overview-layout", "leader");
+  await expect(main).toHaveAttribute("data-overview-state", "ready");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Overview"]);
+  await expect(main.locator("[data-slot=overview-scope]")).toHaveText(
+    `All workspace projects · as of ${wibTime(summary.summary.computedAt)} WIB`,
+  );
+  await expect(main.locator("[data-slot=overview-scope] time")).toHaveAttribute("datetime", summary.summary.computedAt);
+  expect(await sectionOrder(page)).toEqual(["needs-attention", "counts", "recent"]);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Needs attention", "Project counts", "Recently updated"]);
+
+  // Needs attention: the needs-owner projects (at most five, with a counted "View all").
+  const attention = section(page, "needs-attention");
+  await expect(attention).toHaveAttribute("data-section-state", "ready");
+  const attentionShown = expected.needsOwnerNames.slice(0, LIST_LIMIT);
+  await expect(rowNames(attention)).toHaveText(attentionShown);
+  await expect(attention).toContainText("Needs an accountable owner");
+  if (expected.needsOwnerNames.length > LIST_LIMIT) {
+    await expect(attention.locator("[data-slot=overview-view-all]")).toHaveText(
+      `View all ${expected.needsOwnerNames.length} projects that need an owner`,
+    );
+  } else {
+    await expect(attention.locator("[data-slot=overview-view-all]")).toHaveCount(0);
+  }
+
+  await expectCounts(page, expected);
+  // The draft-only seed (L2-14): no project is Active or On hold yet; those counts read 0, not blank.
+  expect(expected.counts.active).toBe(0);
+  expect(expected.counts.on_hold).toBe(0);
+
+  // Recently updated: the five newest of the same visible list, linked to UI-03, then View all.
+  const recent = section(page, "recent");
+  await expect(rowNames(recent)).toHaveText(expected.recent);
+  await expect(recent.getByRole("link").first()).toHaveAttribute("href", /^\/app\/projects\/[^/?]+$/);
+  await expect(recent.locator("[data-slot=overview-view-all]")).toHaveText(`View all ${expected.total} projects`);
+  await expect(recent.locator("[data-slot=overview-view-all]")).toHaveAttribute("href", "/app/projects");
+
+  // No updates, finance, workload or health widget (DEC-018); no invented metric.
+  await expect(main).not.toContainText(/Finance|Workload|Health|Updates|Check-in/);
+  await expectNoChart(page);
+  await expectPageFits(page);
+  const countValueStyle = await countLink(page, "draft")
+    .locator("[data-slot=overview-count-value]")
+    .evaluate((element) => ({
+      size: getComputedStyle(element).fontSize,
+      numerals: getComputedStyle(element).fontVariantNumeric,
+    }));
+  expect(countValueStyle).toEqual({ size: "28px", numerals: "tabular-nums" });
+  await snapshot(page, testInfo, "leader-owner");
+
+  // 390 px: the same reading order stacked; every link is a 44 px target; nothing scrolls sideways.
+  await page.setViewportSize(MOBILE);
+  await settle(page);
+  for (const count of COUNTS) {
+    expect((await countLink(page, count.id).boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  }
+  expect((await recent.getByRole("link").first().boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  expect((await page.getByRole("button", { name: "Refresh" }).boundingBox())!.height).toBeGreaterThanOrEqual(
+    MIN_TOUCH_PX,
+  );
+  await expectPageFits(page);
+
+  // Drill-downs: each count lands on UI-02 with its typed search and the same number of rows.
+  await page.setViewportSize(DESKTOP);
+  await expectDrillDowns(page, expected);
+
+  // A recent project opens its overview (UI-03).
+  await rowNames(recent).first().click();
+  await page.waitForURL((url) => /^\/app\/projects\/[^/]+$/.test(url.pathname));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(expected.recent[0]!);
+  expect(errors).toEqual([]);
+});
+
+test("a Delivery Director: leader layout scoped to the Director's projects, nothing needs attention", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const expected = await expectedFor(DIRECTOR);
+  // The seeded needs-owner project is an Ops project; the Director's scope has none.
+  expect(expected.needsOwnerNames).toEqual([]);
+  await openOverview(page, DIRECTOR, DESKTOP);
+
+  await expect(overviewMain(page)).toHaveAttribute("data-overview-layout", "leader");
+  await expect(overviewMain(page).locator("[data-slot=overview-scope]")).toHaveText(
+    /^Projects you own or your teams take part in · as of \d{2}:\d{2} WIB$/,
+  );
+  expect(await sectionOrder(page)).toEqual(["needs-attention", "counts", "recent"]);
+  const attention = section(page, "needs-attention");
+  await expect(attention).toHaveAttribute("data-section-state", "empty");
+  await expect(attention).toContainText("Nothing needs attention");
+  await expect(rowNames(attention)).toHaveCount(0);
+  await expectCounts(page, expected);
+  expect(expected.counts.needs_owner).toBe(0);
+  await expect(rowNames(section(page, "recent"))).toHaveText(expected.recent);
+  await expect(overviewMain(page)).not.toContainText("Warehouse Safety Review");
+  await expectNoChart(page);
+  await expectPageFits(page);
+  await snapshot(page, testInfo, "nothing-needs-attention");
+  expect(errors).toEqual([]);
+});
+
+test("Ops Staff: their projects first, then the same counts scoped to Ops (Delivery excluded; Active and On hold 0), drill-downs equal", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const expected = await expectedFor(STAFF_OPS);
+  const owner = await expectedFor(OWNER_PERSONA);
+  const deliveryNames = seedProjectNamesVisibleTo("staffDelivery");
+  // The scope (TASK-050) is narrower than the owner's and holds no Delivery project.
+  expect(expected.counts.draft).toBeLessThan(owner.counts.draft);
+  expect(expected.counts.draft).toBeGreaterThanOrEqual(seedProjectNamesVisibleTo("staffOps").length);
+  expect(expected.counts.active).toBe(0);
+  expect(expected.counts.on_hold).toBe(0);
+  await openOverview(page, STAFF_OPS, DESKTOP);
+
+  const main = overviewMain(page);
+  await expect(main).toHaveAttribute("data-overview-layout", "staff");
+  expect(await sectionOrder(page)).toEqual(["your-projects", "counts"]);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Your projects", "Project counts"]);
+  await expect(section(page, "needs-attention")).toHaveCount(0);
+  await expect(main.locator("[data-slot=overview-scope]")).toHaveText(
+    /^Projects you own or your teams take part in · as of \d{2}:\d{2} WIB$/,
+  );
+
+  const yours = section(page, "your-projects");
+  await expect(rowNames(yours)).toHaveText(expected.recent);
+  for (const deliveryName of deliveryNames) {
+    await expect(main).not.toContainText(deliveryName);
+  }
+  await expectCounts(page, expected);
+  await expect(countLink(page, "active").locator("[data-slot=overview-count-value]")).toHaveText("0 projects");
+  await expect(countLink(page, "on_hold").locator("[data-slot=overview-count-value]")).toHaveText("0 projects");
+  await expectNoChart(page);
+  await expectPageFits(page);
+  await snapshot(page, testInfo, "staff-ops");
+
+  // 390 px: their projects still come first.
+  await page.setViewportSize(MOBILE);
+  const yoursBox = (await yours.boundingBox())!;
+  const countsBox = (await section(page, "counts").boundingBox())!;
+  expect(yoursBox.y + yoursBox.height).toBeLessThanOrEqual(countsBox.y);
+  await expectPageFits(page);
+
+  await page.setViewportSize(DESKTOP);
+  await expectDrillDowns(page, expected);
+  expect(errors).toEqual([]);
+});
+
+test("a member with no project sees one first-run state instead of empty widgets", async ({ page }, testInfo) => {
+  test.setTimeout(STATE_TEST_TIMEOUT);
+  const errors = collectUnexpectedPageErrors(page);
+  const newcomer = await createInvitedMember("staff");
+  const expected = await expectedFor(newcomer);
+  expect(expected.total).toBe(0);
+  await openOverview(page, newcomer, DESKTOP);
+
+  const main = overviewMain(page);
+  await expect(main).toHaveAttribute("data-overview-state", "no-projects");
+  await expect(main).toContainText("No projects yet");
+  await expect(main).toContainText("once the owner, a Director or a CTO creates them");
+  await expect(main.locator("[data-overview-section]")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(["Overview"]);
+  await expectPageFits(page);
+  await snapshot(page, testInfo, "no-projects");
+
+  // A failed refresh is not silent in the first-run state either.
+  await page.setViewportSize(DESKTOP);
+  const asOf = await main.locator("[data-slot=overview-scope] time").innerText();
+  await page.route(isSummaryRequest, unavailable);
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(main.locator("[data-slot=overview-stale]")).toContainText(`Could not refresh. This is as of ${asOf}.`, {
+    timeout: RETRIES_TIMEOUT,
+  });
+  await expect(main).toContainText("No projects yet");
+  await page.unroute(isSummaryRequest, unavailable);
+  await main.getByRole("button", { name: "Retry" }).click();
+  await expect(main.locator("[data-slot=overview-stale]")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("loading and partial failure render at runtime; a count never shows 0 for missing data", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(STATE_TEST_TIMEOUT);
+  const errors = collectUnexpectedPageErrors(page);
+  const expected = await expectedFor(OWNER_PERSONA);
+  await page.setViewportSize(DESKTOP);
+  await useSyntheticClientIp(page.context());
+  await signInPersona(page.context(), OWNER_PERSONA);
+
+  // Loading: every project request is held; still skeletons, no number, no row.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const projectRequests = (url: URL) => url.pathname.startsWith(PROJECTS_PATH);
+  const continued: Promise<void>[] = [];
+  const hold = async (route: Route) => {
+    const done = released.then(() => route.continue());
+    continued.push(done);
+    await done;
+  };
+  await page.route(projectRequests, hold);
+  await page.goto("/app");
+  await expect(section(page, "counts")).toHaveAttribute("data-section-state", "loading");
+  await expect(section(page, "needs-attention")).toHaveAttribute("data-section-state", "loading");
+  await expect(section(page, "recent")).toHaveAttribute("data-section-state", "loading");
+  await expect(overviewMain(page).locator("[data-slot=overview-count-value]")).toHaveCount(0);
+  expect(await section(page, "counts").innerText()).not.toMatch(/\d/);
+  await expect(overviewMain(page).locator("[data-slot=overview-scope]")).toHaveText("All workspace projects");
+  await snapshot(page, testInfo, "loading");
+  release();
+  await Promise.all(continued);
+  await page.unroute(projectRequests, hold);
+  await page.setViewportSize(DESKTOP);
+  await expectCounts(page, expected);
+
+  // Partial failure: the summary keeps failing; the lists stay, the counts show an error, never 0.
+  await page.route(isSummaryRequest, unavailable);
+  await page.reload();
+  const counts = section(page, "counts");
+  await expect(counts).toHaveAttribute("data-section-state", "error", { timeout: RETRIES_TIMEOUT });
+  await expect(counts).toContainText("Project counts could not be loaded.");
+  await expect(counts.locator("[data-slot=overview-count-value]")).toHaveCount(0);
+  expect(await counts.innerText()).not.toMatch(/\d/);
+  await expect(overviewMain(page).locator("[data-slot=overview-scope]")).toHaveText("All workspace projects");
+  await expect(section(page, "needs-attention")).toHaveAttribute("data-section-state", "ready");
+  await expect(rowNames(section(page, "recent"))).toHaveText(expected.recent);
+  await snapshot(page, testInfo, "partial-failure");
+  await page.setViewportSize(DESKTOP);
+  await page.unroute(isSummaryRequest, unavailable);
+  await counts.getByRole("button", { name: "Retry" }).click();
+  await expectCounts(page, expected);
+  expect(errors).toEqual([]);
+});
+
+test("stale after a failed refresh keeps the last counts with their time; failed lists keep the counts", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(STATE_TEST_TIMEOUT);
+  const errors = collectUnexpectedPageErrors(page);
+  const expected = await expectedFor(OWNER_PERSONA);
+  await openOverview(page, OWNER_PERSONA, DESKTOP);
+  await expectCounts(page, expected);
+  const counts = section(page, "counts");
+
+  // Stale: a refresh fails; the last counts stay with their time, labelled stale, with Retry.
+  const asOf = await overviewMain(page).locator("[data-slot=overview-scope] time").innerText();
+  await page.route(isSummaryRequest, unavailable);
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(counts).toHaveAttribute("data-section-state", "stale", { timeout: RETRIES_TIMEOUT });
+  await expect(counts.locator("[data-slot=overview-stale]")).toContainText(
+    `Could not refresh. These counts are as of ${asOf}.`,
+  );
+  await expect(overviewMain(page).locator("[data-slot=overview-scope] time")).toHaveText(asOf);
+  for (const count of COUNTS) {
+    expect(await shownCount(page, count.id)).toBe(expected.counts[count.id]);
+  }
+  await snapshot(page, testInfo, "stale");
+  await page.setViewportSize(DESKTOP);
+  await page.unroute(isSummaryRequest, unavailable);
+  await counts.getByRole("button", { name: "Retry" }).click();
+  await expect(counts).toHaveAttribute("data-section-state", "ready");
+  await expect(counts.locator("[data-slot=overview-stale]")).toHaveCount(0);
+
+  // Failed lists: both list sections show their own error; the counts stay.
+  await page.route(isListRequest, unavailable);
+  await page.reload();
+  await expect(section(page, "recent")).toHaveAttribute("data-section-state", "error", { timeout: RETRIES_TIMEOUT });
+  await expect(section(page, "needs-attention")).toHaveAttribute("data-section-state", "error", {
+    timeout: RETRIES_TIMEOUT,
+  });
+  await expect(section(page, "recent")).toContainText("Projects could not be loaded.");
+  await expectCounts(page, expected);
+  await snapshot(page, testInfo, "list-failure", [DESKTOP]);
+  await page.unroute(isListRequest, unavailable);
+  await section(page, "recent").getByRole("button", { name: "Retry" }).click();
+  await expect(rowNames(section(page, "recent"))).toHaveText(expected.recent);
+  expect(errors).toEqual([]);
+});

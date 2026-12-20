@@ -106,7 +106,9 @@ test.describe("/sign-in", () => {
 
     await page.waitForURL(`${E2E_ORIGIN}/app`);
     await expect(page.getByText(`Signed in as ${OWNER_PERSONA.name}`)).toBeVisible();
-    await expect(page.locator("main[data-route-id='/app/']")).toHaveText("Not available yet");
+    await expect(
+      page.locator("main[data-route-id='/app/']").getByRole("heading", { level: 1, name: "Overview" }),
+    ).toBeVisible();
     expect(errors).toEqual([]);
   });
 

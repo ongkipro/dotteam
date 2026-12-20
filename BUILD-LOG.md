@@ -512,3 +512,30 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   until reload (check `NOT_FOUND` before the cached branch; next task touching
   the overview); shared `DataState` Retry is 36 px at 390 px (fix centrally with
   the UI polish carry).
+
+## 2026-12-20 — TASK-045 workspace overview (Batch 01 Wave 1.7)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-045`); integrated by `p1`
+  through `RUN-20261220T092745Z-305109ad`. Contract R2; effective R3 because
+  `p1` edited the auth spec `session-auth-pages.spec.ts`.
+- `/app`: leaders (owner, Director, CTO) see scope and "as of HH:mm WIB", Needs
+  attention, four counts linking to UI-02 with the exact typed search, and five
+  recent projects; Staff see their projects first, then the counts. Only the
+  `TASK-039` summary and list hooks are read; a count shows `0` only from a
+  loaded summary; failed refresh keeps the last counts with their time.
+- Lane 2 (worker, Dotflow): one "No projects yet" first-run state instead of
+  zeroed widgets; Staff omit Needs attention (only the owner can assign) but keep
+  the Needs owner count; an explicit Refresh button makes the stale state
+  reachable. Lane 1: expected counts come from each persona's list API because
+  other suites create projects in the same run.
+- `p1` spec patches: `app-boot.spec.ts` marks `/app` `hasScreen` and waits for
+  `networkidle` after each app route so the next navigation does not cancel its
+  queries (cancelled requests still count as errors; 5/5 repeat runs);
+  `session-auth-pages.spec.ts` checks the Overview heading after sign-in.
+- Review 1 `REQUEST_CHANGES`: High `app-boot` `net::ERR_ABORTED` on `/app`
+  (reproduced by the reviewer), Low silent failed refresh in the first-run
+  state, Low indentation; all fixed in-run (new first-run stale assertions,
+  probe caught) and delta review `APPROVE`. Probes: worker 4, reviewer 1, `p1`
+  1, all caught.
+- Watch: `networkidle` in `app-boot` must become an explicit ready assertion
+  once any app route keeps a persistent stream (realtime batches).

@@ -84,7 +84,7 @@ const AUTH_ROUTES = [
 // out since the shell (TASK-038); `hasScreen` marks paths whose screen landed
 // (their own specs cover the content); the rest are still placeholders.
 const APP_ROUTES = [
-  { path: "/app", routeId: "/app/" },
+  { path: "/app", routeId: "/app/", hasScreen: true },
   { path: "/app/work", routeId: "/app/work" },
   { path: "/app/inbox", routeId: "/app/inbox" },
   { path: "/app/more", routeId: "/app/more", holdsSignOut: true },
@@ -121,6 +121,10 @@ test("each declared Batch 01 path mounts its own route", async ({ page }, testIn
       await expect(placeholder, route.path).toHaveText("Not available yet");
     }
     await expect(page, route.path).toHaveTitle("DotTeam");
+    // A real screen fires its first queries on mount; let them settle so the
+    // next goto does not cancel them (a cancelled request still counts as an
+    // error here, on purpose).
+    await page.waitForLoadState("networkidle");
   }
 
   for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
