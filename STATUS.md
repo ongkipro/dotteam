@@ -5,16 +5,15 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-b0149ede
+Primary-Worker: pi-worker-35ade0ba
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 1.7 in progress: `TASK-045` finished `PASS` and is committed locally.
-`TASK-047` continuation worker is finishing in worktree `task-047` (the first
-worker hung in compaction and was stopped). Next action: integrate `TASK-047`
-(R3), then the Wave 1.7 end gate and `TASK-048`.
+Wave 1.7 complete: `TASK-045` and `TASK-047` finished `PASS` and are committed
+locally. Next action: Wave 1.7 end gate, then `TASK-048` (Batch 01 gate and
+evidence).
 
 ## Next
 
@@ -75,9 +74,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-044 (`RUN-20261220T073900Z-f1ed56cc`, R2, `PASS`):
-  `project-directory` e2e and UI gate, full Playwright (after scoping the
-  `TASK-038` shell module check), `project-check`.
 - 2026-12-20 TASK-046 (`RUN-20261220T080346Z-554109ba`, R3, `PASS`; review
   `antigravity/gemini-4-neon` `high` `APPROVE`): `project-overview` e2e and UI
   gate, session UI gate, full Playwright, `project-check`.
@@ -85,3 +81,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   R3; review `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` fixed in-run,
   delta `APPROVE`): `workspace-overview` e2e and UI gate, session UI gate, full
   Playwright, `project-check`.
+- 2026-12-20 TASK-047 (`RUN-20261220T110359Z-39744219`, R3, `PASS`; review
+  `antigravity/gemini-4-neon` `high` `APPROVE`): `member-admin` e2e and UI gate,
+  `session` e2e, full Playwright, `project-check`.

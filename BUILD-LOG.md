@@ -539,3 +539,29 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   1, all caught.
 - Watch: `networkidle` in `app-boot` must become an explicit ready assertion
   once any app route keeps a persistent stream (realtime batches).
+
+## 2026-12-20 — TASK-047 Members and invitations settings screen (Batch 01 Wave 1.7)
+
+- Worker child in worktree `task-047`: the first worker hung in compaction and
+  was stopped (p2 Lane 1); the continuation worker finished every check but hit
+  a `9router-fantastico/cc/*` 429 on its final summary turn. p2 switched `p1`
+  and Pi workers to `antigravity/claude-opus-5-5` `high` (reviewers stay
+  `antigravity/gemini-4-neon` `high`; zero ChatGPT). `p1` verified the worktree
+  diff and log directly (no redundant worker) and integrated through
+  `RUN-20261220T110359Z-39744219` (R3).
+- Owner-only `/app/settings/members` under `settings-nav`: member and invitation
+  tables, invite/revoke/recovery through `/api/auth/*` with parsed Better Auth
+  `{ code, message }`, one-time URLs only in dialog state (shown once with Copy,
+  dropped on close, same-origin only), change role, edit teams, suspend (owned
+  projects listed, reason required), reinstate, remove (per-project eligible
+  owner, `TRANSFER_REQUIRED` reopen); one `Idempotency-Key` per open dialog,
+  `expectedVersion`, inline 409/422; Director gets not-found with no requests.
+  Worker probes 9 + 8, UI gate 27/27.
+- `p1` patches: `app-boot.spec.ts` marks `/app/settings/members` `hasScreen`;
+  `ARCHITECTURE.md` threat row for the screen.
+- Review: run as a separate `pi -p --model antigravity/gemini-4-neon:high`
+  process (agy subagents cannot pin that model); `APPROVE`, reviewer probe
+  restored byte-identical. Carried (UX only): `owned-projects` 403 inside
+  offboarding dialogs shows a generic error instead of not-owner; submit stays
+  enabled when the reload after 409 finds nothing; edit-teams key reuse on
+  add→remove→add returns a safe 409.
