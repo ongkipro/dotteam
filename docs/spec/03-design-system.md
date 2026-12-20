@@ -239,7 +239,8 @@ Spacing: 4, 8, 12, 16, 20, 24, 32, 40, 48. Suggested controls: compact 32px, reg
 
 | Shell mode | Layout dimensions / behavior |
 |---|---|
-| Desktop (1024+) | 256px sidebar collapsible to a 48px icon rail (state kept per browser), 64px header, 24–32px main gutter; optional 360–420px detail when remaining content is readable |
+| Wide desktop (1440+) | 256px sidebar collapsible to a 48px icon rail (state kept per browser), 64px header, 24–32px main gutter; optional 360–420px detail when remaining content is readable |
+| Compact desktop (1024–1439) | 256px sidebar or 48px icon rail (same per-browser state), 64px header, 20–24px gutter; contextual detail as overlay if needed |
 | Tablet (768–1023) | 48px icon rail with tooltip and accessible-name labels, 64px header, 16–20px gutter; detail overlay/full page; portrait/landscape adapted by available width |
 | Mobile (<768) | 64px contextual header, 16px gutter (12px at narrow widths if needed), five-tab bottom bar with ≥ 44×44px targets plus safe-area inset; full-page detail or sheet; keyboard open must not hide composer/action |
 | Client landing | no internal shell; independent header, generous editorial spacing, status and publication time early; wide/narrow layouts follow spec 05 |

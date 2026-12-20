@@ -396,3 +396,18 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   origin). Re-review `APPROVE`.
 - Carried: re-measure CSP with the first Radix modal open (likely `TASK-044`/
   `046`/`047`).
+
+## 2026-12-20 — Batch 01 Wave 1.4 end gate
+
+- `TASK-051` (`21886af`), `TASK-038` (`b76f3d3`) and `TASK-043` (`6807436`)
+  committed. Gate on `6807436`: `project-check --full` VERIFIED,
+  `delivery-ledger verify` VERIFIED, `codemap` 295/295, md-links 0 broken,
+  `ai-policy-lint` exit 0; `contrast-check.py` and unwrapped `ci-local` FAILED.
+- Cause (`p1` slip in `TASK-038`): reconciling the `docs/spec/03` shell table
+  merged Wide and Compact desktop into one row, dropping the compact 20–24 px
+  gutter and overlay detail; `contrast-check.py` pins that table at five rows
+  and is not part of `project-check`. Fixed by restoring both desktop rows with
+  `DEC-029` geometry. Protocol: any task touching `docs/spec/03` records
+  `contrast-check` as an extra ledger check.
+- `TASK-041` Allowed/Protected Paths gain `src/lib/auth/bootstrap-owner-cli.mjs`
+  for the carried `TASK-032` `envFiles` fix (Lane 1, `p1`).
