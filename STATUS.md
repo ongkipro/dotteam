@@ -3,20 +3,17 @@
 Updated: 2026-12-20
 Status: Active
 State: READY
-Review-Risk: R2
+Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: p1-9router-claude-opus-5-5
-Independent-Reviewer: pi-reviewer-73ea05e0
+Primary-Worker: pi-worker-966c5d4f
+Independent-Reviewer: pi-reviewer-d0d91f99
 Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 (daily execution) is queued: Batch 01 is archived
-([`docs/archive/TASKS-2026-12-20-c.md`](docs/archive/TASKS-2026-12-20-c.md),
-[summary](docs/evidence/batch-01/summary.md)); tranche A `TASK-054`–`062` is in
-`TASKS.md`, tranche B `TASK-063`–`071` is staged in
-[`docs/research/2026-12-20-batch-02-tranche-b.md`](docs/research/2026-12-20-batch-02-tranche-b.md).
-Next action: Wave 2.0 (`TASK-054` ‖ `TASK-055` ‖ `TASK-056`). Until the
+Batch 02 Wave 2.0: `TASK-054` (migration `0005`) finished `PASS` and is committed
+locally. Next action: integrate `TASK-056` (R4), then `TASK-055`; then the Wave 2.0
+end gate and Wave 2.1 (`TASK-057` ‖ `TASK-058` ‖ `TASK-059`). Until the
 Antigravity Gemini quota resets, R3 reviews use the `DEC-031` (4) tertiary
 reviewer and say so in `review-boundary`.
 
@@ -79,9 +76,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-053 (`RUN-20261220T123930Z-aeeca662`, R2): `ui-primitives-e2e`,
-  `e2e-all` 107/107 (after a paging fix in the new spec), `ui-gate-all` 192/192,
-  `project-check`; probes 3/3 caught.
 - 2026-12-20 TASK-043 reopen (`RUN-20261220T141922Z-1a38c0f6`, R3; review
   `antigravity/gemini-4-neon` `high`): `routing-tests`, `pwa-e2e`, `pwa-ui-gate`,
   `codemap-check`, `project-check`; probes 2/2 caught.
@@ -89,3 +83,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
   `7ae0c59`: `e2e-all` 107/107, `ui-gate-all` 192/192, `project-check`,
   `codemap-check`, `md-links`, `ci-local`, `ledger-verify`; visual verdict 3
   `ACCEPT` 52/52 (`cc/claude-fable-5-2` `high`, `DEC-031` (4) tertiary).
+- 2026-12-20 TASK-054 (`RUN-20261220T161511Z-fabb97dd`, R3): migration `0005`
+  with the 13 daily-execution tables; execution-schema 87/87; R3 review
+  `cc/claude-fable-5-2` `high` `APPROVE` (5 Low, 6 Info carried).
