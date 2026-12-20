@@ -49,7 +49,10 @@ if (missingArguments) {
 
 const proxy = await getPlatformProxy({
   configPath: fileURLToPath(new URL("../../../wrangler.jsonc", import.meta.url)),
-  envFiles: [],
+  // A non-empty list replaces the default `.dev.vars`/`.env` lookup (an empty
+  // list still reads them); the file does not exist, so no local secret file
+  // is read.
+  envFiles: [fileURLToPath(new URL("../../../.wrangler/state/.env.absent", import.meta.url))],
   persist: true,
   remoteBindings: false,
 });

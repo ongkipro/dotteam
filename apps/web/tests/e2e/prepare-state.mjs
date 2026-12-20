@@ -7,7 +7,12 @@
 //      Worker takes BETTER_AUTH_SECRET and BETTER_AUTH_URL only from the process
 //      env set by playwright.config.ts (never from apps/web/.dev.vars);
 //   3. applies the `drizzle/` migrations with `wrangler d1 migrations apply`;
-//   4. bootstraps one synthetic `example.test` owner.
+//   4. bootstraps one synthetic `example.test` owner;
+//   5. seeds the synthetic workspace (TASK-041) through
+//      `src/lib/dev-seed/seed-synthetic-cli.mjs` as that owner, with the
+//      synthetic persona password from `helpers/seed-credentials.ts` passed in
+//      `DOTTEAM_SEED_PASSWORD` (`helpers/seed-personas.ts` gives the personas
+//      to the suites).
 //
 // Local only: no Cloudflare login, no remote bindings. The owner credentials
 // are synthetic test values passed in by playwright.config.ts.
@@ -20,12 +25,14 @@ import { fileURLToPath, URL } from "node:url";
 import { hashPassword } from "better-auth/crypto";
 import { getPlatformProxy } from "wrangler";
 import { bootstrapOwner } from "../../src/lib/auth/bootstrap-owner.ts";
+import { E2E_SEED_PASSWORD } from "./helpers/seed-credentials.ts";
 
 const webRoot = fileURLToPath(new URL("../../", import.meta.url));
 const stateDir = join(webRoot, ".wrangler", "e2e-state");
 const distDir = join(webRoot, "dist");
 const wranglerConfig = join(webRoot, "wrangler.jsonc");
 const wranglerBin = join(webRoot, "node_modules", "wrangler", "bin", "wrangler.js");
+const seedCli = join(webRoot, "src", "lib", "dev-seed", "seed-synthetic-cli.mjs");
 
 const ownerEmail = process.env.DOTTEAM_E2E_OWNER_EMAIL;
 const ownerName = process.env.DOTTEAM_E2E_OWNER_NAME;
@@ -67,6 +74,7 @@ const proxy = await getPlatformProxy({
   envFiles: [join(stateDir, ".env.absent")],
 });
 
+let ownerReady = false;
 try {
   const result = await bootstrapOwner(
     proxy.env.DB,
@@ -77,8 +85,23 @@ try {
     console.error("prepare-state: owner bootstrap refused on a fresh state");
     process.exitCode = 1;
   } else {
+    ownerReady = true;
     console.log(`prepare-state: fresh e2e state with owner ${ownerEmail}`);
   }
 } finally {
   await proxy.dispose();
+}
+
+if (ownerReady) {
+  const seed = spawnSync(process.execPath, [seedCli, "--persist-to", stateDir], {
+    cwd: webRoot,
+    env: { ...process.env, DOTTEAM_SEED_PASSWORD: E2E_SEED_PASSWORD },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  if (seed.status !== 0) {
+    console.error("prepare-state: synthetic workspace seed failed");
+    process.exitCode = seed.status ?? 1;
+  } else {
+    console.log("prepare-state: synthetic workspace seeded");
+  }
 }

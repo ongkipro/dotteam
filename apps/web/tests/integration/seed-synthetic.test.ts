@@ -1,0 +1,267 @@
+import { env } from "cloudflare:workers";
+import { beforeAll, describe, expect, it } from "vitest";
+import {
+  SEED_EMPTY_BRIEF_PROJECT_KEY,
+  SEED_LONG_PROJECT_NAME,
+  SEED_NEEDS_OWNER_PROJECT_KEY,
+  SEED_OWNER,
+  SEED_OWNER_APPROVAL_PROJECT_KEY,
+  SEED_PERSONAS,
+  SEED_PROJECTS,
+  SEED_RETAINER_PROJECT_KEY,
+  SEED_TWO_TEAM_PROJECT_KEY,
+} from "../../src/lib/dev-seed/seed-dataset";
+import type { SeedTableCounts } from "../../src/lib/dev-seed/seed-counts";
+import { countSeedTables } from "../../src/lib/dev-seed/seed-synthetic";
+import { bootstrapTestOwner, cookieHeaderFrom, getApi, signIn } from "../helpers/auth-fixtures";
+import {
+  SEED_TEST_PASSWORD,
+  expectedVisibleProjectNames,
+  projectTeamNames,
+  resetSeedState,
+  runSeed,
+  seedPersona,
+  seedTeamName,
+  userIdByEmail,
+  visibleProjectNames,
+} from "../helpers/seed-fixture";
+
+// TASK-041 synthetic workspace seed on the local test D1: idempotent counts,
+// the dataset shape, writes only through the services as the owner over
+// `cli`, the TASK-050 visibility matrix, and refusals that write nothing.
+
+function seedProjectName(key: string): string {
+  const seedProject = SEED_PROJECTS.find((candidate) => candidate.key === key);
+  if (seedProject === undefined) {
+    throw new Error(`unknown seed project ${key}`);
+  }
+  return seedProject.name;
+}
+
+describe("seedSyntheticWorkspace on an empty database", () => {
+  let firstCounts: SeedTableCounts;
+  let ownerUserId: string;
+
+  beforeAll(async () => {
+    await resetSeedState();
+    const first = await runSeed();
+    if (!first.ok) {
+      throw new Error(`seed refused: ${first.reason}`);
+    }
+    firstCounts = first.counts;
+    ownerUserId = first.ownerUserId;
+    expect(first.created).toEqual({
+      owner: 1,
+      personas: SEED_PERSONAS.length,
+      teams: 3,
+      teamMemberships: 6,
+      projects: SEED_PROJECTS.length,
+      suspensions: 1,
+    });
+  });
+
+  it("writes nothing on a second run: identical counts, nothing created", async () => {
+    const second = await runSeed();
+    expect(second).toMatchObject({ ok: true, ownerUserId });
+    if (!second.ok) {
+      return;
+    }
+    expect(second.created).toEqual({
+      owner: 0,
+      personas: 0,
+      teams: 0,
+      teamMemberships: 0,
+      projects: 0,
+      suspensions: 0,
+    });
+    expect(second.counts).toEqual(firstCounts);
+    expect(await countSeedTables(env.DB)).toEqual(firstCounts);
+  });
+
+  it("bootstraps the example.test owner and invites every persona with its role and status", async () => {
+    const { results } = await env.DB.prepare(
+      `SELECT user.email AS email, member.role AS role, member.status AS status
+       FROM user JOIN member ON member.user_id = user.id ORDER BY user.email`,
+    ).all<{ email: string; role: string; status: string }>();
+    expect(results).toEqual(
+      [
+        { email: SEED_OWNER.email, role: "owner", status: "active" },
+        ...SEED_PERSONAS.map(({ email, role, status }) => ({ email, role, status })),
+      ].toSorted((left, right) => left.email.localeCompare(right.email)),
+    );
+    for (const { email } of results) {
+      expect(email).toMatch(/^[a-z0-9.]+@example\.test$/);
+    }
+    const accepted = await env.DB.prepare(
+      "SELECT COUNT(*) AS value FROM invitation WHERE status = 'accepted' AND invited_by_user_id = ?",
+    )
+      .bind(ownerUserId)
+      .first<{ value: number }>();
+    expect(accepted?.value).toBe(SEED_PERSONAS.length);
+  });
+
+  it("acts as the owner over `cli`; only the invitees' own acceptance is theirs", async () => {
+    const { results: audits } = await env.DB.prepare(
+      "SELECT actor_id, transport, action FROM audit_event",
+    ).all<{ actor_id: string; transport: string; action: string }>();
+    const byOthers = audits.filter((row) => row.action === "identity.invitation_accepted");
+    expect(byOthers).toHaveLength(SEED_PERSONAS.length);
+    expect(byOthers.every((row) => row.actor_id !== ownerUserId)).toBe(true);
+    const byOwner = audits.filter((row) => row.action !== "identity.invitation_accepted");
+    expect(byOwner.length).toBeGreaterThan(0);
+    expect(byOwner.every((row) => row.actor_id === ownerUserId && row.transport === "cli")).toBe(true);
+
+    const receipts = await env.DB.prepare(
+      "SELECT COUNT(*) AS total, SUM(actor_id = ?) AS by_owner FROM mutation_receipt",
+    )
+      .bind(ownerUserId)
+      .first<{ total: number; by_owner: number }>();
+    expect(receipts?.total).toBeGreaterThan(0);
+    expect(receipts?.by_owner).toBe(receipts?.total);
+    const creators = await env.DB.prepare(
+      "SELECT COUNT(*) AS value FROM project WHERE created_by_user_id <> ?",
+    )
+      .bind(ownerUserId)
+      .first<{ value: number }>();
+    expect(creators?.value).toBe(0);
+  });
+
+  it("creates at least 30 draft projects with the required shapes", async () => {
+    const { results } = await env.DB.prepare(
+      `SELECT name, brief, lifecycle, reporting_mode, requires_owner_approval, needs_owner, owner_user_id
+       FROM project`,
+    ).all<{
+      name: string;
+      brief: string;
+      lifecycle: string;
+      reporting_mode: string;
+      requires_owner_approval: number;
+      needs_owner: number;
+      owner_user_id: string;
+    }>();
+    expect(results.length).toBeGreaterThanOrEqual(30);
+    expect(results).toHaveLength(SEED_PROJECTS.length);
+    expect(results.every((row) => row.lifecycle === "draft")).toBe(true);
+
+    const byName = new Map(results.map((row) => [row.name, row]));
+    const teams = await projectTeamNames();
+    expect(teams.get(seedProjectName(SEED_TWO_TEAM_PROJECT_KEY))).toEqual(["Delivery", "Engineering"]);
+    expect(byName.get(SEED_LONG_PROJECT_NAME)?.name).toHaveLength(120);
+    expect(byName.get(seedProjectName(SEED_EMPTY_BRIEF_PROJECT_KEY))?.brief).toBe("");
+    expect(byName.get(seedProjectName(SEED_RETAINER_PROJECT_KEY))?.reporting_mode).toBe("retainer");
+    expect(byName.get(seedProjectName(SEED_OWNER_APPROVAL_PROJECT_KEY))?.requires_owner_approval).toBe(1);
+
+    const directorOpsId = await userIdByEmail(seedPersona("directorOps").email);
+    const needsOwner = results.filter((row) => row.needs_owner === 1);
+    expect(needsOwner.map((row) => row.name)).toEqual([seedProjectName(SEED_NEEDS_OWNER_PROJECT_KEY)]);
+    expect(needsOwner[0]?.owner_user_id).toBe(directorOpsId);
+  });
+
+  it("holds the visibility matrix through the TASK-050 predicate", async () => {
+    const allNames = SEED_PROJECTS.map((seedProject) => seedProject.name).toSorted();
+    expect(await visibleProjectNames(ownerUserId)).toEqual(allNames);
+
+    const teams = await projectTeamNames();
+    for (const persona of SEED_PERSONAS) {
+      const visible = await visibleProjectNames(await userIdByEmail(persona.email));
+      expect(visible, persona.key).toEqual(expectedVisibleProjectNames(persona));
+    }
+
+    const ops = await visibleProjectNames(await userIdByEmail(seedPersona("staffOps").email));
+    expect(ops.length).toBeGreaterThan(0);
+    expect(ops.every((name) => teams.get(name)?.includes(seedTeamName("ops")))).toBe(true);
+    expect(allNames.filter((name) => teams.get(name)?.includes("Ops"))).toEqual(ops);
+
+    const delivery = await visibleProjectNames(await userIdByEmail(seedPersona("staffDelivery").email));
+    expect(delivery.length).toBeGreaterThan(0);
+    expect(delivery.every((name) => teams.get(name)?.includes(seedTeamName("delivery")))).toBe(true);
+    expect(allNames.filter((name) => teams.get(name)?.includes("Delivery"))).toEqual(delivery);
+
+    expect(await visibleProjectNames(await userIdByEmail(seedPersona("directorOps").email))).toEqual([]);
+  });
+
+  it("lets a seeded persona sign in with the seed password and list only its projects", async () => {
+    const persona = seedPersona("staffOps");
+    const response = await signIn(
+      { email: persona.email, password: SEED_TEST_PASSWORD },
+      { ip: "198.51.100.41" },
+    );
+    expect(response.status).toBe(200);
+    const list = await getApi("/api/v1/projects?limit=100", cookieHeaderFrom(response));
+    expect(list.status).toBe(200);
+    const body = (await list.json()) as { items: { name: string }[] };
+    expect(body.items.map((item) => item.name).toSorted()).toEqual(expectedVisibleProjectNames(persona));
+  });
+});
+
+describe("seedSyntheticWorkspace refusals write nothing", () => {
+  it("refuses an invalid password before any write", async () => {
+    await resetSeedState();
+    const before = await countSeedTables(env.DB);
+    expect(await runSeed("short")).toEqual({ ok: false, reason: "PASSWORD_INVALID" });
+    expect(await countSeedTables(env.DB)).toEqual(before);
+  });
+
+  it("refuses when a member other than the owner and the seed personas exists", async () => {
+    await resetSeedState();
+    expect((await bootstrapTestOwner()).ok).toBe(true);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO user (id, name, email, email_verified) VALUES ('seed-foreign', 'Foreign Person', 'foreign@example.test', 0)",
+      ),
+      env.DB.prepare(
+        "INSERT INTO member (id, user_id, role, status) VALUES ('member-seed-foreign', 'seed-foreign', 'staff', 'active')",
+      ),
+    ]);
+    const before = await countSeedTables(env.DB);
+    expect(await runSeed()).toEqual({ ok: false, reason: "UNEXPECTED_MEMBERS", unexpectedCount: 1 });
+    expect(await countSeedTables(env.DB)).toEqual(before);
+  });
+
+  it("refuses a foreign member before bootstrapping the owner on an empty store", async () => {
+    await resetSeedState();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO user (id, name, email, email_verified) VALUES ('seed-foreign-first', 'Foreign Person', 'foreign@example.test', 0)",
+      ),
+      env.DB.prepare(
+        "INSERT INTO member (id, user_id, role, status) VALUES ('member-seed-foreign-first', 'seed-foreign-first', 'staff', 'active')",
+      ),
+    ]);
+    const before = await countSeedTables(env.DB);
+    expect(before).toMatchObject({ user: 1, member: 1 });
+    expect(await runSeed()).toEqual({ ok: false, reason: "UNEXPECTED_MEMBERS", unexpectedCount: 1 });
+    expect(await countSeedTables(env.DB)).toEqual(before);
+  });
+
+  it("refuses a persona address that holds another role", async () => {
+    await resetSeedState();
+    expect((await bootstrapTestOwner()).ok).toBe(true);
+    const persona = seedPersona("staffOps");
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO user (id, name, email, email_verified) VALUES ('seed-wrong-role', 'Wrong Role', ?, 0)",
+      ).bind(persona.email),
+      env.DB.prepare(
+        "INSERT INTO member (id, user_id, role, status) VALUES ('member-seed-wrong-role', 'seed-wrong-role', 'director', 'active')",
+      ),
+    ]);
+    const before = await countSeedTables(env.DB);
+    expect(await runSeed()).toEqual({ ok: false, reason: "UNEXPECTED_MEMBERS", unexpectedCount: 1 });
+    expect(await countSeedTables(env.DB)).toEqual(before);
+  });
+
+  it("uses an already bootstrapped owner instead of creating one", async () => {
+    await resetSeedState();
+    const bootstrap = await bootstrapTestOwner();
+    if (!bootstrap.ok) {
+      throw new Error("owner bootstrap refused");
+    }
+    const result = await runSeed();
+    expect(result).toMatchObject({ ok: true, ownerUserId: bootstrap.userId, created: { owner: 0 } });
+    const owners = await env.DB.prepare("SELECT COUNT(*) AS value FROM member WHERE role = 'owner'").first<{
+      value: number;
+    }>();
+    expect(owners?.value).toBe(1);
+  });
+});

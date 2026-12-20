@@ -1,0 +1,398 @@
+import { normalizeName } from "@dotteam/shared/contracts/common";
+import { and, eq } from "drizzle-orm";
+import { createDb, type DotteamDb } from "../../db/client";
+import { invitation, member, project, team, teamMembership, user } from "../../db/schema";
+import {
+  bootstrapOwner,
+  isAllowedPasswordLength,
+  normalizeAuthEmail,
+  normalizeAuthName,
+} from "../auth/bootstrap-owner";
+import {
+  acceptInvitation,
+  authorizeInvitationGrant,
+  createInvitation,
+  revokeInvitation,
+} from "../auth/invitation";
+import { findMemberTarget } from "../offboarding/member-admin-read";
+import { suspendMember } from "../offboarding/member-commands";
+import { createProject } from "../projects/project-create";
+import { addTeamMember, createTeam } from "../teams/team-commands";
+import { SEED_COUNTS_SQL, type SeedTableCounts } from "./seed-counts";
+import {
+  SEED_OWNER,
+  SEED_PERSONAS,
+  SEED_PROJECTS,
+  SEED_SUSPENDED_PERSONA_KEY,
+  SEED_SUSPENSION_REASON,
+  SEED_TEAMS,
+  type SeedAccountableOwner,
+  type SeedPersona,
+  type SeedPersonaKey,
+  type SeedTeamKey,
+} from "./seed-dataset";
+
+// Synthetic local workspace seed (TASK-041, `dev.synthetic-seed`, AC-01,
+// DEC-006, DEC-030). Writes the `seed-dataset.ts` workspace only through the
+// Batch 01 services, acting as the bootstrapped `owner` over transport `cli`:
+// TASK-007 owner bootstrap (only when no owner exists), TASK-008 invitation
+// create and accept (and revoke of a stale pending invitation), TASK-040 team
+// create and member add, TASK-039 project create and TASK-051 suspension. It
+// never INSERTs or UPDATEs a domain or identity row itself; the SELECTs below
+// only decide which service call is still missing.
+//
+// Idempotent: every step looks up its result first and calls the service only
+// when it is missing, with a deterministic Idempotency-Key, so a second run
+// writes nothing and an interrupted run resumes. It refuses before any write
+// when a member other than the owner and the seed personas exists, so it
+// never mixes synthetic rows into a workspace with other people.
+
+export interface SeedSyntheticInput {
+  /** Password of every persona (and of the owner when the seed bootstraps one). */
+  password: string;
+}
+
+export interface SeedSyntheticDeps {
+  /** Better Auth password hasher (`better-auth/crypto` or `ctx.password.hash`). */
+  hashPassword(password: string): Promise<string>;
+}
+
+export interface SeedCreated {
+  owner: number;
+  personas: number;
+  teams: number;
+  teamMemberships: number;
+  projects: number;
+  suspensions: number;
+}
+
+export type SeedSyntheticResult =
+  | { ok: true; ownerUserId: string; created: SeedCreated; counts: SeedTableCounts }
+  | { ok: false; reason: "PASSWORD_INVALID" | "OWNER_NOT_ACTIVE" }
+  | { ok: false; reason: "UNEXPECTED_MEMBERS"; unexpectedCount: number };
+
+export async function countSeedTables(d1: D1Database): Promise<SeedTableCounts> {
+  const row = await d1.prepare(SEED_COUNTS_SQL).first<SeedTableCounts>();
+  if (row === null) {
+    throw new Error("seed: table counts returned no row");
+  }
+  return row;
+}
+
+interface UserRow {
+  userId: string;
+  email: string;
+  role: string | null;
+  status: string | null;
+}
+
+async function listUsers(db: DotteamDb): Promise<UserRow[]> {
+  return db
+    .select({ userId: user.id, email: user.email, role: member.role, status: member.status })
+    .from(user)
+    .leftJoin(member, eq(member.userId, user.id));
+}
+
+/**
+ * A user is expected when it is the `owner`, or a seed persona with its role
+ * and a status the seed can produce (an active persona, or the persona the
+ * seed suspends, active or suspended). Anything else is someone else's data.
+ */
+function isExpectedUser(row: UserRow, personasByEmail: ReadonlyMap<string, SeedPersona>): boolean {
+  if (row.role === "owner") {
+    return true;
+  }
+  const persona = personasByEmail.get(row.email);
+  if (persona === undefined || row.role !== persona.role) {
+    return false;
+  }
+  return row.status === "active" || (row.status === "suspended" && persona.status === "suspended");
+}
+
+function refused(step: string, outcome: unknown): Error {
+  return new Error(`seed: ${step} was refused: ${JSON.stringify(outcome)}`);
+}
+
+class SeedRun {
+  readonly created: SeedCreated = {
+    owner: 0,
+    personas: 0,
+    teams: 0,
+    teamMemberships: 0,
+    projects: 0,
+    suspensions: 0,
+  };
+  private readonly teamIds = new Map<SeedTeamKey, string>();
+  private readonly personaUserIds = new Map<SeedPersonaKey, string>();
+  private readonly d1: D1Database;
+  private readonly db: DotteamDb;
+  private readonly ownerUserId: string;
+  private readonly password: string;
+  private readonly deps: SeedSyntheticDeps;
+
+  constructor(d1: D1Database, ownerUserId: string, password: string, deps: SeedSyntheticDeps) {
+    this.d1 = d1;
+    this.db = createDb(d1);
+    this.ownerUserId = ownerUserId;
+    this.password = password;
+    this.deps = deps;
+  }
+
+  private command(idempotencyKey: string, body: unknown) {
+    return {
+      actorId: this.ownerUserId,
+      transport: "cli" as const,
+      idempotencyKey,
+      bodyText: JSON.stringify(body),
+    };
+  }
+
+  async ensureTeams(): Promise<void> {
+    for (const seedTeam of SEED_TEAMS) {
+      const [existing] = await this.db
+        .select({ id: team.id })
+        .from(team)
+        .where(eq(team.nameNormalized, normalizeName(seedTeam.name)))
+        .limit(1);
+      if (existing) {
+        this.teamIds.set(seedTeam.key, existing.id);
+        continue;
+      }
+      const outcome = await createTeam(
+        this.d1,
+        this.command(`seed.team.${seedTeam.key}`, { name: seedTeam.name }),
+      );
+      if (!outcome.ok) {
+        throw refused(`team ${seedTeam.key} create`, outcome);
+      }
+      this.teamIds.set(seedTeam.key, outcome.team.id);
+      this.created.teams += 1;
+    }
+  }
+
+  /** TASK-008 invitation create (revoking a stale pending one first) and accept. */
+  private async invite(persona: SeedPersona): Promise<string> {
+    const email = normalizeAuthEmail(persona.email);
+    const name = normalizeAuthName(persona.name);
+    if (email === null || name === null) {
+      throw new Error(`seed: persona ${persona.key} has an invalid email or name`);
+    }
+    const owner = await findMemberTarget(this.db, this.ownerUserId);
+    const grant = authorizeInvitationGrant(owner, persona.role);
+    if (!grant.ok) {
+      throw refused(`invitation grant for ${persona.key}`, grant);
+    }
+    const input = { inviterUserId: this.ownerUserId, email, role: grant.role, transport: "cli" as const };
+    let created = await createInvitation(this.d1, input);
+    if (!created.ok && created.reason === "INVITATION_PENDING") {
+      // An interrupted run left a pending invitation whose token is gone.
+      const pending = await this.db
+        .select({ id: invitation.id })
+        .from(invitation)
+        .where(and(eq(invitation.email, email), eq(invitation.status, "pending")));
+      for (const { id } of pending) {
+        const revoked = await revokeInvitation(this.d1, {
+          actorUserId: this.ownerUserId,
+          invitationId: id,
+          transport: "cli",
+        });
+        if (!revoked.ok) {
+          throw refused(`stale invitation revoke for ${persona.key}`, revoked);
+        }
+      }
+      created = await createInvitation(this.d1, input);
+    }
+    if (!created.ok) {
+      throw refused(`invitation create for ${persona.key}`, created);
+    }
+    const accepted = await acceptInvitation(
+      this.d1,
+      { token: created.token, name, password: this.password },
+      this.deps,
+    );
+    if (!accepted.ok || accepted.role !== persona.role) {
+      throw refused(`invitation accept for ${persona.key}`, accepted);
+    }
+    return accepted.userId;
+  }
+
+  async ensurePersonas(): Promise<void> {
+    for (const persona of SEED_PERSONAS) {
+      const [existing] = await this.db
+        .select({ id: user.id })
+        .from(user)
+        .where(eq(user.email, persona.email))
+        .limit(1);
+      if (existing) {
+        this.personaUserIds.set(persona.key, existing.id);
+        continue;
+      }
+      this.personaUserIds.set(persona.key, await this.invite(persona));
+      this.created.personas += 1;
+    }
+  }
+
+  private teamId(key: SeedTeamKey): string {
+    const id = this.teamIds.get(key);
+    if (id === undefined) {
+      throw new Error(`seed: team ${key} is not resolved`);
+    }
+    return id;
+  }
+
+  private userId(key: SeedAccountableOwner): string {
+    if (key === "owner") {
+      return this.ownerUserId;
+    }
+    const id = this.personaUserIds.get(key);
+    if (id === undefined) {
+      throw new Error(`seed: persona ${key} is not resolved`);
+    }
+    return id;
+  }
+
+  async ensureTeamMemberships(): Promise<void> {
+    for (const persona of SEED_PERSONAS) {
+      const userId = this.userId(persona.key);
+      for (const teamKey of persona.teams) {
+        const teamId = this.teamId(teamKey);
+        const [existing] = await this.db
+          .select({ userId: teamMembership.userId })
+          .from(teamMembership)
+          .where(and(eq(teamMembership.teamId, teamId), eq(teamMembership.userId, userId)))
+          .limit(1);
+        if (existing) {
+          continue;
+        }
+        const [current] = await this.db
+          .select({ version: team.version })
+          .from(team)
+          .where(eq(team.id, teamId))
+          .limit(1);
+        if (!current) {
+          throw new Error(`seed: team ${teamKey} disappeared`);
+        }
+        const outcome = await addTeamMember(this.d1, {
+          ...this.command(`seed.team-member.${teamKey}.${persona.key}.v${current.version}`, {
+            userId,
+            expectedVersion: current.version,
+          }),
+          teamId,
+        });
+        if (!outcome.ok) {
+          throw refused(`team ${teamKey} member add for ${persona.key}`, outcome);
+        }
+        this.created.teamMemberships += 1;
+      }
+    }
+  }
+
+  async ensureProjects(): Promise<void> {
+    for (const seedProject of SEED_PROJECTS) {
+      const [existing] = await this.db
+        .select({ id: project.id })
+        .from(project)
+        .where(eq(project.name, seedProject.name))
+        .limit(1);
+      if (existing) {
+        continue;
+      }
+      const outcome = await createProject(
+        this.d1,
+        this.command(`seed.project.${seedProject.key}`, {
+          name: seedProject.name,
+          brief: seedProject.brief,
+          teamIds: seedProject.teams.map((key) => this.teamId(key)),
+          ownerUserId: this.userId(seedProject.owner),
+          startDate: seedProject.startDate,
+          targetDate: seedProject.targetDate,
+          reportingMode: seedProject.reportingMode,
+          requiresOwnerApproval: seedProject.requiresOwnerApproval,
+        }),
+      );
+      if (!outcome.ok) {
+        throw refused(`project ${seedProject.key} create`, outcome);
+      }
+      this.created.projects += 1;
+    }
+  }
+
+  /** TASK-051 suspension: flags every open project the persona owns `needs_owner`. */
+  async ensureSuspension(): Promise<void> {
+    const userId = this.userId(SEED_SUSPENDED_PERSONA_KEY);
+    const target = await findMemberTarget(this.db, userId);
+    if (target === null) {
+      throw new Error(`seed: persona ${SEED_SUSPENDED_PERSONA_KEY} has no membership`);
+    }
+    if (target.status === "suspended") {
+      return;
+    }
+    const outcome = await suspendMember(this.d1, {
+      ...this.command(`seed.suspend.${SEED_SUSPENDED_PERSONA_KEY}.v${target.version}`, {
+        reason: SEED_SUSPENSION_REASON,
+        expectedVersion: target.version,
+      }),
+      userId,
+    });
+    if (!outcome.ok) {
+      throw refused(`suspension of ${SEED_SUSPENDED_PERSONA_KEY}`, outcome);
+    }
+    this.created.suspensions += 1;
+  }
+}
+
+/**
+ * Seeds (or completes) the synthetic workspace on `d1`. Refusals are decided
+ * before the first write; a service refusal after that throws, and a re-run
+ * resumes from the rows already written.
+ */
+export async function seedSyntheticWorkspace(
+  d1: D1Database,
+  input: SeedSyntheticInput,
+  deps: SeedSyntheticDeps,
+): Promise<SeedSyntheticResult> {
+  if (!isAllowedPasswordLength(input.password)) {
+    return { ok: false, reason: "PASSWORD_INVALID" };
+  }
+  const db = createDb(d1);
+  const personasByEmail = new Map(SEED_PERSONAS.map((persona) => [persona.email, persona]));
+  const users = await listUsers(db);
+  const unexpectedCount = users.filter((row) => !isExpectedUser(row, personasByEmail)).length;
+  if (unexpectedCount > 0) {
+    return { ok: false, reason: "UNEXPECTED_MEMBERS", unexpectedCount };
+  }
+
+  const owner = users.find((row) => row.role === "owner");
+  let ownerUserId: string;
+  let ownerCreated = 0;
+  if (owner === undefined) {
+    const bootstrapped = await bootstrapOwner(
+      d1,
+      { email: SEED_OWNER.email, name: SEED_OWNER.name, password: input.password },
+      deps,
+    );
+    if (!bootstrapped.ok) {
+      throw refused("owner bootstrap", bootstrapped);
+    }
+    ownerUserId = bootstrapped.userId;
+    ownerCreated = 1;
+  } else if (owner.status !== "active") {
+    return { ok: false, reason: "OWNER_NOT_ACTIVE" };
+  } else {
+    ownerUserId = owner.userId;
+  }
+
+  const run = new SeedRun(d1, ownerUserId, input.password, deps);
+  await run.ensureTeams();
+  await run.ensurePersonas();
+  await run.ensureTeamMemberships();
+  await run.ensureProjects();
+  await run.ensureSuspension();
+
+  return {
+    ok: true,
+    ownerUserId,
+    created: { ...run.created, owner: ownerCreated },
+    counts: await countSeedTables(d1),
+  };
+}

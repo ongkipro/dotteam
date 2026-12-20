@@ -411,3 +411,30 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `contrast-check` as an extra ledger check.
 - `TASK-041` Allowed/Protected Paths gain `src/lib/auth/bootstrap-owner-cli.mjs`
   for the carried `TASK-032` `envFiles` fix (Lane 1, `p1`).
+
+## 2026-12-20 — TASK-041 synthetic local workspace seed (Batch 01 Wave 1.5)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-041`); integrated by `p1`
+  through `RUN-20261220T052957Z-167970ae` (R3; run boundary also allowed
+  `ARCHITECTURE.md` for the seed CLI threat row).
+- `seed-synthetic.ts` refuses unexpected users before any write, then writes
+  only through the `TASK-007`/`008`/`039`/`040`/`051` services as the owner over
+  `cli` (lookup-before-create, deterministic idempotency keys): owner, six
+  personas, Delivery/Engineering/Ops, 31 `draft` projects; the needs-owner
+  project comes from suspending the Ops Director. `seed-synthetic-cli.mjs
+  --persist-to` (env-only password, absent `envFiles`, `remoteBindings: false`);
+  `prepare-state.mjs` seeds the e2e state. Carried `TASK-032` fix:
+  `bootstrap-owner-cli.mjs` no longer reads `.dev.vars` (empirical test on a
+  synthetic file).
+- Lane 1 (worker): Vite `runnerImport` (experimental; `configFile: false`,
+  `envDir: false`, verified by the reviewer) loads the TypeScript services in
+  Node; synthetic e2e persona password constant follows `E2E_OWNER`.
+- Review 1 `APPROVE` with 3 Low; `p1` fixed them in the run: a password typed
+  as a positional argument was echoed by Node's parseArgs error (now fixed
+  message + code, tested for three argv shapes), integration test for a foreign
+  member on an empty store (probe: refusal after bootstrap → caught), one
+  indentation. Probes: worker 6, reviewers 2, `p1` 1, all caught. Delta
+  re-review `APPROVE`.
+- Accepted: invitation acceptance keeps `web` transport and invitee actor (six
+  audit rows); atomic per service call, resumes on re-run; the unit project
+  gains ~40 s of CLI tests.
