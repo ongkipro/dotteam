@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <link rel="icon" type="image/svg+xml" href="/brand/dotteam-monogram.svg" />
+    <link rel="stylesheet" href="/offline.css" />
+    <title>DotTeam</title>
+  </head>
+  <body>
+    <!--
+      Offline fallback (TASK-043): the service worker (public/sw.js) answers a
+      failed page navigation with this file. It holds no workspace data and
+      needs no script; Retry reloads the address that failed.
+    -->
+    <main class="offline" data-offline-fallback>
+      <img class="offline-wordmark" src="/brand/dotteam-wordmark.svg" alt="dotteam." width="132" height="30" />
+      <h1 class="offline-title">You're offline</h1>
+      <p class="offline-text">DotTeam needs a connection to load this page. Check your network, then retry.</p>
+      <a class="offline-retry" data-slot="button" href="">Retry</a>
+    </main>
+  </body>
+</html>

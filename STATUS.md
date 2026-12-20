@@ -5,15 +5,15 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-12bdc08f
+Primary-Worker: pi-worker-45ae3c8d
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 1.4 in progress: `TASK-051` and `TASK-038` finished `PASS` and are
-committed locally. `TASK-043` worker output is ready in its worktree. Next
-action: integrate `TASK-043`, then the Wave 1.4 end gate.
+Wave 1.4 complete: `TASK-051`, `TASK-038` and `TASK-043` finished `PASS` and
+are committed locally. Next action: Wave 1.4 end gate, then Wave 1.5
+(`TASK-041` synthetic seed).
 
 ## Next
 
@@ -74,12 +74,12 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-037 (`RUN-20261220T014952Z-97e536b4`, R3, `PASS`; review
-  `antigravity/gemini-4-neon` `high` `APPROVE`): e2e `session` + `app-boot`,
-  gate `session` at 390/1366/1536, auth/invite integration, `project-check`.
 - 2026-12-20 TASK-051 (`RUN-20261220T030213Z-1d645161`, R3, `PASS`, with a
   TASK-036 guard reopen; review `antigravity/gemini-4-neon` `high`
   `REQUEST_CHANGES` → `APPROVE`): `member-admin` 53, full suite, `project-check`.
 - 2026-12-20 TASK-038 (`RUN-20261220T033132Z-2f4e59bf`, R3, `PASS`; review
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` → `APPROVE`): shell and
   session e2e and UI gates, unit `shell`, `project-check`.
+- 2026-12-20 TASK-043 (`RUN-20261220T042220Z-04646b73`, R3, `PASS`; review
+  `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` → `APPROVE`): `routing`,
+  `pwa` e2e and UI gate, full Playwright, `project-check`.

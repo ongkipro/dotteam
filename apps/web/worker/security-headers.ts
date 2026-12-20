@@ -9,8 +9,13 @@
 export const PRIVATE_CACHE_CONTROL = "private, no-store" as const;
 
 /**
- * CSP for the React shell. `style-src 'unsafe-inline'` is required by the
- * inline `style` attribute in `index.html`; scripts stay `'self'` only.
+ * CSP for the React shell; scripts stay `'self'` only. `style-src` keeps
+ * `'unsafe-inline'` because the built app inserts `<style>` elements at run
+ * time. Measured (TASK-043, tests/e2e/pwa-csp.spec.ts): sonner injects its
+ * stylesheet when the module loads, on every page. By their source, Radix
+ * modal overlays (react-remove-scroll) inject a scroll-lock rule with a
+ * computed width, which no hash can allow. With it, the built app reports
+ * zero CSP violations.
  */
 export const STATIC_APP_CONTENT_SECURITY_POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";

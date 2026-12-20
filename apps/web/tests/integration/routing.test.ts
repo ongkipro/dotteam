@@ -14,6 +14,9 @@ import {
 } from "../../worker/share-link-denial";
 import { expectApiError } from "../helpers/api-envelope";
 import staticHeadersSource from "../../public/_headers?raw";
+import webAppManifestSource from "../../public/manifest.webmanifest?raw";
+import serviceWorkerSource from "../../public/sw.js?raw";
+import indexHtmlSource from "../../index.html?raw";
 import wranglerConfigSource from "../../wrangler.jsonc?raw";
 
 // Direct browser navigation: the request the SPA fallback would otherwise answer.
@@ -108,6 +111,12 @@ const ASSET_FIRST_PATHS = [
   "/mcpx",
   "/profile",
   "/filesystem",
+  // PWA files (TASK-043): served by the asset layer with `_headers`.
+  "/sw.js",
+  "/manifest.webmanifest",
+  "/offline.html",
+  "/offline.css",
+  "/icons/dotteam-192.png",
 ] as const;
 
 describe("assets.run_worker_first in wrangler.jsonc", () => {
@@ -221,7 +230,7 @@ describe("Static app response headers", () => {
   it("declares the static security headers for every asset in public/_headers", () => {
     const rules = parseStaticHeaderRules(staticHeadersSource);
 
-    expect([...rules.keys()]).toEqual(["/*"]);
+    expect([...rules.keys()]).toEqual(["/*", "/sw.js"]);
     expect(rules.get("/*")).toEqual(STATIC_APP_SECURITY_HEADERS);
     expect(STATIC_APP_SECURITY_HEADERS["Content-Security-Policy"]).toContain(
       "frame-ancestors 'none'",
@@ -229,6 +238,82 @@ describe("Static app response headers", () => {
     expect(STATIC_APP_SECURITY_HEADERS["Content-Security-Policy"]).toContain(
       "script-src 'self';",
     );
+  });
+
+  it("revalidates /sw.js on every update check and leaves other files to the platform default", () => {
+    const rules = parseStaticHeaderRules(staticHeadersSource);
+
+    // `/*` sets no Cache-Control, so `/sw.js` is the only rule that sets it
+    // (a second matching rule would append, not replace). Hashed `/assets/*`
+    // keep the default revalidation: a missing hashed file is answered with
+    // the SPA index.html, which must never be pinned as immutable.
+    expect(rules.get("/sw.js")).toEqual({ "Cache-Control": "no-cache" });
+    expect(Object.keys(rules.get("/*") ?? {})).not.toContain("Cache-Control");
+    expect(rules.has("/assets/*")).toBe(false);
+  });
+
+  it("links the web app manifest, white theme-color and icons from index.html", () => {
+    expect(indexHtmlSource).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
+    expect(indexHtmlSource).toContain('<meta name="theme-color" content="#FFFFFF" />');
+    expect(indexHtmlSource).toContain('<link rel="icon" type="image/png" sizes="192x192" href="/icons/dotteam-192.png" />');
+    expect(indexHtmlSource).toContain('<link rel="apple-touch-icon" href="/icons/dotteam-192.png" />');
+    // No inline style or script: the static CSP stays enforceable.
+    expect(indexHtmlSource).not.toMatch(/\sstyle=|<style\b/);
+    expect(indexHtmlSource.match(/<script\b[^>]*>/g)).toEqual([
+      '<script type="module" src="/src/app/main.tsx">',
+    ]);
+  });
+
+  it("declares the installable DotTeam app in manifest.webmanifest", () => {
+    const manifest = JSON.parse(webAppManifestSource) as {
+      name: string;
+      start_url: string;
+      display: string;
+      theme_color: string;
+      background_color: string;
+      icons: { src: string; sizes: string; type: string; purpose: string }[];
+    };
+
+    expect(manifest).toMatchObject({
+      name: "DotTeam",
+      start_url: "/app",
+      display: "standalone",
+      theme_color: "#FFFFFF",
+      background_color: "#FFFFFF",
+    });
+    expect(manifest.icons.map(({ src, sizes, type, purpose }) => `${src} ${sizes} ${type} ${purpose}`)).toEqual([
+      "/icons/dotteam-192.png 192x192 image/png any",
+      "/icons/dotteam-512.png 512x512 image/png any",
+      "/icons/dotteam-maskable-512.png 512x512 image/png maskable",
+    ]);
+  });
+
+  it("keeps every private route class and non-GET request out of the service worker", () => {
+    const passThrough = /function isPassThroughPath\(pathname\) \{([\s\S]*?)\n\}/.exec(serviceWorkerSource)?.[1];
+    expect(passThrough).toBeDefined();
+    for (const prefix of ["/api", "/files", "/p", "/.well-known"]) {
+      expect(passThrough).toContain(`pathname === "${prefix}" ||`);
+      expect(passThrough).toContain(`pathname.startsWith("${prefix}/")`);
+    }
+    expect(passThrough).toContain('pathname.startsWith("/mcp")');
+    // The fetch handler returns before answering a non-GET or private request.
+    expect(serviceWorkerSource).toContain('if (request.method !== "GET") return;');
+    expect(serviceWorkerSource).toContain(
+      "if (url.origin !== self.location.origin || isPassThroughPath(url.pathname)) return;",
+    );
+    // Only build files are stored on fetch; navigations are never put in a cache.
+    expect(serviceWorkerSource.match(/cache\.put\(/g)).toHaveLength(2);
+    // Neither store keeps a redirected, cross-origin, private or no-store answer
+    // (runtime proof: pwa-service-worker.spec.ts), and the plain copy of a
+    // redirected precache answer drops the encoded body's headers.
+    const storable = /function isStorableAsset\(response\) \{([\s\S]*?)\n\}/.exec(serviceWorkerSource)?.[1];
+    expect(storable).toContain("!response.redirected &&");
+    expect(storable).toContain("!isPrivateResponse(response) &&");
+    const precache = /async function precache\(cache, url\) \{([\s\S]*?)\n\}/.exec(serviceWorkerSource)?.[1];
+    expect(precache).toContain('response.type !== "basic" || isPrivateResponse(response)');
+    expect(precache).toContain('headers.delete("Content-Encoding");');
+    expect(precache).toContain('headers.delete("Content-Length");');
+    expect(serviceWorkerSource).not.toMatch(/addEventListener\("(?:sync|periodicsync|push)"/);
   });
 
   it("adds the static security headers when the Worker falls back to ASSETS", async () => {

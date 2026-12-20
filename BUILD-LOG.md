@@ -367,3 +367,32 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   offset and `scroll-padding-top` for the sticky header (next task touching
   `components/ui/` or `styles/index.css`); `docs/evidence/task-038/verification.md`
   still counts 7 shell tests (now 8) — refresh in the Batch 01 evidence pass.
+
+## 2026-12-20 — TASK-043 PWA, service worker and style CSP (Batch 01 Wave 1.4)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-043`); integrated by `p1`
+  through `RUN-20261220T042220Z-04646b73` (R3) on top of the `TASK-038` shell;
+  the fix pass ran directly on `main` (shell selectors only exist there) with
+  `p1` idle.
+- Manifest and icons (rendered from the `d.` monogram), production-only
+  registration of a hand-written `sw.js`: navigations network-first with only
+  `/offline.html` as fallback, `/assets/*` cache-first (100 entries), private
+  route classes and non-GET pass through, caches named by precache content hash
+  plus build id; offline page with a script-free `href=""` Retry.
+- `p1` rulings: (Lane 1) keep `style-src 'unsafe-inline'` with measured cause
+  (sonner injects a `<style>`; account popover none; Radix modal from source
+  only), zod jitless removes the pre-existing `script-src` eval violation, no
+  `immutable` on `/assets/*` (SPA 200 fallback), `viewport-fit=cover` deferred to
+  Batch 09 device validation (safe-area padding evaluates to 0 meanwhile).
+  (Lane 2, Dotflow) Retry as a plain link rather than an extra script file.
+- Review 1 `REQUEST_CHANGES`: redirected `/assets/*` answers could be stored;
+  redirected precache copy kept `Content-Encoding`/`Content-Length`; the CSP
+  overlay step was silently skipped after `TASK-038` (popover is
+  `aria-haspopup="dialog"`). Fix pass added refusal rules with runtime
+  interception tests and a positive control, header stripping with a test, an
+  unconditional popover step, `/mcp` in the pass-through loop. Probes: worker
+  9 + 6, reviewers 2, all caught except the documented f4 (Content-Encoding
+  deletion caught only by the routing source check; no compressing local
+  origin). Re-review `APPROVE`.
+- Carried: re-measure CSP with the first Radix modal open (likely `TASK-044`/
+  `046`/`047`).
