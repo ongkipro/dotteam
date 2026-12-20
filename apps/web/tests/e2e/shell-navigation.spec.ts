@@ -3,19 +3,25 @@ import path from "node:path";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { SIDEBAR_EXPANDED_STORAGE_KEY } from "../../src/app/features/shell/sidebar-preference";
+import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
 import {
   createInvitedMember,
   OWNER_PERSONA,
+  openPersonaApi,
   signInPersona,
   useSyntheticClientIp,
   type Persona,
 } from "./helpers/session-personas";
 import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { findProject } from "./project-overview-fixture";
 
 // TASK-038: the responsive three-tier `/app` shell and its navigation
-// registry, as `owner` and as an invited Staff member. `gate:shell` gates the
-// snapshots this suite writes to `design/compare/ui-gate/shell`.
+// registry, as `owner` and as an invited Staff member. TASK-055: the Batch 02
+// destinations (My Work, Inbox, Updates), the header title of a not-found,
+// the neutral tooltip and the focus ring below the sticky header.
+// `gate:shell` gates the snapshots this suite writes to
+// `design/compare/ui-gate/shell`.
 
 const SHELL_GATE_GROUP = "shell";
 const TABS = { width: 390, height: 844 } as const;
@@ -31,8 +37,17 @@ const SIDEBAR_EXPANDED_PX = 256;
 const SIDEBAR_COLLAPSED_PX = 48;
 const HEADER_PX = 64;
 const MIN_TOUCH_PX = 44;
-/** Computed `ring-2` in the brand color (#4F46E5). */
-const FOCUS_RING = "rgb(79, 70, 229) 0px 0px 0px 2px";
+/** Keyboard focus ring (docs/spec/03 "Focus"): a 2 px canvas offset, then 2 px brand (#4F46E5) to 4 px out. */
+const FOCUS_RING = "rgb(255, 255, 255) 0px 0px 0px 2px, rgb(79, 70, 229) 0px 0px 0px 4px";
+/** Pixels the focus ring adds outside the element's border box. */
+const FOCUS_RING_EXTENT_PX = 4;
+const OWNER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates", "Settings"];
+const MEMBER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates"];
+/** Neutral tooltip: text color (#172033) surface, never the brand (`primary`) token. */
+const TOOLTIP_BACKGROUND = "rgb(23, 32, 51)";
+const BRAND = "rgb(79, 70, 229)";
+/** Seeded project (TASK-041) whose Tasks tab the gate snapshots. */
+const SEEDED_PROJECT_NAME = "Shared Delivery Platform";
 
 type Viewport = { width: number; height: number };
 
@@ -137,7 +152,14 @@ test("owner sidebar at 1366 px: registry items, Settings current on /app/setting
   await expectShellLandmarks(page);
   await expectNoDisabledModules(page);
   const links = primaryNav(page).getByRole("link");
-  await expect(links).toHaveText(["Overview", "Projects", "Settings"]);
+  await expect(links).toHaveText(OWNER_SIDEBAR);
+  for (const [name, href] of [
+    ["My Work", "/app/work"],
+    ["Inbox", "/app/inbox"],
+    ["Updates", "/app/updates"],
+  ] as const) {
+    await expect(primaryNav(page).getByRole("link", { name, exact: true }), name).toHaveAttribute("href", href);
+  }
   const settings = primaryNav(page).getByRole("link", { name: "Settings" });
   await expect(settings).toHaveAttribute("href", "/app/settings/members");
   await expect(settings).toHaveAttribute("aria-current", "page");
@@ -177,6 +199,19 @@ test("owner sidebar at 1366 px: registry items, Settings current on /app/setting
   await page.goto("/app/projects/synthetic-project-1");
   await expect(primaryNav(page).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
   await expect(settings).not.toHaveAttribute("aria-current", "page");
+
+  // Each Batch 02 destination is current on its own page and names the header.
+  for (const [name, path, title] of [
+    ["My Work", "/app/work", "My Work"],
+    ["Inbox", "/app/inbox", "Inbox"],
+    ["Updates", "/app/updates", "Updates"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.locator(`main[data-route-id='${path}']`), path).toHaveText("Not available yet");
+    await expect(primaryNav(page).getByRole("link", { name, exact: true }), path).toHaveAttribute("aria-current", "page");
+    await expect(primaryNav(page).locator("[aria-current]"), path).toHaveCount(1);
+    await expect(shellTitle(page), path).toHaveText(title);
+  }
   expect(errors).toEqual([]);
 });
 
@@ -197,9 +232,7 @@ test("keyboard reaches skip link, every nav item, the account menu and the colla
 
   await page.goto("/app/work");
   await expect(page.getByRole("banner")).toBeVisible();
-  const navLinks = ["Overview", "Projects", "Settings"].map((name) =>
-    primaryNav(page).getByRole("link", { name }),
-  );
+  const navLinks = OWNER_SIDEBAR.map((name) => primaryNav(page).getByRole("link", { name, exact: true }));
   const order = [
     skipLink,
     ...navLinks,
@@ -210,7 +243,7 @@ test("keyboard reaches skip link, every nav item, the account menu and the colla
     await page.keyboard.press("Tab");
     await expect(target).toBeFocused();
     if (navLinks.includes(target)) {
-      // 2 px brand focus ring on a keyboard-focused nav item.
+      // 2 px brand focus ring behind a 2 px offset on a keyboard-focused nav item.
       expect(await target.evaluate((element) => getComputedStyle(element).boxShadow)).toContain(FOCUS_RING);
     }
   }
@@ -228,7 +261,7 @@ test("keyboard reaches skip link, every nav item, the account menu and the colla
   await expect(accountMenuTrigger(page)).toBeFocused();
 
   // Enter on a nav item navigates and moves the current marker.
-  const projects = navLinks[1]!;
+  const projects = primaryNav(page).getByRole("link", { name: "Projects" });
   await projects.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(`${E2E_ORIGIN}/app/projects`);
@@ -259,6 +292,11 @@ test("desktop collapse to 48 px persists across reloads in localStorage and turn
   await expect(projects).toBeVisible();
   await projects.hover();
   await expect(page.getByRole("tooltip")).toHaveText("Projects");
+  // A neutral tooltip: dark text-color surface with white text, never the brand.
+  const tooltip = page.locator("[data-slot=tooltip-content]");
+  await expect(tooltip).toHaveCSS("background-color", TOOLTIP_BACKGROUND);
+  await expect(tooltip).toHaveCSS("color", "rgb(255, 255, 255)");
+  expect(await tooltip.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe(BRAND);
   await expect(accountMenuTrigger(page)).toBeVisible();
   await snapshotShell(page, testInfo, "work-owner-collapsed", [DESKTOP, WIDE]);
 
@@ -280,7 +318,7 @@ test("768–1023 px show a fixed 48 px icon rail with tooltip labels and no tabs
   await expectNoDisabledModules(page);
   await expect(page.locator("[data-slot=mobile-tab-bar]")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /(Collapse|Expand) sidebar/ })).toHaveCount(0);
-  await expect(primaryNav(page).getByRole("link")).toHaveText(["Overview", "Projects", "Settings"]);
+  await expect(primaryNav(page).getByRole("link")).toHaveText(OWNER_SIDEBAR);
   await expect(primaryNav(page).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
 
   // A keyboard user gets the label as a tooltip too.
@@ -289,7 +327,8 @@ test("768–1023 px show a fixed 48 px icon rail with tooltip labels and no tabs
   await expect(primaryNav(page).getByRole("link", { name: "Overview" })).toBeFocused();
   await expect(page.getByRole("tooltip")).toHaveText("Overview");
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("tooltip")).toHaveText("Projects");
+  await expect(page.getByRole("tooltip")).toHaveText("My Work");
+  await expect(page.locator("[data-slot=tooltip-content]")).toHaveCSS("background-color", TOOLTIP_BACKGROUND);
 
   // The rail ignores the sidebar shortcut and leaves the desktop preference alone.
   await page.keyboard.press("Control+b");
@@ -384,7 +423,10 @@ test("390 px: five labelled 44 px bottom tabs above the safe area; More holds Se
   await tabBar.getByRole("link", { name: "More" }).click();
   await expect(page).toHaveURL(`${E2E_ORIGIN}/app/more`);
   await expect(tabBar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
-  const moreSettings = page.getByRole("navigation", { name: "More destinations" }).getByRole("link", { name: "Settings" });
+  const moreDestinations = page.getByRole("navigation", { name: "More destinations" });
+  await expect(moreDestinations.getByRole("link")).toHaveText(["Updates", "Settings"]);
+  await expect(moreDestinations.getByRole("link", { name: "Updates" })).toHaveAttribute("href", "/app/updates");
+  const moreSettings = moreDestinations.getByRole("link", { name: "Settings" });
   await expect(moreSettings).toHaveAttribute("href", "/app/settings/members");
   const signOut = page.getByRole("main").getByRole("button", { name: "Sign out" });
   await expect(signOut).toBeVisible();
@@ -392,6 +434,14 @@ test("390 px: five labelled 44 px bottom tabs above the safe area; More holds Se
   await expect(page.locator("main")).toHaveCount(1);
   await snapshotShell(page, testInfo, "more-owner", [TABS]);
 
+  await moreDestinations.getByRole("link", { name: "Updates" }).click();
+  await expect(page).toHaveURL(`${E2E_ORIGIN}/app/updates`);
+  await expect(page.locator("main[data-route-id='/app/updates']")).toHaveText("Not available yet");
+  await expect(tabBar.getByRole("link")).toHaveText(["Home", "Work", "Projects", "Inbox", "More"]);
+  await expect(tabBar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
+  await expect(shellTitle(page)).toHaveText("Updates");
+
+  await page.goto("/app/more");
   await moreSettings.click();
   await expect(page).toHaveURL(`${E2E_ORIGIN}/app/settings/members`);
   await expect(tabBar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
@@ -414,18 +464,18 @@ test("an invited Staff member never sees Settings and signs out from the desktop
 
   await expectSidebarWidth(page, SIDEBAR_EXPANDED_PX);
   await expectShellLandmarks(page);
-  await expect(primaryNav(page).getByRole("link")).toHaveText(["Overview", "Projects"]);
+  await expect(primaryNav(page).getByRole("link")).toHaveText(MEMBER_SIDEBAR);
   await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
   await expect(page.getByText(`Signed in as ${staff.name}`)).toBeVisible();
   await snapshotShell(page, testInfo, "work-staff", GATE_VIEWPORTS);
 
   await page.setViewportSize(RAIL);
   await expectSidebarWidth(page, SIDEBAR_COLLAPSED_PX);
-  await expect(primaryNav(page).getByRole("link")).toHaveText(["Overview", "Projects"]);
+  await expect(primaryNav(page).getByRole("link")).toHaveText(MEMBER_SIDEBAR);
 
   await page.setViewportSize(TABS);
   await page.goto("/app/more");
-  await expect(page.getByRole("navigation", { name: "More destinations" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "More destinations" }).getByRole("link")).toHaveText(["Updates"]);
   await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
   await expect(page.getByRole("main")).toContainText("Role: Staff");
   await expect(page.getByRole("main").getByRole("button", { name: "Sign out" })).toBeVisible();
@@ -470,5 +520,121 @@ test("an unknown /app/* path shows a neutral not-found state inside the shell, b
   await page.goto("/app/inbox");
   await expect(page.locator("main[data-route-id='/app/inbox']")).toHaveText("Not available yet");
   await expectShellLandmarks(page);
+  expect(errors).toEqual([]);
+});
+
+test("a Director's refused Settings page and a hidden project show no section title above the not-found", async ({
+  page,
+}) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const director = SEED_E2E_PERSONAS.directorDelivery;
+  await openAs(page, director, "/app/settings/members", DESKTOP);
+
+  const notFound = page.locator("main[data-shell-state=not-found]");
+  await expect(notFound).toHaveText("This page is not available.");
+  await expect(shellTitle(page)).toHaveCount(0);
+  await expect(page.getByRole("banner")).not.toContainText("Settings");
+  await expect(primaryNav(page).getByRole("link")).toHaveText(MEMBER_SIDEBAR);
+
+  await page.goto("/app/settings/teams");
+  await expect(notFound).toBeVisible();
+  await expect(shellTitle(page)).toHaveCount(0);
+
+  // The title comes back with the next rendered page.
+  await primaryNav(page).getByRole("link", { name: "Updates" }).click();
+  await expect(page.locator("main[data-route-id='/app/updates']")).toBeVisible();
+  await expect(shellTitle(page)).toHaveText("Updates");
+
+  // An unknown project id under the Projects section: no "Projects" title either.
+  await page.goto("/app/projects/synthetic-project-1/tasks");
+  await expect(page.locator("main[data-project-state=not-found]")).toBeVisible();
+  await expect(shellTitle(page)).toHaveCount(0);
+  await page.setViewportSize(TABS);
+  await expect(shellTitle(page)).toHaveCount(0);
+  await expect(page.getByRole("banner")).not.toContainText("Projects");
+  expect(errors).toEqual([]);
+});
+
+test("after Tab, the focused control and its 2 px offset ring sit below the sticky 64 px header", async ({ page }) => {
+  const errors = collectUnexpectedPageErrors(page);
+  await openAs(page, OWNER_PERSONA, "/app/work", DESKTOP);
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  const projectId = await findProject(owner, SEEDED_PROJECT_NAME)
+    .then((project) => project.id)
+    .finally(() => owner.dispose());
+
+  // The page is made taller than the viewport and scrolled so the Overview
+  // tab sits where the header hides it: wholly under the header (top 16 px),
+  // or just below it with its ring's top edge under it (top 66 px). Then Tab
+  // moves focus into it from the control before.
+  const placements = [
+    { name: "under the header", tabTop: 16 },
+    { name: "ring edge under the header", tabTop: HEADER_PX + 2 },
+  ] as const;
+  for (const viewport of [DESKTOP, TABS]) {
+    for (const placement of placements) {
+      const label = `${viewport.width} px, ${placement.name}`;
+      await page.setViewportSize(viewport);
+      await page.goto(`/app/projects/${encodeURIComponent(projectId)}`);
+      await expect(page.locator("main[data-project-state=ready]")).toBeVisible();
+      await page.locator("main").evaluate((element) => {
+        (element as HTMLElement).style.minHeight = "3000px";
+      });
+      const projectNav = page.getByRole("navigation", { name: "Project" });
+      const overviewTab = projectNav.getByRole("link", { name: "Overview" });
+      await projectNav.getByRole("link", { name: "Projects" }).focus();
+      const tabDocumentTop = await overviewTab.evaluate(
+        (element) => element.getBoundingClientRect().top + window.scrollY,
+      );
+      await page.evaluate((top) => window.scrollTo(0, top), tabDocumentTop - placement.tabTop);
+      expect((await overviewTab.boundingBox())!.y, label).toBe(placement.tabTop);
+
+      await page.keyboard.press("Tab");
+      await expect(overviewTab, label).toBeFocused();
+      const focus = await overviewTab.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        // What sits on the ring's top edge: the tab, not the header.
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top - 3);
+        return {
+          top: box.top,
+          boxShadow: getComputedStyle(element).boxShadow,
+          focusVisible: element.matches(":focus-visible"),
+          headerOverRing: hit !== null && hit.closest("header") !== null,
+        };
+      });
+      expect(focus.focusVisible, label).toBe(true);
+      expect(focus.boxShadow, label).toContain(FOCUS_RING);
+      expect(focus.top - FOCUS_RING_EXTENT_PX, `${label}: ring top`).toBeGreaterThanOrEqual(HEADER_PX);
+      expect(focus.headerOverRing, `${label}: header over the ring`).toBe(false);
+    }
+  }
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe(`${HEADER_PX}px`);
+  expect(errors).toEqual([]);
+});
+
+test("UI gate: /app/updates and a project tab at 390, 1366 and 1536 px", async ({ page }, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  const projectId = await findProject(owner, SEEDED_PROJECT_NAME)
+    .then((project) => project.id)
+    .finally(() => owner.dispose());
+
+  await openAs(page, OWNER_PERSONA, "/app/updates", DESKTOP);
+  await expect(page.locator("main[data-route-id='/app/updates']")).toHaveText("Not available yet");
+  await expectShellLandmarks(page);
+  await expectNoDisabledModules(page);
+  await snapshotShell(page, testInfo, "updates-owner", GATE_VIEWPORTS);
+
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`/app/projects/${encodeURIComponent(projectId)}/tasks`);
+  await expect(page.locator("main[data-route-id='/app/projects/$projectId/tasks']")).toHaveText("Not available yet");
+  const projectTabs = page.getByRole("navigation", { name: "Project" }).locator("[data-slot=project-tabs]");
+  await expect(projectTabs.getByRole("link", { name: "Tasks" })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator("main")).toHaveCount(1);
+  await snapshotShell(page, testInfo, "project-tasks-tab-owner", GATE_VIEWPORTS);
+  for (const viewport of GATE_VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${viewport.width}`).toBe(0);
+  }
   expect(errors).toEqual([]);
 });

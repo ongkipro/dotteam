@@ -22,18 +22,36 @@ function itemById(id: ShellNavItem["id"]): ShellNavItem {
   return item;
 }
 
-describe("shell navigation registry (TASK-038)", () => {
-  it("offers Overview, Projects and Settings in the owner's sidebar and Settings in More", () => {
-    expect(ids(shellNavItemsFor("owner", "sidebar"))).toEqual(["overview", "projects", "settings"]);
-    expect(ids(shellNavItemsFor("owner", "more"))).toEqual(["settings"]);
+describe("shell navigation registry (TASK-038, TASK-055)", () => {
+  it("offers the daily destinations and Settings in the owner's sidebar, Updates and Settings in More", () => {
+    expect(ids(shellNavItemsFor("owner", "sidebar"))).toEqual([
+      "overview",
+      "work",
+      "inbox",
+      "projects",
+      "updates",
+      "settings",
+    ]);
+    expect(ids(shellNavItemsFor("owner", "more"))).toEqual(["updates", "settings"]);
   });
 
-  it.each(NON_OWNER_ROLES)("never offers Settings to %s on any surface", (role) => {
+  it.each(NON_OWNER_ROLES)("offers My Work, Inbox and Updates but never Settings to %s", (role) => {
     for (const placement of PLACEMENTS) {
       expect(ids(shellNavItemsFor(role, placement)), placement).not.toContain("settings");
     }
-    expect(ids(shellNavItemsFor(role, "sidebar"))).toEqual(["overview", "projects"]);
-    expect(shellNavItemsFor(role, "more")).toEqual([]);
+    expect(ids(shellNavItemsFor(role, "sidebar"))).toEqual(["overview", "work", "inbox", "projects", "updates"]);
+    expect(ids(shellNavItemsFor(role, "more"))).toEqual(["updates"]);
+  });
+
+  it("labels the sidebar items and points each at its route", () => {
+    expect(SHELL_NAV_ITEMS.map((item) => [item.label, item.to])).toEqual([
+      ["Overview", "/app"],
+      ["My Work", "/app/work"],
+      ["Inbox", "/app/inbox"],
+      ["Projects", "/app/projects"],
+      ["Updates", "/app/updates"],
+      ["Settings", "/app/settings/members"],
+    ]);
   });
 
   it("gives a role outside the allow-lists nothing", () => {
@@ -43,9 +61,11 @@ describe("shell navigation registry (TASK-038)", () => {
     }
   });
 
-  it("lists only enabled Batch 01 destinations (DEC-018: no disabled module)", () => {
-    expect(ids(SHELL_NAV_ITEMS)).toEqual(["overview", "projects", "settings"]);
-    expect(SHELL_NAV_ITEMS.map((item) => item.to)).toEqual(["/app", "/app/projects", "/app/settings/members"]);
+  it("lists only enabled Batch 02 destinations (DEC-018: no disabled module)", () => {
+    expect(ids(SHELL_NAV_ITEMS)).toEqual(["overview", "work", "inbox", "projects", "updates", "settings"]);
+    for (const item of SHELL_NAV_ITEMS) {
+      expect(item.label, item.id).not.toMatch(/search|notification|command|calendar|finance|report/i);
+    }
   });
 
   it("keeps the five labelled mobile tabs in order", () => {
@@ -82,20 +102,44 @@ describe("shell navigation registry (TASK-038)", () => {
     expect(isShellNavActive(projects, "/app/projectsx")).toBe(false);
   });
 
-  it("keeps More current on the Settings pages it leads to", () => {
+  it("marks My Work, Inbox and Updates current only on their own page", () => {
+    for (const [id, path] of [
+      ["work", "/app/work"],
+      ["inbox", "/app/inbox"],
+      ["updates", "/app/updates"],
+    ] as const) {
+      const activeOn = itemById(id).activeOn;
+      expect(isShellNavActive(activeOn, path), path).toBe(true);
+      expect(isShellNavActive(activeOn, `${path}/`), path).toBe(true);
+      expect(isShellNavActive(activeOn, `${path}x`), path).toBe(false);
+      expect(isShellNavActive(activeOn, "/app/projects/p-1/updates"), path).toBe(false);
+    }
+  });
+
+  it("keeps Projects current on every project tab and More current on the Updates and Settings pages it leads to", () => {
+    const projects = itemById("projects").activeOn;
+    for (const path of ["/app/projects/p-1", "/app/projects/p-1/tasks", "/app/projects/p-1/updates"]) {
+      expect(isShellNavActive(projects, path), path).toBe(true);
+    }
     const more = SHELL_MOBILE_TABS.find((tab) => tab.id === "more")!.activeOn;
     expect(isShellNavActive(more, "/app/more")).toBe(true);
+    expect(isShellNavActive(more, "/app/updates")).toBe(true);
     expect(isShellNavActive(more, "/app/settings/members")).toBe(true);
     expect(isShellNavActive(more, "/app/work")).toBe(false);
+    expect(isShellNavActive(more, "/app/projects/p-1/updates")).toBe(false);
   });
 
   it("names the header section of each shell path and none for an unknown path", () => {
     expect(shellSectionTitle("/app")).toBe("Overview");
-    expect(shellSectionTitle("/app/projects/p-1")).toBe("Projects");
-    expect(shellSectionTitle("/app/settings/teams")).toBe("Settings");
-    expect(shellSectionTitle("/app/work")).toBe("Work");
+    expect(shellSectionTitle("/app/work")).toBe("My Work");
     expect(shellSectionTitle("/app/inbox")).toBe("Inbox");
+    expect(shellSectionTitle("/app/projects/p-1")).toBe("Projects");
+    expect(shellSectionTitle("/app/projects/p-1/tasks")).toBe("Projects");
+    expect(shellSectionTitle("/app/updates")).toBe("Updates");
+    expect(shellSectionTitle("/app/tasks/t-1")).toBe("Task");
+    expect(shellSectionTitle("/app/settings/teams")).toBe("Settings");
     expect(shellSectionTitle("/app/more")).toBe("More");
     expect(shellSectionTitle("/app/no-such-page")).toBeNull();
+    expect(shellSectionTitle("/app/updatesx")).toBeNull();
   });
 });

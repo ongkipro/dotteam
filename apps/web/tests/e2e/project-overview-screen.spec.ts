@@ -28,8 +28,10 @@ import {
 } from "./project-overview-fixture";
 
 // TASK-046: UI-03 Project Overview (Batch 01 slice) with the seeded personas
-// (TASK-041) and a needs-owner fixture of its own. `gate:project-overview`
-// gates the snapshots this suite writes to `design/compare/ui-gate/project-overview`.
+// (TASK-041) and a needs-owner fixture of its own; TASK-055: the overview as
+// the index tab of the project layout (Overview, Tasks, Updates) and its
+// refetch-404. `gate:project-overview` gates the snapshots this suite writes
+// to `design/compare/ui-gate/project-overview`.
 
 const GATE_GROUP = "project-overview";
 const TABS = { width: 390, height: 844 } as const;
@@ -40,6 +42,7 @@ const GATE_VIEWPORTS = [TABS, DESKTOP, WIDE] as const;
 const MIN_TOUCH_PX = 44;
 const TEXT_COLOR = "rgb(23, 32, 51)";
 const TEXT_SECONDARY_COLOR = "rgb(71, 85, 105)";
+const BRAND_COLOR = "rgb(79, 70, 229)";
 
 const SEEDED = {
   twoTeam: "Shared Delivery Platform",
@@ -81,6 +84,15 @@ function overviewMain(page: Page): Locator {
 
 function property(page: Page, name: string): Locator {
   return overviewMain(page).locator(`[data-property="${name}"] dd`);
+}
+
+/** The project layout's navigation: the way back to Projects and the Overview, Tasks and Updates tabs. */
+function projectNav(page: Page): Locator {
+  return page.getByRole("navigation", { name: "Project" });
+}
+
+function shellTitle(page: Page): Locator {
+  return page.getByRole("banner").locator("[data-slot=shell-title]");
 }
 
 function notice(page: Page): Locator {
@@ -176,12 +188,15 @@ test("owner: header values are separate labels, health and progress Unknown (fin
   await expect(property(page, "updated")).toHaveText(/ WIB$/);
   // Not one combined badge: each value sits in its own labelled cell.
   await expect(main.locator("dl [data-property]")).toHaveCount(11);
-  // No needs-owner notice, no edit or lifecycle action: the only control is the way back.
+  // No needs-owner notice, no edit or lifecycle action: the only controls are
+  // the way back and the project tabs, above the overview.
   await expect(notice(page)).toHaveCount(0);
   await expect(main.getByRole("button")).toHaveCount(0);
-  await expect(main.getByRole("link")).toHaveText(["Projects"]);
-  await expect(main.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/app/projects");
-  await expect(page.getByRole("banner").locator("[data-slot=shell-title]")).toHaveText("Projects");
+  await expect(main.getByRole("link")).toHaveCount(0);
+  await expect(projectNav(page).getByRole("link")).toHaveText(["Projects", "Overview", "Tasks", "Updates"]);
+  await expect(projectNav(page).getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/app/projects");
+  await expect(projectNav(page).getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+  await expect(shellTitle(page)).toHaveText("Projects");
   await expectPageFits(page);
   await snapshot(page, testInfo, "finite-owner", GATE_VIEWPORTS);
 
@@ -191,9 +206,11 @@ test("owner: header values are separate labels, health and progress Unknown (fin
     .locator("dl [data-property]")
     .evaluateAll((cells) => new Set(cells.map((cell) => Math.round(cell.getBoundingClientRect().left))).size);
   expect(columns).toBe(1);
-  expect((await main.getByRole("link", { name: "Projects" }).boundingBox())!.height).toBeGreaterThanOrEqual(
-    MIN_TOUCH_PX,
-  );
+  for (const link of await projectNav(page).getByRole("link").all()) {
+    const box = (await link.boundingBox())!;
+    expect(box.height, await link.innerText()).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+    expect(box.width, await link.innerText()).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  }
   await expectPageFits(page);
 
   // The "Requires owner approval" label is its own label, apart from lifecycle.
@@ -264,8 +281,20 @@ test("an unrelated member and an unknown id get the same neutral not-found state
   await expect(main.getByRole("heading", { level: 1 })).toHaveText("Project");
   await expect(main.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/app/projects");
   await expect(main.getByRole("button")).toHaveCount(0);
+  // No tabs and no section title above a project the member cannot see (TASK-055).
+  await expect(projectNav(page)).toHaveCount(0);
+  await expect(shellTitle(page)).toHaveCount(0);
   await expectPageFits(page);
   await snapshot(page, testInfo, "not-found-staff", GATE_VIEWPORTS);
+
+  // Every tab path of the hidden project gets the same not-found, without tabs.
+  for (const tab of ["tasks", "updates"]) {
+    await page.goto(`/app/projects/${encodeURIComponent(hiddenId)}/${tab}`);
+    await expect(main, tab).toHaveAttribute("data-project-state", "not-found");
+    await expect(projectNav(page), tab).toHaveCount(0);
+    await expect(shellTitle(page), tab).toHaveCount(0);
+    expect(await main.evaluate((element) => element.outerHTML), tab).not.toContain(hiddenId);
+  }
 
   await openOverview(page, "synthetic-project-1", DESKTOP, "not-found");
   await expect(main).toHaveText("ProjectsProjectThis project is not available.It may not exist, or you may not have access to it.");
@@ -306,13 +335,155 @@ test("loading shows a value-free skeleton; a failed load shows an error with a r
   const alert = main.getByRole("alert");
   await expect(alert).toContainText("This project could not be loaded.");
   await expect(main).not.toContainText(SEEDED.twoTeam);
+  // Retry is a 44 x 44 px touch target at 390 px and the 36 px contract button
+  // on desktop (polled: the button transitions its size across the breakpoint).
+  const retryBox = async () => (await alert.getByRole("button", { name: "Retry" }).boundingBox())!;
+  await page.setViewportSize(TABS);
+  await expect.poll(async () => (await retryBox()).height).toBe(MIN_TOUCH_PX);
+  expect((await retryBox()).width).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
   await page.setViewportSize(DESKTOP);
+  await expect.poll(async () => (await retryBox()).height).toBe(36);
   await snapshot(page, testInfo, "error-owner", [TABS, DESKTOP]);
   await page.unroute(failingDetail);
   await page.setViewportSize(DESKTOP);
   await alert.getByRole("button", { name: "Retry" }).click();
   await expect(main).toHaveAttribute("data-project-state", "ready");
   await expect(main.getByRole("heading", { level: 1 })).toHaveText(SEEDED.twoTeam);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("project tabs: text tabs with an indigo underline, aria-current, browser Back between tabs, every deep link kept", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await signedInPage(browser, SEED_E2E_PERSONAS.staffDelivery);
+  const errors = collectUnexpectedPageErrors(page);
+  const projectId = seededId("retainer");
+  const overviewPath = `/app/projects/${encodeURIComponent(projectId)}`;
+  await openOverview(page, projectId, DESKTOP);
+
+  const tabs = projectNav(page).locator("[data-slot=project-tabs]").getByRole("link");
+  await expect(tabs).toHaveText(["Overview", "Tasks", "Updates"]);
+  await expect(tabs.nth(0)).toHaveAttribute("href", overviewPath);
+  await expect(tabs.nth(1)).toHaveAttribute("href", `${overviewPath}/tasks`);
+  await expect(tabs.nth(2)).toHaveAttribute("href", `${overviewPath}/updates`);
+  await expect(projectNav(page).locator("[aria-current]")).toHaveCount(1);
+  // Text tabs: no icon, no pill fill; the current one has a 2 px indigo underline.
+  await expect(tabs.locator("svg")).toHaveCount(0);
+  const tabStyle = (index: number) =>
+    tabs.nth(index).evaluate((element) => {
+      const underline = getComputedStyle(element, "::after");
+      return {
+        background: getComputedStyle(element).backgroundColor,
+        color: getComputedStyle(element).color,
+        underlineColor: underline.backgroundColor,
+        underlineHeight: underline.height,
+        underlineOpacity: underline.opacity,
+      };
+    });
+  expect(await tabStyle(0)).toEqual({
+    background: "rgba(0, 0, 0, 0)",
+    color: TEXT_COLOR,
+    underlineColor: BRAND_COLOR,
+    underlineHeight: "2px",
+    underlineOpacity: "1",
+  });
+  expect(await tabStyle(1)).toMatchObject({
+    background: "rgba(0, 0, 0, 0)",
+    color: TEXT_SECONDARY_COLOR,
+    underlineOpacity: "0",
+  });
+
+  // Tasks and Updates: their own route under the same tabs, "Not available yet" until their task.
+  await tabs.nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`${overviewPath}/tasks$`));
+  const tasksMain = page.locator("main[data-route-id='/app/projects/$projectId/tasks']");
+  await expect(tasksMain).toHaveText("Not available yet");
+  await expect(tabs.nth(1)).toHaveAttribute("aria-current", "page");
+  await expect(projectNav(page).locator("[aria-current]")).toHaveCount(1);
+  await expect(shellTitle(page)).toHaveText("Projects");
+  await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Projects" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await snapshot(page, testInfo, "tasks-tab-staff", [TABS, DESKTOP]);
+
+  await page.setViewportSize(DESKTOP);
+  await tabs.nth(2).click();
+  await expect(page).toHaveURL(new RegExp(`${overviewPath}/updates$`));
+  await expect(page.locator("main[data-route-id='/app/projects/$projectId/updates']")).toHaveText("Not available yet");
+  await expect(tabs.nth(2)).toHaveAttribute("aria-current", "page");
+
+  // Browser Back walks the tab history: Updates → Tasks → Overview.
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${overviewPath}/tasks$`));
+  await expect(tabs.nth(1)).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`${overviewPath}$`));
+  await expect(overviewMain(page)).toHaveAttribute("data-project-state", "ready");
+  await expect(tabs.nth(0)).toHaveAttribute("aria-current", "page");
+
+  // Keyboard: the tabs are links in reading order after the way back.
+  await projectNav(page).getByRole("link", { name: "Projects" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(tabs.nth(0)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(tabs.nth(1)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`${overviewPath}/tasks$`));
+
+  // Deep links: each tab URL (and the overview with a trailing slash) loads directly.
+  for (const [path, current] of [
+    [`${overviewPath}/updates`, 2],
+    [`${overviewPath}/tasks`, 1],
+    [`${overviewPath}/`, 0],
+  ] as const) {
+    await page.goto(path);
+    await expect(tabs.nth(current), path).toHaveAttribute("aria-current", "page");
+    await expect(projectNav(page).locator("[aria-current]"), path).toHaveCount(1);
+  }
+  await expect(overviewMain(page)).toHaveAttribute("data-project-state", "ready");
+  await expectPageFits(page);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("a background refetch answering 404 over the cached project shows the neutral not-found without tabs, title or id", async ({
+  browser,
+}) => {
+  const { context, page } = await signedInPage(browser, OWNER_PERSONA);
+  const errors = collectUnexpectedPageErrors(page);
+  const projectId = seededId("twoTeam");
+  const detailPath = `/api/v1/projects/${projectId}`;
+  await openOverview(page, projectId, DESKTOP);
+  await expect(overviewMain(page).getByRole("heading", { level: 1 })).toHaveText(SEEDED.twoTeam);
+  await projectNav(page).getByRole("link", { name: "Tasks" }).click();
+  await expect(page.locator("main[data-route-id='/app/projects/$projectId/tasks']")).toBeVisible();
+  await projectNav(page).getByRole("link", { name: "Overview" }).click();
+  await expect(overviewMain(page)).toHaveAttribute("data-project-state", "ready");
+
+  // The project becomes hidden: from now on its detail answers the neutral 404.
+  await page.route(
+    (url) => url.pathname === detailPath,
+    (route) => route.continue({ url: new URL("/api/v1/projects/synthetic-hidden-project", route.request().url()).href }),
+  );
+  const refetched = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/synthetic-hidden-project"));
+  // Returning to the tab refetches the stale project in the background, over the cached data.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect((await refetched).status()).toBe(404);
+
+  const main = overviewMain(page);
+  await expect(main).toHaveAttribute("data-project-state", "not-found");
+  await expect(main).toHaveText("ProjectsProjectThis project is not available.It may not exist, or you may not have access to it.");
+  const html = await page.locator("#app-content").evaluate((element) => element.outerHTML);
+  expect(html).not.toContain(projectId);
+  expect(html).not.toContain(SEEDED.twoTeam);
+  await expect(projectNav(page)).toHaveCount(0);
+  await expect(shellTitle(page)).toHaveCount(0);
+  await expect(page.locator("main")).toHaveCount(1);
   expect(errors).toEqual([]);
   await context.close();
 });

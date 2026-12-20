@@ -9,9 +9,31 @@
   html {
     /* 16 px root at the default browser size; user font scaling still applies. */
     font-size: 100%;
+    /*
+     * The sticky 64 px shell header (h-16) covers the top of the scrollport:
+     * keyboard focus and in-page jumps scroll their target below it.
+     */
+    scroll-padding-top: 4rem;
   }
 
   body {
     @apply min-h-dvh bg-background font-sans text-base text-foreground antialiased md:text-sm;
   }
+}
+
+/*
+ * Keyboard focus (docs/spec/03 "Focus"): every ring focus indicator is a
+ * 2 px brand ring behind a 2 px canvas offset, whatever width, color or
+ * offset the component's own `ring-*` utilities ask for. Unlayered, so it
+ * wins over the Tailwind utility layer; it only changes the ring variables,
+ * so an element without a ring or shadow utility gets no new indicator.
+ * `scroll-margin` keeps the 4 px the ring adds outside the element clear of
+ * the sticky header when focus scrolls the element into view.
+ */
+:focus-visible {
+  --tw-ring-offset-width: 2px;
+  --tw-ring-offset-color: var(--color-canvas);
+  --tw-ring-offset-shadow: var(--tw-ring-inset,) 0 0 0 2px var(--color-canvas);
+  --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 4px var(--color-ring);
+  scroll-margin-block: 4px;
 }

@@ -1,9 +1,6 @@
-import { Link } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "../../api/client";
 import { useProject } from "../../api/projects";
 import { useShellMe } from "../shell/use-shell-me";
 import { AssignOwnerDialog } from "./assign-owner-dialog";
@@ -16,13 +13,14 @@ import {
 } from "./project-summary";
 
 // UI-03 Project Overview, Batch 01 slice (`ui.project-overview`, TASK-046):
-// reads the TASK-039 project detail hook. States: loading, not found (a hidden
-// or absent id, the same neutral `404` that never echoes the id), error with a
-// user-initiated retry, and the overview. The only action is the `owner`-only
-// Assign owner on a project that needs an owner; there is no edit or
-// lifecycle action in Batch 01.
+// the index tab of the project layout (TASK-055), reading the TASK-039
+// project detail hook. States: loading, error with a user-initiated retry,
+// and the overview. A hidden or absent id (`404`) never reaches this page:
+// the project layout renders the neutral not-found instead. The only action
+// is the `owner`-only Assign owner on a project that needs an owner; there is
+// no edit or lifecycle action in Batch 01.
 
-export type ProjectOverviewState = "loading" | "not-found" | "error" | "ready";
+export type ProjectOverviewState = "loading" | "error" | "ready";
 
 const CLOSED_LIFECYCLES = new Set(["completed", "canceled"]);
 
@@ -43,18 +41,6 @@ function PageMain({
     >
       <div className="flex w-full max-w-5xl flex-col gap-6">{children}</div>
     </main>
-  );
-}
-
-function BackToProjects() {
-  return (
-    <Link
-      to="/app/projects"
-      className="-ms-1 inline-flex min-h-11 items-center gap-1 self-start rounded-md px-1 text-text-secondary outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:min-h-8"
-    >
-      <ChevronLeft aria-hidden="true" className="size-4" />
-      Projects
-    </Link>
   );
 }
 
@@ -96,23 +82,8 @@ export function ProjectOverviewPage({ projectId, routeId }: { projectId: string;
 
   if (project === undefined) {
     if (projectQuery.isError) {
-      if (projectQuery.error instanceof ApiError && projectQuery.error.code === "NOT_FOUND") {
-        return (
-          <PageMain routeId={routeId} state="not-found">
-            <BackToProjects />
-            <h1 className="sr-only">Project</h1>
-            <DataState
-              state="not-available"
-              title="This project is not available."
-              description="It may not exist, or you may not have access to it."
-              className="py-0"
-            />
-          </PageMain>
-        );
-      }
       return (
         <PageMain routeId={routeId} state="error">
-          <BackToProjects />
           <h1 className="sr-only">Project</h1>
           <DataState
             state="error"
@@ -126,7 +97,6 @@ export function ProjectOverviewPage({ projectId, routeId }: { projectId: string;
     }
     return (
       <PageMain routeId={routeId} state="loading">
-        <BackToProjects />
         <OverviewSkeleton />
       </PageMain>
     );
@@ -140,7 +110,6 @@ export function ProjectOverviewPage({ projectId, routeId }: { projectId: string;
 
   return (
     <PageMain routeId={routeId} state="ready">
-      <BackToProjects />
       <ProjectHeader
         project={project}
         ownerValueRef={ownerValueRef}

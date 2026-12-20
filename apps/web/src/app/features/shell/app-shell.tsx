@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { SkipLink } from "@/components/layout/skip-link";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import type { MeResponse } from "../session/session-query";
@@ -7,6 +7,7 @@ import { AppSidebar } from "./app-sidebar";
 import { MOBILE_TAB_BAR_CLEARANCE, MobileTabBar } from "./mobile-tab-bar";
 import { shellSectionTitle } from "./nav-registry";
 import { ShellHeader } from "./shell-header";
+import { ShellNotFoundContext } from "./shell-not-found";
 import {
   readSidebarExpanded,
   sidebarPreferenceStorage,
@@ -27,6 +28,8 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
   const tier = useShellTier();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [expanded, setExpanded] = useState(() => readSidebarExpanded(sidebarPreferenceStorage()));
+  const [notFoundPages, setNotFoundPages] = useState(0);
+  const reportNotFound = useCallback((change: 1 | -1) => setNotFoundPages((count) => count + change), []);
 
   // The rail never expands, so neither its tier nor the keyboard shortcut of
   // the sidebar primitive may change the stored desktop preference.
@@ -41,14 +44,14 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
       <SkipLink targetId={SHELL_CONTENT_ID}>Skip to content</SkipLink>
       {tier === "tabs" ? null : <AppSidebar me={me} pathname={pathname} />}
       <SidebarInset>
-        <ShellHeader tier={tier} title={shellSectionTitle(pathname)} />
+        <ShellHeader tier={tier} title={notFoundPages > 0 ? null : shellSectionTitle(pathname)} />
         <div
           id={SHELL_CONTENT_ID}
           tabIndex={-1}
           className="flex min-w-0 flex-1 flex-col outline-none"
           style={tier === "tabs" ? { paddingBottom: MOBILE_TAB_BAR_CLEARANCE } : undefined}
         >
-          {children}
+          <ShellNotFoundContext value={reportNotFound}>{children}</ShellNotFoundContext>
         </div>
         {tier === "tabs" ? <MobileTabBar pathname={pathname} /> : null}
       </SidebarInset>

@@ -140,3 +140,25 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   bad-secret symptom. Info carried: `guard-bindings` ignores the legacy `site`
   section and depends on key order; `satisfies`/`<T>`/`.apply`/`.bind` lack own
   snippets; `files.ts` "size differs" log line not listed in the runbook.
+
+## 2026-12-20 — TASK-055 Batch 02 routes, project tabs and polish (Wave 2.0)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-055`); integrated by `p1`
+  through `RUN-20261220T165308Z-0a93c365` (R2). Sole Batch 02 `routeTree.gen.ts`
+  writer: `/app/updates`, `/app/tasks/$taskId`, `/app/projects/$projectId/tasks`
+  and `/updates` show "Not available yet"; `/app/projects/$projectId` is a layout
+  (`features/project-tabs/project-layout.tsx`) with text tabs and the neutral
+  not-found for any `404`, also on a background refetch. Nav adds My Work, Inbox,
+  Updates; a not-found hides the header title. `src/app/lib/format.ts`;
+  neutral tooltip; unlayered `:focus-visible` ring with `scroll-padding-top`;
+  44 px Retry below 768 px. Fixed: the Projects back link was `aria-current` on
+  every project page. Worker probes 8/8.
+- Scope expansion: `project-directory-ui.spec.ts` waits for
+  `data-project-state=ready` before `goBack()` (the known peek/Back race; the new
+  lazy layout chunk widened it). `--repeat-each 3`: peek/Back 3/3; the create
+  test fails on repeats only because the fixture is not reset between them.
+- Carried to `TASK-059`: `project-format.ts`, `overview-format.ts` and
+  `member-admin-queries.ts:239` still use their own date formats; the fixed
+  mobile tab bar can cover a focused element near the bottom; unused
+  `src/app/not-available-yet.tsx`; tooltip `animate-in` classes are inert without
+  `tw-animate-css` (no new dependency in Batch 02).

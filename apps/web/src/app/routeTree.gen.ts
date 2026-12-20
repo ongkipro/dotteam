@@ -17,11 +17,16 @@ import { Route as SignInRouteImport } from "./routes/sign-in";
 import { Route as AppIndexRouteImport } from "./routes/app.index";
 import { Route as AppInboxRouteImport } from "./routes/app.inbox";
 import { Route as AppMoreRouteImport } from "./routes/app.more";
+import { Route as AppUpdatesRouteImport } from "./routes/app.updates";
 import { Route as AppWorkRouteImport } from "./routes/app.work";
 import { Route as AppProjectsIndexRouteImport } from "./routes/app.projects.index";
 import { Route as AppProjectsProjectIdRouteImport } from "./routes/app.projects.$projectId";
 import { Route as AppSettingsMembersRouteImport } from "./routes/app.settings.members";
 import { Route as AppSettingsTeamsRouteImport } from "./routes/app.settings.teams";
+import { Route as AppTasksTaskIdRouteImport } from "./routes/app.tasks.$taskId";
+import { Route as AppProjectsProjectIdIndexRouteImport } from "./routes/app.projects.$projectId.index";
+import { Route as AppProjectsProjectIdTasksRouteImport } from "./routes/app.projects.$projectId.tasks";
+import { Route as AppProjectsProjectIdUpdatesRouteImport } from "./routes/app.projects.$projectId.updates";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -63,6 +68,11 @@ const AppMoreRoute = AppMoreRouteImport.update({
   path: "/more",
   getParentRoute: () => AppRoute,
 } as any);
+const AppUpdatesRoute = AppUpdatesRouteImport.update({
+  id: "/updates",
+  path: "/updates",
+  getParentRoute: () => AppRoute,
+} as any);
 const AppWorkRoute = AppWorkRouteImport.update({
   id: "/work",
   path: "/work",
@@ -88,6 +98,29 @@ const AppSettingsTeamsRoute = AppSettingsTeamsRouteImport.update({
   path: "/settings/teams",
   getParentRoute: () => AppRoute,
 } as any);
+const AppTasksTaskIdRoute = AppTasksTaskIdRouteImport.update({
+  id: "/tasks/$taskId",
+  path: "/tasks/$taskId",
+  getParentRoute: () => AppRoute,
+} as any);
+const AppProjectsProjectIdIndexRoute =
+  AppProjectsProjectIdIndexRouteImport.update({
+    id: "/",
+    path: "/",
+    getParentRoute: () => AppProjectsProjectIdRoute,
+  } as any);
+const AppProjectsProjectIdTasksRoute =
+  AppProjectsProjectIdTasksRouteImport.update({
+    id: "/tasks",
+    path: "/tasks",
+    getParentRoute: () => AppProjectsProjectIdRoute,
+  } as any);
+const AppProjectsProjectIdUpdatesRoute =
+  AppProjectsProjectIdUpdatesRouteImport.update({
+    id: "/updates",
+    path: "/updates",
+    getParentRoute: () => AppProjectsProjectIdRoute,
+  } as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
@@ -97,12 +130,17 @@ export interface FileRoutesByFullPath {
   "/sign-in": typeof SignInRoute;
   "/app/inbox": typeof AppInboxRoute;
   "/app/more": typeof AppMoreRoute;
+  "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
-  "/app/projects/$projectId": typeof AppProjectsProjectIdRoute;
+  "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
   "/app/settings/members": typeof AppSettingsMembersRoute;
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
+  "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
   "/app/projects/": typeof AppProjectsIndexRoute;
+  "/app/projects/$projectId/tasks": typeof AppProjectsProjectIdTasksRoute;
+  "/app/projects/$projectId/updates": typeof AppProjectsProjectIdUpdatesRoute;
+  "/app/projects/$projectId/": typeof AppProjectsProjectIdIndexRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
@@ -111,12 +149,16 @@ export interface FileRoutesByTo {
   "/sign-in": typeof SignInRoute;
   "/app/inbox": typeof AppInboxRoute;
   "/app/more": typeof AppMoreRoute;
+  "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app": typeof AppIndexRoute;
-  "/app/projects/$projectId": typeof AppProjectsProjectIdRoute;
   "/app/settings/members": typeof AppSettingsMembersRoute;
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
+  "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
   "/app/projects": typeof AppProjectsIndexRoute;
+  "/app/projects/$projectId/tasks": typeof AppProjectsProjectIdTasksRoute;
+  "/app/projects/$projectId/updates": typeof AppProjectsProjectIdUpdatesRoute;
+  "/app/projects/$projectId": typeof AppProjectsProjectIdIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
@@ -127,12 +169,17 @@ export interface FileRoutesById {
   "/sign-in": typeof SignInRoute;
   "/app/inbox": typeof AppInboxRoute;
   "/app/more": typeof AppMoreRoute;
+  "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
-  "/app/projects/$projectId": typeof AppProjectsProjectIdRoute;
+  "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
   "/app/settings/members": typeof AppSettingsMembersRoute;
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
+  "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
   "/app/projects/": typeof AppProjectsIndexRoute;
+  "/app/projects/$projectId/tasks": typeof AppProjectsProjectIdTasksRoute;
+  "/app/projects/$projectId/updates": typeof AppProjectsProjectIdUpdatesRoute;
+  "/app/projects/$projectId/": typeof AppProjectsProjectIdIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
@@ -144,12 +191,17 @@ export interface FileRouteTypes {
     | "/sign-in"
     | "/app/inbox"
     | "/app/more"
+    | "/app/updates"
     | "/app/work"
     | "/app/"
     | "/app/projects/$projectId"
     | "/app/settings/members"
     | "/app/settings/teams"
-    | "/app/projects/";
+    | "/app/tasks/$taskId"
+    | "/app/projects/"
+    | "/app/projects/$projectId/tasks"
+    | "/app/projects/$projectId/updates"
+    | "/app/projects/$projectId/";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
@@ -158,12 +210,16 @@ export interface FileRouteTypes {
     | "/sign-in"
     | "/app/inbox"
     | "/app/more"
+    | "/app/updates"
     | "/app/work"
     | "/app"
-    | "/app/projects/$projectId"
     | "/app/settings/members"
     | "/app/settings/teams"
-    | "/app/projects";
+    | "/app/tasks/$taskId"
+    | "/app/projects"
+    | "/app/projects/$projectId/tasks"
+    | "/app/projects/$projectId/updates"
+    | "/app/projects/$projectId";
   id:
     | "__root__"
     | "/"
@@ -173,12 +229,17 @@ export interface FileRouteTypes {
     | "/sign-in"
     | "/app/inbox"
     | "/app/more"
+    | "/app/updates"
     | "/app/work"
     | "/app/"
     | "/app/projects/$projectId"
     | "/app/settings/members"
     | "/app/settings/teams"
-    | "/app/projects/";
+    | "/app/tasks/$taskId"
+    | "/app/projects/"
+    | "/app/projects/$projectId/tasks"
+    | "/app/projects/$projectId/updates"
+    | "/app/projects/$projectId/";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -247,6 +308,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppMoreRouteImport;
       parentRoute: typeof AppRoute;
     };
+    "/app/updates": {
+      id: "/app/updates";
+      path: "/updates";
+      fullPath: "/app/updates";
+      preLoaderRoute: typeof AppUpdatesRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     "/app/work": {
       id: "/app/work";
       path: "/work";
@@ -282,28 +350,75 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppSettingsTeamsRouteImport;
       parentRoute: typeof AppRoute;
     };
+    "/app/tasks/$taskId": {
+      id: "/app/tasks/$taskId";
+      path: "/tasks/$taskId";
+      fullPath: "/app/tasks/$taskId";
+      preLoaderRoute: typeof AppTasksTaskIdRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    "/app/projects/$projectId/": {
+      id: "/app/projects/$projectId/";
+      path: "/";
+      fullPath: "/app/projects/$projectId/";
+      preLoaderRoute: typeof AppProjectsProjectIdIndexRouteImport;
+      parentRoute: typeof AppProjectsProjectIdRoute;
+    };
+    "/app/projects/$projectId/tasks": {
+      id: "/app/projects/$projectId/tasks";
+      path: "/tasks";
+      fullPath: "/app/projects/$projectId/tasks";
+      preLoaderRoute: typeof AppProjectsProjectIdTasksRouteImport;
+      parentRoute: typeof AppProjectsProjectIdRoute;
+    };
+    "/app/projects/$projectId/updates": {
+      id: "/app/projects/$projectId/updates";
+      path: "/updates";
+      fullPath: "/app/projects/$projectId/updates";
+      preLoaderRoute: typeof AppProjectsProjectIdUpdatesRouteImport;
+      parentRoute: typeof AppProjectsProjectIdRoute;
+    };
   }
 }
+
+interface AppProjectsProjectIdRouteChildren {
+  AppProjectsProjectIdTasksRoute: typeof AppProjectsProjectIdTasksRoute;
+  AppProjectsProjectIdUpdatesRoute: typeof AppProjectsProjectIdUpdatesRoute;
+  AppProjectsProjectIdIndexRoute: typeof AppProjectsProjectIdIndexRoute;
+}
+
+const AppProjectsProjectIdRouteChildren: AppProjectsProjectIdRouteChildren = {
+  AppProjectsProjectIdTasksRoute: AppProjectsProjectIdTasksRoute,
+  AppProjectsProjectIdUpdatesRoute: AppProjectsProjectIdUpdatesRoute,
+  AppProjectsProjectIdIndexRoute: AppProjectsProjectIdIndexRoute,
+};
+
+const AppProjectsProjectIdRouteWithChildren =
+  AppProjectsProjectIdRoute._addFileChildren(AppProjectsProjectIdRouteChildren);
 
 interface AppRouteChildren {
   AppInboxRoute: typeof AppInboxRoute;
   AppMoreRoute: typeof AppMoreRoute;
+  AppUpdatesRoute: typeof AppUpdatesRoute;
   AppWorkRoute: typeof AppWorkRoute;
   AppIndexRoute: typeof AppIndexRoute;
-  AppProjectsProjectIdRoute: typeof AppProjectsProjectIdRoute;
+  AppProjectsProjectIdRoute: typeof AppProjectsProjectIdRouteWithChildren;
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute;
   AppSettingsTeamsRoute: typeof AppSettingsTeamsRoute;
+  AppTasksTaskIdRoute: typeof AppTasksTaskIdRoute;
   AppProjectsIndexRoute: typeof AppProjectsIndexRoute;
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppInboxRoute: AppInboxRoute,
   AppMoreRoute: AppMoreRoute,
+  AppUpdatesRoute: AppUpdatesRoute,
   AppWorkRoute: AppWorkRoute,
   AppIndexRoute: AppIndexRoute,
-  AppProjectsProjectIdRoute: AppProjectsProjectIdRoute,
+  AppProjectsProjectIdRoute: AppProjectsProjectIdRouteWithChildren,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsTeamsRoute: AppSettingsTeamsRoute,
+  AppTasksTaskIdRoute: AppTasksTaskIdRoute,
   AppProjectsIndexRoute: AppProjectsIndexRoute,
 };
 

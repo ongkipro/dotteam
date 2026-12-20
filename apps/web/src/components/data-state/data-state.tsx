@@ -24,6 +24,9 @@ export type DataStateProps = { className?: string } & (
 
 const DEFAULT_LOADING_ROWS = 3;
 
+/** Retry is a 44 x 44 px touch target below 768 px; the contract's 36 px button from `md`. */
+const RETRY_BUTTON_CLASS = "h-11 min-w-11 md:h-9";
+
 export function DataState(props: DataStateProps) {
   const className = cn("flex w-full flex-col items-start gap-2 py-6", props.className);
 
@@ -66,6 +69,7 @@ export function DataState(props: DataStateProps) {
               variant="outline"
               onClick={props.onRetry}
               disabled={props.retrying}
+              className={RETRY_BUTTON_CLASS}
             >
               {props.retrying ? "Retrying…" : "Retry"}
             </Button>

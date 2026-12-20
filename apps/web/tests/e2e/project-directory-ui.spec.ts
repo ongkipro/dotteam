@@ -314,6 +314,8 @@ test("the peek keeps list context, returns focus to its row, and Back from /app/
   // Open project, then Back: the directory comes back with the same search and filters.
   await peek.getByRole("link", { name: "Open project" }).click();
   await page.waitForURL((url) => /^\/app\/projects\/[^/]+$/.test(url.pathname));
+  // Let the project page render before Back, or the peek is still open on return.
+  await expect(page.locator("main[data-route-id='/app/projects/$projectId']")).toHaveAttribute("data-project-state", "ready");
   await page.goBack();
   await page.waitForURL(filteredUrl);
   await expect(searchBox(page)).toHaveValue("platform");

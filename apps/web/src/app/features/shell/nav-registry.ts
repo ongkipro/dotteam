@@ -6,14 +6,17 @@ import {
   Inbox,
   LayoutDashboard,
   ListChecks,
+  Newspaper,
   Settings,
   type LucideIcon,
 } from "lucide-react";
 
-// Navigation registry of the `/app` shell (`ui.navigation`, TASK-038). Only
-// enabled Batch 01 destinations are listed; a disabled module has no entry,
-// so no surface can render it (DEC-018). Role gates are allow-lists: a role
-// not named in `roles` (including an unknown one) never sees the item.
+// Navigation registry of the `/app` shell (`ui.navigation`, TASK-038,
+// TASK-055). Only enabled destinations are listed, in the docs/spec/04 shell
+// order (Overview, My Work, Inbox, Projects, Updates, …, Settings); a disabled
+// module has no entry, so no surface can render it (DEC-018). Role gates are
+// allow-lists: a role not named in `roles` (including an unknown one) never
+// sees the item.
 
 /** Where a registry item renders: the desktop sidebar / tablet rail, or the mobile More screen. */
 export type ShellNavPlacement = "sidebar" | "more";
@@ -29,9 +32,9 @@ export interface ShellNavMatch {
 }
 
 export interface ShellNavItem {
-  id: "overview" | "projects" | "settings";
+  id: "overview" | "work" | "inbox" | "projects" | "updates" | "settings";
   label: string;
-  to: "/app" | "/app/projects" | "/app/settings/members";
+  to: "/app" | "/app/work" | "/app/inbox" | "/app/projects" | "/app/updates" | "/app/settings/members";
   icon: LucideIcon;
   roles: readonly OrgRole[];
   placements: readonly ShellNavPlacement[];
@@ -50,6 +53,9 @@ export interface ShellTab {
 const EVERY_ROLE: readonly OrgRole[] = ["owner", "director", "cto", "staff"];
 
 const SETTINGS_SECTION: ShellNavMatch = { kind: "section", path: "/app/settings" };
+const WORK_PAGE: ShellNavMatch = { kind: "exact", path: "/app/work" };
+const INBOX_PAGE: ShellNavMatch = { kind: "exact", path: "/app/inbox" };
+const UPDATES_PAGE: ShellNavMatch = { kind: "exact", path: "/app/updates" };
 
 export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
   {
@@ -62,6 +68,24 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     activeOn: [{ kind: "exact", path: "/app" }],
   },
   {
+    id: "work",
+    label: "My Work",
+    to: "/app/work",
+    icon: ListChecks,
+    roles: EVERY_ROLE,
+    placements: ["sidebar"],
+    activeOn: [WORK_PAGE],
+  },
+  {
+    id: "inbox",
+    label: "Inbox",
+    to: "/app/inbox",
+    icon: Inbox,
+    roles: EVERY_ROLE,
+    placements: ["sidebar"],
+    activeOn: [INBOX_PAGE],
+  },
+  {
     id: "projects",
     label: "Projects",
     to: "/app/projects",
@@ -69,6 +93,15 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     roles: EVERY_ROLE,
     placements: ["sidebar"],
     activeOn: [{ kind: "section", path: "/app/projects" }],
+  },
+  {
+    id: "updates",
+    label: "Updates",
+    to: "/app/updates",
+    icon: Newspaper,
+    roles: EVERY_ROLE,
+    placements: ["sidebar", "more"],
+    activeOn: [UPDATES_PAGE],
   },
   {
     id: "settings",
@@ -84,11 +117,11 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
 /**
  * The five fixed mobile destinations (< 768 px), the same for every role
  * (docs/spec/03, docs/spec/09 Lane 2 row). More also stays current on the
- * Settings pages it leads to.
+ * Updates and Settings pages it leads to.
  */
 export const SHELL_MOBILE_TABS: readonly ShellTab[] = [
   { id: "home", label: "Home", to: "/app", icon: House, activeOn: [{ kind: "exact", path: "/app" }] },
-  { id: "work", label: "Work", to: "/app/work", icon: ListChecks, activeOn: [{ kind: "exact", path: "/app/work" }] },
+  { id: "work", label: "Work", to: "/app/work", icon: ListChecks, activeOn: [WORK_PAGE] },
   {
     id: "projects",
     label: "Projects",
@@ -96,13 +129,13 @@ export const SHELL_MOBILE_TABS: readonly ShellTab[] = [
     icon: FolderKanban,
     activeOn: [{ kind: "section", path: "/app/projects" }],
   },
-  { id: "inbox", label: "Inbox", to: "/app/inbox", icon: Inbox, activeOn: [{ kind: "exact", path: "/app/inbox" }] },
+  { id: "inbox", label: "Inbox", to: "/app/inbox", icon: Inbox, activeOn: [INBOX_PAGE] },
   {
     id: "more",
     label: "More",
     to: "/app/more",
     icon: Ellipsis,
-    activeOn: [{ kind: "exact", path: "/app/more" }, SETTINGS_SECTION],
+    activeOn: [{ kind: "exact", path: "/app/more" }, UPDATES_PAGE, SETTINGS_SECTION],
   },
 ];
 
@@ -132,14 +165,20 @@ export function isShellNavActive(activeOn: readonly ShellNavMatch[], pathname: s
 
 const SECTION_TITLES: readonly { title: string; match: ShellNavMatch }[] = [
   { title: "Overview", match: { kind: "exact", path: "/app" } },
+  { title: "My Work", match: WORK_PAGE },
+  { title: "Inbox", match: INBOX_PAGE },
   { title: "Projects", match: { kind: "section", path: "/app/projects" } },
+  { title: "Updates", match: UPDATES_PAGE },
+  { title: "Task", match: { kind: "section", path: "/app/tasks" } },
   { title: "Settings", match: SETTINGS_SECTION },
-  { title: "Work", match: { kind: "exact", path: "/app/work" } },
-  { title: "Inbox", match: { kind: "exact", path: "/app/inbox" } },
   { title: "More", match: { kind: "exact", path: "/app/more" } },
 ];
 
-/** Header title of the section `pathname` belongs to; `null` for a path outside every section. */
+/**
+ * Header title of the section `pathname` belongs to; `null` for a path
+ * outside every section. The shell drops it while the page renders a
+ * not-found state (`useShellNotFound`), so no section names a missing page.
+ */
 export function shellSectionTitle(pathname: string): string | null {
   return SECTION_TITLES.find((section) => matchesPath(section.match, pathname))?.title ?? null;
 }

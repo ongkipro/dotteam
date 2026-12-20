@@ -5,6 +5,7 @@ import { useId } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { SignOutButton } from "../session/sign-out-button";
 import { shellNavItemsFor } from "./nav-registry";
+import { useShellNotFound } from "./shell-not-found";
 import { useShellMe } from "./use-shell-me";
 
 // Pages the shell itself owns. Each renders the page's single `<main>`;
@@ -14,7 +15,11 @@ function useRouteId(): string | undefined {
   return useMatches({ select: (matches) => matches.at(-1)?.routeId });
 }
 
-/** Work and Inbox in Batch 01: an honest "not available yet" state, no placeholder content. */
+/**
+ * A declared route whose screen has not landed yet (My Work, Inbox, Updates,
+ * task detail, the project Tasks and Updates tabs): an honest "not available
+ * yet" state, no placeholder content.
+ */
 export function ShellNotAvailableYet() {
   return (
     <main data-route-id={useRouteId()} className="bg-background px-4 md:px-6">
@@ -23,8 +28,12 @@ export function ShellNotAvailableYet() {
   );
 }
 
-/** Any unknown `/app/*` path: a neutral state inside the shell that names no record. */
+/**
+ * Any unknown `/app/*` path or a page the role may not use: a neutral state
+ * inside the shell that names no record, under a header without a section title.
+ */
 export function ShellNotFound() {
+  useShellNotFound();
   return (
     <main data-shell-state="not-found" className="bg-background px-4 md:px-6">
       <DataState state="not-available" title="This page is not available." />
@@ -34,7 +43,7 @@ export function ShellNotFound() {
 
 /**
  * Mobile More (`/app/more`): the secondary destinations the role may use
- * (Settings for `owner`) and the account with Sign out.
+ * (Updates for everyone, Settings for `owner`) and the account with Sign out.
  */
 export function MorePage() {
   const me = useShellMe();

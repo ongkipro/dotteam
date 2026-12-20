@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ORIGIN, E2E_OWNER } from "../../playwright.config";
-import { OWNER_PERSONA, signInPersona, useSyntheticClientIp } from "./helpers/session-personas";
+import { OWNER_PERSONA, openPersonaApi, signInPersona, useSyntheticClientIp } from "./helpers/session-personas";
+import { findProject } from "./project-overview-fixture";
 
 /** Browser console errors, uncaught page errors and failed requests on a page. */
 // Chrome's console line for an expected 404 answer (the unknown project id on
@@ -80,24 +81,50 @@ const AUTH_ROUTES = [
   { path: "/reset-password", routeId: "/reset-password", heading: "Recovery link not valid" },
 ] as const;
 
+/** Seeded project the owner sees (TASK-041), whose tab paths must mount their own routes. */
+const SEEDED_PROJECT_NAME = "Shared Delivery Platform";
+
 // Private paths behind the `/app` session boundary (TASK-037). More holds Sign
 // out since the shell (TASK-038); `hasScreen` marks paths whose screen landed
 // (their own specs cover the content); the rest are still placeholders.
+// `{projectId}` is the seeded project's id. The project overview (the index of
+// the TASK-055 project layout) keeps the project route's id as its hook.
 const APP_ROUTES = [
   { path: "/app", routeId: "/app/", hasScreen: true },
   { path: "/app/work", routeId: "/app/work" },
   { path: "/app/inbox", routeId: "/app/inbox" },
+  { path: "/app/updates", routeId: "/app/updates" },
   { path: "/app/more", routeId: "/app/more", holdsSignOut: true },
   { path: "/app/projects", routeId: "/app/projects/", hasScreen: true },
-  { path: "/app/projects/synthetic-project-1", routeId: "/app/projects/$projectId", projectNotFound: true },
+  { path: "/app/projects/{projectId}", routeId: "/app/projects/$projectId", hasScreen: true },
+  { path: "/app/projects/{projectId}/tasks", routeId: "/app/projects/$projectId/tasks" },
+  { path: "/app/projects/{projectId}/updates", routeId: "/app/projects/$projectId/updates" },
+  { path: "/app/tasks/synthetic-task-1", routeId: "/app/tasks/$taskId" },
   { path: "/app/settings/members", routeId: "/app/settings/members", hasScreen: true },
   { path: "/app/settings/teams", routeId: "/app/settings/teams", hasScreen: true },
 ] as const;
 
-test("each declared Batch 01 path mounts its own route", async ({ page }, testInfo) => {
+/** An unknown project id: the neutral not-found of the project layout, on every tab path. */
+const UNKNOWN_PROJECT_PATHS = [
+  "/app/projects/synthetic-project-1",
+  "/app/projects/synthetic-project-1/tasks",
+  "/app/projects/synthetic-project-1/updates",
+] as const;
+
+async function seededProjectId(): Promise<string> {
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  try {
+    return (await findProject(owner, SEEDED_PROJECT_NAME)).id;
+  } finally {
+    await owner.dispose();
+  }
+}
+
+test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ page }, testInfo) => {
   const routeIds = [...AUTH_ROUTES, ...APP_ROUTES].map((route) => route.routeId);
   expect(new Set(routeIds).size).toBe(routeIds.length);
   const errors = collectPageErrors(page, { allow404: true });
+  const projectId = await seededProjectId();
 
   for (const route of AUTH_ROUTES) {
     await page.goto(route.path);
@@ -110,20 +137,29 @@ test("each declared Batch 01 path mounts its own route", async ({ page }, testIn
   await useSyntheticClientIp(page.context());
   await signInPersona(page.context(), OWNER_PERSONA);
   for (const route of APP_ROUTES) {
-    await page.goto(route.path);
+    const path = route.path.replace("{projectId}", encodeURIComponent(projectId));
+    await page.goto(path);
     const placeholder = page.locator("main[data-route-id]");
-    await expect(placeholder, route.path).toHaveAttribute("data-route-id", route.routeId);
+    await expect(placeholder, path).toHaveAttribute("data-route-id", route.routeId);
     if ("holdsSignOut" in route) {
-      await expect(placeholder.getByRole("button", { name: "Sign out" }), route.path).toBeVisible();
-    } else if ("projectNotFound" in route) {
-      await expect(placeholder, route.path).toHaveAttribute("data-project-state", "not-found");
+      await expect(placeholder.getByRole("button", { name: "Sign out" }), path).toBeVisible();
     } else if (!("hasScreen" in route)) {
-      await expect(placeholder, route.path).toHaveText("Not available yet");
+      await expect(placeholder, path).toHaveText("Not available yet");
     }
-    await expect(page, route.path).toHaveTitle("DotTeam");
+    await expect(page, path).toHaveTitle("DotTeam");
     // A real screen fires its first queries on mount; let them settle so the
     // next goto does not cancel them (a cancelled request still counts as an
     // error here, on purpose).
+    await page.waitForLoadState("networkidle");
+  }
+
+  for (const path of UNKNOWN_PROJECT_PATHS) {
+    await page.goto(path);
+    const notFound = page.locator("main[data-route-id]");
+    await expect(notFound, path).toHaveAttribute("data-route-id", "/app/projects/$projectId");
+    await expect(notFound, path).toHaveAttribute("data-project-state", "not-found");
+    await expect(page.getByRole("navigation", { name: "Project" }), path).toHaveCount(0);
+    expect(await notFound.innerText(), path).not.toContain("synthetic-project-1");
     await page.waitForLoadState("networkidle");
   }
 
@@ -142,12 +178,21 @@ test("a signed-out visit to a private path lands on /sign-in?next= with that sam
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
-  await page.goto("/app/settings/teams");
-  await page.waitForURL((url) => url.pathname === "/sign-in");
-  const landed = new URL(page.url());
-  expect(landed.origin).toBe(E2E_ORIGIN);
-  expect(landed.searchParams.get("next")).toBe("/app/settings/teams");
-  await expect(page.locator("main[data-route-id]")).toHaveAttribute("data-route-id", "/sign-in");
+  // The Batch 02 paths sit behind the same session boundary (TASK-055).
+  for (const path of [
+    "/app/settings/teams",
+    "/app/updates",
+    "/app/tasks/synthetic-task-1",
+    "/app/projects/synthetic-project-1/tasks",
+    "/app/projects/synthetic-project-1/updates",
+  ]) {
+    await page.goto(path);
+    await page.waitForURL((url) => url.pathname === "/sign-in");
+    const landed = new URL(page.url());
+    expect(landed.origin, path).toBe(E2E_ORIGIN);
+    expect(landed.searchParams.get("next"), path).toBe(path);
+    await expect(page.locator("main[data-route-id]"), path).toHaveAttribute("data-route-id", "/sign-in");
+  }
   expect(pageErrors).toEqual([]);
 });
 

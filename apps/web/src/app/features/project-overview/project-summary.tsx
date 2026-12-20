@@ -5,11 +5,11 @@ import { useId, type ReactNode, type Ref } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { formatWibInstant } from "../../lib/format";
 import {
   displayName,
   formatCadence,
-  formatCalendarDate,
-  formatWibInstant,
+  formatOptionalCalendarDate,
   REPORTING_MODE_LABELS,
   UNKNOWN_BASIS,
   UNKNOWN_VALUE,
@@ -88,10 +88,10 @@ export function ProjectHeader({
           {REPORTING_MODE_LABELS[project.reportingMode]}
         </Property>
         <Property name="start-date" label="Start date">
-          <time dateTime={project.startDate ?? undefined}>{formatCalendarDate(project.startDate)}</time>
+          <time dateTime={project.startDate ?? undefined}>{formatOptionalCalendarDate(project.startDate)}</time>
         </Property>
         <Property name="target-date" label="Target date">
-          <time dateTime={project.targetDate ?? undefined}>{formatCalendarDate(project.targetDate)}</time>
+          <time dateTime={project.targetDate ?? undefined}>{formatOptionalCalendarDate(project.targetDate)}</time>
         </Property>
       </dl>
     </div>
