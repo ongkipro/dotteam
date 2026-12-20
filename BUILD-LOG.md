@@ -489,3 +489,26 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   run scope to `shell-navigation.spec.ts` and limited the check to the shell
   chrome (header, sidebar, tab bar) with a non-empty guard; probe (a "Search"
   button in the header) caught; worker probes 4, all caught.
+
+## 2026-12-20 — TASK-046 project overview (Batch 01 Wave 1.6)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-046`); integrated by `p1`
+  through `RUN-20261220T080346Z-554109ba`, raised to R3 because `p1` edited the
+  `TASK-037` spec `session-boundary.spec.ts`.
+- `/app/projects/$projectId`: loading skeleton without values, neutral 404 that
+  never shows the id, error with Retry, header values, needs-owner notice for
+  every viewer with Assign owner for the workspace `owner` only (Worker still
+  decides), assign dialog with one key per open dialog, inline 422 and 409
+  Reload, `Unknown` health and progress with a reason, WIB details.
+- Lane 1 (worker): still skeleton (UI gate rejects endless pulse), manual focus
+  return. Lane 2 (worker, Dotflow): notice under the title so Assign stays above
+  the 390 px fold; Details shows only real Batch 01 fields.
+- `p1` spec patches: `session-boundary.spec.ts` deep-link test asserts the
+  not-found state, the neutral copy and no id; `app-boot.spec.ts` tolerates only
+  Chrome's exact 404 console line in the route-mount test (stricter than the
+  worker's proposal to drop every "Failed to load resource" line). Probes:
+  worker 4, reviewer 1 (id echo), all caught. Review `APPROVE`.
+- Carried: a background refetch answering 404 keeps the cached project visible
+  until reload (check `NOT_FOUND` before the cached branch; next task touching
+  the overview); shared `DataState` Retry is 36 px at 390 px (fix centrally with
+  the UI polish carry).

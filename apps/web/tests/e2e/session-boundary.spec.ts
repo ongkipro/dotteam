@@ -113,9 +113,12 @@ test("a signed-out visit to /app goes to /sign-in?next= and returns there after 
 
   await signInThroughPage(page, OWNER_PERSONA);
   await page.waitForURL(`${E2E_ORIGIN}/app/projects/synthetic-project-1`);
-  await expect(page.locator("main[data-route-id='/app/projects/$projectId']")).toHaveText(
-    "Not available yet",
-  );
+  // The deep link lands on its own route; the unknown id gets the neutral
+  // not-found (TASK-046) without echoing the id or any project data.
+  const projectMain = page.locator("main[data-route-id='/app/projects/$projectId']");
+  await expect(projectMain).toHaveAttribute("data-project-state", "not-found");
+  await expect(projectMain).toContainText("This project is not available.");
+  expect(await projectMain.innerText()).not.toContain("synthetic-project-1");
   expect(errors).toEqual([]);
 });
 

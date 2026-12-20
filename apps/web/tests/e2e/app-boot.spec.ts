@@ -3,10 +3,14 @@ import { E2E_ORIGIN, E2E_OWNER } from "../../playwright.config";
 import { OWNER_PERSONA, signInPersona, useSyntheticClientIp } from "./helpers/session-personas";
 
 /** Browser console errors, uncaught page errors and failed requests on a page. */
-function collectPageErrors(page: Page): string[] {
+// Chrome's console line for an expected 404 answer (the unknown project id on
+// `/app/projects/$projectId`, TASK-046); nothing else is tolerated.
+const EXPECTED_404_CONSOLE = "Failed to load resource: the server responded with a status of 404 (Not Found)";
+
+function collectPageErrors(page: Page, { allow404 = false }: { allow404?: boolean } = {}): string[] {
   const errors: string[] = [];
   page.on("console", (message) => {
-    if (message.type() === "error") {
+    if (message.type() === "error" && !(allow404 && message.text() === EXPECTED_404_CONSOLE)) {
       errors.push(`console: ${message.text()}`);
     }
   });
@@ -85,7 +89,7 @@ const APP_ROUTES = [
   { path: "/app/inbox", routeId: "/app/inbox" },
   { path: "/app/more", routeId: "/app/more", holdsSignOut: true },
   { path: "/app/projects", routeId: "/app/projects/", hasScreen: true },
-  { path: "/app/projects/synthetic-project-1", routeId: "/app/projects/$projectId" },
+  { path: "/app/projects/synthetic-project-1", routeId: "/app/projects/$projectId", projectNotFound: true },
   { path: "/app/settings/members", routeId: "/app/settings/members" },
   { path: "/app/settings/teams", routeId: "/app/settings/teams", hasScreen: true },
 ] as const;
@@ -93,7 +97,7 @@ const APP_ROUTES = [
 test("each declared Batch 01 path mounts its own route", async ({ page }, testInfo) => {
   const routeIds = [...AUTH_ROUTES, ...APP_ROUTES].map((route) => route.routeId);
   expect(new Set(routeIds).size).toBe(routeIds.length);
-  const errors = collectPageErrors(page);
+  const errors = collectPageErrors(page, { allow404: true });
 
   for (const route of AUTH_ROUTES) {
     await page.goto(route.path);
@@ -111,6 +115,8 @@ test("each declared Batch 01 path mounts its own route", async ({ page }, testIn
     await expect(placeholder, route.path).toHaveAttribute("data-route-id", route.routeId);
     if ("holdsSignOut" in route) {
       await expect(placeholder.getByRole("button", { name: "Sign out" }), route.path).toBeVisible();
+    } else if ("projectNotFound" in route) {
+      await expect(placeholder, route.path).toHaveAttribute("data-project-state", "not-found");
     } else if (!("hasScreen" in route)) {
       await expect(placeholder, route.path).toHaveText("Not available yet");
     }
