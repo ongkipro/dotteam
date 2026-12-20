@@ -12,8 +12,10 @@ Independent-Review-Head: UNSET
 ## Now
 
 Batch 02 Wave 2.1: `TASK-057`, `TASK-058` and `TASK-059` finished `PASS` (R3
-reviews `APPROVE` after fixes) and are committed locally. Next action: the Wave
-2.1 end gate, then Wave 2.2. Until the Antigravity Gemini quota resets, R3/R4
+reviews `APPROVE` after fixes) and are committed locally. The Wave 2.1 end gate
+on `51ab7a6` found a real bug (the assign-owner success toast is lost when the
+project refetch unmounts the form first). Next action: a `TASK-059` repair run,
+then rerun the Wave 2.1 end gate, then Wave 2.2. Until the Antigravity Gemini quota resets, R3/R4
 reviews use the `DEC-031` (4) tertiary reviewer.
 
 ## Next
