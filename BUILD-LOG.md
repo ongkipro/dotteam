@@ -469,3 +469,23 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Carried: the e2e run leaves `Synthetic Team <id>` rows for later suites in
   the same run; the header still reads "Settings" above a Director's
   not-found (`TASK-038` path title).
+
+## 2026-12-20 — TASK-044 project directory with create (Batch 01 Wave 1.6)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-044`); integrated by `p1`
+  through `RUN-20261220T073900Z-f1ed56cc` (R2, boundary `PASS`).
+- `/app/projects`: URL search and filters validated by
+  `projectDirectorySearchSchema` (bounded, invalid values dropped), cursor
+  Load more, table ≥ 768 px and wrapping cards below, peek panel with focus
+  return, create dialog for owner/Director/CTO (one `Idempotency-Key` per open
+  form, 400/403/409/422/503 recovery, project query invalidation), runtime
+  loading/empty/filtered-empty/error/denied states; shared `ui.data-table`
+  (TanStack Table v8). UI gate fixes by the worker: 24 px checkbox and row
+  targets, two-cycle skeleton pulse.
+- CSP re-measured with the create dialog and select open (react-remove-scroll
+  and Radix Select inject inline `<style>`), matching `TASK-052`.
+- First `e2e-full` record `FAIL`: the `TASK-038` DEC-018 check scanned the whole
+  page and matched the seed project "Search Index Rebuild". `p1` expanded the
+  run scope to `shell-navigation.spec.ts` and limited the check to the shell
+  chrome (header, sidebar, tab bar) with a non-empty guard; probe (a "Search"
+  button in the header) caught; worker probes 4, all caught.

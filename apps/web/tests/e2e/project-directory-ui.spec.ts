@@ -1,0 +1,604 @@
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { expect, test, type Locator, type Page, type Request, type Route, type TestInfo } from "@playwright/test";
+import { E2E_ORIGIN } from "../../playwright.config";
+import { SEED_LONG_PROJECT_NAME } from "../../src/lib/dev-seed/seed-dataset";
+import { collectUnexpectedPageErrors, holdNextRequest } from "./helpers/session-page-checks";
+import {
+  createInvitedMember,
+  OWNER_PERSONA,
+  signInPersona,
+  useSyntheticClientIp,
+  type Persona,
+} from "./helpers/session-personas";
+import { SEED_E2E_PERSONAS, SEED_PROJECT_NAMES, seedProjectNamesVisibleTo } from "./helpers/seed-personas";
+import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+
+// TASK-044: UI-02 Project Directory (`/app/projects`) with the seeded owner,
+// Director and Staff personas: search, URL filters across refresh and Back,
+// the peek and its focus return, "New project" (field errors, 400/403/409/422,
+// one Idempotency-Key per open form, success), role differences and the
+// loading, empty, error and denied states. `gate:project-directory` gates the
+// snapshots this suite writes to `design/compare/ui-gate/project-directory`.
+
+const GATE_GROUP = "project-directory";
+const MOBILE = { width: 390, height: 844 } as const;
+const DESKTOP = { width: 1366, height: 768 } as const;
+const WIDE = { width: 1536, height: 864 } as const;
+/** DEC-031 (7) gate widths. */
+const GATE_VIEWPORTS = [MOBILE, DESKTOP, WIDE] as const;
+type Viewport = { width: number; height: number };
+
+const PROJECTS_PATH = "/api/v1/projects";
+const PAGE_SIZE = 25;
+const COLUMNS = ["Name", "Lifecycle", "Accountable owner", "Teams", "Target date", "Updated"];
+const DIRECTOR = SEED_E2E_PERSONAS.directorDelivery;
+const STAFF_OPS = SEED_E2E_PERSONAS.staffOps;
+const STAFF_DELIVERY = SEED_E2E_PERSONAS.staffDelivery;
+
+test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async () => {
+  // Only this run's snapshots may reach the gate.
+  await rm(path.join(UI_GATE_DIR, GATE_GROUP), { recursive: true, force: true });
+});
+
+async function openAs(page: Page, persona: Persona, appPath: string, viewport: Viewport): Promise<void> {
+  await page.setViewportSize(viewport);
+  await useSyntheticClientIp(page.context());
+  await signInPersona(page.context(), persona);
+  await page.goto(appPath);
+  await expect(page.locator("main[data-route-id='/app/projects/']")).toBeVisible();
+}
+
+function listState(page: Page): Locator {
+  return page.locator("section[data-directory-state]");
+}
+
+function tableNames(page: Page): Locator {
+  return page.locator("[data-slot=data-table] tbody [data-peek-trigger]");
+}
+
+function cardNames(page: Page): Locator {
+  return page.getByRole("list", { name: "Projects" }).locator("[data-peek-trigger] > span:first-child");
+}
+
+function searchBox(page: Page): Locator {
+  return page.getByRole("searchbox", { name: "Search projects by name" });
+}
+
+function chip(page: Page, field: string): Locator {
+  return page.locator(`[data-filter-chip="${field}"]`);
+}
+
+function newProjectButton(page: Page): Locator {
+  return page.getByRole("button", { name: "New project" });
+}
+
+function createDialog(page: Page): Locator {
+  return page.getByRole("dialog", { name: "New project" });
+}
+
+async function expectListed(page: Page, names: readonly string[]): Promise<void> {
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "list");
+  await expect(tableNames(page)).toHaveCount(names.length);
+  expect((await tableNames(page).allInnerTexts()).toSorted()).toEqual([...names].toSorted());
+}
+
+async function chooseFilter(page: Page, field: string, option: string): Promise<void> {
+  await chip(page, field).click();
+  await page.getByRole("menuitemradio", { name: option, exact: true }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+}
+
+function searchOf(page: Page): URLSearchParams {
+  return new URL(page.url()).searchParams;
+}
+
+/** No sideways page scroll. */
+async function expectNoHorizontalOverflow(page: Page): Promise<void> {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+}
+
+/** Waits until no transition runs, so a snapshot and screenshot show the settled layout. */
+async function settle(page: Page): Promise<void> {
+  await page.mouse.move(0, 0);
+  await page.mouse.move(1, 1);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    // Infinite animations (the loading skeleton's pulse) never finish.
+    const finite = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)));
+  });
+}
+
+/** Saves `<name>-<width>.html` gate snapshots and screenshots of the current page at each viewport. */
+async function snapshot(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  viewports: readonly Viewport[] = GATE_VIEWPORTS,
+): Promise<void> {
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await settle(page);
+    await saveUiGateSnapshot(page, GATE_GROUP, name);
+    await page.screenshot({ path: testInfo.outputPath(`${name}-${viewport.width}.png`) });
+  }
+}
+
+function isListRequest(request: Request): boolean {
+  return request.method() === "GET" && new URL(request.url()).pathname === PROJECTS_PATH;
+}
+
+function isCreateRequest(request: Request): boolean {
+  return request.method() === "POST" && new URL(request.url()).pathname === PROJECTS_PATH;
+}
+
+/** A Worker-shaped error envelope (`apiErrorBodySchema`). */
+function errorEnvelope(
+  status: number,
+  error: string,
+  message: string,
+  extra: { fieldErrors?: Record<string, string[]>; reason?: string } = {},
+) {
+  return {
+    status,
+    contentType: "application/json",
+    headers: { "X-Request-Id": "synthetic-request-044" },
+    body: JSON.stringify({ ok: false, error, message, requestId: "synthetic-request-044", ...extra }),
+  };
+}
+
+/** Answers the next create with `response` and records its Idempotency-Key. */
+async function answerNextCreate(page: Page, response: ReturnType<typeof errorEnvelope>): Promise<() => string> {
+  let key = "";
+  await page.route(
+    (url) => url.pathname === PROJECTS_PATH,
+    async (route: Route) => {
+      if (!isCreateRequest(route.request())) return route.fallback();
+      key = route.request().headers()["idempotency-key"] ?? "";
+      await route.fulfill(response);
+    },
+    { times: 1 },
+  );
+  return () => key;
+}
+
+test("owner at 1366 px: the white table, Load more by cursor, a truncated long name with tooltip, search and URL filters across refresh", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  await openAs(page, OWNER_PERSONA, "/app/projects", DESKTOP);
+
+  await expect(page.locator("main")).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 1, name: "Projects" })).toBeVisible();
+  await expect(newProjectButton(page)).toBeVisible();
+  const table = page.getByRole("table", { name: "Projects" });
+  await expect(table.getByRole("columnheader")).toHaveText(COLUMNS);
+  await expect(tableNames(page)).toHaveCount(PAGE_SIZE);
+  const geometry = await page.evaluate(() => {
+    const head = document.querySelector("[data-slot=table-head]")!;
+    const cell = document.querySelector("[data-slot=table-cell]")!;
+    const container = document.querySelector("[data-slot=data-table]")!;
+    return {
+      headHeight: head.getBoundingClientRect().height,
+      cellFont: getComputedStyle(cell).fontSize,
+      tableBackground: getComputedStyle(container).backgroundColor,
+      dateNumerals: getComputedStyle(document.querySelector("[data-slot=table-cell] time")!).fontVariantNumeric,
+    };
+  });
+  expect(geometry).toEqual({
+    headHeight: 40,
+    cellFont: "14px",
+    tableBackground: "rgb(255, 255, 255)",
+    dateNumerals: "tabular-nums",
+  });
+  // Lifecycle is text; no KPI strip, chart or health dot.
+  await expect(table.locator("tbody tr").first().locator("td").nth(1)).toHaveText("Draft");
+  await expect(page.locator("svg[role=img], canvas, [data-slot=chart]")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await snapshot(page, testInfo, "list-owner");
+  await page.setViewportSize(DESKTOP);
+
+  // Load more follows the cursor until every visible project is listed.
+  await page.getByRole("button", { name: "Load more" }).click();
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  const allNames = await tableNames(page).allInnerTexts();
+  expect(allNames.length).toBeGreaterThanOrEqual(SEED_PROJECT_NAMES.length);
+  expect(allNames).toEqual(expect.arrayContaining([...SEED_PROJECT_NAMES]));
+  expect(new Set(allNames).size).toBe(allNames.length);
+
+  // A long name is cut in the table, keeps its full text as the name, and shows it as a tooltip.
+  const longName = page.getByRole("button", { name: SEED_LONG_PROJECT_NAME, exact: true });
+  expect(await longName.evaluate((button) => button.scrollWidth > button.clientWidth)).toBe(true);
+  await longName.hover();
+  await expect(page.getByRole("tooltip")).toHaveText(SEED_LONG_PROJECT_NAME);
+  await page.mouse.move(0, 0);
+  // A short name gets no tooltip.
+  await page.getByRole("button", { name: "Payment Gateway Upgrade", exact: true }).hover();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+  // Search writes `q` to the URL and survives a reload.
+  await searchBox(page).fill("payment");
+  await expect.poll(() => searchOf(page).get("q")).toBe("payment");
+  await expectListed(page, ["Payment Gateway Upgrade"]);
+  await page.reload();
+  await expect(searchBox(page)).toHaveValue("payment");
+  await expectListed(page, ["Payment Gateway Upgrade"]);
+
+  // Filter chips write the URL too; filters combine with the search.
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect.poll(() => page.url()).toBe(`${E2E_ORIGIN}/app/projects`);
+  await expect(searchBox(page)).toHaveValue("");
+  await chooseFilter(page, "Team", "Engineering");
+  await expect(chip(page, "Team")).toHaveText("Team: Engineering");
+  expect(searchOf(page).get("teamId")).toBeTruthy();
+  await expectListed(page, seedProjectNamesVisibleTo("staffEngineering"));
+  await chooseFilter(page, "Ownership", "Needs owner");
+  expect(searchOf(page).get("needsOwner")).toBe("true");
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "filtered-empty");
+  await expect(listState(page)).toContainText("No projects match these filters");
+  await snapshot(page, testInfo, "filtered-empty");
+  await page.setViewportSize(DESKTOP);
+  await page.reload();
+  await expect(chip(page, "Team")).toHaveText("Team: Engineering");
+  await expect(chip(page, "Ownership")).toHaveText("Ownership: Needs owner");
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "filtered-empty");
+  await listState(page).getByRole("button", { name: "Reset filters" }).click();
+  await expect.poll(() => page.url()).toBe(`${E2E_ORIGIN}/app/projects`);
+  await expect(tableNames(page)).toHaveCount(PAGE_SIZE);
+
+  await chooseFilter(page, "Ownership", "Needs owner");
+  await expectListed(page, ["Warehouse Safety Review"]);
+  await expect(page.locator("[data-slot=data-table] tbody")).toContainText("Needs owner");
+  await chooseFilter(page, "Ownership", "Any ownership");
+  await chooseFilter(page, "Lifecycle", "Active");
+  expect(searchOf(page).get("lifecycle")).toBe("active");
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "filtered-empty");
+
+  // A hand-edited invalid filter falls back to "no filter".
+  await page.goto("/app/projects?lifecycle=archived&needsOwner=maybe");
+  await expect(tableNames(page)).toHaveCount(PAGE_SIZE);
+  await expect(chip(page, "Lifecycle")).toHaveText("Lifecycle: Any");
+  expect(errors).toEqual([]);
+});
+
+test("the peek keeps list context, returns focus to its row, and Back from /app/projects/<id> restores search and filters", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  await openAs(page, OWNER_PERSONA, "/app/projects", DESKTOP);
+  await searchBox(page).fill("platform");
+  await expect.poll(() => searchOf(page).get("q")).toBe("platform");
+  await chooseFilter(page, "Team", "Delivery");
+  await expectListed(page, ["Shared Delivery Platform"]);
+  const filteredUrl = page.url();
+
+  // Keyboard: Enter on the row's name opens the peek; Escape closes it and focus returns.
+  const nameButton = page.getByRole("button", { name: "Shared Delivery Platform", exact: true });
+  await nameButton.focus();
+  await page.keyboard.press("Enter");
+  const peek = page.getByRole("dialog", { name: "Shared Delivery Platform" });
+  await expect(peek).toBeVisible();
+  await expect(peek).toContainText("Dara Delivery Director");
+  await expect(peek).toContainText("Delivery, Engineering");
+  await expect(peek).toContainText("11 Jan 2027");
+  await expect(peek).toContainText("30 Apr 2027");
+  await expect(peek).toContainText("Synthetic brief for Shared Delivery Platform.");
+  await expect(peek.getByRole("link", { name: "Open project" })).toBeVisible();
+  expect((await peek.boundingBox())!.x).toBeGreaterThan(DESKTOP.width / 2);
+  await expect(page.locator("[data-slot=data-table] tbody tr[data-state=selected]")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(peek).toHaveCount(0);
+  await expect(nameButton).toBeFocused();
+  expect(page.url()).toBe(filteredUrl);
+
+  // Pointer: a click anywhere on the row opens it; the close button returns focus to the row's name.
+  await page.locator("[data-slot=data-table] tbody tr").first().locator("td").nth(1).click();
+  await expect(peek).toBeVisible();
+  await peek.getByRole("button", { name: "Close" }).click();
+  await expect(peek).toHaveCount(0);
+  await expect(nameButton).toBeFocused();
+
+  await nameButton.click();
+  await expect(peek).toBeVisible();
+  await snapshot(page, testInfo, "peek-owner", [DESKTOP, WIDE]);
+  await page.setViewportSize(DESKTOP);
+
+  // Open project, then Back: the directory comes back with the same search and filters.
+  await peek.getByRole("link", { name: "Open project" }).click();
+  await page.waitForURL((url) => /^\/app\/projects\/[^/]+$/.test(url.pathname));
+  await page.goBack();
+  await page.waitForURL(filteredUrl);
+  await expect(searchBox(page)).toHaveValue("platform");
+  await expect(chip(page, "Team")).toHaveText("Team: Delivery");
+  await expectListed(page, ["Shared Delivery Platform"]);
+
+  // 390 px: the same project as a card; the peek fills the screen.
+  await page.setViewportSize(MOBILE);
+  await expect(cardNames(page)).toHaveText(["Shared Delivery Platform"]);
+  const card = page.getByRole("list", { name: "Projects" }).locator("[data-peek-trigger]");
+  await card.click();
+  await expect(peek).toBeVisible();
+  expect((await peek.boundingBox())!.width).toBe(MOBILE.width);
+  await snapshot(page, testInfo, "peek-owner", [MOBILE]);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("a Director creates a blank project: inline field errors, 422/409/403/400 recovery, one Idempotency-Key per open form, then the project opens", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  await openAs(page, DIRECTOR, "/app/projects", DESKTOP);
+  await expectListed(page, seedProjectNamesVisibleTo("directorDelivery"));
+  let creates = 0;
+  page.on("request", (request) => {
+    if (isCreateRequest(request)) creates += 1;
+  });
+
+  await newProjectButton(page).click();
+  const dialog = createDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Name" })).toBeFocused();
+  // Teams limited to the Director's own; the only one starts chosen; the Director is the default owner.
+  await expect(dialog.getByRole("checkbox")).toHaveCount(1);
+  await expect(dialog.getByRole("checkbox", { name: "Delivery" })).toBeChecked();
+  await expect(dialog.getByRole("combobox", { name: "Accountable owner" })).toHaveText(
+    `${DIRECTOR.name} · Director (you)`,
+  );
+  // Owner approval is the owner's choice only.
+  await expect(dialog.getByRole("checkbox", { name: /owner approval/ })).toHaveCount(0);
+
+  // Shared-schema errors show inline, before any request.
+  const name = dialog.getByRole("textbox", { name: "Name" });
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog.getByText("Enter a project name.")).toBeVisible();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toBeFocused();
+  const projectName = `Directory Create ${randomUUID().slice(0, 8)}`;
+  await name.fill(projectName);
+  await dialog.getByLabel("Start date").fill("2027-05-10");
+  await dialog.getByLabel("Target date").fill("2027-05-01");
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog.getByText("The target date cannot be before the start date.")).toBeVisible();
+  expect(creates).toBe(0);
+  await snapshot(page, testInfo, "create-errors");
+  await page.setViewportSize(DESKTOP);
+  await dialog.getByLabel("Target date").fill("2027-06-30");
+
+  // 422 from the Worker: the field message lands under its field; entries are kept.
+  const ownerMessage = "The accountable owner must belong to a team participating in the project.";
+  const firstKey = await answerNextCreate(
+    page,
+    errorEnvelope(422, "VALIDATION_FAILED", "Check the highlighted fields.", {
+      fieldErrors: { ownerUserId: [ownerMessage] },
+    }),
+  );
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog.getByText(ownerMessage)).toBeVisible();
+  await expect(name).toHaveValue(projectName);
+  expect(firstKey()).toMatch(/^web-project-create:[0-9a-f-]{36}$/);
+
+  // 409: the same open form resent its key; the recovery starts a new submission.
+  const conflictKey = await answerNextCreate(
+    page,
+    errorEnvelope(409, "IDEMPOTENCY_CONFLICT", "This request conflicts with an earlier one.", {
+      reason: "PAYLOAD_MISMATCH",
+    }),
+  );
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  const conflict = dialog.locator("[data-create-alert=conflict]");
+  await expect(conflict).toContainText("This form was already submitted.");
+  expect(conflictKey()).toBe(firstKey());
+  await conflict.getByRole("button", { name: "Submit as a new project" }).click();
+  await expect(conflict).toHaveCount(0);
+
+  // 403: explained, entries kept; the new submission carries a new key.
+  const forbiddenKey = await answerNextCreate(
+    page,
+    errorEnvelope(403, "FORBIDDEN", "You do not have access to this action."),
+  );
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog.locator("[data-create-alert=forbidden]")).toContainText("You cannot create this project.");
+  expect(forbiddenKey()).not.toBe(firstKey());
+  await expect(name).toHaveValue(projectName);
+
+  // 400 (non-envelope bad request): explained honestly, entries kept, same key reused.
+  const badRequestKey = await answerNextCreate(page, {
+    status: 400,
+    contentType: "text/plain",
+    headers: { "X-Request-Id": "synthetic-request-044" },
+    body: "Bad Request",
+  });
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog.locator("[data-create-alert=failed]")).toContainText(
+    "The request was not accepted. Check the form, then try again.",
+  );
+  expect(badRequestKey()).toBe(forbiddenKey());
+  await expect(name).toHaveValue(projectName);
+
+  // The real create reuses that key, then opens the new project.
+  const created = page.waitForResponse((response) => isCreateRequest(response.request()));
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  expect(response.request().headers()["idempotency-key"]).toBe(forbiddenKey());
+  const body = (await response.json()) as { project: { id: string; lifecycle: string; teams: { name: string }[] } };
+  expect(body.project.lifecycle).toBe("draft");
+  expect(body.project.teams.map((team) => team.name)).toEqual(["Delivery"]);
+  await page.waitForURL(`${E2E_ORIGIN}/app/projects/${body.project.id}`);
+  await expect(page.locator("[data-sonner-toast]")).toContainText(`Project created: ${projectName}`);
+
+  // The invalidated list shows it first (newest update).
+  await page.goBack();
+  await page.waitForURL(`${E2E_ORIGIN}/app/projects`);
+  await expect(tableNames(page).first()).toHaveText(projectName);
+
+  // A newly opened form is a new submission: a new key, an empty form.
+  await newProjectButton(page).click();
+  await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("");
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Second attempt");
+  const reopenedKey = await answerNextCreate(page, errorEnvelope(503, "TEMPORARILY_UNAVAILABLE", "Try again shortly."));
+  await dialog.getByRole("button", { name: "Create project" }).click();
+  await expect(dialog.locator("[data-create-alert=failed]")).toContainText("Your entries are kept.");
+  expect(reopenedKey()).not.toBe(forbiddenKey());
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(newProjectButton(page)).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test("Staff get no create button and see only their teams' projects; Ops Staff see no Delivery row; a member with no team sees the first-run state", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  await openAs(page, STAFF_OPS, "/app/projects", DESKTOP);
+  const opsNames = seedProjectNamesVisibleTo("staffOps");
+  await expectListed(page, opsNames);
+  const deliveryNames = seedProjectNamesVisibleTo("staffDelivery");
+  for (const deliveryName of deliveryNames) {
+    expect(opsNames).not.toContain(deliveryName);
+  }
+  await expect(page.getByRole("table", { name: "Projects" })).not.toContainText("Delivery");
+  await expect(newProjectButton(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await snapshot(page, testInfo, "list-staff");
+  await page.setViewportSize(MOBILE);
+  await expect(cardNames(page)).toHaveCount(opsNames.length);
+  await expect(newProjectButton(page)).toHaveCount(0);
+
+  // Delivery Staff: the Delivery projects, still no create button.
+  await page.context().clearCookies();
+  await openAs(page, STAFF_DELIVERY, "/app/projects", DESKTOP);
+  // Seeded Delivery projects plus any a Director created earlier in this run.
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "list");
+  await expect(tableNames(page).first()).toBeVisible();
+  const deliveryListed = await tableNames(page).allInnerTexts();
+  expect(deliveryListed).toEqual(expect.arrayContaining(deliveryNames));
+  expect(deliveryListed.filter((listed) => !deliveryNames.includes(listed) && !listed.startsWith("Directory Create "))).toEqual([]);
+  await expect(newProjectButton(page)).toHaveCount(0);
+
+  // An invited Staff member in no team: the first-run empty state, no create action.
+  await page.context().clearCookies();
+  const newcomer = await createInvitedMember("staff");
+  await openAs(page, newcomer, "/app/projects", DESKTOP);
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "first-run-empty");
+  await expect(listState(page)).toContainText("No projects yet");
+  await expect(listState(page)).toContainText("once the owner, a Director or a CTO creates them");
+  await expect(newProjectButton(page)).toHaveCount(0);
+  await snapshot(page, testInfo, "first-run-empty");
+  expect(errors).toEqual([]);
+});
+
+test("loading, error with retry and denied states render at runtime", async ({ page }, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  await page.setViewportSize(DESKTOP);
+  await useSyntheticClientIp(page.context());
+  await signInPersona(page.context(), OWNER_PERSONA);
+
+  // Loading: the list request is held; a neutral skeleton, no fabricated rows.
+  const held = await holdNextRequest(page, PROJECTS_PATH);
+  await page.goto("/app/projects");
+  await held.arrived;
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "loading");
+  await expect(listState(page).locator("[data-slot=data-state][data-status=loading]")).toBeVisible();
+  await expect(tableNames(page)).toHaveCount(0);
+  await snapshot(page, testInfo, "loading");
+  await page.setViewportSize(DESKTOP);
+  await held.release();
+  await expect(tableNames(page)).toHaveCount(PAGE_SIZE);
+
+  // Error: the Worker keeps failing; after the query's retries, an error with a user-started Retry.
+  const failList = async (route: Route) =>
+    isListRequest(route.request())
+      ? route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE", "The service is temporarily unavailable."))
+      : route.fallback();
+  const projectsUrl = (url: URL) => url.pathname === PROJECTS_PATH;
+  await page.route(projectsUrl, failList);
+  await page.reload();
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "error", { timeout: 20_000 });
+  await expect(listState(page)).toContainText("Projects could not be loaded.");
+  await snapshot(page, testInfo, "error");
+  await page.setViewportSize(DESKTOP);
+  await page.unroute(projectsUrl, failList);
+  await listState(page).getByRole("button", { name: "Retry" }).click();
+  await expect(tableNames(page)).toHaveCount(PAGE_SIZE);
+
+  // Denied: a 403 is a neutral refusal that names no project.
+  await page.route(
+    projectsUrl,
+    (route) =>
+      isListRequest(route.request())
+        ? route.fulfill(errorEnvelope(403, "FORBIDDEN", "You do not have access to this action."))
+        : route.fallback(),
+  );
+  await page.reload();
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "denied");
+  await expect(listState(page)).toContainText("You do not have access to projects.");
+  await expect(listState(page)).toContainText("If you need access, ask the workspace owner.");
+  await expect(tableNames(page)).toHaveCount(0);
+  await snapshot(page, testInfo, "denied");
+  expect(errors).toEqual([]);
+});
+
+test("390 px: wrapping cards, the filter sheet with removable chips, a full-screen create dialog and no sideways scroll", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  await openAs(page, OWNER_PERSONA, "/app/projects", MOBILE);
+
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await expect(cardNames(page)).toHaveCount(PAGE_SIZE);
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: "Load more" }).click();
+  const longCard = cardNames(page).filter({ hasText: SEED_LONG_PROJECT_NAME });
+  await expect(longCard).toHaveText(SEED_LONG_PROJECT_NAME);
+  // The long name wraps onto several lines instead of overflowing.
+  expect(await longCard.evaluate((span) => span.getClientRects().length > 1 || span.getBoundingClientRect().height > 30)).toBe(true);
+  await expectNoHorizontalOverflow(page);
+  for (const target of [page.getByRole("button", { name: /^Filters/ }), newProjectButton(page), searchBox(page)]) {
+    expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+
+  // The filter sheet applies right away; applied filters become removable chips.
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Filter projects" });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("radio", { name: "Needs owner" }).check();
+  await expect.poll(() => searchOf(page).get("needsOwner")).toBe("true");
+  await snapshot(page, testInfo, "filter-sheet", [MOBILE]);
+  await sheet.getByRole("button", { name: "Show projects" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Filters/ })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Filters (1)" })).toBeVisible();
+  await expect(cardNames(page)).toHaveText(["Warehouse Safety Review"]);
+  const removeChip = page.getByRole("button", { name: "Remove filter Ownership: Needs owner" });
+  await removeChip.click();
+  await expect.poll(() => searchOf(page).has("needsOwner")).toBe(false);
+  // The unfiltered list comes back with every page loaded so far.
+  await expect.poll(() => cardNames(page).count()).toBeGreaterThan(PAGE_SIZE);
+
+  // New project fills the screen.
+  await newProjectButton(page).click();
+  const dialog = createDialog(page);
+  await expect(dialog).toBeVisible();
+  expect(await dialog.boundingBox()).toEqual({ x: 0, y: 0, width: MOBILE.width, height: MOBILE.height });
+  // The owner may attach every team and decide on owner approval.
+  await expect(dialog.getByRole("checkbox", { name: /owner approval/ })).toBeVisible();
+  for (const teamName of ["Delivery", "Engineering", "Ops"]) {
+    await expect(dialog.getByRole("checkbox", { name: teamName, exact: true })).toBeVisible();
+  }
+  await snapshot(page, testInfo, "create-owner", [MOBILE]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  expect(errors).toEqual([]);
+});

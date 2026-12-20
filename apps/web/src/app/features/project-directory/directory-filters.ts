@@ -1,0 +1,97 @@
+import {
+  PROJECT_LIFECYCLES,
+  type ProjectDirectorySearch,
+} from "@dotteam/shared/contracts/projects";
+import type { TeamListItem } from "@dotteam/shared/contracts/teams";
+import { lifecycleLabel } from "./project-format";
+
+// Project Directory filters (UI-02). The URL search, validated by the shared
+// `projectDirectorySearchSchema`, is the only filter state, so filters survive
+// refresh and browser Back.
+
+export type DirectoryFilters = ProjectDirectorySearch;
+/** A filter change; `undefined` clears that filter. */
+export type DirectoryFilterPatch = Partial<DirectoryFilters>;
+
+/** Applies a change and drops cleared values, so the URL only carries set filters. */
+export function applyFilterPatch(current: DirectoryFilters, patch: DirectoryFilterPatch): DirectoryFilters {
+  const next: DirectoryFilters = { ...current, ...patch };
+  const q = next.q?.trim();
+  return {
+    ...(q ? { q: next.q } : {}),
+    ...(next.lifecycle ? { lifecycle: next.lifecycle } : {}),
+    ...(next.teamId ? { teamId: next.teamId } : {}),
+    ...(next.needsOwner !== undefined ? { needsOwner: next.needsOwner } : {}),
+  };
+}
+
+export function hasActiveFilters(filters: DirectoryFilters): boolean {
+  return Boolean(filters.q?.trim()) || Boolean(filters.lifecycle) || Boolean(filters.teamId) || filters.needsOwner !== undefined;
+}
+
+export interface FilterOption<Value> {
+  value: Value;
+  label: string;
+}
+
+export const ANY_VALUE = "any";
+
+export const LIFECYCLE_OPTIONS: readonly FilterOption<NonNullable<DirectoryFilters["lifecycle"]>>[] =
+  PROJECT_LIFECYCLES.map((lifecycle) => ({ value: lifecycle, label: lifecycleLabel(lifecycle) }));
+
+export function lifecycleFrom(value: string | undefined): DirectoryFilters["lifecycle"] {
+  return LIFECYCLE_OPTIONS.find((option) => option.value === value)?.value;
+}
+
+export type OwnershipValue = "needs-owner" | "has-owner";
+
+export const OWNERSHIP_OPTIONS: readonly FilterOption<OwnershipValue>[] = [
+  { value: "needs-owner", label: "Needs owner" },
+  { value: "has-owner", label: "Has owner" },
+];
+
+export function ownershipValue(needsOwner: boolean | undefined): OwnershipValue | undefined {
+  if (needsOwner === undefined) return undefined;
+  return needsOwner ? "needs-owner" : "has-owner";
+}
+
+export function needsOwnerFrom(value: string): boolean | undefined {
+  if (value === "needs-owner") return true;
+  if (value === "has-owner") return false;
+  return undefined;
+}
+
+/** One applied filter, shown as a removable chip on narrow screens. */
+export interface AppliedFilter {
+  key: "lifecycle" | "teamId" | "needsOwner";
+  group: string;
+  label: string;
+}
+
+/** Label of the selected team; a team id the list does not hold stays honest. */
+export function teamFilterLabel(teamId: string, teams: readonly TeamListItem[] | undefined): string {
+  if (teams === undefined) return "Loading…";
+  return teams.find((team) => team.id === teamId)?.name ?? "Unknown team";
+}
+
+export function appliedFilters(
+  filters: DirectoryFilters,
+  teams: readonly TeamListItem[] | undefined,
+): AppliedFilter[] {
+  const applied: AppliedFilter[] = [];
+  if (filters.lifecycle) {
+    applied.push({ key: "lifecycle", group: "Lifecycle", label: lifecycleLabel(filters.lifecycle) });
+  }
+  if (filters.teamId) {
+    applied.push({ key: "teamId", group: "Team", label: teamFilterLabel(filters.teamId, teams) });
+  }
+  const ownership = ownershipValue(filters.needsOwner);
+  if (ownership) {
+    applied.push({
+      key: "needsOwner",
+      group: "Ownership",
+      label: OWNERSHIP_OPTIONS.find((option) => option.value === ownership)?.label ?? ownership,
+    });
+  }
+  return applied;
+}

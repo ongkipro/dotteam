@@ -84,13 +84,19 @@ async function expectShellLandmarks(page: Page): Promise<void> {
   await expect(primaryNav(page)).toBeVisible();
 }
 
-/** DEC-018: no search, notifications or command palette anywhere in the shell. */
+/**
+ * DEC-018: no search, notifications or command palette anywhere in the shell.
+ * Scoped to the shell chrome (header, sidebar, tab bar): page content such as a
+ * directory filter or a project named "Search Index Rebuild" is not a module.
+ */
 async function expectNoDisabledModules(page: Page): Promise<void> {
-  await expect(page.getByRole("search")).toHaveCount(0);
-  await expect(page.getByRole("combobox")).toHaveCount(0);
-  await expect(page.getByRole("textbox")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /search|notification|command/i })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /search|notification|command/i })).toHaveCount(0);
+  const chrome = page.locator('header, [data-slot="sidebar-container"], [data-slot="mobile-tab-bar"]');
+  expect(await chrome.count()).toBeGreaterThanOrEqual(2);
+  await expect(chrome.getByRole("search")).toHaveCount(0);
+  await expect(chrome.getByRole("combobox")).toHaveCount(0);
+  await expect(chrome.getByRole("textbox")).toHaveCount(0);
+  await expect(chrome.getByRole("button", { name: /search|notification|command/i })).toHaveCount(0);
+  await expect(chrome.getByRole("link", { name: /search|notification|command/i })).toHaveCount(0);
 }
 
 /** Waits until no transition runs, so a snapshot and screenshot show the settled layout. */

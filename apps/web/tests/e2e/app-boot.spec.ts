@@ -84,7 +84,7 @@ const APP_ROUTES = [
   { path: "/app/work", routeId: "/app/work" },
   { path: "/app/inbox", routeId: "/app/inbox" },
   { path: "/app/more", routeId: "/app/more", holdsSignOut: true },
-  { path: "/app/projects", routeId: "/app/projects/" },
+  { path: "/app/projects", routeId: "/app/projects/", hasScreen: true },
   { path: "/app/projects/synthetic-project-1", routeId: "/app/projects/$projectId" },
   { path: "/app/settings/members", routeId: "/app/settings/members" },
   { path: "/app/settings/teams", routeId: "/app/settings/teams", hasScreen: true },

@@ -5,15 +5,16 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-ee220290
+Primary-Worker: pi-worker-acf54bb5
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 1.6 in progress: `TASK-052` finished `PASS` and is committed locally.
-`TASK-046` and `TASK-044` workers are still running in their worktrees. Next
-action: integrate each as it lands, then the Wave 1.6 end gate.
+Wave 1.6 in progress: `TASK-052` and `TASK-044` finished `PASS` and are
+committed locally. `TASK-046` worker output is ready in its worktree. Next
+action: integrate `TASK-046` (R3: patches `session-boundary.spec.ts`), then
+the Wave 1.6 end gate.
 
 ## Next
 
@@ -74,9 +75,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-043 (`RUN-20261220T042220Z-04646b73`, R3, `PASS`; review
-  `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` → `APPROVE`): `routing`,
-  `pwa` e2e and UI gate, full Playwright, `project-check`.
 - 2026-12-20 TASK-041 (`RUN-20261220T052957Z-167970ae`, R3, `PASS`; review
   `antigravity/gemini-4-neon` `high` `APPROVE` (3 Low fixed) → delta
   `APPROVE`): `seed` integration and unit, `project-api`, full Playwright,
@@ -84,3 +82,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 - 2026-12-20 TASK-052 (`RUN-20261220T065238Z-4aee211f`, R2, `PASS`; first run
   `RUN-20261220T065217Z-70e94483` closed `FAIL` for a wrong requirement ID):
   `team-admin` e2e and UI gate, full Playwright, `project-check`.
+- 2026-12-20 TASK-044 (`RUN-20261220T073900Z-f1ed56cc`, R2, `PASS`):
+  `project-directory` e2e and UI gate, full Playwright (after scoping the
+  `TASK-038` shell module check), `project-check`.
