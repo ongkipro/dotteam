@@ -3,17 +3,18 @@
 Updated: 2026-12-20
 Status: Active
 State: READY
-Review-Risk: R3
-Independent-Review: PASS
-Primary-Worker: pi-worker-35ade0ba
+Review-Risk: R2
+Independent-Review: NOT_REQUIRED
+Primary-Worker: acp-worker-task053
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 1.7 complete: `TASK-045` and `TASK-047` finished `PASS` and are committed
-locally. Next action: Wave 1.7 end gate, then `TASK-048` (Batch 01 gate and
-evidence).
+Batch 01 closing: `TASK-053` (visual-gate fixes) finished `PASS` and is
+committed locally. Next action: re-run `TASK-048` (Batch 01 gate) on the new
+final commit with fresh screenshots and a new cross-family visual verdict, then
+archive Batch 01 and queue Batch 02 tranche A (`TASK-054`–`062`).
 
 ## Next
 
@@ -74,9 +75,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-046 (`RUN-20261220T080346Z-554109ba`, R3, `PASS`; review
-  `antigravity/gemini-4-neon` `high` `APPROVE`): `project-overview` e2e and UI
-  gate, session UI gate, full Playwright, `project-check`.
 - 2026-12-20 TASK-045 (`RUN-20261220T092745Z-305109ad`, R2 contract, effective
   R3; review `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` fixed in-run,
   delta `APPROVE`): `workspace-overview` e2e and UI gate, session UI gate, full
@@ -84,3 +82,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 - 2026-12-20 TASK-047 (`RUN-20261220T110359Z-39744219`, R3, `PASS`; review
   `antigravity/gemini-4-neon` `high` `APPROVE`): `member-admin` e2e and UI gate,
   `session` e2e, full Playwright, `project-check`.
+- 2026-12-20 TASK-053 (`RUN-20261220T123930Z-aeeca662`, R2): `ui-primitives-e2e`,
+  `e2e-all` 107/107 (after a paging fix in the new spec), `ui-gate-all` 192/192,
+  `project-check`; probes 3/3 caught.

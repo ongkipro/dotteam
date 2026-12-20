@@ -146,7 +146,7 @@ function FilterMenu({
           data-filter-chip={field}
           data-active={active ? "true" : undefined}
           className={cn(
-            "max-w-64 border-control-boundary font-normal",
+            "max-w-64 font-normal",
             active && "border-brand bg-soft-indigo text-brand hover:bg-soft-indigo hover:text-brand-hover",
           )}
         >
@@ -312,7 +312,7 @@ export function DirectoryToolbar(props: DirectoryToolbarProps) {
           <MobileFilterSheet
             {...props}
             trigger={
-              <Button type="button" variant="outline" className="h-11 shrink-0 border-control-boundary">
+              <Button type="button" variant="outline" className="h-11 shrink-0">
                 <ListFilter aria-hidden="true" />
                 Filters{applied.length > 0 ? ` (${applied.length})` : ""}
               </Button>

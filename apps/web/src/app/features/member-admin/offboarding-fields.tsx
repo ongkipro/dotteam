@@ -202,7 +202,7 @@ function ProjectTransferField({
               id={selectId}
               aria-invalid={missing}
               aria-describedby={missing ? errorId : undefined}
-              className="w-full min-w-0 overflow-hidden data-[size=default]:h-11 md:data-[size=default]:h-9 [&>span]:block [&>span]:min-w-0 [&>span]:truncate"
+              className="w-full min-w-0 overflow-hidden data-[size=default]:h-11 md:data-[size=default]:h-9"
             >
               <SelectValue placeholder="Choose a new owner" />
             </SelectTrigger>

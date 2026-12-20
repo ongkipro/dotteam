@@ -586,3 +586,29 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Carried Low suggestions from the verdict: hide directory toolbar on
   permission-denied, one `en` date format across screens, one owner role label,
   a "Back to sign in" exit on the invalid recovery link.
+
+## 2026-12-20 — TASK-053 Batch 01 visual-gate fixes
+
+- Worker child (ACP `antigravity/claude-opus-5-5` `high`, worktree `task-053`;
+  its session hit the provider limit after its own `ui-gate-all` 192/192 PASS);
+  integrated by `p1` through `RUN-20261220T123930Z-aeeca662` (R2).
+- `button.tsx`: disabled buttons are `text-muted` on `muted` with no opacity
+  reduction (`cursor-not-allowed`, `pointer-events-none` kept; `link` stays
+  transparent); `outline` uses the `control-boundary` border. `select.tsx`: the
+  value truncates with an ellipsis before the chevron; disabled trigger and items
+  use the muted tokens. Redundant local overrides removed in
+  `offboarding-fields.tsx` and `directory-toolbar.tsx`.
+- `ui-primitives-states.spec.ts` measures computed styles on real screens
+  (assign conflict, workspace refreshing, outline Refresh, long new-owner label
+  at 390 and 1366 px). `p1` probes 3/3 caught (opacity back, outline border
+  removed, select truncate removed), restored by hash.
+- First `e2e-all` record FAILED (two tests): the new member-admin test could not
+  find its member because the full run fills more than the directory's first
+  page (shared `openMemberAction` reads page 1 only); fixed with a paging helper
+  inside the spec. `project-directory-ui` peek/Back failed once and then passed
+  4/4 repeats and inside the next full run (107/107): recorded as a flake to
+  watch, not fixed.
+- Carried to Batch 02 (`TASK-059`): `disabled:opacity-50` still in `input`,
+  `textarea`, `checkbox`, `dropdown-menu` items, `label`, `tabs`, `sidebar` and
+  the `select` chevron; shared `member-admin-fixture.ts` `openMemberAction` should
+  page like the spec helper.
