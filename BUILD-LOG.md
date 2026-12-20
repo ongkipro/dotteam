@@ -438,3 +438,7 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Accepted: invitation acceptance keeps `web` transport and invitee actor (six
   audit rows); atomic per service call, resumes on re-run; the unit project
   gains ~40 s of CLI tests.
+- 2026-12-20 Wave 1.6 prep (`p1`, R0): `TASK-046`/`044`/`052`/`047`/`045`
+  route Allowed Paths corrected to the flat TanStack files already on disk
+  (`routes/app.projects.index.tsx`, `app.projects.$projectId.tsx`,
+  `app.settings.teams.tsx`, `app.settings.members.tsx`, `app.index.tsx`).

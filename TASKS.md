@@ -185,7 +185,7 @@ contracts (Waves 1.4–1.8) below moved verbatim from
 - **Capability:** `admin-product-ux`, `admin-dashboard`, `ui-validation`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app/projects/$projectId.tsx`, `apps/web/src/app/features/project-overview/**`, `apps/web/tests/e2e/project-overview-*`, `docs/evidence/task-046/**`, `CODEMAP.md`
+- **Allowed Paths:** `apps/web/src/app/routes/app.projects.$projectId.tsx`, `apps/web/src/app/features/project-overview/**`, `apps/web/tests/e2e/project-overview-*`, `docs/evidence/task-046/**`, `CODEMAP.md`
 - **Canonical Contract Owners:** `ui.project-overview`
 - **Accepted Invariants:** Reads the `TASK-039` detail hook; `404` renders the neutral not-found state without echoing the id. Header: name, lifecycle, accountable owner, teams, dates, reporting mode, and a "Requires owner approval" label when set. Health and progress show `Unknown` with a one-line basis, "No verified milestones yet" (`finite`) or "No period KPIs recorded yet" (`retainer`), never 0 % or a color. Sections: Brief (or empty state) and Details. A needs-owner notice shows to everyone; for `owner` it offers Assign owner (eligible leaders from the `TASK-040` directory, the `TASK-051` endpoint, one idempotency key per open dialog, `409`/`422` inline). No other edit or lifecycle action.
 - **Depends On:** TASK-038, TASK-039, TASK-040, TASK-041, TASK-051
@@ -205,7 +205,7 @@ contracts (Waves 1.4–1.8) below moved verbatim from
 - **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `ui-validation`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app/projects/index.tsx`, `apps/web/src/app/features/project-directory/**`, `apps/web/src/components/data-table/**`, `apps/web/tests/e2e/project-directory-*`, `docs/evidence/task-044/**`, `CODEMAP.md`
+- **Allowed Paths:** `apps/web/src/app/routes/app.projects.index.tsx`, `apps/web/src/app/features/project-directory/**`, `apps/web/src/components/data-table/**`, `apps/web/tests/e2e/project-directory-*`, `docs/evidence/task-044/**`, `CODEMAP.md`
 - **Canonical Contract Owners:** `ui.project-directory`, `ui.data-table`
 - **Accepted Invariants:** Data comes only from `src/app/api/` hooks; the route validates search with the `TASK-039` UI-02 schema, so search and filters live in the URL and survive refresh and Back. A `DataTable` (TanStack Table over the ported `table`) shows Name, Lifecycle, Accountable owner, Teams, Target date, Updated; a row opens a right `Sheet` peek (owner, teams, dates, brief, Open project) keeping list context. Mobile uses cards and a filter sheet. "New project" exists only for leaders: a dialog (full-screen on mobile) with the shared schema, teams limited to the caller's for Director/CTO, owner choices from the `TASK-040` directory, one idempotency key per open form, inline `422`, `409` recovery, then navigation to `/app/projects/$projectId`; blank projects only. "Load more" pages by cursor.
 - **Depends On:** TASK-038, TASK-039, TASK-040, TASK-041
@@ -225,7 +225,7 @@ contracts (Waves 1.4–1.8) below moved verbatim from
 - **Capability:** `admin-product-ux`, `shadcn-ui`, `ui-validation`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app/settings/teams.tsx`, `apps/web/src/app/features/team-admin/**`, `apps/web/src/app/features/settings-nav/**`, `apps/web/tests/e2e/team-admin-*`, `docs/evidence/task-052/**`, `CODEMAP.md`
+- **Allowed Paths:** `apps/web/src/app/routes/app.settings.teams.tsx`, `apps/web/src/app/features/team-admin/**`, `apps/web/src/app/features/settings-nav/**`, `apps/web/tests/e2e/team-admin-*`, `docs/evidence/task-052/**`, `CODEMAP.md`
 - **Canonical Contract Owners:** `ui.team-admin`, `ui.settings-nav`
 - **Accepted Invariants:** `/app/settings/teams` is `owner`-only (others get the shell not-found state). `settings-nav` renders Members and Teams tabs for both settings pages. A table lists teams (name, member count); dialogs create, rename, add and remove members through `TASK-040` hooks, each with one idempotency key per open dialog and `expectedVersion`, showing `409` and `422` (including the owner-eligibility refusal) inline; removal asks for confirmation.
 - **Depends On:** TASK-038, TASK-040, TASK-041
@@ -245,7 +245,7 @@ contracts (Waves 1.4–1.8) below moved verbatim from
 - **Capability:** `admin-product-ux`, `better-auth-security`, `ui-validation`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app/settings/members.tsx`, `apps/web/src/app/features/member-admin/**`, `apps/web/tests/e2e/member-admin-*`, `docs/evidence/task-047/**`, `CODEMAP.md`
+- **Allowed Paths:** `apps/web/src/app/routes/app.settings.members.tsx`, `apps/web/src/app/features/member-admin/**`, `apps/web/tests/e2e/member-admin-*`, `docs/evidence/task-047/**`, `CODEMAP.md`
 - **Protected Paths:** `apps/web/src/app/features/member-admin/**`
 - **Canonical Contract Owners:** `ui.member-admin`
 - **Accepted Invariants:** `/app/settings/members` is `owner`-only (others get not-found) and uses the `settings-nav` tabs. A plain `ui/table` lists members (name, email, role, status, teams) and pending invitations. Actions: invite and revoke (`TASK-008` endpoints; the URL shown once with copy), issue a recovery link (`TASK-008`; shown once), change role, edit teams (`TASK-040`), suspend (confirmation listing affected projects, reason required), reinstate, and remove (per-project transfer to eligible leaders, reason required) through `TASK-051`. One-time URLs live only in dialog state, never in the query cache, storage, URL or logs, and are dropped on close. `/api/v1/*` dialogs keep one idempotency key, send `expectedVersion` and show `409`/`422` inline; invite, revoke and recovery dialogs call `/api/auth/*`, parse the Better Auth `{ code, message }` body and show `400`/`409`/`429` inline.
@@ -266,7 +266,7 @@ contracts (Waves 1.4–1.8) below moved verbatim from
 - **Capability:** `admin-product-ux`, `admin-dashboard`, `ui-validation`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app/index.tsx`, `apps/web/src/app/features/workspace-overview/**`, `apps/web/tests/e2e/workspace-overview-*`, `docs/evidence/task-045/**`, `CODEMAP.md`
+- **Allowed Paths:** `apps/web/src/app/routes/app.index.tsx`, `apps/web/src/app/features/workspace-overview/**`, `apps/web/tests/e2e/workspace-overview-*`, `docs/evidence/task-045/**`, `CODEMAP.md`
 - **Canonical Contract Owners:** `ui.workspace-overview`
 - **Accepted Invariants:** Reads only the `TASK-039` summary and list hooks, so counts and lists share one definition and scope. Leaders: scope and "as of HH:mm WIB" header, Needs attention (needs-owner projects), four counts (Active, Draft, On hold, Needs owner) linking to UI-02 with the matching typed search, and five recently updated projects. Staff: their projects first, then the same counts. Updates, finance, workload and health widgets are omitted until their records exist (`DEC-018`); a count shows `0` only when the scoped count is zero.
 - **Depends On:** TASK-038, TASK-039, TASK-041, TASK-044
