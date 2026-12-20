@@ -5,6 +5,7 @@ import { readFileModifyAccess } from "../../src/db/file-store";
 import { PRIVATE_CACHE_CONTROL } from "../../worker/security-headers";
 import { expectApiError } from "../helpers/api-envelope";
 import { AUTH_ORIGIN } from "../helpers/auth-fixtures";
+import { insertEvidenceProject, insertFileEvidence, insertTeam } from "../helpers/files-evidence";
 import {
   bootstrapSignedInOwner,
   chunkedStream,
@@ -58,10 +59,31 @@ async function downloadedBytes(response: Response): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/**
+ * Makes `files` readable to `teamMembers` (TASK-058): evidence on a task of an
+ * owner-owned project that their team participates in.
+ */
+async function shareAsEvidence(
+  teamMembers: readonly TestMember[],
+  files: readonly UploadedFileBody[],
+): Promise<void> {
+  await insertTeam("access-team", teamMembers.map((member) => member.userId));
+  await insertEvidenceProject({
+    projectId: "access-project",
+    ownerUserId: owner.userId,
+    createdByUserId: owner.userId,
+    teamIds: ["access-team"],
+    taskIds: ["access-task"],
+  });
+  for (const file of files) {
+    await insertFileEvidence({ taskId: "access-task", fileRevisionId: file.revision.id, addedByUserId: owner.userId });
+  }
+}
+
 describe("download authorization through /files/*", () => {
-  it("lets any active member download, and denies requests without a session", async () => {
+  it("serves the uploader, and denies requests without a session", async () => {
     const bytes = syntheticPng();
-    const { file, revision } = await upload(owner, "evidence.png", bytes);
+    const { file, revision } = await upload(staff, "evidence.png", bytes);
 
     expect(await downloadedBytes(await sendFileRequest("GET", `/files/${file.id}`, staff.cookie))).toEqual(bytes);
 
@@ -90,7 +112,7 @@ describe("download authorization through /files/*", () => {
   it.each(["suspended", "removed"] as const)(
     "denies the very next download after the member is %s, with the same cookie",
     async (status) => {
-      const { file, revision } = await upload(owner, "evidence.png", syntheticPng());
+      const { file, revision } = await upload(staff, "evidence.png", syntheticPng());
       expect((await sendFileRequest("GET", `/files/${file.id}`, staff.cookie)).status).toBe(200);
 
       await setMemberStatus(staff.userId, status);
@@ -211,7 +233,7 @@ describe("revision pinning after replacement", () => {
     const pinned = await sendFileRequest(
       "GET",
       `/files/${v1.file.id}/revisions/${v1.revision.id}`,
-      staff.cookie,
+      owner.cookie,
     );
     expect(pinned.headers.get("content-type")).toBe("image/png");
     expect(pinned.headers.get("content-disposition")).toContain('filename="design-v1.png"');
@@ -233,7 +255,10 @@ describe("revision pinning after replacement", () => {
   });
 
   it("lets only the uploader or a file manager role replace an attachment", async () => {
+    const director = await createSignedInMember("director", "director@dotteam.test");
     const ownerFile = await upload(owner, "owner.png", syntheticPng());
+    const staffFile = await upload(staff, "staff.png", syntheticPng());
+    await shareAsEvidence([staff, director], [ownerFile, staffFile]);
 
     await expectJsonError(
       await sendUpload({
@@ -245,12 +270,10 @@ describe("revision pinning after replacement", () => {
       403,
       "FORBIDDEN",
     );
-    expect(await listReservations()).toHaveLength(1);
+    expect(await listReservations()).toHaveLength(2);
 
-    const staffFile = await upload(staff, "staff.png", syntheticPng());
     const staffReplacement = await upload(staff, "staff-v2.png", syntheticPng(4096), staffFile.file.id);
     expect(staffReplacement.revision.revisionNumber).toBe(2);
-    const director = await createSignedInMember("director", "director@dotteam.test");
     const directorReplacement = await upload(
       director,
       "staff-v3.png",
@@ -377,6 +400,7 @@ describe("tombstoned delete", () => {
       "AUTH_REQUIRED",
     );
     const other = await createSignedInMember("staff", "other-staff@dotteam.test");
+    await shareAsEvidence([other], [v1]);
     await expectJsonError(
       await sendFileRequest("DELETE", `/api/v1/files/${v1.file.id}`, other.cookie),
       403,

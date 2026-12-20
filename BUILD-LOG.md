@@ -204,3 +204,33 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   generic `row` error; audit/outbox payloads carry free text, decide ids-only
   before the Batch 03 dispatcher; `actor_sees_project` duplicates the TASK-050
   predicate (TASK-058 adds a file copy; one shared export is a follow-up).
+
+## 2026-12-20 — TASK-058 project-scoped file downloads (Batch 02 Wave 2.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-058`); integrated by `p1`
+  through `RUN-20261220T191806Z-ddd22d0b` (R3). `/files/*` serves a live file
+  only to its creator, the `owner` or an active member who sees a project where
+  it is task evidence (withdrawn included), decided in one D1 statement
+  (`src/lib/files/file-read-scope.ts`); anyone else gets the unknown-id `404`
+  with the same D1 work and no R2 read. Replace and tombstone keep
+  uploader-or-leader, and a Director/CTO must also read the file, in the gate
+  and in the SQL of reserve, attach and tombstone. Lane 2: any non-reader gets
+  `404` instead of `403`; leaders no longer modify a Staff member's unattached
+  upload (`owner` still can). Scope expansion (owner-approved Option A):
+  `member-admin-remove.test.ts`. Index plan all `SEARCH`, local p95 ≈ 1 ms;
+  worker probes 8/8; full integration 1168/1168 with `TASK-057`.
+- Review `cc/claude-fable-5-2` `high` (no shell; `p1` ran its P1–P4 and the
+  spent-key behaviour probe, all probes caught) `APPROVE` with two Lows, fixed
+  after the verdict and re-checked `APPROVE`: a reused spent idempotency key
+  told a hidden file (`404`) from an absent id (`409 PAYLOAD_MISMATCH`), now
+  `404` before the receipt unless the caller's own receipt names the file (new
+  test, probe caught); `ARCHITECTURE.md` row 75 gate order.
+- Carried: the TASK-050 predicate now has three copies (`projectVisibility`,
+  TASK-057 `projectVisibleToMember`, `file-read-scope.ts`); parity is tested
+  only against `projectVisibility`, so one shared SQL export is due before
+  another copy; `TASK-063` must restrict file evidence to files the actor
+  uploaded, since evidence grants project read. Info: budget no-scan regex
+  omits `file_object`/`project`; CTO leader path and the HTTP answer after the
+  reserve/attach team-removal race are untested; p95 values are local timer
+  resolution; spent-key replace on an unknown id untested; `file-upload.ts`
+  header and `gateFileMutation` comments give the short gate order.

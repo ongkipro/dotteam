@@ -10,6 +10,7 @@ import {
   resetAuthTables,
   signIn,
 } from "./auth-fixtures";
+import { resetFileEvidenceTables } from "./files-evidence";
 
 // TASK-009 file lifecycle fixtures, with TASK-042 idempotency keys and
 // audit/receipt counters. Synthetic users and bytes only.
@@ -40,8 +41,12 @@ export async function listObjectKeys(): Promise<string[]> {
   return page.objects.map((object) => object.key);
 }
 
-/** Clears file rows (children first), identity tables and the local R2 bucket. */
+/**
+ * Clears TASK-058 evidence and its project/team graph, then file rows
+ * (children first), identity tables and the local R2 bucket.
+ */
 export async function resetFilesState(): Promise<void> {
+  await resetFileEvidenceTables();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM file_revision"),
     env.DB.prepare("DELETE FROM file_object"),
@@ -263,13 +268,15 @@ export interface FileRequestOptions {
   origin?: string | null;
   /** `Idempotency-Key` header; defaults to a fresh key on `DELETE`, none on `GET`. `null` omits it. */
   idempotencyKey?: string | null;
+  /** Bindings the Worker sees; defaults to the test `env` (a tracing wrapper in TASK-058 tests). */
+  workerEnv?: typeof env;
 }
 
 export function sendFileRequest(
   method: "GET" | "DELETE",
   path: string,
   cookie?: string,
-  { servingOrigin = AUTH_ORIGIN, origin, idempotencyKey }: FileRequestOptions = {},
+  { servingOrigin = AUTH_ORIGIN, origin, idempotencyKey, workerEnv = env }: FileRequestOptions = {},
 ): Promise<Response> {
   const headers = new Headers();
   if (cookie) {
@@ -283,12 +290,15 @@ export function sendFileRequest(
   if (originHeader !== null) {
     headers.set("Origin", originHeader);
   }
-  return callWorker(new Request(`${servingOrigin}${path}`, { method, headers }));
+  return callWorker(new Request(`${servingOrigin}${path}`, { method, headers }), workerEnv);
 }
 
-async function callWorker(request: Request<unknown, IncomingRequestCfProperties>): Promise<Response> {
+async function callWorker(
+  request: Request<unknown, IncomingRequestCfProperties>,
+  workerEnv: typeof env = env,
+): Promise<Response> {
   const ctx = createExecutionContext();
-  const response = await worker.fetch(request, env, ctx);
+  const response = await worker.fetch(request, workerEnv, ctx);
   await waitOnExecutionContext(ctx);
   return response;
 }

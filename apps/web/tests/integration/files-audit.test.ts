@@ -8,6 +8,7 @@ import {
 import { tombstonePayloadDigest, uploadPayloadDigest } from "../../src/lib/files/file-idempotency";
 import { MAX_UPLOAD_BYTES } from "../../src/lib/files/upload-stream";
 import { expectApiError } from "../helpers/api-envelope";
+import { insertEvidenceProject, insertFileEvidence, insertTeam } from "../helpers/files-evidence";
 import {
   bootstrapSignedInOwner,
   chunkedStream,
@@ -322,9 +323,21 @@ describe("rejected writes leave no audit event or receipt", () => {
 
   it("writes no audit event or receipt for a denied replacement or tombstone", async () => {
     const staff = await createSignedInMember("staff", "staff@dotteam.test");
+    const outsider = await createSignedInMember("director", "outsider@dotteam.test");
     const created = (await (
       await sendUpload({ cookie: owner.cookie, filename: "owner.png", body: syntheticPng() })
     ).json()) as UploadedFileBody;
+    // Staff reads the file as evidence on its team's project (TASK-058), so
+    // its refusal is the uploader-or-leader 403; the Director outside it gets 404.
+    await insertTeam("audit-team", [staff.userId]);
+    await insertEvidenceProject({
+      projectId: "audit-project",
+      ownerUserId: owner.userId,
+      createdByUserId: owner.userId,
+      teamIds: ["audit-team"],
+      taskIds: ["audit-task"],
+    });
+    await insertFileEvidence({ taskId: "audit-task", fileRevisionId: created.revision.id, addedByUserId: owner.userId });
     const before = await countFileLedger();
 
     await expectApiError(
@@ -344,6 +357,21 @@ describe("rejected writes leave no audit event or receipt", () => {
     );
     await expectApiError(
       await sendFileRequest("DELETE", `/api/v1/files/${crypto.randomUUID()}`, owner.cookie),
+      404,
+      "NOT_FOUND",
+    );
+    await expectApiError(
+      await sendUpload({
+        cookie: outsider.cookie,
+        filename: "takeover.png",
+        body: syntheticPng(),
+        fileId: created.file.id,
+      }),
+      404,
+      "NOT_FOUND",
+    );
+    await expectApiError(
+      await sendFileRequest("DELETE", `/api/v1/files/${created.file.id}`, outsider.cookie),
       404,
       "NOT_FOUND",
     );

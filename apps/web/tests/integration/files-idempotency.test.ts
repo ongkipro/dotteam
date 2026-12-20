@@ -6,6 +6,12 @@ import { tombstoneFileReference, uploadFileRevision } from "../../src/lib/files/
 import { expectApiError } from "../helpers/api-envelope";
 import { insertMutationReceipt } from "../helpers/db-mutation-fixture";
 import {
+  insertEvidenceProject,
+  insertFileEvidence,
+  insertTeam,
+  removeTeamMembership,
+} from "../helpers/files-evidence";
+import {
   bootstrapSignedInOwner,
   chunkedStream,
   countFileLedger,
@@ -281,10 +287,25 @@ describe("retry after the right to modify changed", () => {
   beforeEach(async () => {
     staff = await createSignedInMember("staff", "staff@dotteam.test");
     director = await createSignedInMember("director", "director@dotteam.test");
+    // TASK-058: a manager modifies only an attachment it can read, here as
+    // evidence on a project of the team both members share.
+    await insertTeam("idem-team", [staff.userId, director.userId]);
+    await insertEvidenceProject({
+      projectId: "idem-project",
+      ownerUserId: owner.userId,
+      createdByUserId: owner.userId,
+      teamIds: ["idem-team"],
+      taskIds: ["idem-task"],
+    });
   });
+
+  async function attachAsEvidence(file: UploadedFileBody): Promise<void> {
+    await insertFileEvidence({ taskId: "idem-task", fileRevisionId: file.revision.id, addedByUserId: staff.userId });
+  }
 
   it("answers a manager demoted to staff with 403 on a retried replacement of someone else's attachment", async () => {
     const file = await created(await uploadWithKey("upload-1", syntheticPng(), { member: staff }));
+    await attachAsEvidence(file);
     const replace = () =>
       uploadWithKey("replace-1", syntheticPng(4096, 0x41), {
         member: director,
@@ -302,6 +323,7 @@ describe("retry after the right to modify changed", () => {
 
   it("replays a manager's retried tombstone of someone else's attachment until the manager is demoted", async () => {
     const file = await created(await uploadWithKey("upload-1", syntheticPng(), { member: staff }));
+    await attachAsEvidence(file);
     const tombstone = () =>
       sendFileRequest("DELETE", `/api/v1/files/${file.file.id}`, director.cookie, { idempotencyKey: "delete-1" });
     expect((await tombstone()).status).toBe(200);
@@ -314,6 +336,27 @@ describe("retry after the right to modify changed", () => {
 
     await expectApiError(await tombstone(), 403, "FORBIDDEN");
     expect(await countFileLedger()).toEqual(afterTombstone);
+  });
+
+  it("answers a manager removed from the project's team with 404 on a retried tombstone and replacement", async () => {
+    const file = await created(await uploadWithKey("upload-1", syntheticPng(), { member: staff }));
+    await attachAsEvidence(file);
+    const replace = () =>
+      uploadWithKey("replace-1", syntheticPng(4096, 0x44), {
+        member: director,
+        fileId: file.file.id,
+        filename: "v2.png",
+      });
+    const tombstone = () =>
+      sendFileRequest("DELETE", `/api/v1/files/${file.file.id}`, director.cookie, { idempotencyKey: "delete-1" });
+    await created(await replace());
+    expect((await tombstone()).status).toBe(200);
+    await removeTeamMembership("idem-team", director.userId);
+    const before = await countFileLedger();
+
+    await expectApiError(await replace(), 404, "NOT_FOUND");
+    await expectApiError(await tombstone(), 404, "NOT_FOUND");
+    expect(await countFileLedger()).toEqual(before);
   });
 
   it("lets the uploader replay a replacement and tombstone of their own attachment", async () => {

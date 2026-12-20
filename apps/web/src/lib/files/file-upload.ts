@@ -39,8 +39,9 @@ import {
 //
 // Idempotency (TASK-042): after the stateless request checks (filename,
 // type, length, `Idempotency-Key`), `gateFileMutation` decides in a fixed
-// order: inactive actor 403, no right to modify the replaced attachment 403,
-// stored receipt for (actor, key), missing or tombstoned attachment 404. With
+// order: inactive actor 403, an attachment the actor cannot read 404 (TASK-058,
+// like an absent one), no right to modify the replaced attachment 403, stored
+// receipt for (actor, key), missing or tombstoned attachment 404. With
 // a receipt, the body is only hashed (no reservation, no R2 write) and the
 // stored result replays when filename, attachment, size and payload digest
 // match; anything else is `409 IDEMPOTENCY_CONFLICT`. Without one, the attach
@@ -180,27 +181,42 @@ type FileMutationGate =
   | { outcome: "open" };
 
 /**
- * Whether the active actor may replace or tombstone `fileId`: a file manager
- * role or the uploader, even once the attachment is tombstoned. A hard-purged
- * attachment that the actor's stored receipt names can no longer prove its
- * uploader, so only a manager may replay it.
+ * Whether the active actor may replace or tombstone `fileId`, even once the
+ * attachment is tombstoned: an attachment outside the actor's read scope is
+ * `NOT_FOUND`, exactly like an absent one (TASK-058); otherwise the uploader
+ * or a file manager role may modify it and anyone else is `FORBIDDEN`. An
+ * absent attachment is `NOT_FOUND` too, before any receipt for another
+ * resource, unless the actor's stored receipt names it: a hard-purged
+ * attachment can no longer prove its uploader or scope, so only a manager may
+ * replay it.
  */
-function mayModifyTarget(state: FileMutationState, userId: string, fileId: string): boolean {
-  if (state.actorIsFileManager) {
-    return true;
-  }
+function targetModifyDenial(
+  state: FileMutationState,
+  userId: string,
+  fileId: string,
+): "FORBIDDEN" | "NOT_FOUND" | null {
   if (state.target !== null) {
-    return state.target.createdBy === userId;
+    if (!state.target.readable) {
+      return "NOT_FOUND";
+    }
+    return state.target.createdBy === userId || state.actorIsFileManager ? null : "FORBIDDEN";
   }
-  return state.receipt?.resourceId !== fileId;
+  // An absent attachment the actor's own receipt does not name is `NOT_FOUND`
+  // before the receipt branch, so a reused spent key answers an absent id
+  // exactly like a hidden one instead of `409 PAYLOAD_MISMATCH`.
+  if (state.receipt?.resourceId !== fileId) {
+    return "NOT_FOUND";
+  }
+  return state.actorIsFileManager ? null : "FORBIDDEN";
 }
 
 /**
  * Decision order of the pre-check, a refused reservation and the re-read
  * after a rejected batch (docs/spec/07: recheck access before replaying):
  * an inactive actor is `403`; for a replacement or tombstone
- * (`targetFileId`), so is an actor without the right to modify it; then a
- * stored receipt decides; then a missing or tombstoned target is `404`.
+ * (`targetFileId`), a target outside the actor's read scope is `404` and an
+ * actor without the right to modify it `403`; then a stored receipt decides;
+ * then a missing or tombstoned target is `404`.
  */
 function gateFileMutation(
   state: FileMutationState,
@@ -210,8 +226,10 @@ function gateFileMutation(
   if (!state.actorActive) {
     return { outcome: "denied", code: "FORBIDDEN" };
   }
-  if (targetFileId !== undefined && !mayModifyTarget(state, userId, targetFileId)) {
-    return { outcome: "denied", code: "FORBIDDEN" };
+  const targetDenial =
+    targetFileId === undefined ? null : targetModifyDenial(state, userId, targetFileId);
+  if (targetDenial !== null) {
+    return { outcome: "denied", code: targetDenial };
   }
   if (state.receipt !== null) {
     return { outcome: "receipt", receipt: state.receipt };
@@ -506,9 +524,10 @@ function resolveTombstoneReceipt(receipt: StoredFileReceipt, payloadDigest: stri
 }
 
 /**
- * Tombstones `fileId` for the uploader or a file manager role, with its audit
- * event and receipt. A retry with the same key replays even though the
- * attachment no longer resolves, as long as the actor may still modify it.
+ * Tombstones `fileId` for the uploader or a file manager role that can read
+ * it, with its audit event and receipt. A retry with the same key replays
+ * even though the attachment no longer resolves, as long as the actor may
+ * still modify it.
  */
 export async function tombstoneFileReference(
   d1: D1Database,

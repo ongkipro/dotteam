@@ -90,11 +90,20 @@ describe("remove a member", () => {
     const resetToken = await issueRecoveryToken(fixture.ownerCookie, MA_USERS.director);
     const bystanderCookie = await signInMember(MA_USERS.bystander);
     await issueRecoveryToken(fixture.ownerCookie, MA_USERS.bystander);
-    // A private file the member can download before the removal.
-    const uploaded = await sendUpload({ cookie: fixture.ownerCookie, filename: "brief.png", body: syntheticPng() });
+    // A private file the member can download before the removal: their own
+    // upload, since TASK-058 serves an unattached file only to its creator and
+    // the owner (the owner's unattached file is hidden from the Director).
+    const uploaded = await sendUpload({ cookie: directorCookie, filename: "brief.png", body: syntheticPng() });
     expect(uploaded.status).toBe(201);
     const { file } = (await uploaded.json()) as UploadedFileBody;
     expect((await sendFileRequest("GET", `/files/${file.id}`, directorCookie)).status).toBe(200);
+    const ownerUpload = await sendUpload({ cookie: fixture.ownerCookie, filename: "owner.png", body: syntheticPng() });
+    expect(ownerUpload.status).toBe(201);
+    const { file: ownerFile } = (await ownerUpload.json()) as UploadedFileBody;
+    await expectApiError(await sendFileRequest("GET", `/files/${ownerFile.id}`, directorCookie), 404, "NOT_FOUND");
+    const bystanderUpload = await sendUpload({ cookie: bystanderCookie, filename: "notes.png", body: syntheticPng() });
+    expect(bystanderUpload.status).toBe(201);
+    const { file: bystanderFile } = (await bystanderUpload.json()) as UploadedFileBody;
     expect((await getApi("/api/auth/list-sessions", directorCookie)).status).toBe(200);
 
     const response = await remove(MA_USERS.director, {
@@ -122,7 +131,7 @@ describe("remove a member", () => {
     // The next request on every protected surface fails with the old cookie.
     await expectApiError(await getApi("/api/v1/me", directorCookie), 401, "AUTH_REQUIRED");
     await expectApiError(await sendFileRequest("GET", `/files/${file.id}`, directorCookie), 401, "AUTH_REQUIRED");
-    expect((await sendFileRequest("GET", `/files/${file.id}`, bystanderCookie)).status).toBe(200);
+    expect((await sendFileRequest("GET", `/files/${bystanderFile.id}`, bystanderCookie)).status).toBe(200);
     expect((await getApi("/api/auth/list-sessions", directorCookie)).status).toBe(401);
     const session = await getApi("/api/auth/get-session", directorCookie);
     expect(session.status).toBe(200);

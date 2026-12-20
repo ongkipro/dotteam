@@ -11,6 +11,9 @@ import type { WorkerEnv } from "./auth";
 // Private file routes (TASK-009). Uploads and tombstones live under the gated
 // `/api/v1/*`; downloads stream through `/files/*` behind the same session +
 // active-member gate, and each request re-reads D1 for the allowed revision.
+// TASK-058 scopes that read: one statement serves a live attachment only to
+// its creator, the `owner` or a member who sees a project where it is task
+// evidence; any other caller gets the same `404` as an unknown id.
 // There is no public R2 URL and no raw object-key parameter. Uploads,
 // replacements and tombstones need an `Idempotency-Key` header and write an
 // audit event plus a receipt with the change (TASK-042); a replay answers
@@ -103,7 +106,12 @@ async function handleDownload(
   revisionId: string | null,
 ): Promise<Response> {
   try {
-    const revision = await findDownloadableRevision(c.env.DB, c.req.param("fileId") ?? "", revisionId);
+    const revision = await findDownloadableRevision(
+      c.env.DB,
+      c.req.param("fileId") ?? "",
+      revisionId,
+      c.get("principal").user.id,
+    );
     if (!revision) {
       return apiError(c, "NOT_FOUND");
     }

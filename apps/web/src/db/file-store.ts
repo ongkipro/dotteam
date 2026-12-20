@@ -9,6 +9,7 @@ import {
   classifyGuardedBatchError,
   type MutationTransport,
 } from "./guarded-mutation-batch";
+import { fileReadableByActorSql } from "../lib/files/file-read-scope";
 import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 
 // D1 statements of the private upload lifecycle (TASK-009, docs/spec/06 §File
@@ -24,6 +25,10 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 // key), so a rejected batch writes neither. The unique (actor, key) index
 // stays as a backstop: its violation rolls the batch back and reads as "not
 // applied". Payloads carry size, type and SHA-256, never bytes or object keys.
+//
+// Read scope (TASK-058, `B02-L2-09`): a download and the right to modify
+// both go through `fileReadableByActorSql`, inside the same statement that
+// finds the attachment, so a hidden attachment reads exactly like an absent one.
 
 /** Audit action and receipt operation of a new attachment. */
 export const FILE_ATTACHED_OPERATION = "file.attached";
@@ -57,8 +62,9 @@ export interface FileMutationIdentity {
 }
 
 /**
- * Roles that may replace or tombstone an attachment someone else uploaded.
- * The uploader may always replace or tombstone their own attachment.
+ * Roles that may replace or tombstone an attachment someone else uploaded,
+ * provided they can read it (TASK-058). The uploader may always replace or
+ * tombstone their own attachment.
  */
 export const FILE_MANAGER_ROLES = ["owner", "director", "cto"] as const satisfies readonly MemberRole[];
 
@@ -69,13 +75,22 @@ const NO_RECEIPT_SQL =
   "NOT EXISTS (SELECT 1 FROM mutation_receipt WHERE actor_id = ? AND idempotency_key = ?)";
 const FILE_MANAGER_SQL = `EXISTS (SELECT 1 FROM member WHERE user_id = ? AND status = 'active' AND role IN (${FILE_MANAGER_ROLES.map((role) => `'${role}'`).join(", ")}))`;
 
-/** Live (not tombstoned) attachment `fileIdSql` that user `?` may replace or tombstone. */
+/**
+ * Live (not tombstoned) attachment `fileIdSql` that the user may replace or
+ * tombstone: its uploader, or a file manager role that can also read it.
+ * Binds the actor's user id three times (after `fileIdSql`'s own parameter).
+ */
 function canModifyFileSql(fileIdSql: string): string {
   return `EXISTS (
     SELECT 1 FROM file_object f
     WHERE f.id = ${fileIdSql} AND f.deleted_at IS NULL
-      AND (f.created_by_user_id = ? OR ${FILE_MANAGER_SQL})
+      AND (f.created_by_user_id = ? OR (${FILE_MANAGER_SQL} AND ${fileReadableByActorSql("f")}))
   )`;
+}
+
+/** Actor parameters of `canModifyFileSql`. */
+function canModifyFileParams(userId: string): string[] {
+  return [userId, userId, userId];
 }
 
 export type FileModifyAccess = "allowed" | "forbidden" | "not_found";
@@ -83,7 +98,8 @@ export type FileModifyAccess = "allowed" | "forbidden" | "not_found";
 /**
  * Whether `userId` may replace or tombstone the live attachment `fileObjectId`.
  * A caller without an active membership is `forbidden` before the file is
- * looked up, so it never learns whether the attachment exists.
+ * looked up, so it never learns whether the attachment exists; an attachment
+ * the caller cannot read is `not_found`, like an absent one.
  */
 export async function readFileModifyAccess(
   d1: D1Database,
@@ -94,9 +110,9 @@ export async function readFileModifyAccess(
     .prepare(
       `SELECT (SELECT role FROM member WHERE user_id = ? AND status = 'active') AS role,
               (SELECT f.created_by_user_id FROM file_object f
-               WHERE f.id = ? AND f.deleted_at IS NULL) AS createdBy`,
+               WHERE f.id = ? AND f.deleted_at IS NULL AND ${fileReadableByActorSql("f")}) AS createdBy`,
     )
-    .bind(userId, fileObjectId)
+    .bind(userId, fileObjectId, userId)
     .first<{ role: MemberRole | null; createdBy: string | null }>();
   if (!row || row.role === null) {
     return "forbidden";
@@ -122,6 +138,8 @@ export interface StoredFileReceipt {
 export interface FileMutationTarget {
   createdBy: string;
   tombstoned: boolean;
+  /** The actor passes the read scope (TASK-058), ignoring the tombstone. */
+  readable: boolean;
 }
 
 export interface FileMutationState {
@@ -136,8 +154,9 @@ export interface FileMutationState {
 
 /**
  * Reads, in one consistent batch, the actor's membership, any receipt for
- * its key and, when `fileId` is given, that attachment's creator and
- * tombstone state, so a replay re-checks the current right to modify it.
+ * its key and, when `fileId` is given, that attachment's creator, tombstone
+ * state and whether the actor can read it, so a replay re-checks the current
+ * right to modify it.
  */
 export async function readFileMutationState(
   d1: D1Database,
@@ -160,10 +179,11 @@ export async function readFileMutationState(
       : [
           d1
             .prepare(
-              `SELECT created_by_user_id AS createdBy, deleted_at IS NOT NULL AS tombstoned
-               FROM file_object WHERE id = ?`,
+              `SELECT f.created_by_user_id AS createdBy, f.deleted_at IS NOT NULL AS tombstoned,
+                      ${fileReadableByActorSql("f")} AS readable
+               FROM file_object f WHERE f.id = ?`,
             )
-            .bind(fileId),
+            .bind(userId, fileId),
         ]),
   ]);
   const [member] = (memberRows?.results ?? []) as { status: string; role: string }[];
@@ -174,7 +194,11 @@ export async function readFileMutationState(
     resultJson: string;
     withinReplayWindow: number;
   }[];
-  const [target] = (targetRows?.results ?? []) as { createdBy: string; tombstoned: number }[];
+  const [target] = (targetRows?.results ?? []) as {
+    createdBy: string;
+    tombstoned: number;
+    readable: number;
+  }[];
   const actorActive = member?.status === "active";
   return {
     actorActive,
@@ -191,7 +215,13 @@ export async function readFileMutationState(
             resultJson: receipt.resultJson,
           },
     target:
-      target === undefined ? null : { createdBy: target.createdBy, tombstoned: target.tombstoned === 1 },
+      target === undefined
+        ? null
+        : {
+            createdBy: target.createdBy,
+            tombstoned: target.tombstoned === 1,
+            readable: target.readable === 1,
+          },
   };
 }
 
@@ -231,7 +261,7 @@ export async function reserveUpload(
 ): Promise<boolean> {
   const replaceGuard = input.kind === "replace" ? `AND ${canModifyFileSql("?")}` : "";
   const replaceParams =
-    input.kind === "replace" ? [input.fileObjectId, input.userId, input.userId] : [];
+    input.kind === "replace" ? [input.fileObjectId, ...canModifyFileParams(input.userId)] : [];
   const result = await d1
     .prepare(
       `INSERT INTO upload_reservation
@@ -310,7 +340,7 @@ export async function attachUploadedRevision(
   const operation = uploadOperation(input.kind);
   const replaceGuard =
     input.kind === "replace" ? `AND ${canModifyFileSql("upload_reservation.file_object_id")}` : "";
-  const replaceParams = input.kind === "replace" ? [input.userId, input.userId] : [];
+  const replaceParams = input.kind === "replace" ? canModifyFileParams(input.userId) : [];
 
   const transition = d1
     .prepare(
@@ -443,14 +473,16 @@ export interface DownloadableRevision {
 }
 
 /**
- * The revision a download may serve: `revisionId` when it belongs to the live
- * attachment (a pinned revision), otherwise the latest revision. Tombstoned or
- * unknown attachments, and revisions of another attachment, return `null`.
+ * The revision `userId` may download: `revisionId` when it belongs to the live
+ * attachment (a pinned revision), otherwise the latest revision. One D1 read
+ * decides liveness and the read scope (TASK-058), so tombstoned, unknown and
+ * hidden attachments, and revisions of another attachment, all return `null`.
  */
 export async function findDownloadableRevision(
   d1: D1Database,
   fileObjectId: string,
   revisionId: string | null,
+  userId: string,
 ): Promise<DownloadableRevision | null> {
   const revisionFilter = revisionId === null ? "" : "AND r.id = ?";
   const params = revisionId === null ? [fileObjectId] : [fileObjectId, revisionId];
@@ -461,10 +493,11 @@ export async function findDownloadableRevision(
        FROM file_revision r
        JOIN file_object f ON f.id = r.file_object_id
        WHERE f.id = ? AND f.deleted_at IS NULL ${revisionFilter}
+         AND ${fileReadableByActorSql("f")}
        ORDER BY r.revision_number DESC
        LIMIT 1`,
     )
-    .bind(...params)
+    .bind(...params, userId)
     .first<DownloadableRevision>();
 }
 
@@ -496,8 +529,7 @@ export async function tombstoneFile(
       userId,
       userId,
       identity.idempotencyKey,
-      userId,
-      userId,
+      ...canModifyFileParams(userId),
     );
 
   // Every attachment has a revision; a NULL here aborts the whole batch.
