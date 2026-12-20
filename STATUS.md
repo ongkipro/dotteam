@@ -3,18 +3,18 @@
 Updated: 2026-12-20
 Status: Active
 State: READY
-Review-Risk: R3
+Review-Risk: R2
 Independent-Review: PASS
 Primary-Worker: p1-9router-claude-opus-5-5
-Independent-Reviewer: pi-reviewer-37957700
+Independent-Reviewer: pi-reviewer-73ea05e0
 Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 01 closing: reopened `TASK-043` (offline Retry control boundary) finished
-`PASS` after its R3 review and is committed locally. Next action: `TASK-048`
-third attempt on the new final commit (pre-pass, fresh screenshots, new
-cross-family visual verdict), then archive Batch 01 and queue Batch 02 tranche A.
+Batch 01 complete: `TASK-048` (Batch 01 gate) finished `PASS` on `7ae0c59` and is
+committed locally ([summary](docs/evidence/batch-01/summary.md)). Next action:
+archive the Batch 01 contracts, queue Batch 02 tranche A (`TASK-054`–`062`) and
+start Wave 2.0 (`TASK-054` ‖ `TASK-055` ‖ `TASK-056`).
 
 ## Next
 
@@ -75,12 +75,13 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-047 (`RUN-20261220T110359Z-39744219`, R3, `PASS`; review
-  `antigravity/gemini-4-neon` `high` `APPROVE`): `member-admin` e2e and UI gate,
-  `session` e2e, full Playwright, `project-check`.
 - 2026-12-20 TASK-053 (`RUN-20261220T123930Z-aeeca662`, R2): `ui-primitives-e2e`,
   `e2e-all` 107/107 (after a paging fix in the new spec), `ui-gate-all` 192/192,
   `project-check`; probes 3/3 caught.
 - 2026-12-20 TASK-043 reopen (`RUN-20261220T141922Z-1a38c0f6`, R3; review
   `antigravity/gemini-4-neon` `high`): `routing-tests`, `pwa-e2e`, `pwa-ui-gate`,
   `codemap-check`, `project-check`; probes 2/2 caught.
+- 2026-12-20 TASK-048 (`RUN-20261220T143023Z-4b515702`, R2): Batch 01 gate on
+  `7ae0c59`: `e2e-all` 107/107, `ui-gate-all` 192/192, `project-check`,
+  `codemap-check`, `md-links`, `ci-local`, `ledger-verify`; visual verdict 3
+  `ACCEPT` 52/52 (`cc/claude-fable-5-2` `high`, `DEC-031` (4) tertiary).

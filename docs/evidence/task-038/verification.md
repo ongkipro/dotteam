@@ -26,7 +26,7 @@ the preference test.
 
 ## Browser proof (`e2e:shell`, `vite preview`, system Chrome)
 
-`tests/e2e/shell-navigation.spec.ts` (7 tests) passes. It proves:
+`tests/e2e/shell-navigation.spec.ts` (8 tests after the review fix pass added the collapsed-sidebar and 768 px rail account-menu test; corrected in `TASK-048`) passes. It proves:
 
 - at 1366 px the owner sees a 256 px `#F8FAFC` sidebar with a `#E2E8F0`
   hairline, a 64 px header, Overview, Projects and Settings on one line each,
@@ -56,7 +56,7 @@ removing the `/app` `notFoundComponent` fails the unknown-path test.
 
 `tests/e2e/session-*.spec.ts` and `tests/e2e/app-boot.spec.ts` pass after
 following Sign out into the account menu and More; the whole Playwright suite
-(45 tests) passes.
+(46 tests at `TASK-038`; corrected in `TASK-048`) passes.
 
 ## UI gate (`gate:shell`)
 
