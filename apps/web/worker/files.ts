@@ -11,13 +11,18 @@ import type { WorkerEnv } from "./auth";
 // Private file routes (TASK-009). Uploads and tombstones live under the gated
 // `/api/v1/*`; downloads stream through `/files/*` behind the same session +
 // active-member gate, and each request re-reads D1 for the allowed revision.
-// There is no public R2 URL and no raw object-key parameter.
+// There is no public R2 URL and no raw object-key parameter. Uploads,
+// replacements and tombstones need an `Idempotency-Key` header and write an
+// audit event plus a receipt with the change (TASK-042); a replay answers
+// exactly like the original request. Downloads are not audited.
 
 export const API_FILES_PATH = "/api/v1/files" as const;
 export const API_FILE_REVISIONS_PATH = "/api/v1/files/:fileId/revisions" as const;
 export const API_FILE_PATH = "/api/v1/files/:fileId" as const;
 export const FILE_DOWNLOAD_PATH = "/files/:fileId" as const;
 export const FILE_REVISION_DOWNLOAD_PATH = "/files/:fileId/revisions/:revisionId" as const;
+
+const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
 /**
  * `attachment` disposition with an ASCII fallback and an RFC 5987/6266
@@ -39,7 +44,7 @@ function uploadResponse(c: Context<WorkerEnv>, result: FileUploadResult): Respon
       201,
     );
   }
-  return result.code === "VALIDATION_FAILED"
+  return result.code === "VALIDATION_FAILED" || result.code === "IDEMPOTENCY_CONFLICT"
     ? apiError(c, result.code, { reason: result.reason })
     : apiError(c, result.code);
 }
@@ -48,6 +53,8 @@ async function handleUpload(c: Context<WorkerEnv>, fileId: string | undefined): 
   try {
     const result = await uploadFileRevision(c.env, {
       userId: c.get("principal").user.id,
+      transport: "web",
+      idempotencyKey: c.req.header(IDEMPOTENCY_KEY_HEADER),
       fileId,
       filename: c.req.query("filename"),
       contentLength: c.req.header("content-length") ?? null,
@@ -60,7 +67,7 @@ async function handleUpload(c: Context<WorkerEnv>, fileId: string | undefined): 
   }
 }
 
-/** `POST /api/v1/files?filename=…`: raw body, exact `Content-Length` required. */
+/** `POST /api/v1/files?filename=…`: raw body, exact `Content-Length` and `Idempotency-Key` required. */
 export function handleCreateFile(c: Context<WorkerEnv>): Promise<Response> {
   return handleUpload(c, undefined);
 }
@@ -70,18 +77,21 @@ export function handleReplaceFile(c: Context<WorkerEnv>): Promise<Response> {
   return handleUpload(c, c.req.param("fileId") ?? "");
 }
 
-/** `DELETE /api/v1/files/:fileId`: tombstones the attachment reference. */
+/** `DELETE /api/v1/files/:fileId` with an `Idempotency-Key` header: tombstones the attachment reference. */
 export async function handleTombstoneFile(c: Context<WorkerEnv>): Promise<Response> {
   try {
-    const result = await tombstoneFileReference(
-      c.env.DB,
-      c.req.param("fileId") ?? "",
-      c.get("principal").user.id,
-    );
+    const result = await tombstoneFileReference(c.env.DB, {
+      userId: c.get("principal").user.id,
+      fileId: c.req.param("fileId") ?? "",
+      transport: "web",
+      idempotencyKey: c.req.header(IDEMPOTENCY_KEY_HEADER),
+    });
     if (result.ok) {
       return c.json({ ok: true }, 200);
     }
-    return apiError(c, result.code);
+    return result.code === "VALIDATION_FAILED" || result.code === "IDEMPOTENCY_CONFLICT"
+      ? apiError(c, result.code, { reason: result.reason })
+      : apiError(c, result.code);
   } catch (error) {
     logFailure(c, "file tombstone failed closed", error);
     return apiError(c, "TEMPORARILY_UNAVAILABLE");

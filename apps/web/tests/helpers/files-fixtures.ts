@@ -11,9 +11,11 @@ import {
   signIn,
 } from "./auth-fixtures";
 
-// TASK-009 file lifecycle fixtures. Synthetic users and bytes only.
+// TASK-009 file lifecycle fixtures, with TASK-042 idempotency keys and
+// audit/receipt counters. Synthetic users and bytes only.
 
 export const FILES_API_PATH = "/api/v1/files";
+export const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
 let ipCounter = 0;
 /** A fresh client IP per sign-in keeps each one in its own rate-limit bucket. */
@@ -108,6 +110,10 @@ export async function setMemberStatus(
   status: "active" | "suspended" | "removed",
 ): Promise<void> {
   await env.DB.prepare("UPDATE member SET status = ? WHERE user_id = ?").bind(status, userId).run();
+}
+
+export async function setMemberRole(userId: string, role: "director" | "cto" | "staff"): Promise<void> {
+  await env.DB.prepare("UPDATE member SET role = ? WHERE user_id = ?").bind(role, userId).run();
 }
 
 // Synthetic payloads: real leading signatures followed by filler bytes.
@@ -206,6 +212,8 @@ export interface UploadOptions {
   fileId?: string;
   /** `Origin` request header; defaults to the serving origin, `null` omits it. */
   origin?: string | null;
+  /** `Idempotency-Key` header; defaults to a fresh key, `null` omits it. */
+  idempotencyKey?: string | null;
 }
 
 /**
@@ -220,6 +228,7 @@ export async function sendUpload({
   contentLength,
   fileId,
   origin = AUTH_ORIGIN,
+  idempotencyKey = crypto.randomUUID(),
 }: UploadOptions): Promise<Response> {
   const path = fileId ? `${FILES_API_PATH}/${fileId}/revisions` : FILES_API_PATH;
   const url = new URL(`${AUTH_ORIGIN}${path}`);
@@ -232,6 +241,9 @@ export async function sendUpload({
   }
   if (origin !== null) {
     headers.set("Origin", origin);
+  }
+  if (idempotencyKey !== null) {
+    headers.set(IDEMPOTENCY_KEY_HEADER, idempotencyKey);
   }
   const length =
     contentLength === undefined && body instanceof Uint8Array ? String(body.byteLength) : contentLength;
@@ -249,17 +261,23 @@ export interface FileRequestOptions {
    * the serving origin on `DELETE`, nothing on `GET`. `null` omits it.
    */
   origin?: string | null;
+  /** `Idempotency-Key` header; defaults to a fresh key on `DELETE`, none on `GET`. `null` omits it. */
+  idempotencyKey?: string | null;
 }
 
 export function sendFileRequest(
   method: "GET" | "DELETE",
   path: string,
   cookie?: string,
-  { servingOrigin = AUTH_ORIGIN, origin }: FileRequestOptions = {},
+  { servingOrigin = AUTH_ORIGIN, origin, idempotencyKey }: FileRequestOptions = {},
 ): Promise<Response> {
   const headers = new Headers();
   if (cookie) {
     headers.set("Cookie", cookie);
+  }
+  const key = idempotencyKey === undefined ? (method === "DELETE" ? crypto.randomUUID() : null) : idempotencyKey;
+  if (key !== null) {
+    headers.set(IDEMPOTENCY_KEY_HEADER, key);
   }
   const originHeader = origin === undefined ? (method === "GET" ? null : servingOrigin) : origin;
   if (originHeader !== null) {
@@ -311,4 +329,69 @@ export async function countFileRows(): Promise<{ objects: number; revisions: num
     "SELECT (SELECT COUNT(*) FROM file_object) AS objects, (SELECT COUNT(*) FROM file_revision) AS revisions",
   ).first<{ objects: number; revisions: number }>();
   return row ?? { objects: 0, revisions: 0 };
+}
+
+/** Every row and object a file write can leave behind (TASK-042 counts). */
+export interface FileLedgerCounts {
+  reservations: number;
+  objects: number;
+  revisions: number;
+  fileAuditEvents: number;
+  receipts: number;
+  r2Objects: number;
+}
+
+export async function countFileLedger(): Promise<FileLedgerCounts> {
+  const row = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM upload_reservation) AS reservations,
+            (SELECT COUNT(*) FROM file_object) AS objects,
+            (SELECT COUNT(*) FROM file_revision) AS revisions,
+            (SELECT COUNT(*) FROM audit_event WHERE resource_type = 'file_object') AS fileAuditEvents,
+            (SELECT COUNT(*) FROM mutation_receipt) AS receipts`,
+  ).first<Omit<FileLedgerCounts, "r2Objects">>();
+  if (!row) {
+    throw new Error("file ledger count returned no row");
+  }
+  return { ...row, r2Objects: (await listObjectKeys()).length };
+}
+
+export interface AuditEventRow {
+  id: string;
+  actor_id: string;
+  transport: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  resource_version: number;
+  mutation_id: string;
+  payload_json: string;
+  occurred_at: string;
+}
+
+/** File audit events in insertion order (the owner bootstrap writes its own event). */
+export async function listFileAuditEvents(): Promise<AuditEventRow[]> {
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM audit_event WHERE action LIKE 'file.%' OR resource_type = 'file_object' ORDER BY rowid",
+  ).all<AuditEventRow>();
+  return results;
+}
+
+export interface ReceiptRow {
+  id: string;
+  actor_id: string;
+  idempotency_key: string;
+  operation: string;
+  payload_digest: string;
+  mutation_id: string;
+  resource_type: string;
+  resource_id: string;
+  resource_version: number;
+  result_json: string;
+  created_at: string;
+}
+
+export async function findReceipt(actorId: string, idempotencyKey: string): Promise<ReceiptRow | null> {
+  return env.DB.prepare("SELECT * FROM mutation_receipt WHERE actor_id = ? AND idempotency_key = ?")
+    .bind(actorId, idempotencyKey)
+    .first<ReceiptRow>();
 }

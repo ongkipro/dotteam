@@ -13,6 +13,7 @@ import { expectApiError } from "../helpers/api-envelope";
 import {
   bootstrapSignedInOwner,
   chunkedStream,
+  countFileLedger,
   countFileRows,
   listObjectKeys,
   listReservations,
@@ -43,7 +44,10 @@ async function expectValidationFailed(response: Response, reason: string): Promi
   await expectApiError(response, 422, "VALIDATION_FAILED", { reason });
 }
 
-/** The single reservation was marked failed, nothing was attached and no object remains. */
+/**
+ * The single reservation was marked failed, nothing was attached, no audit
+ * event or receipt was written (TASK-042) and no object remains.
+ */
 async function expectRejectedReservation(reason: string): Promise<void> {
   const reservations = await listReservations();
   expect(reservations).toHaveLength(1);
@@ -54,12 +58,28 @@ async function expectRejectedReservation(reason: string): Promise<void> {
   expect(await countFileRows()).toEqual({ objects: 0, revisions: 0 });
   expect(await env.FILES.head(reservation?.object_key ?? "")).toBeNull();
   expect(await listObjectKeys()).toEqual([]);
+  expect(await countFileLedger()).toEqual({
+    reservations: 1,
+    objects: 0,
+    revisions: 0,
+    fileAuditEvents: 0,
+    receipts: 0,
+    r2Objects: 0,
+  });
 }
 
 async function expectNothingReserved(): Promise<void> {
   expect(await listReservations()).toEqual([]);
   expect(await countFileRows()).toEqual({ objects: 0, revisions: 0 });
   expect(await listObjectKeys()).toEqual([]);
+  expect(await countFileLedger()).toEqual({
+    reservations: 0,
+    objects: 0,
+    revisions: 0,
+    fileAuditEvents: 0,
+    receipts: 0,
+    r2Objects: 0,
+  });
 }
 
 describe("POST /api/v1/files success", () => {

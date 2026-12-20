@@ -473,3 +473,43 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `getSession` exception lacks `[object.computed=false]`; timestamp guard uses
   `value.raw` and per-line SQL; add `lucide-react/dynamic` and dynamic `import()`
   of banned modules. Accepted: destructured `api`, string-joined timestamps.
+
+## 2026-12-20 — Wave 1.2 end gate (Batch 01)
+
+- On `24165c1`: `project-check --full` VERIFIED (4/4), `delivery-ledger verify`
+  READY, `codemap` current (219), md-links 0 broken, `ai-policy-lint` exit 0,
+  unwrapped `ci-local` PASS.
+- Wave 1.3 launched as three parallel worker children in worktrees `task-040`,
+  `task-042`, `task-037` from `24165c1`. Pre-approved Lane 1 scope for
+  `TASK-037`: `apps/web/tests/e2e/app-boot.spec.ts` (auth pages become real,
+  unauthenticated `/app/*` redirects) and a temporary Sign out bar in
+  `routes/app.tsx` until `TASK-038`.
+
+## 2026-12-20 — TASK-042 audited, idempotent file actions (Batch 01 Wave 1.3)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-042`); integrated by `p1`
+  through `RUN-20261220T005159Z-ab41faeb` (R3). Integrated first in the wave
+  because it shares no files with `TASK-040`.
+- Uploads, replacements and tombstones require `Idempotency-Key` (422 before
+  reservation); each success writes one `audit_event` (`file.attached`,
+  `file.revision_added`, `file.tombstoned`; payload size, type, SHA-256 only)
+  and one `mutation_receipt` in the same batch, gated on the new revision row or
+  the `last_mutation_id` stamp and on no receipt for (actor, key). Replays only
+  hash the body (no reservation, no R2 put); a losing concurrent duplicate
+  deletes only its own conditional put. No schema change.
+- Review 1 `REQUEST_CHANGES`: (High) replay rechecked only active membership,
+  not the right to modify the file — `p1` overruled the worker's Lane 1 choice
+  because spec 07 requires an access recheck and a lost response is exactly when
+  the caller has not seen the revision id; (Medium) a receipt purged before the
+  re-read answered 403 instead of 409 `REPLAY_WINDOW_EXPIRED`; (Low) replay
+  hashed up to 25 MiB before a filename/target mismatch; missing replay
+  lying-length test. Fix pass: `gateFileMutation` order inactive 403 → no
+  modify right 403 (tombstoned included; hard-purged → manager only) → receipt
+  replay/409 → missing/tombstoned 404 on pre-check, refused reservation and
+  re-read. Worker probes 4/4 caught; reviewer probe (receipt before authority)
+  caught 3/31. Re-review `APPROVE`.
+- Accepted: a non-creator Staff member targeting someone else's tombstoned file
+  gets 403 rather than 404 (workspace-wide files in Batch 01, random ids);
+  downloads stay unaudited until Batch 02.
+- Process note: an `ARCHITECTURE.md` edit after `record` made `files-tests`
+  stale for `finish`; record checks after the last doc edit.

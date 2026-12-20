@@ -214,6 +214,67 @@ function trackSourceErrors(body: ReadableStream<Uint8Array>): {
   };
 }
 
+export type UploadDigestFailureReason = Extract<
+  UploadStreamFailureReason,
+  "SIZE_LIMIT_EXCEEDED" | "LENGTH_MISMATCH" | "UPLOAD_INTERRUPTED"
+>;
+
+export type UploadDigestOutcome =
+  | { ok: true; byteSize: number; sha256: string }
+  | { ok: false; reason: UploadDigestFailureReason };
+
+/**
+ * Hashes `body` without storing it (idempotent replay, TASK-042): counts the
+ * bytes against the cap and the declared length and feeds each chunk to
+ * `crypto.DigestStream` as it arrives, so the body is never buffered whole.
+ * No signature check: only a body whose digest equals a committed upload's
+ * replays, and that upload already passed every check.
+ */
+export async function digestUploadBody(
+  body: ReadableStream<Uint8Array>,
+  declaredByteSize: number,
+): Promise<UploadDigestOutcome> {
+  const reader = body.getReader();
+  const digest = new crypto.DigestStream("SHA-256");
+  const digestWriter = digest.getWriter();
+  const sha256Digest = digest.digest;
+  sha256Digest.catch(() => undefined);
+  let received = 0;
+
+  const fail = (reason: UploadDigestFailureReason): UploadDigestOutcome => {
+    reader.cancel(reason).catch(() => undefined);
+    digestWriter.abort(reason).catch(() => undefined);
+    return { ok: false, reason };
+  };
+
+  for (;;) {
+    let read: ReadableStreamReadResult<Uint8Array>;
+    try {
+      read = await reader.read();
+    } catch {
+      return fail("UPLOAD_INTERRUPTED");
+    }
+    if (read.done) {
+      break;
+    }
+    received += read.value.byteLength;
+    if (received > MAX_UPLOAD_BYTES) {
+      return fail("SIZE_LIMIT_EXCEEDED");
+    }
+    if (received > declaredByteSize) {
+      return fail("LENGTH_MISMATCH");
+    }
+    if (read.value.byteLength > 0) {
+      await digestWriter.write(read.value);
+    }
+  }
+  if (received !== declaredByteSize) {
+    return fail("LENGTH_MISMATCH");
+  }
+  await digestWriter.close();
+  return { ok: true, byteSize: received, sha256: toHex(await sha256Digest) };
+}
+
 export interface WriteUploadInput {
   objectKey: string;
   body: ReadableStream<Uint8Array>;

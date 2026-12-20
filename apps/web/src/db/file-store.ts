@@ -4,11 +4,57 @@ import type {
   UploadFailureReason,
   UploadReservationKind,
 } from "./files-schema";
-import { UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
+import {
+  IDEMPOTENCY_REPLAY_WINDOW_MODIFIER,
+  classifyGuardedBatchError,
+  type MutationTransport,
+} from "./guarded-mutation-batch";
+import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 
 // D1 statements of the private upload lifecycle (TASK-009, docs/spec/06 §File
 // lifecycle). Every write re-checks the actor's active membership inside SQL,
 // so a suspension that commits mid-upload stops the attach batch.
+//
+// Audit and idempotency (TASK-042, `files.audit`, `files.idempotency`): each
+// attach and tombstone batch also writes one `audit_event` and one
+// `mutation_receipt` (DEC-027 receipt semantics of TASK-036). Both are
+// `INSERT … SELECT` gated on the new `file_revision` row (attach) or the
+// `file_object.last_mutation_id` stamp (tombstone), and the state-changing
+// statement only matches while no receipt exists for (actor, idempotency
+// key), so a rejected batch writes neither. The unique (actor, key) index
+// stays as a backstop: its violation rolls the batch back and reads as "not
+// applied". Payloads carry size, type and SHA-256, never bytes or object keys.
+
+/** Audit action and receipt operation of a new attachment. */
+export const FILE_ATTACHED_OPERATION = "file.attached";
+/** Audit action and receipt operation of a replacing revision. */
+export const FILE_REVISION_ADDED_OPERATION = "file.revision_added";
+/** Audit action and receipt operation of a tombstone. */
+export const FILE_TOMBSTONED_OPERATION = "file.tombstoned";
+export type FileMutationOperation =
+  | typeof FILE_ATTACHED_OPERATION
+  | typeof FILE_REVISION_ADDED_OPERATION
+  | typeof FILE_TOMBSTONED_OPERATION;
+
+/**
+ * `resource_type` of every file audit event and receipt. Their
+ * `resource_version` is the attachment's latest revision number at commit.
+ */
+export const FILE_RESOURCE_TYPE = "file_object";
+
+/** Audit action and receipt operation of an attach batch of `kind`. */
+export function uploadOperation(kind: UploadReservationKind): FileMutationOperation {
+  return kind === "create" ? FILE_ATTACHED_OPERATION : FILE_REVISION_ADDED_OPERATION;
+}
+
+/** Who writes, under which key, and the canonical payload digest of the request. */
+export interface FileMutationIdentity {
+  /** Fresh UUID per attempt; stored on the audit event, receipt and `last_mutation_id`. */
+  mutationId: string;
+  transport: MutationTransport;
+  idempotencyKey: string;
+  payloadDigest: string;
+}
 
 /**
  * Roles that may replace or tombstone an attachment someone else uploaded.
@@ -18,6 +64,9 @@ export const FILE_MANAGER_ROLES = ["owner", "director", "cto"] as const satisfie
 
 const ACTIVE_MEMBER_SQL =
   "EXISTS (SELECT 1 FROM member WHERE user_id = ? AND status = 'active')";
+/** Binds (actor id, idempotency key). */
+const NO_RECEIPT_SQL =
+  "NOT EXISTS (SELECT 1 FROM mutation_receipt WHERE actor_id = ? AND idempotency_key = ?)";
 const FILE_MANAGER_SQL = `EXISTS (SELECT 1 FROM member WHERE user_id = ? AND status = 'active' AND role IN (${FILE_MANAGER_ROLES.map((role) => `'${role}'`).join(", ")}))`;
 
 /** Live (not tombstoned) attachment `fileIdSql` that user `?` may replace or tombstone. */
@@ -57,6 +106,108 @@ export async function readFileModifyAccess(
   }
   const isManager = (FILE_MANAGER_ROLES as readonly string[]).includes(row.role);
   return row.createdBy === userId || isManager ? "allowed" : "forbidden";
+}
+
+export interface StoredFileReceipt {
+  operation: string;
+  payloadDigest: string;
+  /** The attachment the stored mutation wrote. */
+  resourceId: string;
+  /** DEC-027: only a receipt younger than 24 hours replays. */
+  withinReplayWindow: boolean;
+  resultJson: string;
+}
+
+/** A target attachment as stored, tombstoned or not. */
+export interface FileMutationTarget {
+  createdBy: string;
+  tombstoned: boolean;
+}
+
+export interface FileMutationState {
+  actorActive: boolean;
+  /** Active member with one of `FILE_MANAGER_ROLES`. */
+  actorIsFileManager: boolean;
+  /** The receipt stored for (actor, idempotency key), whatever its operation. */
+  receipt: StoredFileReceipt | null;
+  /** The requested attachment; `null` when absent (or hard-purged) or no `fileId` was given. */
+  target: FileMutationTarget | null;
+}
+
+/**
+ * Reads, in one consistent batch, the actor's membership, any receipt for
+ * its key and, when `fileId` is given, that attachment's creator and
+ * tombstone state, so a replay re-checks the current right to modify it.
+ */
+export async function readFileMutationState(
+  d1: D1Database,
+  userId: string,
+  idempotencyKey: string,
+  fileId?: string,
+): Promise<FileMutationState> {
+  const [memberRows, receiptRows, targetRows] = await d1.batch([
+    d1.prepare("SELECT status, role FROM member WHERE user_id = ?").bind(userId),
+    d1
+      .prepare(
+        `SELECT operation, payload_digest AS payloadDigest, resource_id AS resourceId,
+                result_json AS resultJson,
+                created_at >= strftime(${UTC_ISO_FORMAT_SQL_TEXT}, 'now', ?) AS withinReplayWindow
+         FROM mutation_receipt WHERE actor_id = ? AND idempotency_key = ?`,
+      )
+      .bind(IDEMPOTENCY_REPLAY_WINDOW_MODIFIER, userId, idempotencyKey),
+    ...(fileId === undefined
+      ? []
+      : [
+          d1
+            .prepare(
+              `SELECT created_by_user_id AS createdBy, deleted_at IS NOT NULL AS tombstoned
+               FROM file_object WHERE id = ?`,
+            )
+            .bind(fileId),
+        ]),
+  ]);
+  const [member] = (memberRows?.results ?? []) as { status: string; role: string }[];
+  const [receipt] = (receiptRows?.results ?? []) as {
+    operation: string;
+    payloadDigest: string;
+    resourceId: string;
+    resultJson: string;
+    withinReplayWindow: number;
+  }[];
+  const [target] = (targetRows?.results ?? []) as { createdBy: string; tombstoned: number }[];
+  const actorActive = member?.status === "active";
+  return {
+    actorActive,
+    actorIsFileManager:
+      actorActive && (FILE_MANAGER_ROLES as readonly string[]).includes(member?.role ?? ""),
+    receipt:
+      receipt === undefined
+        ? null
+        : {
+            operation: receipt.operation,
+            payloadDigest: receipt.payloadDigest,
+            resourceId: receipt.resourceId,
+            withinReplayWindow: receipt.withinReplayWindow === 1,
+            resultJson: receipt.resultJson,
+          },
+    target:
+      target === undefined ? null : { createdBy: target.createdBy, tombstoned: target.tombstoned === 1 },
+  };
+}
+
+/** Runs `statements` as one batch; a lost (actor, key) receipt race reads as `null` (rolled back). */
+async function batchUnlessKeyTaken(
+  d1: D1Database,
+  statements: D1PreparedStatement[],
+): Promise<D1Result[] | null> {
+  try {
+    return await d1.batch(statements);
+  } catch (error) {
+    if (classifyGuardedBatchError(error, { sentinelReceipt: false })?.reason === "idempotency_key_taken") {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export interface UploadReservationInput {
@@ -126,6 +277,7 @@ export interface AttachRevisionInput {
   contentType: FileContentType;
   byteSize: number;
   sha256: string;
+  identity: FileMutationIdentity;
 }
 
 export type AttachRevisionOutcome =
@@ -136,19 +288,26 @@ export type AttachRevisionOutcome =
  * Attaches a validated upload in one D1 batch (one SQLite transaction):
  *
  * 1. `uploading → attached` on this request's reservation, guarded by the
- *    actor's active membership and, for `replace`, the right to modify a live
- *    attachment.
+ *    actor's active membership, no receipt for (actor, idempotency key) and,
+ *    for `replace`, the right to modify a live attachment.
  * 2. `create` only: insert the `file_object` reference.
  * 3. Insert the immutable `file_revision` with the next revision number.
+ * 4. Stamp `file_object.last_mutation_id` with this mutation id.
+ * 5. Insert the `file.attached` / `file.revision_added` audit event and the
+ *    receipt, both selected from the revision row step 3 inserted.
  *
- * Steps 2 and 3 are `INSERT … SELECT … WHERE status = 'attached'` on this
- * reservation, which only this request can move out of `uploading`, so a
- * zero-row step 1 writes nothing anywhere.
+ * Steps 2–5 select from this reservation once it is `attached` (or from the
+ * revision row keyed by it), which only this request can do, so a zero-row
+ * step 1 writes nothing anywhere. A receipt committed concurrently for the
+ * same key either stops step 1 or aborts the batch on the unique index;
+ * both return `{ attached: false }` with nothing written.
  */
 export async function attachUploadedRevision(
   d1: D1Database,
   input: AttachRevisionInput,
 ): Promise<AttachRevisionOutcome> {
+  const { identity } = input;
+  const operation = uploadOperation(input.kind);
   const replaceGuard =
     input.kind === "replace" ? `AND ${canModifyFileSql("upload_reservation.file_object_id")}` : "";
   const replaceParams = input.kind === "replace" ? [input.userId, input.userId] : [];
@@ -158,9 +317,17 @@ export async function attachUploadedRevision(
       `UPDATE upload_reservation
        SET status = 'attached', updated_at = ${UTC_ISO_NOW_SQL_TEXT}
        WHERE id = ? AND kind = ? AND status = 'uploading' AND reserved_by_user_id = ?
-         AND ${ACTIVE_MEMBER_SQL} ${replaceGuard}`,
+         AND ${ACTIVE_MEMBER_SQL} AND ${NO_RECEIPT_SQL} ${replaceGuard}`,
     )
-    .bind(input.reservationId, input.kind, input.userId, input.userId, ...replaceParams);
+    .bind(
+      input.reservationId,
+      input.kind,
+      input.userId,
+      input.userId,
+      input.userId,
+      identity.idempotencyKey,
+      ...replaceParams,
+    );
 
   const createFileObject = d1
     .prepare(
@@ -184,23 +351,84 @@ export async function attachUploadedRevision(
     )
     .bind(input.contentType, input.byteSize, input.sha256, input.reservationId);
 
+  const stampFileObject = d1
+    .prepare(
+      `UPDATE file_object SET last_mutation_id = ?
+       WHERE id = (SELECT file_object_id FROM file_revision WHERE id = ?)`,
+    )
+    .bind(identity.mutationId, input.reservationId);
+
+  // Keys in canonical (sorted) order, as `canonicalJson` would write them.
+  const insertAudit = d1
+    .prepare(
+      `INSERT INTO audit_event
+         (id, actor_id, transport, action, resource_type, resource_id, resource_version, mutation_id, payload_json)
+       SELECT ?, ?, ?, ?, '${FILE_RESOURCE_TYPE}', r.file_object_id, r.revision_number, ?,
+              json_object('byteSize', r.byte_size, 'contentType', r.content_type,
+                          'revisionId', r.id, 'revisionNumber', r.revision_number, 'sha256', r.sha256)
+       FROM file_revision r WHERE r.id = ?`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      input.userId,
+      identity.transport,
+      operation,
+      identity.mutationId,
+      input.reservationId,
+    );
+
+  const insertReceipt = d1
+    .prepare(
+      `INSERT INTO mutation_receipt
+         (id, actor_id, idempotency_key, operation, payload_digest, mutation_id,
+          resource_type, resource_id, resource_version, result_json)
+       SELECT ?, ?, ?, ?, ?, ?, '${FILE_RESOURCE_TYPE}', r.file_object_id, r.revision_number,
+              json_object('mutationId', ?, 'fileId', r.file_object_id,
+                          'revision', json_object('id', r.id, 'revisionNumber', r.revision_number,
+                                                  'filename', r.original_filename, 'contentType', r.content_type,
+                                                  'byteSize', r.byte_size, 'sha256', r.sha256))
+       FROM file_revision r WHERE r.id = ?`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      input.userId,
+      identity.idempotencyKey,
+      operation,
+      identity.payloadDigest,
+      identity.mutationId,
+      identity.mutationId,
+      input.reservationId,
+    );
+
   const readBack = d1
     .prepare("SELECT revision_number AS revisionNumber FROM file_revision WHERE id = ?")
     .bind(input.reservationId);
 
-  const statements =
-    input.kind === "create"
-      ? [transition, createFileObject, insertRevision, readBack]
-      : [transition, insertRevision, readBack];
-  const results = await d1.batch(statements);
+  const statements = [
+    transition,
+    ...(input.kind === "create" ? [createFileObject] : []),
+    insertRevision,
+    stampFileObject,
+    insertAudit,
+    insertReceipt,
+    readBack,
+  ];
+  const results = await batchUnlessKeyTaken(d1, statements);
+  if (results === null) {
+    return { attached: false };
+  }
 
+  const writes = results.slice(1, -1).map((result) => result.meta.changes);
   if (results[0]?.meta.changes !== 1) {
+    if (writes.some((changes) => changes !== 0)) {
+      throw new Error("attach batch wrote rows without moving the reservation");
+    }
     return { attached: false };
   }
   const readBackRows = (results.at(-1)?.results ?? []) as { revisionNumber: number }[];
   const revisionNumber = readBackRows[0]?.revisionNumber;
-  if (revisionNumber === undefined) {
-    throw new Error("attach batch moved the reservation without inserting its revision");
+  if (revisionNumber === undefined || writes.some((changes) => changes !== 1)) {
+    throw new Error("attach batch moved the reservation without its revision, audit event and receipt");
   }
   return { attached: true, revisionNumber };
 }
@@ -242,22 +470,89 @@ export async function findDownloadableRevision(
 
 /**
  * Tombstones a live attachment: the reference stops resolving while every
- * revision row and R2 object stays for the owner-only purge (DEC-027).
- * Returns `false` when nothing changed (absent, already tombstoned, or the
- * actor may not modify it).
+ * revision row and R2 object stays for the owner-only purge (DEC-027). The
+ * same batch writes the `file.tombstoned` audit event and the receipt, both
+ * selected from the row stamped with this mutation id. Returns `false` when
+ * nothing changed (absent, already tombstoned, the actor may not modify it,
+ * or a receipt for its key exists).
  */
 export async function tombstoneFile(
   d1: D1Database,
   fileObjectId: string,
   userId: string,
+  identity: FileMutationIdentity,
 ): Promise<boolean> {
-  const result = await d1
+  const tombstone = d1
     .prepare(
       `UPDATE file_object
-       SET deleted_at = ${UTC_ISO_NOW_SQL_TEXT}, deleted_by_user_id = ?
-       WHERE id = ? AND ${ACTIVE_MEMBER_SQL} AND ${canModifyFileSql("file_object.id")}`,
+       SET deleted_at = ${UTC_ISO_NOW_SQL_TEXT}, deleted_by_user_id = ?, last_mutation_id = ?
+       WHERE id = ? AND ${ACTIVE_MEMBER_SQL} AND ${NO_RECEIPT_SQL}
+         AND ${canModifyFileSql("file_object.id")}`,
     )
-    .bind(userId, fileObjectId, userId, userId, userId)
-    .run();
-  return result.meta.changes === 1;
+    .bind(
+      userId,
+      identity.mutationId,
+      fileObjectId,
+      userId,
+      userId,
+      identity.idempotencyKey,
+      userId,
+      userId,
+    );
+
+  // Every attachment has a revision; a NULL here aborts the whole batch.
+  const latestRevisionSql =
+    "(SELECT MAX(revision_number) FROM file_revision WHERE file_object_id = f.id)";
+  const stampedFileSql = "FROM file_object f WHERE f.id = ? AND f.last_mutation_id = ?";
+
+  const insertAudit = d1
+    .prepare(
+      `INSERT INTO audit_event
+         (id, actor_id, transport, action, resource_type, resource_id, resource_version, mutation_id, payload_json)
+       SELECT ?, ?, ?, ?, '${FILE_RESOURCE_TYPE}', f.id, ${latestRevisionSql}, f.last_mutation_id, '{}'
+       ${stampedFileSql}`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      userId,
+      identity.transport,
+      FILE_TOMBSTONED_OPERATION,
+      fileObjectId,
+      identity.mutationId,
+    );
+
+  const insertReceipt = d1
+    .prepare(
+      `INSERT INTO mutation_receipt
+         (id, actor_id, idempotency_key, operation, payload_digest, mutation_id,
+          resource_type, resource_id, resource_version, result_json)
+       SELECT ?, ?, ?, ?, ?, f.last_mutation_id, '${FILE_RESOURCE_TYPE}', f.id, ${latestRevisionSql},
+              json_object('mutationId', f.last_mutation_id, 'fileId', f.id)
+       ${stampedFileSql}`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      userId,
+      identity.idempotencyKey,
+      FILE_TOMBSTONED_OPERATION,
+      identity.payloadDigest,
+      fileObjectId,
+      identity.mutationId,
+    );
+
+  const results = await batchUnlessKeyTaken(d1, [tombstone, insertAudit, insertReceipt]);
+  if (results === null) {
+    return false;
+  }
+  const [tombstoned, ...writes] = results.map((result) => result.meta.changes);
+  if (tombstoned !== 1) {
+    if (writes.some((changes) => changes !== 0)) {
+      throw new Error("tombstone batch wrote rows without tombstoning the attachment");
+    }
+    return false;
+  }
+  if (writes.some((changes) => changes !== 1)) {
+    throw new Error("tombstone batch committed without its audit event and receipt");
+  }
+  return true;
 }
