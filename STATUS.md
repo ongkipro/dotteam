@@ -3,19 +3,19 @@
 Updated: 2026-12-20
 Status: Active
 State: READY
-Review-Risk: R3
+Review-Risk: R4
 Independent-Review: PASS
-Primary-Worker: pi-worker-966c5d4f
-Independent-Reviewer: pi-reviewer-d0d91f99
+Primary-Worker: pi-worker-471ed673
+Independent-Reviewer: pi-reviewer-4f76501e
 Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 Wave 2.0: `TASK-054` (migration `0005`) finished `PASS` and is committed
-locally. Next action: integrate `TASK-056` (R4), then `TASK-055`; then the Wave 2.0
-end gate and Wave 2.1 (`TASK-057` ‖ `TASK-058` ‖ `TASK-059`). Until the
-Antigravity Gemini quota resets, R3 reviews use the `DEC-031` (4) tertiary
-reviewer and say so in `review-boundary`.
+Batch 02 Wave 2.0: `TASK-054` and `TASK-056` finished `PASS` and are committed
+locally. Next action: integrate `TASK-055` (routes, project tabs, polish), then
+the Wave 2.0 end gate and Wave 2.1 (`TASK-057` ‖ `TASK-058` ‖ `TASK-059`). Until
+the Antigravity Gemini quota resets, R3/R4 reviews use the `DEC-031` (4)
+tertiary reviewer and say so in `review-boundary`.
 
 ## Next
 
@@ -76,9 +76,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-043 reopen (`RUN-20261220T141922Z-1a38c0f6`, R3; review
-  `antigravity/gemini-4-neon` `high`): `routing-tests`, `pwa-e2e`, `pwa-ui-gate`,
-  `codemap-check`, `project-check`; probes 2/2 caught.
 - 2026-12-20 TASK-048 (`RUN-20261220T143023Z-4b515702`, R2): Batch 01 gate on
   `7ae0c59`: `e2e-all` 107/107, `ui-gate-all` 192/192, `project-check`,
   `codemap-check`, `md-links`, `ci-local`, `ledger-verify`; visual verdict 3
@@ -86,3 +83,6 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 - 2026-12-20 TASK-054 (`RUN-20261220T163626Z-ff33a2ca`, R3; first run closed `FAIL` on a premature commit): migration `0005`
   with the 13 daily-execution tables; execution-schema 87/87; R3 review
   `cc/claude-fable-5-2` `high` `APPROVE` (5 Low, 6 Info carried).
+- 2026-12-20 TASK-056 (`RUN-20261220T163936Z-60b2dbd5`, R4): shared
+  `requireSecret`, helper typecheck, TASK-034 guard nits; FK lines 1 → 1 (none
+  to remove); R4 review `cc/claude-fable-5-2` `high` `APPROVE`, both Lows fixed.

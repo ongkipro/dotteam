@@ -20,16 +20,36 @@ interface ColumnCheckScan {
   gaps: ColumnCheckGap[];
 }
 
+/**
+ * Case-insensitive pattern for an SQL keyword or identifier. The `strftime`
+ * format literal stays case-sensitive (`%M` minutes vs `%m` month, `%S`
+ * seconds vs `%s` epoch), so the regex itself carries no `i` flag (TASK-056).
+ */
+function anyCase(word: string): string {
+  return [...word]
+    .map((char) => {
+      const lower = char.toLowerCase();
+      const upper = char.toUpperCase();
+      return lower === upper ? char : `[${lower}${upper}]`;
+    })
+    .join("");
+}
+
 /** SQLite identifier as written by Drizzle (`"x"`), by hand (`x`) or quoted (`` `x` ``, `[x]`). */
 function identifierPattern(column: string): string {
-  return `(?:"${column}"|\`${column}\`|\\[${column}\\]|\\b${column}\\b)`;
+  const name = anyCase(column);
+  return `(?:"${name}"|\`${name}\`|\\[${name}\\]|\\b${name}\\b)`;
 }
 
 function requiredCheck(column: string, kind: ColumnCheckKind): RegExp {
   const id = identifierPattern(column);
+  const check = anyCase("CHECK");
+  const is = anyCase("IS");
+  const strftime = anyCase("strftime");
+  const date = anyCase("date");
   return kind === "utc-second"
-    ? new RegExp(`CHECK\\s*\\(\\s*${id}\\s+IS\\s+strftime\\s*\\(\\s*'%Y-%m-%dT%H:%M:%SZ'\\s*,\\s*${id}\\s*\\)\\s*\\)`, "i")
-    : new RegExp(`CHECK\\s*\\(\\s*date\\s*\\(\\s*${id}\\s*\\)\\s+IS\\s+${id}\\s*\\)`, "i");
+    ? new RegExp(`${check}\\s*\\(\\s*${id}\\s+${is}\\s+${strftime}\\s*\\(\\s*'%Y-%m-%dT%H:%M:%SZ'\\s*,\\s*${id}\\s*\\)\\s*\\)`)
+    : new RegExp(`${check}\\s*\\(\\s*${date}\\s*\\(\\s*${id}\\s*\\)\\s+${is}\\s+${id}\\s*\\)`);
 }
 
 function checkKindOf(column: string): ColumnCheckKind | null {
@@ -107,6 +127,8 @@ describe("migrated *_at and *_date column CHECKs (TASK-034)", () => {
         created_at text NOT NULL,
         legacy_at text CHECK(legacy_at IS strftime('%Y-%m-%d %H:%M:%S', legacy_at)),
         kept_at text,
+        lower_at text check(lower_at is STRFTIME('%Y-%m-%dT%H:%M:%SZ', lower_at)),
+        swapped_at text CHECK(swapped_at IS strftime('%Y-%M-%dT%H:%m:%sZ', swapped_at)),
         due_date text,
         start_date text,
         CONSTRAINT "probe_kept_at_check" CHECK("kept_at" IS strftime('%Y-%m-%dT%H:%M:%SZ', "kept_at")),
@@ -119,12 +141,17 @@ describe("migrated *_at and *_date column CHECKs (TASK-034)", () => {
         "created_at",
         "legacy_at",
         "kept_at",
+        "lower_at",
+        "swapped_at",
         "due_date",
         "start_date",
       ]);
+      // `lower_at` passes (keywords are case-insensitive); `swapped_at` fails
+      // because its format swaps `%M`/`%m` and `%S`/`%s` (TASK-056).
       expect(scan.gaps).toEqual([
         { table: PROBE_TABLE, column: "created_at", missing: "utc-second" },
         { table: PROBE_TABLE, column: "legacy_at", missing: "utc-second" },
+        { table: PROBE_TABLE, column: "swapped_at", missing: "utc-second" },
         { table: PROBE_TABLE, column: "due_date", missing: "calendar-date" },
       ]);
     } finally {

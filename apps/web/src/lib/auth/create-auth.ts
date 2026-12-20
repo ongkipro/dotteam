@@ -17,6 +17,7 @@ import {
   createD1RateLimitStorage,
   createRateLimitKeyNormalizer,
 } from "./rate-limit-storage";
+import { requireSecret } from "./require-secret";
 
 export const AUTH_BASE_PATH = "/api/auth" as const;
 
@@ -40,10 +41,6 @@ export const DISABLED_AUTH_PATHS: readonly string[] = ["/request-password-reset"
 export const DISABLED_AUTH_ROUTE_PATTERNS: ReadonlySet<string> = new Set([
   "/reset-password/:token",
 ]);
-const BETTER_AUTH_SECRET_MIN_LENGTH = 32;
-/** The `BETTER_AUTH_SECRET` value shipped in `apps/web/.dev.vars.example`. */
-const BETTER_AUTH_SECRET_EXAMPLE_PLACEHOLDER =
-  "replace-with-local-random-secret-of-32-plus-characters";
 
 /**
  * Better Auth endpoint paths a suspended, removed or membership-less user may
@@ -83,19 +80,6 @@ export function authOrigin(env: Pick<AuthEnv, "BETTER_AUTH_URL">): string {
     throw new Error("BETTER_AUTH_URL must be an absolute http(s) origin");
   }
   return url.origin;
-}
-
-function requireSecret(secret: string | undefined): string {
-  const trimmed = secret?.trim() ?? "";
-  if (trimmed.length < BETTER_AUTH_SECRET_MIN_LENGTH) {
-    throw new Error(
-      `BETTER_AUTH_SECRET must be at least ${BETTER_AUTH_SECRET_MIN_LENGTH} characters`,
-    );
-  }
-  if (trimmed === BETTER_AUTH_SECRET_EXAMPLE_PLACEHOLDER) {
-    throw new Error("BETTER_AUTH_SECRET still holds the .dev.vars.example placeholder");
-  }
-  return trimmed;
 }
 
 /**

@@ -6,10 +6,10 @@
   },
   "include": [
     "./**/*.ts",
-    "../helpers/db-*.ts",
-    "../helpers/auth-*.ts",
-    "../helpers/invite-*.ts",
-    "../helpers/files-*.ts",
+    "../helpers/**/*.ts",
     "../../worker-configuration.d.ts"
-  ]
+  ],
+  // Node-side helper for the unit seed CLI tests (node:child_process); it is
+  // type-checked by tsconfig.node.json through tests/unit imports.
+  "exclude": ["../helpers/seed-cli.ts"]
 }

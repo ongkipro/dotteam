@@ -117,3 +117,26 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   reminders; `task_activity` has no sub-second order (`TASK-065`);
   `task.title_normalized` index decision in `TASK-060`; duplicated
   `inList`/`calendarDateCheck` helpers.
+
+## 2026-12-20 — TASK-056 test and secret hygiene carries (Batch 02 Wave 2.0)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-056`); integrated by `p1`
+  through `RUN-20261220T163936Z-60b2dbd5` (R4).
+- `requireSecret` moved unchanged into `src/lib/auth/require-secret.ts`; both
+  `create-auth.ts` and `src/lib/api/cursor.ts` use it (cursor still `503`); a
+  parity test pins equal accept/refuse answers. `tests/integration/tsconfig.json`
+  includes `../helpers/**/*.ts` (Node-only `seed-cli.ts` stays under
+  `tsconfig.node.json`). TASK-034 guard nits fixed, each with one failing snippet.
+- FK log noise: nothing to remove. Full integration 1 line before (TASK-054 tree,
+  code identical to `0cfb0f4`, 995 tests) and 1 after (1000 tests), only the
+  deliberate `0004` rollback test. The ~33 Batch 01 "noise" lines are
+  upload-abort `uncaught exception` lines, out of scope.
+- `OBSERVABILITY.md` gets its first runbook entry, `api-request-id`.
+- Review `cc/claude-fable-5-2` `high` (`DEC-031` (4) tertiary, no shell; `p1`
+  ran its B1–B5 probes, all caught) `APPROVE`. Its two Lows were fixed after the
+  verdict with its own smallest fix and the checks re-recorded: parity-test
+  titles printed the (synthetic) secret value; the runbook named the cursor line
+  instead of `auth gate failed closed` / `unhandled worker error` as the
+  bad-secret symptom. Info carried: `guard-bindings` ignores the legacy `site`
+  section and depends on key order; `satisfies`/`<T>`/`.apply`/`.bind` lack own
+  snippets; `files.ts` "size differs" log line not listed in the runbook.

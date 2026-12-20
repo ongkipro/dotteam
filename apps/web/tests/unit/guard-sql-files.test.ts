@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 
 // TASK-034 `delivery.static-guards`: migration SQL formats timestamps with
 // strftime('%Y-%m-%dT%H:%M:%SZ', ...) only (DEC-029 (5)); SQLite keywords and
-// function names are case-insensitive, so the scan is too.
+// function names are case-insensitive, so the scan is too. The whole file is
+// scanned, so a call split across lines (`datetime` / `(`) is found and
+// reported at the line where it starts (TASK-056).
 const MIGRATIONS_DIR = new URL("../../drizzle/", import.meta.url);
-const FORBIDDEN_TIMESTAMP_SQL = /\bdatetime\s*\(|\bcurrent_timestamp\b/i;
+const FORBIDDEN_TIMESTAMP_SQL = /\bdatetime\s*\(|\bcurrent_timestamp\b/gi;
 
 interface TimestampSqlFinding {
   file: string;
@@ -14,9 +16,11 @@ interface TimestampSqlFinding {
 }
 
 function findForbiddenTimestampSql(file: string, sql: string): TimestampSqlFinding[] {
-  return sql.split("\n").flatMap((text, index) =>
-    FORBIDDEN_TIMESTAMP_SQL.test(text) ? [{ file, line: index + 1, text: text.trim() }] : [],
-  );
+  const lines = sql.split("\n");
+  return [...sql.matchAll(FORBIDDEN_TIMESTAMP_SQL)].map((match) => {
+    const line = sql.slice(0, match.index).split("\n").length;
+    return { file, line, text: (lines[line - 1] ?? "").trim() };
+  });
 }
 
 function listMigrationFiles(): string[] {
@@ -48,6 +52,18 @@ describe("apps/web/drizzle/*.sql timestamp scan (TASK-034)", () => {
     ].join("\n");
     expect(findForbiddenTimestampSql("probe.sql", sql).map((finding) => finding.line)).toEqual([
       2, 3, 4, 5,
+    ]);
+  });
+
+  it("reports a datetime call split across lines once, at its first line", () => {
+    const sql = [
+      "CREATE TABLE `probe` (",
+      "\t`updated_at` text DEFAULT (datetime",
+      "\t\t('now')) NOT NULL",
+      ");",
+    ].join("\n");
+    expect(findForbiddenTimestampSql("probe.sql", sql)).toEqual([
+      { file: "probe.sql", line: 2, text: "`updated_at` text DEFAULT (datetime" },
     ]);
   });
 

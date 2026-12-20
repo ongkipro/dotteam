@@ -117,6 +117,43 @@ const FAILING: FailingSnippet[] = [
     rule: "no-restricted-imports",
     tag: "[guard:ai-icon]",
   },
+  // TASK-056: the dynamic loaders resolve any icon from a name string.
+  {
+    name: "lucide-react/dynamic DynamicIcon",
+    filePath: APP_FILE,
+    code: 'import { DynamicIcon } from "lucide-react/dynamic";\nexport const icon = DynamicIcon;\n',
+    rule: "no-restricted-imports",
+    tag: "[guard:ai-icon]",
+  },
+  // TASK-056: dynamic import() of a banned module.
+  {
+    name: "dynamic import() of lucide-react",
+    filePath: APP_FILE,
+    code: 'export const icons = () => import("lucide-react");\n',
+    rule: "no-restricted-syntax",
+    tag: "[guard:ai-icon]",
+  },
+  {
+    name: "dynamic import() of a template-literal sparkles deep path",
+    filePath: APP_FILE,
+    code: "export const icon = () => import(`lucide-react/icons/sparkles`);\n",
+    rule: "no-restricted-syntax",
+    tag: "[guard:ai-icon]",
+  },
+  {
+    name: "dynamic import() of @base-ui/react",
+    filePath: APP_FILE,
+    code: 'export const ui = () => import("@base-ui/react/dialog");\n',
+    rule: "no-restricted-syntax",
+    tag: "[guard:base-ui]",
+  },
+  {
+    name: "dynamic import() of pg",
+    filePath: WORKER_FILE,
+    code: 'export const driver = () => import("pg");\n',
+    rule: "no-restricted-syntax",
+    tag: "[guard:external-db]",
+  },
   // DEC-029 (5): ISO-8601 strftime timestamps only.
   {
     name: "string literal with datetime(",
@@ -150,6 +187,21 @@ const FAILING: FailingSnippet[] = [
     name: "template literal with current_timestamp",
     filePath: WORKER_FILE,
     code: "const table = \"team\";\nexport const touch = `UPDATE ${table} SET updated_at = current_timestamp`;\n",
+    rule: "no-restricted-syntax",
+    tag: "[guard:sql-timestamp]",
+  },
+  // TASK-056: cooked template text, so an escaped line break or `\u0028` is read as SQL.
+  {
+    name: "template literal with datetime and an escaped line break before (",
+    filePath: LIB_FILE,
+    code: "export const touch = `UPDATE team SET updated_at = datetime\\n  ('now')`;\n",
+    rule: "no-restricted-syntax",
+    tag: "[guard:sql-timestamp]",
+  },
+  {
+    name: "template literal with datetime and an escaped \\u0028",
+    filePath: LIB_FILE,
+    code: "export const touch = `UPDATE team SET updated_at = datetime\\u0028'now')`;\n",
     rule: "no-restricted-syntax",
     tag: "[guard:sql-timestamp]",
   },
@@ -196,6 +248,42 @@ const FAILING: FailingSnippet[] = [
     rule: "no-restricted-syntax",
     tag: "[guard:auth-api]",
   },
+  // TASK-056: TS assertions, parenthesized optional chain, template keys and `.call`.
+  {
+    name: "(auth.api as …).signInEmail call",
+    filePath: WORKER_FILE,
+    code: `${AUTH_DECLARATION}export const signIn = () => (auth.api as typeof auth.api).signInEmail({});\n`,
+    rule: "no-restricted-syntax",
+    tag: "[guard:auth-api]",
+  },
+  {
+    name: "auth.api!.signInEmail call",
+    filePath: WORKER_FILE,
+    code: `${AUTH_DECLARATION}export const signIn = () => auth.api!.signInEmail({});\n`,
+    rule: "no-restricted-syntax",
+    tag: "[guard:auth-api]",
+  },
+  {
+    name: "(auth?.api)?.signInEmail call",
+    filePath: WORKER_FILE,
+    code: `${AUTH_DECLARATION}export const signIn = () => (auth?.api)?.signInEmail({});\n`,
+    rule: "no-restricted-syntax",
+    tag: "[guard:auth-api]",
+  },
+  {
+    name: "template key auth[`api`].signInEmail call",
+    filePath: WORKER_FILE,
+    code: `${AUTH_DECLARATION}export const signIn = () => auth[\`api\`].signInEmail({});\n`,
+    rule: "no-restricted-syntax",
+    tag: "[guard:auth-api]",
+  },
+  {
+    name: "auth.api.signInEmail.call(auth.api, …)",
+    filePath: WORKER_FILE,
+    code: `${AUTH_DECLARATION}export const signIn = () => auth.api.signInEmail.call(auth.api, {});\n`,
+    rule: "no-restricted-syntax",
+    tag: "[guard:auth-api]",
+  },
   {
     name: "auth.api.getSession outside worker/auth.ts",
     filePath: WORKER_FILE,
@@ -207,6 +295,14 @@ const FAILING: FailingSnippet[] = [
     name: "auth.api.signInEmail inside worker/auth.ts",
     filePath: SESSION_READER_FILE,
     code: `${AUTH_DECLARATION}export const signIn = () => auth.api.signInEmail({});\n`,
+    rule: "no-restricted-syntax",
+    tag: "[guard:auth-api]",
+  },
+  // TASK-056: the getSession exception covers only the non-computed `auth.api`.
+  {
+    name: "computed auth[\"api\"].getSession inside worker/auth.ts",
+    filePath: SESSION_READER_FILE,
+    code: `${AUTH_DECLARATION}export const read = () => auth["api"].getSession({});\n`,
     rule: "no-restricted-syntax",
     tag: "[guard:auth-api]",
   },
@@ -260,6 +356,11 @@ const PASSING: PassingSnippet[] = [
     name: "functional lucide-react deep icon path",
     filePath: APP_FILE,
     code: 'import Wallet from "lucide-react/icons/wallet";\nexport const icon = Wallet;\n',
+  },
+  {
+    name: "dynamic import() of a functional deep icon path and a local module",
+    filePath: APP_FILE,
+    code: 'export const icon = () => import("lucide-react/icons/wallet");\nexport const local = () => import("./pg");\n',
   },
   {
     name: "strftime ISO-8601 timestamp SQL",

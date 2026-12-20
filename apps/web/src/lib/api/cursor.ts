@@ -1,4 +1,5 @@
 import { PAGE_CURSOR_MAX_LENGTH } from "@dotteam/shared/contracts/common";
+import { requireSecret } from "../auth/require-secret";
 import { sha256PayloadDigest } from "../payload-digest";
 
 // Signed list cursors (`api.pagination`, docs/spec/07 §Lists/search, AC-INT-12).
@@ -11,12 +12,6 @@ import { sha256PayloadDigest } from "../payload-digest";
 
 const CURSOR_KEY_INFO = "dotteam-cursor-v1";
 const CURSOR_PAYLOAD_VERSION = 1;
-
-// Same rules as `requireSecret` in src/lib/auth/create-auth.ts.
-const CURSOR_SECRET_MIN_LENGTH = 32;
-/** The `BETTER_AUTH_SECRET` value shipped in `apps/web/.dev.vars.example`. */
-const CURSOR_SECRET_EXAMPLE_PLACEHOLDER =
-  "replace-with-local-random-secret-of-32-plus-characters";
 
 /** `BETTER_AUTH_SECRET` is missing, too short or the example placeholder. */
 export class CursorSecretError extends Error {
@@ -58,11 +53,10 @@ const encoder = new TextEncoder();
 
 /** Derives the cursor HMAC key; throws `CursorSecretError` for an unusable secret. */
 export async function deriveCursorKey(secret: string | undefined): Promise<CryptoKey> {
-  const trimmed = secret?.trim() ?? "";
-  if (
-    trimmed.length < CURSOR_SECRET_MIN_LENGTH ||
-    trimmed === CURSOR_SECRET_EXAMPLE_PLACEHOLDER
-  ) {
+  let trimmed: string;
+  try {
+    trimmed = requireSecret(secret);
+  } catch {
     throw new CursorSecretError();
   }
   const keyMaterial = await crypto.subtle.importKey(

@@ -15,6 +15,7 @@ import {
   type CursorScope,
 } from "../../src/lib/api/cursor";
 import { readPageRequest } from "../../src/lib/api/page-request";
+import { requireSecret } from "../../src/lib/auth/require-secret";
 import { apiError, assignRequestId } from "../../worker/api-error";
 import type { AuthenticatedPrincipal, WorkerEnv } from "../../worker/auth";
 import { expectApiError } from "../helpers/api-envelope";
@@ -137,6 +138,25 @@ describe("cursor signing in workerd", () => {
     ["the .dev.vars.example placeholder", "replace-with-local-random-secret-of-32-plus-characters"],
   ] as const)("refuses a %s secret", async (_label, secret) => {
     await expect(deriveCursorKey(secret)).rejects.toBeInstanceOf(CursorSecretError);
+  });
+
+  // TASK-056: cursors and Better Auth share `requireSecret`, so a secret is
+  // usable for one exactly when it is usable for the other.
+  it.each([
+    // Tuple order is label, usable, secret so the title never prints the secret.
+    ["missing", false, undefined],
+    ["31-character", false, "x".repeat(31)],
+    [".dev.vars.example placeholder", false, "replace-with-local-random-secret-of-32-plus-characters"],
+    ["32 characters after trimming", true, ` ${"x".repeat(32)}\n`],
+    ["test", true, env.BETTER_AUTH_SECRET],
+  ] as const)("treats the %s secret like requireSecret (usable: %s)", async (_label, usable, secret) => {
+    if (usable) {
+      expect(requireSecret(secret)).toBe(secret?.trim());
+      await expect(deriveCursorKey(secret)).resolves.toBeDefined();
+    } else {
+      expect(() => requireSecret(secret)).toThrow(/^BETTER_AUTH_SECRET /);
+      await expect(deriveCursorKey(secret)).rejects.toBeInstanceOf(CursorSecretError);
+    }
   });
 });
 
