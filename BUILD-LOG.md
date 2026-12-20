@@ -565,3 +565,24 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   offboarding dialogs shows a generic error instead of not-owner; submit stays
   enabled when the reload after 409 finds nothing; edit-teams key reuse on
   add→remove→add returns a safe 409.
+
+## 2026-12-20 — Wave 1.7 end gate; TASK-048 first attempt rejected by the visual verdict
+
+- Wave 1.7 gate on `301c486`: `project-check --full` VERIFIED, ledger VERIFIED,
+  `codemap` 364/364, md-links 0 broken, `ai-policy-lint` and `contrast-check`
+  exit 0, unwrapped `ci-local` PASS.
+- `TASK-048` (`RUN-20261220T113329Z-4b2c4526`): pre-pass on `301c486` gave
+  `e2e-all` 104/104 and `ui-gate-all` 192/192; 52 PNGs rendered from the
+  snapshots went to an independent `pi -p --model antigravity/gemini-4-neon:high`
+  visual verdict, which REJECTED three screens: disabled buttons faded by
+  `disabled:opacity-50` instead of `docs/spec/03` "text-muted on muted"
+  (workspace overview refreshing, project overview assign conflict) and a select
+  trigger clipping a long new-owner label mid-glyph without an ellipsis
+  (member-admin transfer required). Per the contract escalation the gate was
+  not weakened: the run closed `FAIL` with no check recorded, the draft evidence
+  was set aside, and `TASK-053` (pre-accepted under `DEC-031` (5)) reopens the
+  `TASK-049` primitives, adding the spec-mandated `control-boundary` border on
+  secondary buttons. `TASK-048` re-runs on the new final commit.
+- Carried Low suggestions from the verdict: hide directory toolbar on
+  permission-denied, one `en` date format across screens, one owner role label,
+  a "Back to sign in" exit on the invalid recovery link.

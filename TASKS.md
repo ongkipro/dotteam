@@ -279,6 +279,26 @@ contracts (Waves 1.4–1.8) below moved verbatim from
 - **Non-Scope:** Updates, check-ins, My Work (Batch 02), health and portfolio charts (Batch 03), finance (Batch 07)
 - **Escalation Conditions:** A persona needs a metric without a source record; omit it and resolve through Lane 2.
 
+### TASK-053: Batch 01 visual-gate fixes (disabled controls, secondary border, select truncation)
+- **Requirement:** AC-17 (constraints: DEC-009, DEC-029, `docs/spec/03`)
+- **Risk Level:** R2
+- **Job:** implementation
+- **Capability:** `shadcn-ui`, `ui-validation`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/components/ui/button.tsx`, `apps/web/src/components/ui/select.tsx`, `apps/web/src/app/features/**` (only to remove local overrides the primitive fix makes redundant), `apps/web/tests/e2e/ui-primitives-*`, `docs/evidence/task-053/**`, `CODEMAP.md`
+- **Canonical Contract Owners:** `ui.primitives`
+- **Accepted Invariants:** Reopens the `TASK-049` primitives after the `TASK-048` cross-family visual verdict rejected three Batch 01 screens. Disabled primary and secondary buttons and disabled select triggers follow `docs/spec/03` §component states: `text-muted` on `muted` with no global opacity reduction (no `disabled:opacity-*`), still `pointer-events-none`/`cursor-not-allowed`, and at least the 4.5:1 text pair from the A1a matrix. Secondary (outline) buttons use the `control-boundary` border token, not the hairline. A select trigger whose selected label is longer than the trigger shows one line ending in an ellipsis before the chevron, never a mid-glyph clip; the full label stays the accessible name. Geometry (`DEC-029` heights and widths) and every other variant stay unchanged.
+- **Depends On:** TASK-049, TASK-047
+- **Regression Checks:** `ui-primitives-e2e`, `e2e-all`, `ui-gate-all`, `project-check`
+- **Visual Contract:** Disabled buttons read as quiet `#596A82` text on `#F1F5F9` (no faded indigo, no washed-out grey); outline buttons carry the `#7C8CA3` control boundary; long select labels end in an ellipsis before the chevron at 390, 1366 and 1536 px. Rejected if any Batch 01 screen still shows an opacity-faded control or a clipped label, or if heights or widths change.
+- **Done when:** A Playwright spec proves on real screens that a disabled primary button (project overview assign conflict) and a disabled secondary button (workspace overview refreshing) compute `opacity: 1` with the `muted` background and `text-muted` colour, that an outline button border is the `control-boundary` colour, and that the long new-owner label in the member-admin transfer-required dialog has `text-overflow: ellipsis` and overflows its box; the whole Playwright suite and every UI gate pass.
+- **Verification:** `e2e:ui-primitives`, `heavy-run --lock dotteam-env -- pnpm --dir apps/web exec playwright test` (`e2e-all`), `heavy-run --lock dotteam-env -- node apps/web/tests/e2e/ui-gate.mjs design/compare/ui-gate` (`ui-gate-all`), `project-check`
+- **Reopen Conditions:** A later visual verdict finds a disabled control or a clipped select label.
+- **Rollback/Migration State:** Not applicable
+- **Non-Scope:** The verdict's Low suggestions (denied-state toolbar, date format, owner label, recovery-link exit), neutral tooltip and other UI polish carries
+- **Escalation Conditions:** A primitive change breaks a UI gate on a screen outside this list; fix the screen inside Allowed Paths or report it.
+
 ### TASK-048: Batch 01 gate and evidence
 - **Requirement:** AC-17 (constraints: AC-01, AC-02, AC-14, AC-15, AC-16, AC-19, AC-INT-02, AC-INT-03, AC-INT-04, AC-INT-12, DEC-031 (5)–(7))
 - **Risk Level:** R2
@@ -289,7 +309,7 @@ contracts (Waves 1.4–1.8) below moved verbatim from
 - **Allowed Paths:** `docs/evidence/**`, `docs/spec/09-delivery-roadmap.md`, `docs/spec/12-acceptance-and-traceability.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `CODEMAP.md`
 - **Canonical Contract Owners:** `delivery.batch-gate`
 - **Accepted Invariants:** Evidence runs on the final Batch 01 commit, never reused. Every screen and state (sign-in, invite, reset, access removed, `/app`, `/app/work`, `/app/inbox`, `/app/more` at 390 px, unknown `/app/*`, `/app/projects`, a project overview, both settings pages, offline) passes the UI gate as seeded `owner`, Director and Staff where reachable, plus an independent cross-family visual verdict (`DEC-031` (7)). Spec 12 rows change only to Verified with evidence (local), Blocked with reason or Deferred with target batch.
-- **Depends On:** TASK-032, TASK-033, TASK-034, TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-041, TASK-042, TASK-043, TASK-044, TASK-045, TASK-046, TASK-047, TASK-049, TASK-050, TASK-051, TASK-052
+- **Depends On:** TASK-032, TASK-033, TASK-034, TASK-035, TASK-036, TASK-037, TASK-038, TASK-039, TASK-040, TASK-041, TASK-042, TASK-043, TASK-044, TASK-045, TASK-046, TASK-047, TASK-049, TASK-050, TASK-051, TASK-052, TASK-053
 - **Regression Checks:** `project-check`, `codemap-check`, `ci-local`, `e2e-all`, `ui-gate-all`, `md-links`, `ledger-verify`
 - **Done when:** On the final commit every listed check exits 0, the visual verdict accepts each screen, `docs/evidence/batch-01/summary.md` lists every task, commit, run, screen verdict and snapshot, and spec 12 updates the `AC-01`, `AC-02`, `AC-14`, `AC-15`, `AC-16`, `AC-17`, `AC-19`, `AC-INT-02`, `AC-INT-03`, `AC-INT-04` and `AC-INT-12` slices Batch 01 touched.
 - **Verification:** `project-check`, `codemap-check`, `ci-local` (run directly, not inside `heavy-run`), `heavy-run --lock dotteam-env -- pnpm --dir apps/web exec playwright test` (`e2e-all`), `heavy-run --lock dotteam-env -- node apps/web/tests/e2e/ui-gate.mjs design/compare/ui-gate` (`ui-gate-all`), `python3 -B scripts/check-md-links.py` (`md-links`), `delivery-ledger --repo . verify` (`ledger-verify`)
