@@ -11,9 +11,9 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 1.3 implementation complete: `TASK-042`, `TASK-040` and `TASK-037`
-finished `PASS` and are committed locally. Next action: Wave 1.3 end gate, then
-roll `TASKS.md` to Batch 01 Tranche B.
+Batch 01 Waves 1.0–1.3 complete and committed locally; Wave 1.3 end gate
+passed on `4c98b7a`. Tranche B contracts are queued in `TASKS.md`. Next action:
+Wave 1.4 (`TASK-051` ‖ `TASK-038` ‖ `TASK-043`).
 
 ## Next
 

@@ -2,303 +2,7 @@
 
 Record only durable implementation changes, validation evidence, and gotchas that the next maintainer needs. Temporary task narration belongs in neither this file nor global memory.
 
-Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md) and [`docs/archive/BUILD-LOG-2026-12-19-predev.md`](docs/archive/BUILD-LOG-2026-12-19-predev.md).
-
-## 2026-12-19 — TASK-019 Workspace monorepo and apps/web toolchain scaffold (Wave 0.0)
-
-- A `worker` child (Claude Opus 5.5 `high`) rebuilt the verified `85b69c4`
-  root scaffold inside `apps/web/` and `packages/shared/` in worktree
-  `task-019`; `p1` integrated it on `main` through
-  `RUN-20261219T164426Z-98769253`.
-- Root keeps only `package.json` (forwarding runner, `pnpm@12.21.0`, Node
-  `>=24`), `pnpm-workspace.yaml` (`apps/*`, `packages/*`, `allowBuilds` off for
-  `esbuild`/`workerd`) and `pnpm-lock.yaml`. `DEC-011` pins re-verified
-  unchanged and promoted to `Accepted`.
-- Worker: Hono, default export only; `/api/health` 200 JSON `no-store`; JSON
-  `404` for `/api` and unknown `/api/*`; `run_worker_first: ["/api", "/api/*"]`.
-  `wrangler.jsonc` is local-only (synthetic `DB`/`FILES`, no account, routes or
-  hosted observability per `DEC-030`).
-- Lane 1 decision (`p1`): `tsconfig.worker.json` pre-includes `src/lib/` and
-  `src/db/`, `tsconfig.app.json` pre-includes `src/components/`, and
-  `tsconfig.node.json` pre-includes `drizzle.config.ts`, so `TASK-003`/`005`/
-  `006` and Batch 01 need no toolchain edits (evidence: typecheck passes with
-  absent include targets).
-- R3 review `antigravity/gemini-4-neon` `high`: first pass `REQUEST_CHANGES`
-  (stale CODEMAP/AGENTS layout text, bare `/api` SPA fallthrough, missing
-  `drizzle.config.ts` include) → fixed → second pass `APPROVE`; three low
-  nits applied.
-- Evidence: `project-check --full .` VERIFIED (typecheck, lint, `unit` 2 +
-  `integration` 4 tests, build); placeholder renders at 390 and 1440 px with
-  zero console errors (`docs/evidence/task-019/`).
-- Gotchas: `delivery-ledger review-boundary` must follow the latest
-  `check-boundary` (a later `check-boundary` invalidates it); `pnpm run preview
-  -- --port N` does not change Vite's port, so run `pnpm exec vite preview
-  --port N` inside `apps/web`.
-
-## 2026-12-19 — TASK-005 D1 spike schema, migrations and parameter chunking (Wave 0.1)
-
-- Worker child (Claude Opus 5.5 `high`, worktree `task-005`) built; `p1`
-  integrated through `RUN-20261219T171703Z-b7a1be76`.
-- Added exact pins `drizzle-orm@0.45.4` and `drizzle-kit@0.31.11` (stable over
-  the 1.0 release candidates; Lane 1). `apps/web/drizzle.config.ts` is
-  generate-only (`db:generate`), no remote driver (`DEC-030`).
-- `apps/web/src/db/schema.ts`: `spike_actor`, `spike_task` (`version`,
-  `last_mutation_id`), `mutation_receipt` (unique `(actor_id,
-  idempotency_key)` and `mutation_id`, `payload_digest`, `result_json`, pre-built
-  for `TASK-006`), `audit_event`, `outbox_event`; no Better Auth tables.
-  Single migration `apps/web/drizzle/0000_spike_schema.sql`.
-- `DEC-029` timestamps: every default is `strftime('%Y-%m-%dT%H:%M:%SZ',
-  'now')`, every timestamp column has `CHECK (col IS strftime(..., col))`.
-  Gotcha: D1 rejects `GLOB`/`LIKE` patterns longer than 50 bytes ("LIKE or GLOB
-  pattern too complex"), so a pattern check is not usable.
-- `batchInChunks` runs all chunks in one atomic D1 `batch()` and checks each
-  statement's real bound-parameter count (Drizzle binds literal defaults as
-  parameters).
-- Tests: `vitest.config.ts` reads migrations with `readD1Migrations` into
-  `TEST_D1_MIGRATIONS`; setup helper applies them; `db-spike-reset` clears
-  tables because the plugin does not isolate storage per test.
-- `p1` aggregator edits in the same run: `CODEMAP.md`, `ARCHITECTURE.md` §Data,
-  and `TASKS.md` Verification commands for `TASK-004`–`009`/`014` now drop the
-  `--` before the Vitest filter (pnpm 12 forwards `--`, and Vitest ignores
-  everything after it), outside the static `TASK-005` Allowed Paths but inside
-  the run's declared `--allow`.
-- R3 review `antigravity/gemini-4-neon` `high`: `APPROVE`. Deferred low nits:
-  explicit 100/101 chunk and nullable `dispatched_at` assertions; a
-  `resource_version >= 1` check (revisit in `TASK-006`).
-
-## 2026-12-19 — TASK-004 Worker-first routing and response headers (Wave 0.1)
-
-- Worker child (Claude Opus 5.5 `high`, worktree `task-004`); integrated by `p1`
-  through `RUN-20261219T172243Z-dc80be9b`.
-- `run_worker_first` lists `/api`, `/mcp`, `/.well-known`, `/files`, `/p`, each
-  bare and with `/*` (bare paths otherwise get SPA `index.html` with 200).
-- Worker-first responses: `Cache-Control: private, no-store`, deny-all CSP,
-  `nosniff`, `X-Frame-Options: DENY`; `/p/*` adds `X-Robots-Tag: noindex,
-  noarchive` and `Referrer-Policy: no-referrer` and returns one neutral `404`
-  HTML denial for every token. `/api/health` now sends `private, no-store`.
-- Lane 1: `/.well-known/oauth-protected-resource` returns JSON `404` (RFC 9728
-  "no metadata") until `TASK-014`; static app uses `strict-origin-when-cross-
-  origin` because `no-referrer` makes POSTs send `Origin: null` and would break
-  Better Auth's origin check; static CSP comes from `public/_headers` (asset
-  hits) plus the Worker `ASSETS` fallback; `style-src 'unsafe-inline'` stays
-  until the inline `index.html` style goes in the Batch 01 anchor.
-- Lane 2: share denial is a minimal HTML page ("This link is unavailable"),
-  status `404` not `410` so it never reveals that a link once existed.
-- Gotcha: `_headers` is not applied by `vite dev` (only build/preview).
-- R3 review `antigravity/gemini-4-neon` `high`: `APPROVE` after live preview
-  probes. Deferred low nits: literal header assertions in `routing.test.ts`,
-  and a JSONC-tolerant parse of `wrangler.jsonc` in that test.
-
-## 2026-12-19 — TASK-003 synthetic fixture and pure domain rules (Wave 0.1)
-
-- Worker child (Claude Opus 5.5 `high`, worktree `task-003`); integrated by `p1`
-  through `RUN-20261219T172724Z-0afb4d10`. Zero new dependencies.
-- `packages/shared/src/` gains dependency-free modules: `result`, `roles`,
-  `time` (WIB via `Intl` plus fixed `+07:00`), `progress`, `task-status`,
-  `project-lifecycle`, `health`, `triage`, `workflow`, `client-publication`,
-  `assets` and `money` (`parseRupiah()` per `DEC-029`, exponents `IDR` 0 /
-  `USD` 2, BigInt Wise FX, invoices and *termin*, append-only ledger, three
-  financial bases per `DEC-025`). Tests: `apps/web/tests/unit/domain/*`
-  against `tests/helpers/domain-fixture.ts` (every spec 12 fixture number).
-- Lane 2 edge-case defaults recorded as one `docs/spec/09` open-decisions row
-  ("Domain rule edge cases (TASK-003)").
-- R3 review 1 (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`: plural
-  secret field names (`api_keys`) passed the vault-pointer check; Wise FX
-  conversion accepted non-positive input and could round to 0 IDR, and the
-  variance check used float maths; baseline revision accepted duplicate new
-  milestone ids and threw instead of returning `VALIDATION_FAILED`; `isInstant`
-  accepted rolled-over dates (`2026-02-30T…`). All fixed with regression tests,
-  plus fail-closed invoice/allocation checks; re-review `APPROVE`, 0 findings.
-- Open: `createInitialBaseline` does not reject duplicate milestone ids
-  (revisit when Batch 01 persists baselines).
-
-## 2026-12-19 — TASK-002 CI baseline workflow (Wave 0.1)
-
-- Worker child (Claude Opus 5.5 `high`, worktree `task-002`); integrated by `p1`
-  through `RUN-20261219T174104Z-efaf209f`.
-- `.github/workflows/ci.yml`: `push` to `main` and `pull_request` only,
-  `contents: read`, `persist-credentials: false`, SHA-pinned
-  `actions/checkout` v7.0.1, `pnpm/action-setup` v6.1.1 (version from
-  `packageManager`), `actions/setup-node` v7.2.0 (Node 24, pnpm cache); runs
-  Markdown links, contrast, frozen install, typecheck, lint, test, build. No
-  secrets, Cloudflare credentials or deploy.
-- Gotcha: `ci-local` clones with `git clone --local` into `$TMPDIR`; `/tmp` is
-  tmpfs on this host, so hardlinks fail ("Invalid cross-device link"). Run
-  `TMPDIR=$HOME/.cache/tmp ci-local --rev <sha>`.
-- Hosted run stays deferred until an owner push request (`DEC-030`).
-
-## 2026-12-19 — TASK-006 guarded D1 mutation and idempotency (Wave 0.2)
-
-- Worker child (Claude Opus 5.5 `high`, worktree `task-006`); integrated by `p1`
-  through `RUN-20261219T174407Z-c75e5890`. No migration or dependency change.
-- One `batch()` per mutation: conditional `UPDATE … WHERE id = ? AND version = ?
-  AND EXISTS (active actor)` stamps a fresh `last_mutation_id`; audit, receipt
-  and outbox are `INSERT … SELECT … WHERE last_mutation_id = ?`, so a zero-row
-  update writes nothing; unique `(actor_id, idempotency_key)` rolls back the
-  whole batch. Raw D1 prepared statements (exact SQL and per-statement row
-  counts), not the Drizzle builder.
-- Lane 1: an identical simultaneous request returns the winner's stored
-  receipt (spec 06 retry semantics); a key older than 24 h returns
-  `IDEMPOTENCY_CONFLICT`/`replay_window_expired` even with the same payload;
-  services live in `apps/web/src/lib` until CLI/MCP need them.
-- Mutation probes (file restored from a hashed backup): gating inserts on
-  version instead of `last_mutation_id` fails 7 tests; dropping the active
-  actor guard fails the revoked-after-pre-check test.
-- R3 review `antigravity/gemini-4-neon` `high`: `APPROVE`. Deferred to the
-  Batch 01 domain tables: per-column type/nullability validation
-  (`title: null` surfaces a raw `NOT NULL` error), duplicate-key detection also
-  via `error.cause` or a `NOT EXISTS` receipt predicate, a `mutationId` guard in
-  `buildGuardedMutationBatch`, `replay_window_expired` when a purge races the
-  re-read, and quoted allowlisted identifiers.
-- `ci-local` PASS for the TASK-002 commit `8f0ec12` (act 0.2.99, 2026-12-20
-  00:48 WIB). Run it directly, not inside `heavy-run --lock dotteam-env`:
-  `ci-local` takes its own `ci-local-docker` lock and a nested call fails.
-
-## 2026-12-19 — TASK-007 Better Auth, owner bootstrap and revocation (Wave 0.2)
-
-- Worker child (Claude Opus 5.5 `high`, worktree `task-007`); integrated by `p1`
-  through `RUN-20261219T175141Z-43a7573f`. Lockfile and migration writer.
-- `better-auth@1.7.30` exact pin (`1.7.31` was under the 24 h minimum release
-  age) with its Drizzle adapter; migration `0001_auth_identity.sql`; core
-  tables store dates as `DEC-029` text through a custom column type (the
-  adapter's own text conversion keeps milliseconds and breaks ordering).
-- Lane 1: custom D1 rate-limit storage (Better Auth's database storage keeps
-  integer ms); bootstrap writes rows directly with Better Auth's hasher in one
-  guarded batch (refuses when any owner exists, concurrent-safe, audited) and
-  inserts a bridging `spike_actor` row so the spike `audit_event` foreign key
-  holds — `member` alone holds membership authority until the Batch 01 anchor;
-  minimum password length 12; Better Auth skips origin checks under
-  `NODE_ENV=test`, so origin and CSRF checks are forced on.
-- Sign-in CPU: scrypt costs ~100 ms per hash locally, above the Workers Free
-  10 ms limit — Workers Paid required (`DEC-004` evidence; re-measure in Batch 09).
-- R3 review 1 (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`: a
-  suspended member could still call `update-user`/`change-password` and a
-  `/api/v1` lookup refreshed their session before the membership check;
-  `/reset-password/:token` and unknown auth paths escaped rate limiting and
-  grew rows without bound. Fixed with a deny-by-default membership gate before
-  every session-authenticated `/api/auth/*` endpoint (`hooks.before`), bounded
-  per-IP rate-limit buckets, origin enforcement on `/api/v1/*`, and secret
-  placeholder rejection; re-review `APPROVE` after live probes of 24 endpoints.
-- Open: sign-in/out not yet audited; session purge not scheduled; a
-  suspended member keeps a stale cookie until sign-out (every gated endpoint
-  denies it); offboarding session deletion and break-glass recovery go to
-  `TASK-008`.
-- Process note: commit `bf7589b` landed before `delivery-ledger finish` (an
-  `ARCHITECTURE.md` edit after recording made the checks stale, `finish` was
-  denied, and the rest of the wrap-up still ran). The ledger then refused PASS
-  because HEAD moved, so `RUN-20261219T175141Z-43a7573f` closed `FAIL`
-  (procedural) and verification run `RUN-20261219T181941Z-52a5346a` re-executed
-  all checks on `bf7589b` and finished `PASS` with the same R3 approval. Wrap-up
-  now runs `finish` alone and commits only after it succeeds.
-
-## 2026-12-19 — TASK-008 invitation lifecycle and recovery path (Wave 0.3)
-
-- Worker child (Claude Opus 5.5 `high`, worktree `task-008`); integrated by `p1`
-  through `RUN-20261219T183943Z-6de9d907`. Migration writer (`0002`).
-- Better Auth plugin `dotteam-identity` under `/api/auth/*` (origin check, D1
-  rate limit and membership gate apply): owner-only invitation create/revoke,
-  token-authenticated accept, owner-issued recovery. Invitation tokens are
-  256-bit Web Crypto values stored as SHA-256 and handed over in the URL
-  fragment; accept writes user, account, member, bridging `spike_actor` and
-  audit in one guarded batch; every failure is one neutral `400`.
-- Recovery: Better Auth reset tokens stored hashed (60 min, single-use),
-  issued only by the owner and handed over manually; self-service
-  `/request-password-reset` disabled; `GET /reset-password/:token` refused.
-  Break-glass is `auth:bootstrap-owner --break-glass` (CLI only, audited).
-- Lane 2: owner is not invitable (a leaked link must not create a second
-  owner); reissue is explicit revoke then create; a suspended inviter voids
-  pending invitations.
-- R3 review 1 (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`: a
-  suspended member could redeem an earlier recovery token; a stale suspended
-  cookie blocked invitation accept. Fixed (target membership re-check before
-  hashing, accept exempt from the session gate, reset-token GET 404, Origin
-  parity on reset); re-review `APPROVE`.
-- Open (Batch 01 offboarding): delete pending reset tokens and sessions on
-  suspension; invitation purge (`DEC-027`); invitation list endpoint;
-  `/invite` and `/reset-password` pages.
-
-## 2026-12-19 — TASK-009 private R2 upload lifecycle (Wave 0.3)
-
-- Worker child (Claude Opus 5.5 `high`, worktree `task-009`); integrated by `p1`
-  through `RUN-20261219T190113Z-0409a019`. Its local `0002` migration was
-  dropped and regenerated on `main` as `0003_files_lifecycle.sql` after
-  TASK-008 (identical SQL); `schema.ts`, `d1-schema.test.ts` and the test
-  `tsconfig.json` were merged by hand.
-- Upload: exact `Content-Length` 1 B–25 MiB, D1 reservation before any R2
-  byte, streamed validation (byte count, magic-byte allowlist PDF/PNG/JPEG/WebP
-  with matching extension, `crypto.DigestStream` SHA-256) into
-  `FixedLengthStream` and an R2 put only if the key is empty, then one guarded
-  attach batch. Downloads re-check D1 per request and send
-  `Content-Disposition: attachment`, `private, no-store`, `nosniff`.
-- Lane 1: the shared `/api/v1/*` and `/files/*` gate refuses unsafe methods
-  without a same-origin `Origin` (CSRF on top of `SameSite=Lax`); Batch 05
-  CLI/MCP bearer tokens need their own path.
-- Lane 2: images + PDF only (spec 08 rejects active formats by default);
-  replace/delete by the uploader or `owner`/`director`/`cto`.
-- Gotcha (local R2 simulator): a put whose `FixedLengthStream` reached the
-  declared length still stored the object even when the body later failed, so
-  the validation stream holds back the newest chunk until the body ends and
-  passes every check.
-- R3 review 1 (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`: a failed
-  upload deleted an existing object at an occupied key; a missing R2 object
-  answered 404 instead of 503. Fixed with BiDi/C1 filename rejection and
-  other hardening; re-review `APPROVE`, 0 findings.
-- Open: no `audit_event` rows or idempotency keys for file actions (Batch 01
-  anchor); hosted R2 behaviour unverified until the deployment phase.
-
-## 2026-12-19 — TASK-012 local ADR-0001 (Wave 0.4, Batch 00a outcome)
-
-- Worker child (Claude Opus 5.5 `high`, worktree `task-012`); integrated by `p1`
-  through `RUN-20261219T193320Z-93d0a852` (R2, docs only; `docs/spec/09`
-  added through a recorded scope expansion).
-- `docs/adr/ADR-0001-cloudflare-runtime-stack.md` records the local Batch 00a
-  outcome, accepted automatically per `DEC-031` (5) (contradicts neither
-  `DEC-002` nor `DEC-030`); supersedes `DEC-003` and `DEC-004`.
-  `docs/evidence/batch-00a/summary.md` lists every task, commit, ledger run and
-  verdict; spec 12 gained a "Batch 00a scenario status" section.
-- Lane 1: queued-work rechecks after membership removal and the `DEC-027` 24 h
-  orphan-upload cleanup go to Batch 03 (first D1 outbox/Cron dispatcher
-  consumer, inbox notifications).
-- Cold review 1 (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`:
-  `project-check` claimed for every run (TASK-002 recorded `actionlint`),
-  four unstated drivers, no auth alternative, Option C dismissed without
-  UI-09 reasoning. Revised; second cold review `APPROVE`.
-- Follow-ups for Batch 01/03 contracts: static guard against `datetime(`,
-  unchecked timestamp columns, direct `auth.api.*` calls, external databases
-  and KV sessions (Batch 01 anchor); scheduled orphan-upload and auth-row
-  purge (Batch 03).
-
-## 2026-12-20 — Batch 00a close and Batch 01 contracts
-
-- Wave-end gate on `eeb531c`: `project-check --full` VERIFIED, `delivery-ledger
-  verify` VERIFIED, `codemap --check` current, `ci-local --rev eeb531c` PASS.
-  Batch 00a contracts moved verbatim to `docs/archive/TASKS-2026-12-20.md`.
-- Batch 01 contracts drafted by a worker child (Claude Opus 5.5 `high`; the first
-  run timed out after writing a complete draft). Cold review 1
-  (`antigravity/gemini-4-neon` `high`) `REQUEST_CHANGES`, 23 findings: error
-  envelope broke exact-body tests outside Allowed Paths, same-wave writers on
-  `worker/**`, contracts and `routeTree.gen.ts`, seed needed lifecycle
-  operations that do not exist, no service-worker registration, 52.6 KB over
-  the `TASKS.md` cap. Revision v2 split oversized tasks (`TASK-049`–`052`).
-  Review 2 `REQUEST_CHANGES`, 10 findings (child-only guarded updates, `version`
-  in read contracts, manifest link in `index.html`, cursor resource binding,
-  closed-project reassignment, Better Auth dialog bodies); `p1` applied them;
-  delta check `APPROVE`.
-- Queue: tranche A (Waves 1.0–1.3) in `TASKS.md` at 47,159 B; tranche B (Waves
-  1.4–1.8) staged in `docs/research/2026-12-20-batch-01-tranche-b.md`. Lane 2
-  summary in `docs/spec/09`; full Dotflow records and reviews in the ignored
-  `design/compare/dotflow/decision-records/`.
-- Lane 1 (sources in the decision record): theme file `theme.css` and test
-  `theme-palette.test.ts` avoid the `diff-risk` `token` R3 pattern;
-  `design/admin-contract.json` copies `volum-default.json`; signed-in UI gate
-  runs on per-width HTML snapshots (fresh Chrome profiles carry no cookie);
-  `@playwright/test` on system Chrome from the anchor; contracts per module in
-  `packages/shared/src/contracts/` without a barrel; additive error envelope
-  with the five exact-body suites updated in `TASK-035`; HMAC-SHA-256 cursors
-  under an HKDF key from `BETTER_AUTH_SECRET` (resource-bound, fail closed);
-  `instr()` search on `name_normalized`, no FTS5; hand-written service worker;
-  no `recharts` in Batch 01; `createInitialBaseline` duplicate ids and auth-row
-  purges move to Batch 03.
+Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md) , [`docs/archive/BUILD-LOG-2026-12-19-predev.md`](docs/archive/BUILD-LOG-2026-12-19-predev.md) and [`docs/archive/BUILD-LOG-2026-12-19-to-2026-12-20-batch-00a.md`](docs/archive/BUILD-LOG-2026-12-19-to-2026-12-20-batch-00a.md).
 
 ## 2026-12-20 — TASK-033 domain schema v1 (Batch 01 Wave 1.0)
 
@@ -578,3 +282,30 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Review `APPROVE`. Two Low `ARCHITECTURE.md` wording nits (move the "unusable
   `next` stays in the address bar" Accept to the open-redirect row; name
   `sign-in-page.tsx` there) fixed in the Tranche B roll commit.
+
+## 2026-12-20 — Wave 1.3 end gate and tranche B roll (Batch 01)
+
+- On `4c98b7a`: `project-check --full` VERIFIED (4/4), `delivery-ledger verify`
+  READY, `codemap` current (256), md-links 0 broken, `ai-policy-lint` exit 0,
+  unwrapped `ci-local` PASS.
+- Tranche A contracts (Waves 1.0–1.3) archived verbatim to
+  `docs/archive/TASKS-2026-12-20-b.md`; tranche B contracts (`TASK-051`, `038`,
+  `043`, `041`, `046`, `044`, `052`, `047`, `045`, `048`) moved verbatim into
+  `TASKS.md`; the staging file keeps only its review record. Batch 00a
+  `BUILD-LOG.md` entries rotated to
+  `docs/archive/BUILD-LOG-2026-12-19-to-2026-12-20-batch-00a.md`.
+- Protocol slip (no evidence lost): `TASK-040` bound `teams-tests` (one command
+  covering `teams-api` and `members-directory`) instead of `teams-api-tests` and
+  `members-directory-tests`; `TASK-037` bound `e2e-session`, `gate-session`,
+  `auth-invite-tests` instead of `session-e2e`, `session-ui-gate`, `auth-tests`,
+  `invite-tests`. The same commands ran and passed. From Wave 1.4 the check
+  names are copied verbatim from each contract's Regression Checks.
+- `TASK-037` review nits applied to `ARCHITECTURE.md` (open-redirect row names
+  `sign-in-page.tsx` and carries the "unusable `next` stays in the address bar"
+  Accept).
+- Carried into Wave 1.4: `TASK-051` adds `session`/`verification` deletes to the
+  guarded child allowlist, makes `buildGuardedCompositeBatch` reject a stray
+  `rootConditions` step, and tests L2-03 with a suspended non-owner accountable
+  owner; `TASK-038` resolves the 64 px `design/admin-contract.json` header vs
+  56 px in `docs/spec/03` through Lane 1/2 and replaces the temporary sign-out
+  bar; `TASK-044`/`047` invalidate project queries after team commands.
