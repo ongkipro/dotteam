@@ -513,3 +513,34 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   downloads stay unaudited until Batch 02.
 - Process note: an `ARCHITECTURE.md` edit after `record` made `files-tests`
   stale for `finish`; record checks after the last doc edit.
+
+## 2026-12-20 — TASK-040 teams, member directory and invitation list API (Batch 01 Wave 1.3)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-040`); integrated by `p1`
+  through `RUN-20261220T013831Z-db073143` (R3). A first run
+  (`RUN-20261220T013757Z-4f21d857`) was closed `FAIL` before any check because it
+  was started with the wrong primary requirement (`FR-01` instead of `AC-01`).
+- Seven routes behind the `/api/v1/*` gate: team list (all active members;
+  `memberCount` counts active members only), member directory (non-owners never
+  select `email`/`status`/`version`, active filter in SQL), owner-only invitation
+  list (named columns, never `token_hash`; pending past expiry reported
+  `expired`), and four owner-only team commands, each one guarded mutation with
+  audit, receipt and outbox. Duplicate names come from the unique index after the
+  receipt check, so retries replay.
+- Pre-authorized `TASK-036` guard reopen: allowlisted update root conditions
+  `active_member`, `team_has_member`, `keeps_project_owners_in_teams` (L2-03)
+  ANDed into the team `UPDATE`; team id from the guard; rejected on composite
+  steps; `prepareGuarded` reports a failed condition early only at the expected
+  version (else 404/409). The L2-03 race is closed both ways (with `TASK-039`
+  `eligible_project_owner`). Worker probes 7/7 caught; reviewer probe
+  (`memberCount` without the active filter) caught.
+- Lane 2 (worker, Dotflow summary): `memberCount` active only (same number for
+  every role, no suspended-member leak); derived `expired` invitation status
+  (schema says expired is derived; spec 04 lists the state); L2-03 applies to
+  suspended accountable owners too (reassign through `TASK-051` first).
+- Review `APPROVE`. Carried to `TASK-051` (touches the guard and member
+  lifecycle): `buildGuardedCompositeBatch` should itself reject a stray
+  `rootConditions` on a step (defence in depth; the orchestration layer already
+  does); add a test for L2-03 with a suspended non-owner accountable owner. Info
+  for the Teams/Projects screens (`TASK-047`/`TASK-044`): team commands do not
+  invalidate project queries, which embed team names.

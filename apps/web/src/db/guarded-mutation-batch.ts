@@ -38,7 +38,10 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 //    member row to have `role = 'owner'`. A create may also carry allowlisted
 //    root conditions (`guarded-root-conditions.ts`) ANDed into the same WHERE,
 //    so a fact checked before the batch (an eligible owner, the actor's
-//    teams) is checked again inside the transaction that writes.
+//    teams) is checked again inside the transaction that writes. A single
+//    (non-composite) update may carry allowlisted update conditions the same
+//    way (an active member to add, a removal that keeps project owners in a
+//    participating team).
 // 2. Child inserts, audit, receipt and outbox are `INSERT … SELECT … FROM
 //    <root> WHERE id = ? AND last_mutation_id = ?`, child deletes carry the
 //    same `EXISTS` gate, so a zero-row root statement (stale version,
@@ -100,7 +103,11 @@ export type AnyGuardedUpdateStep = {
   [TTable in GuardedResourceTable]: GuardedUpdateStep<TTable>;
 }[GuardedResourceTable];
 
-export type GuardedMutationBatchInput = GuardedMutationIdentity & AnyGuardedUpdateStep;
+export type GuardedMutationBatchInput = GuardedMutationIdentity &
+  AnyGuardedUpdateStep & {
+    /** Extra conditions the root UPDATE must satisfy; rendered and bound by the guard. */
+    rootConditions?: readonly GuardedRootCondition[];
+  };
 
 export interface GuardedCreateBatchInput<TTable extends GuardedResourceTable>
   extends GuardedMutationIdentity {
@@ -437,7 +444,11 @@ function rootUpdate(
   d1: D1Database,
   identity: GuardedMutationIdentity,
   step: AnyGuardedUpdateStep,
+  rootConditions: readonly GuardedRootCondition[] = [],
 ): D1PreparedStatement {
+  const conditions = orderGuardedRootConditions(rootConditions).map((condition) =>
+    renderGuardedRootCondition(condition, identity.actorId, step.resourceId),
+  );
   const spec = guardedTableSpec(step.resourceTable);
   const changes = orderedColumns(
     spec.updateColumns,
@@ -454,13 +465,15 @@ function rootUpdate(
     `UPDATE ${quoteIdentifier(step.resourceTable)}
      SET ${assignments.join(", ")}
      WHERE "id" = ? AND "version" = ?
-       AND ${rootGuardSql(false)}`,
+       AND ${rootGuardSql(false)}${conditions.map((condition) => `
+       AND ${condition.sql}`).join("")}`,
     [
       ...changes.map(([, value]) => value),
       identity.mutationId,
       step.resourceId,
       step.expectedVersion,
       ...rootGuardParams(identity),
+      ...conditions.flatMap((condition) => condition.params),
     ],
   );
 }
@@ -470,15 +483,17 @@ function addUpdateStep(
   d1: D1Database,
   identity: GuardedMutationIdentity,
   step: AnyGuardedUpdateStep,
+  rootConditions?: readonly GuardedRootCondition[],
 ): void {
-  plan.add(rootUpdate(d1, identity, step), "root");
+  plan.add(rootUpdate(d1, identity, step, rootConditions), "root");
   addChildStatements(plan, d1, step.resourceTable, step.resourceId, identity.mutationId, step.children);
   plan.add(auditInsert(d1, identity, step.resourceTable, step.resourceId, step.auditPayloadJson), "dependent_insert");
 }
 
 /**
  * Builds one guarded update: conditional UPDATE, gated child statements,
- * audit, receipt and outbox, and a read-back of the stored receipt. Building
+ * audit, receipt and outbox, and a read-back of the stored receipt. Every
+ * `rootConditions` entry must also hold, or the root writes nothing. Building
  * does not touch D1; pass the plan to `executeGuardedMutationBatch`.
  */
 export function buildGuardedMutationBatch(
@@ -488,8 +503,11 @@ export function buildGuardedMutationBatch(
   assertIdentity(input);
   const step: AnyGuardedUpdateStep = input;
   assertUpdateStep(step);
+  assertFieldErrors(
+    validateGuardedRootConditions(step.resourceTable, input.rootConditions, "rootConditions", "update"),
+  );
   const plan = new PlanBuilder();
-  addUpdateStep(plan, d1, input, step);
+  addUpdateStep(plan, d1, input, step, input.rootConditions);
   plan.add(gatedReceiptInsert(d1, input, step.resourceTable, step.resourceId), "dependent_insert");
   plan.add(outboxInsert(d1, input, step.resourceTable, step.resourceId, step.outboxPayloadJson), "dependent_insert");
   return plan.finish(d1, input.mutationId, false);
@@ -706,7 +724,8 @@ export async function executeGuardedMutationBatch(
  * Reads, in one consistent batch, what the orchestration needs to decide a
  * command: actor status, the stored receipt for (actor, idempotency key) with
  * its 24-hour replay-window flag, the current version of each resource, and
- * whether each root condition holds (the same SQL the root INSERT uses).
+ * whether each root condition holds (the same SQL the root write uses;
+ * `rootResourceId` is the updated row an update condition is about).
  */
 export async function readGuardedMutationState(
   d1: D1Database,
@@ -715,6 +734,7 @@ export async function readGuardedMutationState(
     idempotencyKey: string;
     resources: readonly GuardedResourceRef[];
     rootConditions?: readonly GuardedRootCondition[];
+    rootResourceId?: string;
   },
 ): Promise<GuardedMutationState> {
   for (const resource of query.resources) {
@@ -722,7 +742,7 @@ export async function readGuardedMutationState(
   }
   assertFieldErrors(validateGuardedRootConditions(undefined, query.rootConditions));
   const conditions = (query.rootConditions ?? []).map((condition) =>
-    renderGuardedRootCondition(condition, query.actorId),
+    renderGuardedRootCondition(condition, query.actorId, query.rootResourceId),
   );
   const [actorRows, receiptRows, ...readRows] = await d1.batch([
     d1.prepare(`SELECT "status", "role" FROM "member" WHERE "user_id" = ?`).bind(query.actorId),

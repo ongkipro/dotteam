@@ -21,6 +21,12 @@ import {
 } from "./files";
 import { API_HEALTH_PATH, createHealthPayload } from "./health";
 import {
+  API_INVITATIONS_PATH,
+  API_MEMBERS_PATH,
+  handleListInvitations,
+  handleListMembers,
+} from "./members";
+import {
   API_PROJECT_PATH,
   API_PROJECT_SUMMARY_PATH,
   API_PROJECTS_PATH,
@@ -29,6 +35,17 @@ import {
   handleListProjects,
   handleProjectSummary,
 } from "./projects";
+import {
+  API_TEAM_MEMBER_PATH,
+  API_TEAM_MEMBERS_PATH,
+  API_TEAM_PATH,
+  API_TEAMS_PATH,
+  handleAddTeamMember,
+  handleCreateTeam,
+  handleListTeams,
+  handleRemoveTeamMember,
+  handleRenameTeam,
+} from "./teams";
 import {
   PRIVATE_ROUTE_HEADERS,
   STATIC_APP_SECURITY_HEADERS,
@@ -84,6 +101,14 @@ app.get(API_PROJECT_SUMMARY_PATH, handleProjectSummary);
 app.get(API_PROJECTS_PATH, handleListProjects);
 app.post(API_PROJECTS_PATH, handleCreateProject);
 app.get(API_PROJECT_PATH, handleGetProject);
+// Teams, member directory and invitation list (TASK-040).
+app.get(API_TEAMS_PATH, handleListTeams);
+app.post(API_TEAMS_PATH, handleCreateTeam);
+app.patch(API_TEAM_PATH, handleRenameTeam);
+app.post(API_TEAM_MEMBERS_PATH, handleAddTeamMember);
+app.delete(API_TEAM_MEMBER_PATH, handleRemoveTeamMember);
+app.get(API_MEMBERS_PATH, handleListMembers);
+app.get(API_INVITATIONS_PATH, handleListInvitations);
 
 app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 

@@ -41,7 +41,7 @@ import {
 import { canonicalJson, sha256PayloadDigest } from "./payload-digest";
 
 // Orchestration of guarded mutations (TASK-006, TASK-036): validate, digest,
-// check the actor, the idempotency receipt and any create root conditions,
+// check the actor, the idempotency receipt and any create or update root conditions,
 // then run the single guarded D1 batch (update, create or composite) and
 // classify a rejected batch. Error codes follow docs/spec/07 §Concurrency,
 // retries and jobs.
@@ -78,7 +78,15 @@ export type AnyGuardedUpdateCommandStep = {
 }[GuardedResourceTable];
 
 export type GuardedMutationCommand<TTable extends GuardedResourceTable> = GuardedCommandBase &
-  GuardedUpdateCommandStep<TTable>;
+  GuardedUpdateCommandStep<TTable> & {
+    /**
+     * Allowlisted update conditions the root UPDATE must also satisfy, checked
+     * in SQL in the same transaction as the write (TASK-040). Like create
+     * conditions they gate the write and are not part of the payload digest,
+     * so a stored receipt still replays.
+     */
+    rootConditions?: readonly GuardedRootCondition[];
+  };
 
 export interface GuardedCreateCommand<TTable extends GuardedResourceTable> extends GuardedCommandBase {
   resourceTable: TTable;
@@ -121,7 +129,7 @@ export type GuardedMutationFailure =
       /** `payload_mismatch`: same key, different payload. `replay_window_expired`: key older than 24 h. */
       reason: "payload_mismatch" | "replay_window_expired";
     }
-  /** The actor may write, but a create root condition does not hold; nothing was written. */
+  /** The actor may write, but a root condition does not hold; nothing was written. */
   | { ok: false; code: "PRECONDITION_FAILED"; condition: GuardedRootConditionKind };
 
 export type GuardedMutationResult = GuardedMutationSuccess | GuardedMutationFailure;
@@ -176,13 +184,19 @@ export async function prepareGuardedMutation<TTable extends GuardedResourceTable
 ): Promise<PreparedGuardedMutation> {
   const step = command as AnyGuardedUpdateCommandStep;
   const fieldErrors = [...validateCommandBase(command), ...validateUpdateStep(step, "")];
+  if (isGuardedResourceTable(step.resourceTable)) {
+    fieldErrors.push(
+      ...validateGuardedRootConditions(step.resourceTable, command.rootConditions, "rootConditions", "update"),
+    );
+  }
   const children = nonEmpty(step.children);
   return prepareGuarded(d1, {
     command,
     fieldErrors,
     shape: "update",
     requireOwner: false,
-    rootConditions: [],
+    rootConditions: fieldErrors.length === 0 ? orderGuardedRootConditions(command.rootConditions) : [],
+    rootResourceId: step.resourceId,
     digestPayload: () => ({
       operation: command.operation,
       resourceType: step.resourceTable,
@@ -194,7 +208,11 @@ export async function prepareGuardedMutation<TTable extends GuardedResourceTable
     resources: () => [{ resourceTable: step.resourceTable, resourceId: step.resourceId }],
     expectedVersions: () => [step.expectedVersion],
     buildPlan: (identity) =>
-      buildGuardedMutationBatch(d1, { ...identity, ...updateStepPayloads(step) }),
+      buildGuardedMutationBatch(d1, {
+        ...identity,
+        ...updateStepPayloads(step),
+        rootConditions: command.rootConditions,
+      }),
   });
 }
 
@@ -283,8 +301,10 @@ interface GuardedPreparation {
   shape: CommandShape;
   /** The actor must be an active `owner`; the batch enforces the same in SQL. */
   requireOwner: boolean;
-  /** Create root conditions in canonical order; empty for updates and composites. */
+  /** Root conditions in canonical order; always empty for composites. */
   rootConditions: readonly GuardedRootCondition[];
+  /** The updated row an update condition is about; absent for creates and composites. */
+  rootResourceId?: string;
   digestPayload: () => unknown;
   resources: () => GuardedResourceRef[];
   expectedVersions: () => number[];
@@ -315,6 +335,7 @@ async function prepareGuarded(
     idempotencyKey: command.idempotencyKey,
     resources: preparation.resources(),
     rootConditions: preparation.rootConditions,
+    rootResourceId: preparation.rootResourceId,
   };
 
   const actorAllowed = (state: GuardedMutationState): boolean =>
@@ -334,8 +355,14 @@ async function prepareGuarded(
   if (state.receipt !== null) {
     return { status: "resolved", result: resolveStoredReceipt(state.receipt, payloadDigest) };
   }
+  // A missing or stale row outranks a failed condition: such a command still
+  // runs its batch, which writes nothing, and the re-read below reports
+  // NOT_FOUND or VERSION_CONFLICT first. A create has no rows to compare.
   const preconditionFailure = failedCondition(state);
-  if (preconditionFailure !== null) {
+  const rowsAtExpectedVersions = preparation
+    .expectedVersions()
+    .every((version, index) => state.resourceVersions[index] === version);
+  if (preconditionFailure !== null && rowsAtExpectedVersions) {
     return { status: "resolved", result: preconditionFailure };
   }
 
@@ -521,6 +548,10 @@ function validateCompositeSteps(steps: unknown): GuardedFieldError[] {
   let childCount = 0;
   for (const [index, step] of (steps as AnyGuardedUpdateCommandStep[]).entries()) {
     const stepErrors = validateUpdateStep(step, `steps[${index}]`);
+    // Root conditions gate a single update only; a composite step never silently drops one.
+    if (isPlainRecord(step) && (step as { rootConditions?: unknown }).rootConditions !== undefined) {
+      stepErrors.push({ field: `steps[${index}].rootConditions`, message: "is not allowed on a composite step" });
+    }
     errors.push(...stepErrors);
     if (stepErrors.length === 0) {
       const key = `${step.resourceTable}\u0000${step.resourceId}`;

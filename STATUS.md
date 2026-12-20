@@ -5,15 +5,15 @@ Status: Active
 State: READY
 Review-Risk: R3
 Independent-Review: PASS
-Primary-Worker: pi-worker-32b7ae3c
+Primary-Worker: pi-worker-bd79a4bd
 Independent-Reviewer: gemini-4-neon-r3-reviewer
 Independent-Review-Head: UNSET
 
 ## Now
 
-Wave 1.3 in progress: `TASK-042` finished `PASS` and is committed locally.
-`TASK-040` and `TASK-037` worker outputs are ready in their worktrees. Next
-action: integrate `TASK-040`, then `TASK-037`, then the Wave 1.3 end gate.
+Wave 1.3 in progress: `TASK-042` and `TASK-040` finished `PASS` and are
+committed locally. `TASK-037` worker output is ready in its worktree. Next
+action: integrate `TASK-037`, then the Wave 1.3 end gate.
 
 ## Next
 
@@ -74,12 +74,12 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-20 TASK-039 (`RUN-20261219T234644Z-b5204911`, R3, `PASS`, with a
-  TASK-036 guard reopen; review `antigravity/gemini-4-neon` `high`
-  `REQUEST_CHANGES` → `APPROVE`): `project-api` 116, root conditions 39 tests.
 - 2026-12-20 TASK-034 (`RUN-20261220T000919Z-bb4fef6a`, R2, `PASS`; review
   `antigravity/gemini-4-neon` `high` `APPROVE`): guard unit 72 and integration 2
   tests, `pnpm lint` clean on the combined Wave 1.2 code.
 - 2026-12-20 TASK-042 (`RUN-20261220T005159Z-ab41faeb`, R3, `PASS`; review
   `antigravity/gemini-4-neon` `high` `REQUEST_CHANGES` → `APPROVE`): `files`
   integration 113, full suite 980 tests, `project-check --full` VERIFIED.
+- 2026-12-20 TASK-040 (`RUN-20261220T013831Z-db073143`, R3, `PASS`, with a
+  TASK-036 guard reopen; review `antigravity/gemini-4-neon` `high` `APPROVE`):
+  teams/members 84, `d1-mutation` 203 tests, `project-check --full` VERIFIED.
