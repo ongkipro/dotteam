@@ -11,10 +11,14 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 01 complete: `TASK-048` (Batch 01 gate) finished `PASS` on `7ae0c59` and is
-committed locally ([summary](docs/evidence/batch-01/summary.md)). Next action:
-archive the Batch 01 contracts, queue Batch 02 tranche A (`TASK-054`–`062`) and
-start Wave 2.0 (`TASK-054` ‖ `TASK-055` ‖ `TASK-056`).
+Batch 02 (daily execution) is queued: Batch 01 is archived
+([`docs/archive/TASKS-2026-12-20-c.md`](docs/archive/TASKS-2026-12-20-c.md),
+[summary](docs/evidence/batch-01/summary.md)); tranche A `TASK-054`–`062` is in
+`TASKS.md`, tranche B `TASK-063`–`071` is staged in
+[`docs/research/2026-12-20-batch-02-tranche-b.md`](docs/research/2026-12-20-batch-02-tranche-b.md).
+Next action: Wave 2.0 (`TASK-054` ‖ `TASK-055` ‖ `TASK-056`). Until the
+Antigravity Gemini quota resets, R3 reviews use the `DEC-031` (4) tertiary
+reviewer and say so in `review-boundary`.
 
 ## Next
 
