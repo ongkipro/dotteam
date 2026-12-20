@@ -281,3 +281,24 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   itself failed; `formatWibInstant` throws on an impossible instant; the
   one-line/two-line checks depend on test-machine fonts; two Batch 01/02 e2e
   flakes above (`:451`, `:603`).
+
+## 2026-12-20 — Wave 2.1 end-gate repair (TASK-059 second run)
+
+- The Wave 2.1 end gate on `51ab7a6` failed `project-overview-screen.spec.ts:603`
+  twice in a row: the "Accountable owner assigned." toast never rendered. Root
+  cause (pre-existing since `TASK-046`): `useOwnerCommand`'s own `onSuccess`
+  awaits three invalidations; when the project refetch lands first,
+  `needsOwner` turns false, the page closes the dialog and unmounts
+  `AssignOwnerForm`, and TanStack Query 5 skips `mutate(…, { onSuccess })`
+  callbacks of an observer without listeners (`mutationObserver.js:158`).
+  Invariant: a command's success feedback must not depend on the submitting
+  form staying mounted; use `mutateAsync` (the 10 other call sites already do).
+- `p1` through `RUN-20261220T222506Z-c227e077` (R2, `diff-risk` R2):
+  `assign-owner-dialog.tsx` now awaits `mutateAsync`; a new e2e holds the
+  member-directory refetch until the dialog has closed, then requires the toast
+  (`--repeat-each 5` 5/5; the committed pre-fix dialog fails it, restore
+  hash-ok). `e2e-project-overview`, `ui-gate-project-overview`, `project-check`
+  `PASS`.
+- `ci-local` failed on the same gate with `Invalid cross-device link`: `/tmp` is
+  tmpfs and its `git clone --local` hardlinks objects; the gate rerun sets
+  `TMPDIR` on the home filesystem.

@@ -600,6 +600,35 @@ test("seeded needs-owner project: Ops Staff sees the notice without an action; o
   await context.close();
 });
 
+test("the assignment toast survives the project refetch closing the dialog before the member directory refetch", async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const fixture = await createNeedsOwnerFixture();
+  const { context, page } = await signedInPage(browser, OWNER_PERSONA);
+  const errors = collectUnexpectedPageErrors(page);
+  await openOverview(page, fixture.assignProject.id, DESKTOP);
+  await notice(page).getByRole("button", { name: "Assign owner" }).click();
+  const dialog = assignDialog(page);
+  const ctoChoice = dialog.getByRole("radio", { name: choiceName(fixture.cto.name, `CTO · ${fixture.teamName}`) });
+  await ctoChoice.check();
+  // The command's invalidation refetches the project and the member directory;
+  // the directory refetch is held, so the project (with its new owner) lands
+  // first and closes the dialog, unmounting the form while the command still
+  // waits for its invalidations.
+  const directory = await holdNextRequest(page, "/api/v1/members");
+  const assigned = page.waitForResponse((response) => response.request().method() === "PUT");
+  await dialog.getByRole("button", { name: "Assign owner" }).click();
+  expect((await assigned).status()).toBe(200);
+  await directory.arrived;
+  await expect(dialog).toHaveCount(0);
+  await expect(property(page, "owner")).toHaveText(fixture.cto.name);
+  await directory.release();
+  await expect(page.locator("[data-sonner-toast]")).toContainText("Accountable owner assigned.");
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
 test("fixture: a Director sees the notice without Assign; the owner's assignment survives a 422, clears the notice, and a 409 offers a reload", async ({
   browser,
 }, testInfo) => {

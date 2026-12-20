@@ -150,7 +150,7 @@ function AssignOwnerForm({ project, reloadProject, onAssigned }: AssignOwnerForm
   // A choice that left the list (after a refresh) is no longer selected.
   const selectedOwner = eligible.owners.find((owner) => owner.id === selected) ?? null;
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (reassign.isPending) return;
     if (selectedOwner === null) {
@@ -158,32 +158,34 @@ function AssignOwnerForm({ project, reloadProject, onAssigned }: AssignOwnerForm
       return;
     }
     setInlineError(null);
-    reassign.mutate(
-      {
+    // `mutateAsync`, not `mutate(…, { onSuccess })`: the command's own
+    // invalidation refetches the project, whose owner closes this dialog and
+    // unmounts this form, and TanStack Query skips `mutate` callbacks of an
+    // unmounted observer, so the success toast would be lost.
+    let response: Awaited<ReturnType<typeof reassign.mutateAsync>>;
+    try {
+      response = await reassign.mutateAsync({
         projectId: project.id,
         ownerUserId: selectedOwner.id,
         expectedVersion: session.expectedVersion,
         idempotencyKey: session.idempotencyKey,
-      },
-      {
-        onSuccess: (response) => {
-          queryClient.setQueryData(projectQueryKeys.detail(project.id), {
-            ok: true as const,
-            project: response.project,
-          });
-          toast.success("Accountable owner assigned.");
-          onAssigned();
-        },
-        onError: (error) => {
-          const next = inlineErrorOf(error);
-          setInlineError(next);
-          if (next.kind === "choice") {
-            // Eligibility changed since the list loaded: show the current one.
-            void queryClient.invalidateQueries({ queryKey: memberQueryKeys.directory() });
-          }
-        },
-      },
-    );
+      });
+    } catch (error) {
+      // The command's error type, as the `mutate` callback received it before.
+      const next = inlineErrorOf(error as ApiError);
+      setInlineError(next);
+      if (next.kind === "choice") {
+        // Eligibility changed since the list loaded: show the current one.
+        void queryClient.invalidateQueries({ queryKey: memberQueryKeys.directory() });
+      }
+      return;
+    }
+    queryClient.setQueryData(projectQueryKeys.detail(project.id), {
+      ok: true as const,
+      project: response.project,
+    });
+    toast.success("Accountable owner assigned.");
+    onAssigned();
   }
 
   async function reload() {
@@ -202,7 +204,7 @@ function AssignOwnerForm({ project, reloadProject, onAssigned }: AssignOwnerForm
   const choiceError = inlineError?.kind === "choice" ? inlineError.message : null;
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       {eligible.status === "pending" ? (
         <div data-slot="data-state" data-status="loading" aria-busy="true" className="flex flex-col gap-2">
           <span role="status" className="sr-only">
