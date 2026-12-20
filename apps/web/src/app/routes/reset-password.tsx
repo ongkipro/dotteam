@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { NotAvailableYet } from "../not-available-yet";
+import { ResetPasswordPage } from "../features/auth-pages/reset-password-page";
 
 export const Route = createFileRoute("/reset-password")({
-  component: NotAvailableYet,
+  component: ResetPasswordPage,
 });

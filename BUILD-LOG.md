@@ -544,3 +544,37 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   does); add a test for L2-03 with a suspended non-owner accountable owner. Info
   for the Teams/Projects screens (`TASK-047`/`TASK-044`): team commands do not
   invalidate project queries, which embed team names.
+
+## 2026-12-20 — TASK-037 auth pages and /app session boundary (Batch 01 Wave 1.3)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-037`); integrated by `p1`
+  through `RUN-20261220T014952Z-97e536b4` (R3), with the pre-approved Lane 1
+  scope (`tests/e2e/app-boot.spec.ts`, temporary sign-out bar in `routes/app.tsx`
+  until `TASK-038`) plus `ARCHITECTURE.md` for threat rows.
+- Sign-in, invite and reset-password pages call only `/api/auth/*` through
+  `apiRequest`; one neutral message per page for every 4xx except 429; tokens
+  from the URL fragment only, removed from the address bar. `/app` `beforeLoad`
+  checks `/api/v1/me` (401 → `/sign-in?next=`, 403 → access-removed, no child
+  renders); later query 401 clears the cache and full-page navigates; sign-out
+  clears the cache after the server confirms.
+- E2E caught a real open redirect: TanStack Router keeps raw search params, so
+  dropping a bad `next` from `validateSearch` still let
+  `?next=https://evil.example/app` through. Fixed in two layers (`next:
+  undefined` plus a second `safeNextPath` check before navigating). The UI gate
+  caught 44 px desktop buttons (contract allows 32/36/40) → `h-11 md:h-9`.
+  Worker probes 7/7 caught; reviewer probe (`/app` prefix check weakened)
+  caught on `/application`.
+- E2E sends a random `198.18.0.0/15` `cf-connecting-ip` per test to avoid the
+  shared 5/min local bucket; safe because Better Auth trusts only
+  `cf-connecting-ip`, which the Cloudflare edge overwrites. Suspension and
+  revocation in e2e use `wrangler d1 execute --local` until `TASK-051`.
+- Lane 2 (worker adopted without the Dotflow evaluation; `p1` ran it afterwards,
+  record in `design/compare/dotflow/decision-records/2026-12-20-task-037-auth-pages.md`;
+  specs silent, all Pilihan B, none contradicts an Accepted decision): dead
+  token → final invalid-link state; new password entered twice (recovery is
+  owner-issued); sign-in says "Ask the workspace owner for a recovery link" (no
+  self-serve flow, invite-only); sign-out pushes `/sign-in`; access-removed
+  offers Sign out only; buttons 44 px mobile / 36 px desktop (DEC-029).
+- Review `APPROVE`. Two Low `ARCHITECTURE.md` wording nits (move the "unusable
+  `next` stays in the address bar" Accept to the open-redirect row; name
+  `sign-in-page.tsx` there) fixed in the Tranche B roll commit.

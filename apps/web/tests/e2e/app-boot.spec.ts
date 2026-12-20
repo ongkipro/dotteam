@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ORIGIN, E2E_OWNER } from "../../playwright.config";
+import { OWNER_PERSONA, signInPersona, useSyntheticClientIp } from "./helpers/session-personas";
 
 /** Browser console errors, uncaught page errors and failed requests on a page. */
 function collectPageErrors(page: Page): string[] {
@@ -67,10 +68,16 @@ for (const viewport of VIEWPORTS) {
 }
 
 // Every Batch 01 path with the file route it must mount (routeTree.gen.ts ids).
-const DECLARED_ROUTES = [
-  { path: "/sign-in", routeId: "/sign-in" },
-  { path: "/invite", routeId: "/invite" },
-  { path: "/reset-password", routeId: "/reset-password" },
+// The auth pages render their own screen (TASK-037); a token-less invitation
+// or recovery link shows its invalid-link state.
+const AUTH_ROUTES = [
+  { path: "/sign-in", routeId: "/sign-in", heading: "Sign in" },
+  { path: "/invite", routeId: "/invite", heading: "Invitation not valid" },
+  { path: "/reset-password", routeId: "/reset-password", heading: "Recovery link not valid" },
+] as const;
+
+// Private paths behind the `/app` session boundary (TASK-037).
+const APP_ROUTES = [
   { path: "/app", routeId: "/app/" },
   { path: "/app/work", routeId: "/app/work" },
   { path: "/app/inbox", routeId: "/app/inbox" },
@@ -81,15 +88,22 @@ const DECLARED_ROUTES = [
   { path: "/app/settings/teams", routeId: "/app/settings/teams" },
 ] as const;
 
-test("each declared Batch 01 path mounts its own route with a neutral placeholder", async ({
-  page,
-}, testInfo) => {
-  expect(new Set(DECLARED_ROUTES.map((route) => route.routeId)).size).toBe(
-    DECLARED_ROUTES.length,
-  );
+test("each declared Batch 01 path mounts its own route", async ({ page }, testInfo) => {
+  const routeIds = [...AUTH_ROUTES, ...APP_ROUTES].map((route) => route.routeId);
+  expect(new Set(routeIds).size).toBe(routeIds.length);
   const errors = collectPageErrors(page);
 
-  for (const route of DECLARED_ROUTES) {
+  for (const route of AUTH_ROUTES) {
+    await page.goto(route.path);
+    const main = page.locator("main[data-route-id]");
+    await expect(main, route.path).toHaveAttribute("data-route-id", route.routeId);
+    await expect(page.getByRole("heading", { level: 1, name: route.heading }), route.path).toBeVisible();
+    await expect(page, route.path).toHaveTitle("DotTeam");
+  }
+
+  await useSyntheticClientIp(page.context());
+  await signInPersona(page.context(), OWNER_PERSONA);
+  for (const route of APP_ROUTES) {
     await page.goto(route.path);
     const placeholder = page.locator("main[data-route-id]");
     await expect(placeholder, route.path).toHaveAttribute("data-route-id", route.routeId);
@@ -104,6 +118,21 @@ test("each declared Batch 01 path mounts its own route with a neutral placeholde
     await page.screenshot({ path: testInfo.outputPath(`placeholder-${viewport.width}.png`) });
   }
   expect(errors).toEqual([]);
+});
+
+test("a signed-out visit to a private path lands on /sign-in?next= with that same-origin path", async ({
+  page,
+}) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  await page.goto("/app/settings/teams");
+  await page.waitForURL((url) => url.pathname === "/sign-in");
+  const landed = new URL(page.url());
+  expect(landed.origin).toBe(E2E_ORIGIN);
+  expect(landed.searchParams.get("next")).toBe("/app/settings/teams");
+  await expect(page.locator("main[data-route-id]")).toHaveAttribute("data-route-id", "/sign-in");
+  expect(pageErrors).toEqual([]);
 });
 
 test("the preview Worker has the process-env auth bindings and the seeded owner", async ({

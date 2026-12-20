@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { NotAvailableYet } from "../not-available-yet";
+import { InvitePage } from "../features/auth-pages/invite-page";
 
 export const Route = createFileRoute("/invite")({
-  component: NotAvailableYet,
+  component: InvitePage,
 });
