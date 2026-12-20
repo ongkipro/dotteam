@@ -467,13 +467,29 @@ test("a background refetch answering 404 over the cached project shows the neutr
     (url) => url.pathname === detailPath,
     (route) => route.continue({ url: new URL("/api/v1/projects/synthetic-hidden-project", route.request().url()).href }),
   );
-  const refetched = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/synthetic-hidden-project"));
-  // Returning to the tab refetches the stale project in the background, over the cached data.
-  await page.evaluate(() => {
-    window.dispatchEvent(new Event("visibilitychange"));
-    document.dispatchEvent(new Event("visibilitychange"));
+  const hidden: number[] = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname.endsWith("/synthetic-hidden-project")) hidden.push(response.status());
   });
-  expect((await refetched).status()).toBe(404);
+  // Returning to the tab refetches the stale project in the background, over
+  // the cached data. A focus refetch joins a fetch already in flight (the
+  // Overview remount refetch, sent before the route above), so the event is
+  // repeated until a refetch goes through the route.
+  await expect
+    .poll(
+      async () => {
+        if (hidden.length === 0) {
+          await page.evaluate(() => {
+            window.dispatchEvent(new Event("visibilitychange"));
+            document.dispatchEvent(new Event("visibilitychange"));
+          });
+        }
+        return hidden.length;
+      },
+      { intervals: [100, 250, 500], timeout: 10_000 },
+    )
+    .toBeGreaterThan(0);
+  expect(hidden[0]).toBe(404);
 
   const main = overviewMain(page);
   await expect(main).toHaveAttribute("data-project-state", "not-found");

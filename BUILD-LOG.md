@@ -302,3 +302,15 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - `ci-local` failed on the same gate with `Invalid cross-device link`: `/tmp` is
   tmpfs and its `git clone --local` hardlinks objects; the gate rerun sets
   `TMPDIR` on the home filesystem.
+- Gate rerun on `a8af115`: `project-overview-screen.spec.ts:451` failed (third
+  time overall; 3 tests after it did not run). A test race, not a product bug:
+  the trace shows the focus event fired ~23 ms after the Overview remount
+  refetch left, before the test's 404 route; TanStack Query joins a focus
+  refetch to a fetch in flight, so no 404 request was ever sent (only
+  `/api/v1/me` refetched). Second repair run
+  `RUN-20261220T230514Z-dc45cf0b` (R1, test only): the test repeats the focus
+  event until a refetch passes the route, then requires 404 (`--repeat-each 5`
+  5/5; with the remount refetch held 800 ms the old test times out and the new
+  one passes 3/3). `e2e-project-overview`, `ui-gate-project-overview` `PASS`.
+  The `ci-local` retry still used `/tmp`: the `TMPDIR` edit and the gate start
+  ran in one parallel batch, so the gate read the old script.
