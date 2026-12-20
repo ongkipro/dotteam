@@ -454,3 +454,22 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   - Wave 1.1 wave-end gate on 38f9e30: project-check --full VERIFIED (4/4), delivery-ledger verify READY, codemap current (164), md-links 0 broken, ai-policy-lint exit 0, ci-local PASS (first attempt wrongly wrapped in heavy-run → nested ci-local-docker lock error; re-run unwrapped).
   - TASK-049 follow-ups for later waves: `design/admin-contract.json` header-height allows only 64 px while spec 03 says 56 px (TASK-038 shell must resolve via Lane 1/2, not edit the contract silently); overlays have no enter/exit animation until `tw-animate-css` lands through a TASK-032 reopen; `DataState` loading/empty/error states are only typechecked until their first real screen (TASK-044 etc.) tests them; ui-gate adds a light-canvas check because `ui-audit` alone passes a dark color-scheme page.
   - TASK-039 Lane 1 (p1): pre-check race (owner eligibility, Director own teams) closed inside the TASK-039 run by reopening TASK-036 guard paths (allowlisted guard-rendered root conditions `eligible_project_owner`, `actor_in_teams`; typed `PRECONDITION_FAILED`).
+
+## 2026-12-20 — TASK-034 static guards (Batch 01 Wave 1.2)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-034`); integrated by `p1`
+  through `RUN-20261220T000919Z-bb4fef6a` (R2), last in Wave 1.2 so `pnpm lint`
+  ran over the combined TASK-039/049/034 code (clean).
+- `eslint.config.js` core-rule guards with `[guard:*]` tags; `guard-lint-rules`
+  (44 failing snippets exactly one message each, 10 passing none),
+  `guard-sql-files`, `guard-bindings` (`ts.parseConfigFileTextToJson`, fails
+  closed), `guard-column-checks` (non-vacuous, synthetic failing table).
+  Worker probes: 8 break-and-restore checks all failed as expected.
+- Review `APPROVE`. Follow-ups (Low, fold into the next task touching these
+  files): `guard-column-checks` matches the `strftime` format case-insensitively
+  (`%M`/`%m`, `%S`/`%s` confusable); `guard-bindings` does not pair binding
+  names with their Wrangler section and skips non-`binding` hooks; the `.api.`
+  selector misses TS assertions, `(auth?.api)`, template keys and `.call`; the
+  `getSession` exception lacks `[object.computed=false]`; timestamp guard uses
+  `value.raw` and per-line SQL; add `lucide-react/dynamic` and dynamic `import()`
+  of banned modules. Accepted: destructured `api`, string-joined timestamps.
