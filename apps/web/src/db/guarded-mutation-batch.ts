@@ -7,11 +7,13 @@ import {
   guardedTableSpec,
   isGuardedResourceTable,
   quoteIdentifier,
+  validateGuardedActorBinding,
   validateGuardedCreate,
   validateGuardedUpdate,
   type GuardedChildStatement,
   type GuardedColumnValue,
   type GuardedCreateValues,
+  type GuardedDerivedColumn,
   type GuardedFieldError,
   type GuardedMutationChanges,
   type GuardedResourceTable,
@@ -21,6 +23,7 @@ import {
   renderGuardedRootCondition,
   validateCompositeStepRootConditions,
   validateGuardedRootConditions,
+  type GuardedConditionSubject,
   type GuardedRootCondition,
 } from "./guarded-root-conditions";
 import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
@@ -46,7 +49,9 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 //    composite-step conditions (TASK-051: a member owns no unlisted open
 //    project, a transferred project's new owner is eligible).
 // 2. Child inserts, audit, receipt and outbox are `INSERT … SELECT … FROM
-//    <root> WHERE id = ? AND last_mutation_id = ?`, child deletes carry the
+//    <root> WHERE id = ? AND last_mutation_id = ?`; a child insert reads its
+//    parent key, project and version from that stamped root row and binds its
+//    id and actor itself (TASK-057 derived columns). Child deletes carry the
 //    same `EXISTS` gate (or, for a child keyed by another root column such as
 //    `member.user_id`, read that key from the stamped root row), so a
 //    zero-row root statement (stale version, concurrent writer, revoked
@@ -276,12 +281,35 @@ function assertResource(table: unknown, resourceId: unknown): asserts table is G
   }
 }
 
-function assertUpdateStep(step: AnyGuardedUpdateStep): void {
+function assertUpdateStep(step: AnyGuardedUpdateStep, actorId: string): void {
   assertResource(step.resourceTable, step.resourceId);
   if (!Number.isSafeInteger(step.expectedVersion) || step.expectedVersion < 1) {
     throw new RangeError(`expectedVersion must be an integer >= 1, got ${step.expectedVersion}`);
   }
-  assertFieldErrors(validateGuardedUpdate(step.resourceTable, step.changes, step.children));
+  assertFieldErrors([
+    ...validateGuardedUpdate(step.resourceTable, step.changes, step.children),
+    ...validateGuardedActorBinding(step.resourceTable, step.changes, step.children, actorId, "changes"),
+  ]);
+}
+
+/** SQL and bound values of one derived column; `values` holds the row's validated caller values. */
+function renderDerivedColumn(
+  column: GuardedDerivedColumn,
+  actorId: string,
+  values: Record<string, GuardedColumnValue | undefined>,
+): { sql: string; params: GuardedColumnValue[] } {
+  return {
+    sql: column.sql,
+    params: column.params.map((param) => {
+      if (param === "new_id") {
+        return crypto.randomUUID();
+      }
+      if (param === "actor") {
+        return actorId;
+      }
+      return values[param.column] ?? null;
+    }),
+  };
 }
 
 /** Defined entries of `record` in allowlist order; identifiers never come from caller key order. */
@@ -303,9 +331,10 @@ function addChildStatements(
   d1: D1Database,
   table: GuardedResourceTable,
   resourceId: string,
-  mutationId: string,
+  identity: Pick<GuardedMutationIdentity, "actorId" | "mutationId">,
   children: readonly { kind: string; table: string; values?: object; where?: object }[] | undefined,
 ): void {
+  const { mutationId } = identity;
   for (const child of children ?? []) {
     const spec = guardedChildTableSpec(table, child.table);
     if (spec === null) {
@@ -316,15 +345,33 @@ function addChildStatements(
     if (child.kind === "insert" && spec.deleteOnly === true) {
       throw new TypeError(`${child.table} rows of ${table} can only be deleted`);
     }
+    if (child.kind !== "insert" && spec.insertOnly === true) {
+      throw new TypeError(`${child.table} rows of ${table} can only be inserted`);
+    }
     if (child.kind === "insert") {
+      // Parent key, derived columns and scoped references are read from the
+      // stamped root row `"root"`; caller values are bound parameters only.
       const values = (child.values ?? {}) as Record<string, GuardedColumnValue | undefined>;
       const columns = Object.keys(spec.columns);
+      const derived = Object.entries(spec.derivedColumns ?? {}).map(
+        ([column, derivedColumn]) => [column, renderDerivedColumn(derivedColumn, identity.actorId, values)] as const,
+      );
+      const scoped = spec.scopedInsertColumns ?? {};
+      const callerSql = columns.map((column) => (Object.hasOwn(scoped, column) ? scoped[column] : "?"));
+      const rootKey = `"root".${quoteIdentifier(spec.rootKeyColumn ?? "id")}`;
+      const insertColumns = [parentColumn, ...[...columns, ...derived.map(([column]) => column)].map(quoteIdentifier)];
       plan.add(
         prepareBound(
           d1,
-          `INSERT INTO ${childTable} (${[parentColumn, ...columns.map(quoteIdentifier)].join(", ")})
-           SELECT "id", ${columns.map(() => "?").join(", ")} ${stampedRowSql(table)}`,
-          [...columns.map((column) => values[column] ?? null), resourceId, mutationId],
+          `INSERT INTO ${childTable} (${insertColumns.join(", ")})
+           SELECT ${[rootKey, ...callerSql, ...derived.map(([, rendered]) => rendered.sql)].join(", ")}
+           FROM ${quoteIdentifier(table)} AS "root" WHERE "root"."id" = ? AND "root"."last_mutation_id" = ?`,
+          [
+            ...columns.map((column) => values[column] ?? null),
+            ...derived.flatMap(([, rendered]) => rendered.params),
+            resourceId,
+            mutationId,
+          ],
         ),
         "dependent_insert",
       );
@@ -484,7 +531,10 @@ function rootUpdate(
   rootConditions: readonly GuardedRootCondition[] = [],
 ): D1PreparedStatement {
   const conditions = orderGuardedRootConditions(rootConditions).map((condition) =>
-    renderGuardedRootCondition(condition, identity.actorId, step.resourceId),
+    renderGuardedRootCondition(condition, identity.actorId, {
+      table: step.resourceTable,
+      rowId: step.resourceId,
+    }),
   );
   const spec = guardedTableSpec(step.resourceTable);
   const changes = orderedColumns(
@@ -523,7 +573,7 @@ function addUpdateStep(
   rootConditions?: readonly GuardedRootCondition[],
 ): void {
   plan.add(rootUpdate(d1, identity, step, rootConditions), "root");
-  addChildStatements(plan, d1, step.resourceTable, step.resourceId, identity.mutationId, step.children);
+  addChildStatements(plan, d1, step.resourceTable, step.resourceId, identity, step.children);
   plan.add(auditInsert(d1, identity, step.resourceTable, step.resourceId, step.auditPayloadJson), "dependent_insert");
 }
 
@@ -539,7 +589,7 @@ export function buildGuardedMutationBatch(
 ): GuardedMutationPlan {
   assertIdentity(input);
   const step: AnyGuardedUpdateStep = input;
-  assertUpdateStep(step);
+  assertUpdateStep(step, input.actorId);
   assertFieldErrors(
     validateGuardedRootConditions(step.resourceTable, input.rootConditions, "rootConditions", "update"),
   );
@@ -567,31 +617,40 @@ export function buildGuardedCreateBatch<TTable extends GuardedResourceTable>(
   assertFieldErrors([
     ...validateGuardedCreate(table, input.values, input.children),
     ...validateGuardedRootConditions(table, input.rootConditions),
+    ...validateGuardedActorBinding(table, input.values, input.children, input.actorId, "values"),
   ]);
+  const callerValues = input.values as Record<string, GuardedColumnValue | undefined>;
   const conditions = orderGuardedRootConditions(input.rootConditions).map((condition) =>
-    renderGuardedRootCondition(condition, input.actorId),
+    renderGuardedRootCondition(condition, input.actorId, { table, createValues: callerValues }),
   );
   const spec = guardedTableSpec(table);
-  const values = orderedColumns(
-    spec.createColumns,
-    input.values as Record<string, GuardedColumnValue | undefined>,
-  );
+  const values: [string, GuardedColumnValue][] = orderedColumns(spec.createColumns, callerValues);
   if (spec.createdByColumn !== undefined) {
     values.push([spec.createdByColumn, input.actorId]);
   }
-  const columns = ['"id"', ...values.map(([column]) => quoteIdentifier(column)), '"version"', '"last_mutation_id"'];
+  // A blocker's or comment's project comes from its task or update in SQL.
+  const derived = Object.entries(spec.derivedCreateColumns ?? {}).map(
+    ([column, derivedColumn]) => [column, renderDerivedColumn(derivedColumn, input.actorId, callerValues)] as const,
+  );
+  const columns = [
+    '"id"',
+    ...[...values.map(([column]) => column), ...derived.map(([column]) => column)].map(quoteIdentifier),
+    '"version"',
+    '"last_mutation_id"',
+  ];
 
   const plan = new PlanBuilder();
   plan.add(
     prepareBound(
       d1,
       `INSERT INTO ${quoteIdentifier(table)} (${columns.join(", ")})
-       SELECT ?, ${values.map(() => "?, ").join("")}1, ?
+       SELECT ?, ${[...values.map(() => "?"), ...derived.map(([, rendered]) => rendered.sql)].map((sql) => `${sql}, `).join("")}1, ?
        WHERE ${rootGuardSql(guardedCreateRequiresOwner(table, input.values))}${conditions.map((condition) => `
          AND ${condition.sql}`).join("")}`,
       [
         input.resourceId,
         ...values.map(([, value]) => value),
+        ...derived.flatMap(([, rendered]) => rendered.params),
         input.mutationId,
         ...rootGuardParams(input),
         ...conditions.flatMap((condition) => condition.params),
@@ -599,7 +658,7 @@ export function buildGuardedCreateBatch<TTable extends GuardedResourceTable>(
     ),
     "root",
   );
-  addChildStatements(plan, d1, table, input.resourceId, input.mutationId, input.children);
+  addChildStatements(plan, d1, table, input.resourceId, input, input.children);
   plan.add(auditInsert(d1, input, table, input.resourceId, input.auditPayloadJson), "dependent_insert");
   plan.add(gatedReceiptInsert(d1, input, table, input.resourceId), "dependent_insert");
   plan.add(outboxInsert(d1, input, table, input.resourceId, input.outboxPayloadJson), "dependent_insert");
@@ -622,7 +681,7 @@ export function buildGuardedCompositeBatch(
   const seen = new Set<string>();
   let childCount = 0;
   for (const [index, step] of input.steps.entries()) {
-    assertUpdateStep(step);
+    assertUpdateStep(step, input.actorId);
     // A condition is validated and rendered, never silently dropped.
     assertFieldErrors(
       validateCompositeStepRootConditions(step.resourceTable, step.rootConditions, `steps[${index}].rootConditions`),
@@ -776,7 +835,10 @@ export async function readGuardedMutationState(
     idempotencyKey: string;
     resources: readonly GuardedResourceRef[];
     rootConditions?: readonly GuardedRootCondition[];
+    /** The updated row a team or project update condition is about. */
     rootResourceId?: string;
+    /** The written row a daily-execution condition is about (an update's row or a create's values). */
+    rootSubject?: GuardedConditionSubject;
     stepRootConditions?: readonly GuardedStepRootCondition[];
   },
 ): Promise<GuardedMutationState> {
@@ -793,7 +855,7 @@ export async function readGuardedMutationState(
   ]);
   const conditions = [
     ...(query.rootConditions ?? []).map((condition) =>
-      renderGuardedRootCondition(condition, query.actorId, query.rootResourceId),
+      renderGuardedRootCondition(condition, query.actorId, query.rootSubject ?? query.rootResourceId),
     ),
     ...stepConditions.map((step) => renderGuardedRootCondition(step.condition, query.actorId, step.resourceId)),
   ];

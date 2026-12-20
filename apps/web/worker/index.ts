@@ -19,7 +19,10 @@ import {
   handleReplaceFile,
   handleTombstoneFile,
 } from "./files";
+import { blockersApi } from "./blockers";
+import { commentsApi } from "./comments";
 import { API_HEALTH_PATH, createHealthPayload } from "./health";
+import { inboxApi } from "./inbox";
 import {
   API_MEMBER_OWNED_PROJECTS_PATH,
   API_MEMBER_REINSTATE_PATH,
@@ -49,6 +52,7 @@ import {
   handleListProjects,
   handleProjectSummary,
 } from "./projects";
+import { tasksApi } from "./tasks";
 import {
   API_TEAM_MEMBER_PATH,
   API_TEAM_MEMBERS_PATH,
@@ -70,6 +74,10 @@ import {
   SHARE_LINK_DENIAL_HTML,
   SHARE_LINK_DENIAL_STATUS,
 } from "./share-link-denial";
+import { updatesApi } from "./updates";
+
+/** Versioned API base; the `/api/v1/*` gate below covers every route mounted on it. */
+const API_V1_BASE_PATH = "/api/v1";
 
 /** Route classes whose Worker-generated errors use the JSON envelope. */
 const PRIVATE_ROUTE_CLASSES = ["/api", "/mcp", "/.well-known", "/files"] as const;
@@ -131,6 +139,13 @@ app.post(API_MEMBER_SUSPEND_PATH, handleSuspendMember);
 app.post(API_MEMBER_REINSTATE_PATH, handleReinstateMember);
 app.post(API_MEMBER_REMOVE_PATH, handleRemoveMember);
 app.put(API_PROJECT_OWNER_PATH, handleReassignProjectOwner);
+// Batch 02 module sub-apps (TASK-057), mounted below the gate at `/api/v1`, so
+// no module route can sit outside it; each API lane edits only its module.
+app.route(API_V1_BASE_PATH, tasksApi);
+app.route(API_V1_BASE_PATH, blockersApi);
+app.route(API_V1_BASE_PATH, commentsApi);
+app.route(API_V1_BASE_PATH, updatesApi);
+app.route(API_V1_BASE_PATH, inboxApi);
 
 app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 

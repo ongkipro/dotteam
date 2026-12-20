@@ -168,3 +168,39 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - On `de5e5a6` (`TASK-054`, `TASK-056`, `TASK-055`): `project-check --full`
   VERIFIED 4/4, `codemap` 380/380, ledger VERIFIED, unwrapped `ci-local` PASS,
   full Playwright 112/112, full UI gate 200 snapshots, 0 FAIL.
+
+## 2026-12-20 — TASK-057 guarded writes for daily execution (Batch 02 Wave 2.1)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-057`); integrated by `p1`
+  through `RUN-20261220T185534Z-97609a2b` (R3). The guard allowlists the seven
+  execution roots and six children (columns match `0005`; a child's task,
+  project, version and actor come from the root row, never the request); seven
+  root conditions (`actor_sees_project`, `eligible_task_member` ≤ 20,
+  `project_accepts_task_writes`, `task_in_statuses`, `task_has_ready_evidence`,
+  `task_criteria_satisfied`, `task_no_open_required_blocker`) are ANDed into
+  the write's SQL and re-checked after a rejection; `loadVisibleTask`;
+  `src/lib/execution/` activity and notification builders; five empty
+  `/api/v1` sub-apps (`worker/{tasks,blockers,comments,updates,inbox}.ts`).
+  Worker probes 7/7; full integration 1124/1124 on the reviewed tree.
+- Review `cc/claude-fable-5-2` `high` (no shell; `p1` ran A1–A5, B1–B6 and the
+  URL parity probe, all probes caught) `REQUEST_CHANGES`, then `APPROVE` on
+  re-check. Fixed: Medium, `routing-execution-modules.test.ts` asserted every
+  sub-app has no route, which TASK-060–064 could not edit (now an unrouted
+  six-segment path per module); Low, the SQL URL rule accepted `user@host`,
+  `user:pw@host`, NBSP and U+2028 that `isReadyEvidence` rejects (now
+  `httpUrlSql` + full JavaScript `\s` set, 16-row parity table). A 25-character
+  GLOB class failed in D1 ("LIKE or GLOB pattern too complex"): non-ASCII
+  whitespace is one `instr` per code point.
+- Carried to endpoint lanes (also in `ARCHITECTURE.md`): the execution
+  conditions are opt-in per caller, so TASK-060–064 attach `actor_sees_project`
+  and tie each `eligible_task_member` to the user written; a composite step on
+  an execution table can carry no execution condition today, so a bulk-edit
+  lane must add a composite kind first; `daily_checkin_task.task_id`,
+  `comment.reply_to_comment_id` and `task_evidence.file_revision_id` are
+  FK-only (TASK-062–064 scope them; TASK-063 only files the actor uploaded and
+  rejects control characters in evidence URLs, since `GLOB` stops at NUL).
+  Info: the parity table covers 4 of 19 non-ASCII whitespace code points;
+  activity `from_status`/`to_status` are caller-stated; a duplicate check-in is a
+  generic `row` error; audit/outbox payloads carry free text, decide ids-only
+  before the Batch 03 dispatcher; `actor_sees_project` duplicates the TASK-050
+  predicate (TASK-058 adds a file copy; one shared export is a follow-up).

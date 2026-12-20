@@ -1,8 +1,10 @@
+import { TASK_STATUSES } from "./execution-schema";
 import {
   MAX_CHILD_STATEMENTS,
   MAX_IDENTIFIER_LENGTH,
   isGuardedResourceTable,
   isPlainRecord,
+  quoteIdentifier,
   type GuardedFieldError,
   type GuardedResourceTable,
 } from "./guarded-columns";
@@ -19,12 +21,20 @@ import {
 // condition makes the root write nothing, so the gated children, audit,
 // receipt and outbox write nothing either; in a composite the sentinel
 // receipt then rolls back every step.
+//
+// TASK-057 adds the daily-execution kinds. They are about a project or a task
+// the guard resolves itself from the written row (an update: the row id; a
+// create: its validated values), and on a checklist item, evidence or blocker
+// row through that row's task, never from a caller field.
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
  * (`eligible_project_owner`, `eligible_project_owner_of_row`,
  * `active_member`, `team_has_member`), and the project-owner consequences
- * (`keeps_project_owners_in_teams`, `owns_only_listed_projects`) last.
+ * (`keeps_project_owners_in_teams`, `owns_only_listed_projects`) last. The
+ * daily-execution kinds follow the same rule: project visibility first (a
+ * hidden project reads as absent), then the project lifecycle and task
+ * status, the named members, and the task gates last.
  */
 export const GUARDED_ROOT_CONDITION_KINDS = [
   "actor_in_teams",
@@ -34,8 +44,26 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "team_has_member",
   "keeps_project_owners_in_teams",
   "owns_only_listed_projects",
+  "actor_sees_project",
+  "project_accepts_task_writes",
+  "task_in_statuses",
+  "eligible_task_member",
+  "task_has_ready_evidence",
+  "task_criteria_satisfied",
+  "task_no_open_required_blocker",
 ] as const;
 export type GuardedRootConditionKind = (typeof GUARDED_ROOT_CONDITION_KINDS)[number];
+
+type TaskStatusValue = (typeof TASK_STATUSES)[number];
+
+/** Project lifecycles that accept task writes (`B02-L2-05`); `completed` and `canceled` refuse them. */
+export const TASK_WRITABLE_PROJECT_LIFECYCLES = ["draft", "active", "on_hold"] as const;
+
+/**
+ * Upper bound of `eligible_task_member` conditions on one write: the
+ * `B02-L2-13` mention limit, which also bounds an assignee plus a reviewer.
+ */
+export const MAX_ELIGIBLE_TASK_MEMBERS = 20;
 
 /** Which guarded write a condition gates; `composite` is one step of a composite. */
 export type GuardedRootConditionShape = "create" | "update" | "composite";
@@ -71,22 +99,67 @@ export type GuardedRootCondition =
    * and a suspension flags, every open project it owns, including one created
    * or reassigned to the member after the pre-check). May be empty.
    */
-  | { kind: "owns_only_listed_projects"; projectIds: readonly string[] };
+  | { kind: "owns_only_listed_projects"; projectIds: readonly string[] }
+  /**
+   * The acting user sees the written row's project: the TASK-050 predicate
+   * (`owner`, the accountable owner, or a member of a participating team),
+   * read at write time. An absent project never holds.
+   */
+  | { kind: "actor_sees_project" }
+  /** The written row's project lifecycle is `draft`, `active` or `on_hold` (`B02-L2-05`). */
+  | { kind: "project_accepts_task_writes" }
+  /** The written row's task is in one of `statuses`. */
+  | { kind: "task_in_statuses"; statuses: readonly TaskStatusValue[] }
+  /**
+   * `userId` has an active `member` row and passes the TASK-050 predicate
+   * for the written row's project (an assignee, reviewer, blocker owner or
+   * mention). May repeat for distinct users.
+   */
+  | { kind: "eligible_task_member"; userId: string }
+  /**
+   * The written task has ready evidence (`isReadyEvidence`): a non-withdrawn
+   * http(s) URL, a non-withdrawn file revision whose `file_object` is not
+   * tombstoned, or at least one required checklist item with all required
+   * items complete.
+   */
+  | { kind: "task_has_ready_evidence" }
+  /** The written task has no incomplete required checklist item. */
+  | { kind: "task_criteria_satisfied" }
+  /** The written task has no unresolved blocker that is required or critical. */
+  | { kind: "task_no_open_required_blocker" };
 
-/** The write shapes and resource tables that may carry each condition. */
+/**
+ * The row a daily-execution condition is about: the updated row, or the
+ * validated values of a create (whose row does not exist yet).
+ */
+export type GuardedConditionSubject =
+  | { table: GuardedResourceTable; rowId: string }
+  | { table: GuardedResourceTable; createValues: Readonly<Record<string, unknown>> };
+
+const TASK_ROW_TABLES = ["task_checklist_item", "task_evidence", "blocker"] as const;
+const TASK_WRITE_TABLES = ["task", ...TASK_ROW_TABLES] as const;
+
+/** Per write shape, the resource tables that may carry each condition. */
 const ROOT_CONDITION_TARGETS: Readonly<
-  Record<
-    GuardedRootConditionKind,
-    { shapes: readonly GuardedRootConditionShape[]; tables: readonly GuardedResourceTable[] }
-  >
+  Record<GuardedRootConditionKind, Partial<Record<GuardedRootConditionShape, readonly GuardedResourceTable[]>>>
 > = {
-  actor_in_teams: { shapes: ["create"], tables: ["project"] },
-  eligible_project_owner: { shapes: ["create"], tables: ["project"] },
-  eligible_project_owner_of_row: { shapes: ["update", "composite"], tables: ["project"] },
-  active_member: { shapes: ["update"], tables: ["team"] },
-  team_has_member: { shapes: ["update"], tables: ["team"] },
-  keeps_project_owners_in_teams: { shapes: ["update"], tables: ["team"] },
-  owns_only_listed_projects: { shapes: ["composite"], tables: ["member"] },
+  actor_in_teams: { create: ["project"] },
+  eligible_project_owner: { create: ["project"] },
+  eligible_project_owner_of_row: { update: ["project"], composite: ["project"] },
+  active_member: { update: ["team"] },
+  team_has_member: { update: ["team"] },
+  keeps_project_owners_in_teams: { update: ["team"] },
+  owns_only_listed_projects: { composite: ["member"] },
+  actor_sees_project: {
+    create: [...TASK_WRITE_TABLES, "comment", "project_update"],
+    update: [...TASK_WRITE_TABLES, "project_update"],
+  },
+  project_accepts_task_writes: { create: TASK_WRITE_TABLES, update: TASK_WRITE_TABLES },
+  task_in_statuses: { create: TASK_ROW_TABLES, update: TASK_WRITE_TABLES },
+  eligible_task_member: { create: ["task", "blocker", "comment"], update: ["task", "blocker"] },
+  task_has_ready_evidence: { update: ["task"] },
+  task_criteria_satisfied: { update: ["task"] },
+  task_no_open_required_blocker: { update: ["task"] },
 };
 
 const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly string[]>> = {
@@ -97,7 +170,25 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   team_has_member: ["kind", "userId"],
   keeps_project_owners_in_teams: ["kind", "userId"],
   owns_only_listed_projects: ["kind", "projectIds"],
+  actor_sees_project: ["kind"],
+  project_accepts_task_writes: ["kind"],
+  task_in_statuses: ["kind", "statuses"],
+  eligible_task_member: ["kind", "userId"],
+  task_has_ready_evidence: ["kind"],
+  task_criteria_satisfied: ["kind"],
+  task_no_open_required_blocker: ["kind"],
 };
+
+/** Kinds rendered against a `GuardedConditionSubject` (the written row's project or task). */
+const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
+  "actor_sees_project",
+  "project_accepts_task_writes",
+  "task_in_statuses",
+  "eligible_task_member",
+  "task_has_ready_evidence",
+  "task_criteria_satisfied",
+  "task_no_open_required_blocker",
+];
 
 /** Kinds rendered against the updated root row's id. */
 const ROOT_ROW_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
@@ -159,7 +250,8 @@ export function validateGuardedRootConditions(
     return [{ field: path, message: "must be an array" }];
   }
   const errors: GuardedFieldError[] = [];
-  const seen = new Set<GuardedRootConditionKind>();
+  const seen = new Set<string>();
+  let eligibleMembers = 0;
   for (let index = 0; index < conditions.length; index += 1) {
     const condition: unknown = Object.hasOwn(conditions, index) ? conditions[index] : undefined;
     const at = `${path}[${index}]`;
@@ -172,15 +264,22 @@ export function validateGuardedRootConditions(
       errors.push({ field: `${at}.kind`, message: `must be one of ${GUARDED_ROOT_CONDITION_KINDS.join(", ")}` });
       continue;
     }
-    const target = ROOT_CONDITION_TARGETS[kind];
-    if (table !== undefined && (!target.shapes.includes(shape) || !target.tables.includes(table))) {
+    if (table !== undefined && !(ROOT_CONDITION_TARGETS[kind][shape] ?? []).includes(table)) {
       errors.push({ field: `${at}.kind`, message: `is not allowed on ${table}` });
       continue;
     }
-    if (seen.has(kind)) {
+    // `eligible_task_member` may repeat, once per distinct user.
+    const seenKey = kind === "eligible_task_member" ? `${kind}\u0000${String(condition.userId)}` : kind;
+    if (seen.has(seenKey)) {
       errors.push({ field: `${at}.kind`, message: "repeats an earlier condition" });
     }
-    seen.add(kind);
+    seen.add(seenKey);
+    if (kind === "eligible_task_member") {
+      eligibleMembers += 1;
+      if (eligibleMembers === MAX_ELIGIBLE_TASK_MEMBERS + 1) {
+        errors.push({ field: `${at}.kind`, message: `must name at most ${MAX_ELIGIBLE_TASK_MEMBERS} members` });
+      }
+    }
     for (const key of Object.keys(condition)) {
       if (!ROOT_CONDITION_KEYS[kind].includes(key)) {
         errors.push({ field: `${at}.${key}`, message: "is not a field of this condition" });
@@ -199,8 +298,24 @@ export function validateGuardedRootConditions(
     if (keys.includes("projectIds")) {
       errors.push(...validateIdList(condition.projectIds, `${at}.projectIds`, 0));
     }
+    if (keys.includes("statuses")) {
+      errors.push(...validateTaskStatuses(condition.statuses, `${at}.statuses`));
+    }
   }
   return errors;
+}
+
+function validateTaskStatuses(value: unknown, field: string): GuardedFieldError[] {
+  const invalid = [{ field, message: `must list 1-${TASK_STATUSES.length} distinct of ${TASK_STATUSES.join(", ")}` }];
+  if (!Array.isArray(value) || value.length < 1 || value.length > TASK_STATUSES.length) {
+    return invalid;
+  }
+  for (let index = 0; index < value.length; index += 1) {
+    if (!Object.hasOwn(value, index) || !(TASK_STATUSES as readonly unknown[]).includes(value[index])) {
+      return invalid;
+    }
+  }
+  return new Set(value).size === value.length ? [] : invalid;
 }
 
 /**
@@ -220,9 +335,7 @@ export function validateCompositeStepRootConditions(
   }
   const acceptsConditions =
     isGuardedResourceTable(table) &&
-    Object.values(ROOT_CONDITION_TARGETS).some(
-      (target) => target.shapes.includes("composite") && target.tables.includes(table),
-    );
+    Object.values(ROOT_CONDITION_TARGETS).some((target) => (target.composite ?? []).includes(table));
   if (!acceptsConditions) {
     return [{ field: path, message: "is not allowed on a composite step" }];
   }
@@ -242,8 +355,193 @@ export function orderGuardedRootConditions(
 export interface RenderedRootCondition {
   /** Parenthesized boolean SQL expression; identifiers come only from this file. */
   sql: string;
-  params: string[];
+  params: (string | null)[];
 }
+
+/** A scalar SQL expression (a project or task id) with its bound parameters. */
+interface RenderedAnchor {
+  sql: string;
+  params: (string | null)[];
+}
+
+function createValue(values: Readonly<Record<string, unknown>>, column: string): string | null {
+  const value = values[column];
+  return typeof value === "string" ? value : null;
+}
+
+function isTaskRowTable(table: GuardedResourceTable): table is (typeof TASK_ROW_TABLES)[number] {
+  return (TASK_ROW_TABLES as readonly string[]).includes(table);
+}
+
+/** The task id of a stored checklist item, evidence or blocker row. */
+function taskOfStoredRow(table: (typeof TASK_ROW_TABLES)[number], rowId: string): RenderedAnchor {
+  return {
+    sql: `(SELECT "anchor_row"."task_id" FROM ${quoteIdentifier(table)} AS "anchor_row" WHERE "anchor_row"."id" = ?)`,
+    params: [rowId],
+  };
+}
+
+function projectOfTask(task: RenderedAnchor): RenderedAnchor {
+  return {
+    sql: `(SELECT "anchor_task"."project_id" FROM "task" AS "anchor_task" WHERE "anchor_task"."id" = ${task.sql})`,
+    params: task.params,
+  };
+}
+
+/** The project the written row belongs to, resolved by the guard. */
+function projectAnchor(subject: GuardedConditionSubject | undefined): RenderedAnchor {
+  if (subject === undefined) {
+    throw new TypeError("a project condition needs the written row");
+  }
+  const { table } = subject;
+  if ("rowId" in subject) {
+    if (table === "task") {
+      return projectOfTask({ sql: "?", params: [subject.rowId] });
+    }
+    if (isTaskRowTable(table)) {
+      return projectOfTask(taskOfStoredRow(table, subject.rowId));
+    }
+    if (table === "project_update") {
+      return {
+        sql: `(SELECT "anchor_update"."project_id" FROM "project_update" AS "anchor_update" WHERE "anchor_update"."id" = ?)`,
+        params: [subject.rowId],
+      };
+    }
+  } else {
+    const values = subject.createValues;
+    if (table === "task" || table === "project_update") {
+      return { sql: "?", params: [createValue(values, "project_id")] };
+    }
+    if (isTaskRowTable(table)) {
+      return projectOfTask({ sql: "?", params: [createValue(values, "task_id")] });
+    }
+    if (table === "comment") {
+      return {
+        sql: `COALESCE(
+          (SELECT "anchor_task"."project_id" FROM "task" AS "anchor_task" WHERE "anchor_task"."id" = ?),
+          (SELECT "anchor_update"."project_id" FROM "project_update" AS "anchor_update" WHERE "anchor_update"."id" = ?))`,
+        params: [createValue(values, "task_id"), createValue(values, "project_update_id")],
+      };
+    }
+  }
+  throw new TypeError(`a project condition cannot be rendered for ${table}`);
+}
+
+/** The task the written row is or belongs to, resolved by the guard. */
+function taskAnchor(subject: GuardedConditionSubject | undefined): RenderedAnchor {
+  if (subject === undefined) {
+    throw new TypeError("a task condition needs the written row");
+  }
+  const { table } = subject;
+  if ("rowId" in subject) {
+    if (table === "task") {
+      return { sql: "?", params: [subject.rowId] };
+    }
+    if (isTaskRowTable(table)) {
+      return taskOfStoredRow(table, subject.rowId);
+    }
+  } else if (isTaskRowTable(table)) {
+    return { sql: "?", params: [createValue(subject.createValues, "task_id")] };
+  }
+  throw new TypeError(`a task condition cannot be rendered for ${table}`);
+}
+
+/**
+ * The TASK-050 project predicate for one user, read at write time: an active
+ * `member` who is the `owner`, the accountable owner, or in a participating
+ * team. Binds the user id, then the project anchor.
+ */
+function projectVisibleToMember(userId: string, project: RenderedAnchor): RenderedRootCondition {
+  return {
+    sql: `(EXISTS (SELECT 1 FROM "project" AS "visible_project"
+      INNER JOIN "member" AS "viewer" ON "viewer"."user_id" = ? AND "viewer"."status" = 'active'
+      WHERE "visible_project"."id" = ${project.sql}
+        AND ("viewer"."role" = 'owner'
+          OR "visible_project"."owner_user_id" = "viewer"."user_id"
+          OR EXISTS (SELECT 1 FROM "project_team" AS "visible_team"
+            INNER JOIN "team_membership" AS "visible_membership"
+              ON "visible_membership"."team_id" = "visible_team"."team_id"
+            WHERE "visible_team"."project_id" = "visible_project"."id"
+              AND "visible_membership"."user_id" = "viewer"."user_id"))))`,
+    params: [userId, ...project.params],
+  };
+}
+
+/**
+ * `predicate` over the written row's task as `"gate_task"`; the task anchor
+ * is bound once, then `predicateParams`. An absent task never holds.
+ */
+function taskGate(
+  subject: GuardedConditionSubject | undefined,
+  predicate: string,
+  predicateParams: string[] = [],
+): RenderedRootCondition {
+  const task = taskAnchor(subject);
+  return {
+    sql: `(EXISTS (SELECT 1 FROM "task" AS "gate_task" WHERE "gate_task"."id" = ${task.sql}
+      AND ${predicate}))`,
+    params: [...task.params, ...predicateParams],
+  };
+}
+
+/**
+ * The JavaScript `\s` class, so the SQL URL rule rejects the same whitespace
+ * as `HTTP_URL_PATTERN` in `packages/shared` (`isReadyEvidence`). ASCII goes
+ * into one short GLOB class; the non-ASCII code points are one `instr` each,
+ * because D1 refuses a GLOB pattern longer than ~50 bytes ("pattern too complex").
+ */
+const ASCII_WHITESPACE_CODE_POINTS = [9, 10, 11, 12, 13, 32] as const;
+const NON_ASCII_WHITESPACE_CODE_POINTS = [
+  160, 5760, 8192, 8193, 8194, 8195, 8196, 8197, 8198, 8199, 8200, 8201, 8202, 8232, 8233, 8239, 8287, 12288, 65279,
+] as const;
+
+function noJsWhitespaceSql(column: string): string {
+  return [
+    `${column} NOT GLOB ('*[' || char(${ASCII_WHITESPACE_CODE_POINTS.join(", ")}) || ']*')`,
+    ...NON_ASCII_WHITESPACE_CODE_POINTS.map((codePoint) => `instr(${column}, char(${codePoint})) = 0`),
+  ].join("\n          AND ");
+}
+
+/**
+ * SQL twin of `HTTP_URL_PATTERN` (`/^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/i`)
+ * for one scheme: no whitespace anywhere, a non-empty authority (the text
+ * after the scheme up to the first `/`, `?` or `#`) and no `@` in it.
+ */
+function httpUrlSql(column: string, scheme: "http://" | "https://"): string {
+  const rest = `substr(${column}, ${scheme.length + 1})`;
+  const at = `instr(${rest}, '@')`;
+  return `(lower(substr(${column}, 1, ${scheme.length})) = '${scheme}'
+              AND length(${column}) > ${scheme.length}
+              AND substr(${column}, ${scheme.length + 1}, 1) NOT IN ('/', '?', '#', '@')
+              AND (${at} = 0 OR substr(${rest}, 1, ${at} - 1) GLOB '*[/?#]*'))`;
+}
+
+const READY_URL_COLUMN = `"ready_url"."url"`;
+
+const READY_EVIDENCE_PREDICATE = `(EXISTS (SELECT 1 FROM "task_evidence" AS "ready_url"
+        WHERE "ready_url"."task_id" = "gate_task"."id" AND "ready_url"."kind" = 'external_url'
+          AND "ready_url"."withdrawn_at" IS NULL
+          AND ${noJsWhitespaceSql(READY_URL_COLUMN)}
+          AND (${httpUrlSql(READY_URL_COLUMN, "http://")}
+            OR ${httpUrlSql(READY_URL_COLUMN, "https://")}))
+      OR EXISTS (SELECT 1 FROM "task_evidence" AS "ready_file"
+        INNER JOIN "file_revision" AS "ready_revision" ON "ready_revision"."id" = "ready_file"."file_revision_id"
+        INNER JOIN "file_object" AS "ready_object" ON "ready_object"."id" = "ready_revision"."file_object_id"
+        WHERE "ready_file"."task_id" = "gate_task"."id" AND "ready_file"."kind" = 'file_revision'
+          AND "ready_file"."withdrawn_at" IS NULL AND "ready_object"."deleted_at" IS NULL)
+      OR (EXISTS (SELECT 1 FROM "task_checklist_item" AS "ready_item"
+          WHERE "ready_item"."task_id" = "gate_task"."id" AND "ready_item"."required" = 1)
+        AND ${noIncompleteRequiredItem("ready_open_item")}))`;
+
+function noIncompleteRequiredItem(alias: string): string {
+  return `NOT EXISTS (SELECT 1 FROM "task_checklist_item" AS "${alias}"
+          WHERE "${alias}"."task_id" = "gate_task"."id" AND "${alias}"."required" = 1
+            AND "${alias}"."completed_at" IS NULL)`;
+}
+
+const NO_OPEN_REQUIRED_BLOCKER_PREDICATE = `NOT EXISTS (SELECT 1 FROM "blocker" AS "open_blocker"
+        WHERE "open_blocker"."task_id" = "gate_task"."id" AND "open_blocker"."status" <> 'resolved'
+          AND ("open_blocker"."required" = 1 OR "open_blocker"."critical" = 1))`;
 
 /**
  * Non-closed projects that would lose their accountable owner's team access if
@@ -273,18 +571,30 @@ export function projectsLosingOwnerTeamParams(teamId: string, userId: string): s
 
 /**
  * Renders one condition for the root `WHERE` and for the read-only re-check.
- * `actorId` is the guard's identity and `rootId` the updated row's id; neither
- * is a caller-chosen condition field. A root-row kind without `rootId` throws.
+ * `actorId` is the guard's identity and `subject` the written row: the
+ * updated row's id, or a `GuardedConditionSubject` naming its table; neither
+ * is a caller-chosen condition field. A root-row kind without a row id, or a
+ * daily-execution kind without a subject table, throws.
  */
 export function renderGuardedRootCondition(
   condition: GuardedRootCondition,
   actorId: string,
-  rootId?: string,
+  subject?: string | GuardedConditionSubject,
 ): RenderedRootCondition {
+  const rootId = typeof subject === "string" ? subject : subject !== undefined && "rowId" in subject ? subject.rowId : undefined;
   if (ROOT_ROW_CONDITION_KINDS.includes(condition.kind) && !isBoundedIdentifier(rootId)) {
     throw new TypeError(`root condition ${condition.kind} needs the updated row id`);
   }
+  if (SUBJECT_CONDITION_KINDS.includes(condition.kind)) {
+    if (typeof subject !== "object" || !isGuardedResourceTable(subject.table)) {
+      throw new TypeError(`root condition ${condition.kind} needs the written row's table`);
+    }
+    if ("rowId" in subject && !isBoundedIdentifier(subject.rowId)) {
+      throw new TypeError(`root condition ${condition.kind} needs the updated row id`);
+    }
+  }
   const rowId = rootId ?? "";
+  const target = typeof subject === "object" ? subject : undefined;
   switch (condition.kind) {
     case "actor_in_teams": {
       const teamIdsJson = JSON.stringify(condition.teamIds);
@@ -351,6 +661,33 @@ export function renderGuardedRootCondition(
               WHERE "listed"."type" = 'text')))`,
         params: [rowId, JSON.stringify(condition.projectIds)],
       };
+    case "actor_sees_project":
+      return projectVisibleToMember(actorId, projectAnchor(target));
+    case "eligible_task_member":
+      return projectVisibleToMember(condition.userId, projectAnchor(target));
+    case "project_accepts_task_writes": {
+      const project = projectAnchor(target);
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "project" AS "writable_project"
+          WHERE "writable_project"."id" = ${project.sql}
+            AND "writable_project"."lifecycle" IN (${TASK_WRITABLE_PROJECT_LIFECYCLES.map((lifecycle) => `'${lifecycle}'`).join(", ")})))`,
+        params: project.params,
+      };
+    }
+    case "task_in_statuses":
+      // A listed value that is not a JSON string never matches a status.
+      return taskGate(
+        target,
+        `"gate_task"."status" IN (SELECT "wanted_status"."value" FROM json_each(?) AS "wanted_status"
+          WHERE "wanted_status"."type" = 'text')`,
+        [JSON.stringify(condition.statuses)],
+      );
+    case "task_has_ready_evidence":
+      return taskGate(target, READY_EVIDENCE_PREDICATE);
+    case "task_criteria_satisfied":
+      return taskGate(target, noIncompleteRequiredItem("criteria_item"));
+    case "task_no_open_required_blocker":
+      return taskGate(target, NO_OPEN_REQUIRED_BLOCKER_PREDICATE);
     default:
       throw new TypeError(`unknown root condition ${String((condition as { kind: unknown }).kind)}`);
   }

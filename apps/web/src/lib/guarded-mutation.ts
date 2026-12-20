@@ -7,6 +7,7 @@ import {
   isGuardedChildTableName,
   isGuardedResourceTable,
   isPlainRecord,
+  validateGuardedActorBinding,
   validateGuardedCreate,
   validateGuardedUpdate,
   type GuardedChildStatement,
@@ -37,6 +38,7 @@ import {
   orderGuardedRootConditions,
   validateCompositeStepRootConditions,
   validateGuardedRootConditions,
+  type GuardedConditionSubject,
   type GuardedRootCondition,
   type GuardedRootConditionKind,
 } from "../db/guarded-root-conditions";
@@ -146,9 +148,16 @@ export type GuardedMutationFailure =
     }
   /**
    * The actor may write, but a root condition does not hold; nothing was
-   * written. `stepIndex` names the composite step whose condition failed.
+   * written. `stepIndex` names the composite step whose condition failed;
+   * `userId` names the member of a failed `eligible_task_member`.
    */
-  | { ok: false; code: "PRECONDITION_FAILED"; condition: GuardedRootConditionKind; stepIndex?: number };
+  | {
+      ok: false;
+      code: "PRECONDITION_FAILED";
+      condition: GuardedRootConditionKind;
+      stepIndex?: number;
+      userId?: string;
+    };
 
 export type GuardedMutationResult = GuardedMutationSuccess | GuardedMutationFailure;
 
@@ -203,7 +212,7 @@ export async function prepareGuardedMutation<TTable extends GuardedResourceTable
   command: GuardedMutationCommand<TTable>,
 ): Promise<PreparedGuardedMutation> {
   const step = command as AnyGuardedUpdateCommandStep;
-  const fieldErrors = [...validateCommandBase(command), ...validateUpdateStep(step, "")];
+  const fieldErrors = [...validateCommandBase(command), ...validateUpdateStep(step, "", command.actorId)];
   if (isGuardedResourceTable(step.resourceTable)) {
     fieldErrors.push(
       ...validateGuardedRootConditions(step.resourceTable, command.rootConditions, "rootConditions", "update"),
@@ -218,6 +227,7 @@ export async function prepareGuardedMutation<TTable extends GuardedResourceTable
     rootConditions: fieldErrors.length === 0 ? orderGuardedRootConditions(command.rootConditions) : [],
     stepRootConditions: [],
     rootResourceId: step.resourceId,
+    rootSubject: { table: step.resourceTable, rowId: step.resourceId },
     digestPayload: () => ({
       operation: command.operation,
       resourceType: step.resourceTable,
@@ -249,6 +259,13 @@ export async function prepareGuardedCreate<TTable extends GuardedResourceTable>(
     fieldErrors.push(
       ...validateGuardedCreate(command.resourceTable, command.values, command.children),
       ...validateGuardedRootConditions(command.resourceTable, command.rootConditions),
+      ...validateGuardedActorBinding(
+        command.resourceTable,
+        command.values,
+        command.children,
+        command.actorId,
+        "values",
+      ),
     );
   }
   const children = nonEmpty(command.children);
@@ -262,6 +279,7 @@ export async function prepareGuardedCreate<TTable extends GuardedResourceTable>(
       fieldErrors.length === 0 && guardedCreateRequiresOwner(command.resourceTable, command.values),
     rootConditions: fieldErrors.length === 0 ? orderGuardedRootConditions(command.rootConditions) : [],
     stepRootConditions: [],
+    rootSubject: { table: command.resourceTable, createValues: command.values },
     digestPayload: () => ({
       operation: command.operation,
       resourceType: command.resourceTable,
@@ -291,7 +309,7 @@ export async function prepareGuardedComposite(
 ): Promise<PreparedGuardedMutation> {
   const fieldErrors = [
     ...validateCommandBase(command),
-    ...validateCompositeSteps(command.steps),
+    ...validateCompositeSteps(command.steps, command.actorId),
     ...validateAuditReason(command.auditReason),
   ];
   const steps = Array.isArray(command.steps) ? command.steps : [];
@@ -351,6 +369,8 @@ interface GuardedPreparation {
   stepRootConditions: readonly (GuardedStepRootCondition & { stepIndex: number })[];
   /** The updated row an update condition is about; absent for creates and composites. */
   rootResourceId?: string;
+  /** The written row a daily-execution condition is about; absent for composites. */
+  rootSubject?: GuardedConditionSubject;
   digestPayload: () => unknown;
   resources: () => GuardedResourceRef[];
   expectedVersions: () => number[];
@@ -382,6 +402,7 @@ async function prepareGuarded(
     resources: preparation.resources(),
     rootConditions: preparation.rootConditions,
     rootResourceId: preparation.rootResourceId,
+    rootSubject: preparation.rootSubject,
     stepRootConditions: preparation.stepRootConditions,
   };
 
@@ -394,7 +415,9 @@ async function prepareGuarded(
     const index = state.rootConditionsHold.indexOf(false);
     const condition = index === -1 ? undefined : preparation.rootConditions[index];
     if (condition !== undefined) {
-      return { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind };
+      return condition.kind === "eligible_task_member"
+        ? { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind, userId: condition.userId }
+        : { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind };
     }
     const stepIndex = state.stepRootConditionsHold.indexOf(false);
     const stepCondition = stepIndex === -1 ? undefined : preparation.stepRootConditions[stepIndex];
@@ -415,10 +438,15 @@ async function prepareGuarded(
   if (state.receipt !== null) {
     return { status: "resolved", result: resolveStoredReceipt(state.receipt, payloadDigest) };
   }
-  // A missing or stale row outranks a failed condition: such a command still
-  // runs its batch, which writes nothing, and the re-read below reports
-  // NOT_FOUND or VERSION_CONFLICT first. A create has no rows to compare.
+  // An actor who cannot see the row's project (`actor_sees_project`) must not
+  // learn whether the row exists or what version it is at (AC-14: hidden =
+  // absent). Otherwise a missing or stale row outranks a failed condition:
+  // such a command still runs its batch, which writes nothing, and the
+  // re-read below reports NOT_FOUND or VERSION_CONFLICT first.
   const preconditionFailure = failedCondition(state);
+  if (preconditionFailure?.code === "PRECONDITION_FAILED" && preconditionFailure.condition === "actor_sees_project") {
+    return { status: "resolved", result: preconditionFailure };
+  }
   const rowsAtExpectedVersions = preparation
     .expectedVersions()
     .every((version, index) => state.resourceVersions[index] === version);
@@ -448,6 +476,14 @@ async function prepareGuarded(
     }
     if (after.receipt !== null) {
       return resolveStoredReceipt(after.receipt, payloadDigest);
+    }
+    if (outcome.reason === "guard_rejected") {
+      // Visibility outranks NOT_FOUND and VERSION_CONFLICT so losing access
+      // during a concurrent version bump never leaks the new version (AC-14).
+      const afterCondition = failedCondition(after);
+      if (afterCondition?.code === "PRECONDITION_FAILED" && afterCondition.condition === "actor_sees_project") {
+        return afterCondition;
+      }
     }
     const expectedVersions = preparation.expectedVersions();
     for (const [index, currentVersion] of after.resourceVersions.entries()) {
@@ -584,7 +620,11 @@ function validateCommandBase(command: GuardedCommandBase): GuardedFieldError[] {
   return errors;
 }
 
-function validateUpdateStep(step: AnyGuardedUpdateCommandStep, path: string): GuardedFieldError[] {
+function validateUpdateStep(
+  step: AnyGuardedUpdateCommandStep,
+  path: string,
+  actorId: string,
+): GuardedFieldError[] {
   const at = (name: string) => (path === "" ? name : `${path}.${name}`);
   if (!isPlainRecord(step)) {
     return [{ field: path, message: "must be an object" }];
@@ -599,12 +639,15 @@ function validateUpdateStep(step: AnyGuardedUpdateCommandStep, path: string): Gu
   if (!isGuardedResourceTable(step.resourceTable)) {
     errors.push(resourceTableError(at("resourceTable")));
   } else {
-    errors.push(...validateGuardedUpdate(step.resourceTable, step.changes, step.children, path));
+    errors.push(
+      ...validateGuardedUpdate(step.resourceTable, step.changes, step.children, path),
+      ...validateGuardedActorBinding(step.resourceTable, step.changes, step.children, actorId, "changes", path),
+    );
   }
   return errors;
 }
 
-function validateCompositeSteps(steps: unknown): GuardedFieldError[] {
+function validateCompositeSteps(steps: unknown, actorId: string): GuardedFieldError[] {
   if (!Array.isArray(steps) || steps.length < 1 || steps.length > MAX_COMPOSITE_STEPS) {
     return [{ field: "steps", message: `must have 1-${MAX_COMPOSITE_STEPS} steps` }];
   }
@@ -612,7 +655,7 @@ function validateCompositeSteps(steps: unknown): GuardedFieldError[] {
   const seen = new Set<string>();
   let childCount = 0;
   for (const [index, step] of (steps as AnyGuardedUpdateCommandStep[]).entries()) {
-    const stepErrors = validateUpdateStep(step, `steps[${index}]`);
+    const stepErrors = validateUpdateStep(step, `steps[${index}]`, actorId);
     // A composite step accepts only composite-step kinds for its table; any
     // other condition is a field error, never silently dropped.
     if (isPlainRecord(step)) {

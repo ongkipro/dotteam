@@ -11,10 +11,9 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 Wave 2.0: `TASK-054`, `TASK-056` and `TASK-055` finished `PASS` and are
-committed locally. The Wave 2.0 end gate passed on `de5e5a6`. Next action:
-integrate Wave 2.1 (`TASK-057` ‖
-`TASK-058` ‖ `TASK-059`). Until the Antigravity Gemini quota resets, R3/R4
+Batch 02 Wave 2.1: `TASK-057` finished `PASS` (R3 review `APPROVE` after fixes)
+and is committed locally. Next action: integrate `TASK-058` then `TASK-059`
+(both implemented in their worktrees), then the Wave 2.1 end gate. Until the Antigravity Gemini quota resets, R3/R4
 reviews use the `DEC-031` (4) tertiary reviewer.
 
 ## Next

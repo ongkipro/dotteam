@@ -73,8 +73,8 @@ beforeEach(async () => {
   await seedTeam(TEAM, "Original");
 });
 
-describe("guarded mutation allowlist (TASK-033)", () => {
-  it("allows only the Batch 01 team, project and member update columns", () => {
+describe("guarded mutation allowlist (TASK-033, TASK-057)", () => {
+  it("allows only the Batch 01 and Batch 02 update columns", () => {
     expect(
       Object.fromEntries(
         Object.entries(GUARDED_RESOURCE_TABLES).map(([table, spec]) => [table, spec.updateColumns]),
@@ -83,6 +83,44 @@ describe("guarded mutation allowlist (TASK-033)", () => {
       team: ["name", "name_normalized"],
       project: ["owner_user_id", "needs_owner", "lifecycle"],
       member: ["role", "status"],
+      task: [
+        "title",
+        "title_normalized",
+        "description",
+        "status",
+        "priority",
+        "assignee_user_id",
+        "reviewer_user_id",
+        "start_date",
+        "due_date",
+        "status_changed_at",
+      ],
+      task_checklist_item: ["label", "required", "position", "completed_at", "completed_by_user_id"],
+      task_evidence: ["withdrawn_at", "withdrawn_by_user_id"],
+      blocker: [
+        "owner_user_id",
+        "impact",
+        "next_action",
+        "follow_up_date",
+        "required",
+        "critical",
+        "status",
+        "resolution_reason",
+        "resolved_by_user_id",
+        "resolved_at",
+      ],
+      comment: [],
+      project_update: [
+        "status",
+        "period_start",
+        "period_end",
+        "summary",
+        "active_work",
+        "next_steps",
+        "posted_at",
+        "amended_at",
+      ],
+      daily_checkin: ["note"],
     });
   });
 
