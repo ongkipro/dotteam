@@ -314,3 +314,11 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   one passes 3/3). `e2e-project-overview`, `ui-gate-project-overview` `PASS`.
   The `ci-local` retry still used `/tmp`: the `TMPDIR` edit and the gate start
   ran in one parallel batch, so the gate read the old script.
+
+## 2026-12-21 — Wave 2.1 end gate (Batch 02)
+
+- On `43d2447` (`TASK-057`, `TASK-058`, `TASK-059` and two `TASK-059` repair
+  runs): `project-check --full` VERIFIED 4/4, `codemap` 400/400, ledger
+  VERIFIED, `ci-local` PASS (`TMPDIR=$HOME/.cache/ci-local-tmp`: `/tmp` is
+  tmpfs and `git clone --local` cannot hardlink across devices), full
+  Playwright 118/118, full UI gate 412 PASS, 0 FAIL.

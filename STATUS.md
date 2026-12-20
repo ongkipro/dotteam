@@ -15,8 +15,8 @@ Batch 02 Wave 2.1: `TASK-057`, `TASK-058` and `TASK-059` finished `PASS` (R3
 reviews `APPROVE` after fixes) and are committed locally. The Wave 2.1 end gate
 on `51ab7a6` found a real bug (the assign-owner success toast is lost when the
 project refetch unmounts the form first). Two `TASK-059` repair runs finished
-`PASS` (assign-owner toast via `mutateAsync`; refetch-404 test race). Next action: rerun the Wave 2.1 end
-gate, then Wave 2.2. Until the Antigravity Gemini quota resets, R3/R4
+`PASS` (assign-owner toast via `mutateAsync`; refetch-404 test race). The Wave 2.1 end gate passed on
+`43d2447`. Next action: Wave 2.2. Until the Antigravity Gemini quota resets, R3/R4
 reviews use the `DEC-031` (4) tertiary reviewer.
 
 ## Next
