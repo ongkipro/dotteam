@@ -1,38 +1,44 @@
 import {
   MAX_CHILD_STATEMENTS,
   MAX_IDENTIFIER_LENGTH,
+  isGuardedResourceTable,
   isPlainRecord,
   type GuardedFieldError,
   type GuardedResourceTable,
 } from "./guarded-columns";
 
-// Allowlisted root conditions of a guarded create or single update (TASK-036,
-// reopened for TASK-039 creates and TASK-040 team updates). A caller names a
-// condition kind and passes typed values; the guard renders the SQL, ANDs it
-// into the root `INSERT … SELECT … WHERE` or `UPDATE … WHERE` and binds every
-// value. A list of ids travels as one JSON-array parameter read through
+// Allowlisted root conditions of a guarded create, single update or composite
+// step (TASK-036, reopened for TASK-039 creates, TASK-040 team updates and
+// TASK-051 member and project-owner composites). A caller names a condition
+// kind and passes typed values; the guard renders the SQL, ANDs it into the
+// root `INSERT … SELECT … WHERE` or `UPDATE … WHERE` and binds every value. A
+// list of ids travels as one JSON-array parameter read through
 // `json_each(?)`, so a condition adds at most three bound parameters whatever
-// the list length. An update condition about the root row gets that row's id
-// from the guard, never from a caller field. A false condition makes the root
-// write nothing, so the gated children, audit, receipt and outbox write
-// nothing either.
+// the list length. An update or composite-step condition about the root row
+// gets that row's id from the guard, never from a caller field. A false
+// condition makes the root write nothing, so the gated children, audit,
+// receipt and outbox write nothing either; in a composite the sentinel
+// receipt then rolls back every step.
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
- * (`eligible_project_owner`, `active_member`, `team_has_member`), and the
- * project-owner consequence (`keeps_project_owners_in_teams`) last.
+ * (`eligible_project_owner`, `eligible_project_owner_of_row`,
+ * `active_member`, `team_has_member`), and the project-owner consequences
+ * (`keeps_project_owners_in_teams`, `owns_only_listed_projects`) last.
  */
 export const GUARDED_ROOT_CONDITION_KINDS = [
   "actor_in_teams",
   "eligible_project_owner",
+  "eligible_project_owner_of_row",
   "active_member",
   "team_has_member",
   "keeps_project_owners_in_teams",
+  "owns_only_listed_projects",
 ] as const;
 export type GuardedRootConditionKind = (typeof GUARDED_ROOT_CONDITION_KINDS)[number];
 
-/** Which guarded write a condition gates. */
-export type GuardedRootConditionShape = "create" | "update";
+/** Which guarded write a condition gates; `composite` is one step of a composite. */
+export type GuardedRootConditionShape = "create" | "update" | "composite";
 
 export type GuardedRootCondition =
   /** The acting user is an active `owner`, or belongs to every listed team. */
@@ -51,31 +57,54 @@ export type GuardedRootCondition =
    * non-`owner` accountable owner is `userId` outside every participating
    * team (docs/spec/09 Batch 01 rules, TASK-040 `L2-03`).
    */
-  | { kind: "keeps_project_owners_in_teams"; userId: string };
+  | { kind: "keeps_project_owners_in_teams"; userId: string }
+  /**
+   * `userId` has an active `member` row and is the `owner`, or a Director/CTO
+   * who belongs to a team participating in the updated project (TASK-050
+   * rule against the project's own `project_team` rows; TASK-051 owner
+   * reassignment and removal transfers).
+   */
+  | { kind: "eligible_project_owner_of_row"; userId: string }
+  /**
+   * The updated member's user is the accountable owner of no non-closed
+   * project outside `projectIds` (TASK-051: a removal or demotion transfers,
+   * and a suspension flags, every open project it owns, including one created
+   * or reassigned to the member after the pre-check). May be empty.
+   */
+  | { kind: "owns_only_listed_projects"; projectIds: readonly string[] };
 
-/** The write shape and resource tables that may carry each condition. */
+/** The write shapes and resource tables that may carry each condition. */
 const ROOT_CONDITION_TARGETS: Readonly<
-  Record<GuardedRootConditionKind, { shape: GuardedRootConditionShape; tables: readonly GuardedResourceTable[] }>
+  Record<
+    GuardedRootConditionKind,
+    { shapes: readonly GuardedRootConditionShape[]; tables: readonly GuardedResourceTable[] }
+  >
 > = {
-  actor_in_teams: { shape: "create", tables: ["project"] },
-  eligible_project_owner: { shape: "create", tables: ["project"] },
-  active_member: { shape: "update", tables: ["team"] },
-  team_has_member: { shape: "update", tables: ["team"] },
-  keeps_project_owners_in_teams: { shape: "update", tables: ["team"] },
+  actor_in_teams: { shapes: ["create"], tables: ["project"] },
+  eligible_project_owner: { shapes: ["create"], tables: ["project"] },
+  eligible_project_owner_of_row: { shapes: ["update", "composite"], tables: ["project"] },
+  active_member: { shapes: ["update"], tables: ["team"] },
+  team_has_member: { shapes: ["update"], tables: ["team"] },
+  keeps_project_owners_in_teams: { shapes: ["update"], tables: ["team"] },
+  owns_only_listed_projects: { shapes: ["composite"], tables: ["member"] },
 };
 
 const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly string[]>> = {
   actor_in_teams: ["kind", "teamIds"],
   eligible_project_owner: ["kind", "userId", "teamIds"],
+  eligible_project_owner_of_row: ["kind", "userId"],
   active_member: ["kind", "userId"],
   team_has_member: ["kind", "userId"],
   keeps_project_owners_in_teams: ["kind", "userId"],
+  owns_only_listed_projects: ["kind", "projectIds"],
 };
 
 /** Kinds rendered against the updated root row's id. */
 const ROOT_ROW_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
+  "eligible_project_owner_of_row",
   "team_has_member",
   "keeps_project_owners_in_teams",
+  "owns_only_listed_projects",
 ];
 
 /** Upper bound of ids in one condition list; the same budget as child statements. */
@@ -89,14 +118,14 @@ function isBoundedIdentifier(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_IDENTIFIER_LENGTH;
 }
 
-function validateTeamIds(value: unknown, field: string): GuardedFieldError[] {
+function validateIdList(value: unknown, field: string, minLength: 0 | 1): GuardedFieldError[] {
   const invalid = [
     {
       field,
-      message: `must list 1-${MAX_ROOT_CONDITION_TEAM_IDS} ids of at most ${MAX_IDENTIFIER_LENGTH} characters`,
+      message: `must list ${minLength}-${MAX_ROOT_CONDITION_TEAM_IDS} ids of at most ${MAX_IDENTIFIER_LENGTH} characters`,
     },
   ];
-  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ROOT_CONDITION_TEAM_IDS) {
+  if (!Array.isArray(value) || value.length < minLength || value.length > MAX_ROOT_CONDITION_TEAM_IDS) {
     return invalid;
   }
   // An index loop, not `every`, so a hole in a sparse array (JSON `null`) is an error too.
@@ -144,7 +173,7 @@ export function validateGuardedRootConditions(
       continue;
     }
     const target = ROOT_CONDITION_TARGETS[kind];
-    if (table !== undefined && (target.shape !== shape || !target.tables.includes(table))) {
+    if (table !== undefined && (!target.shapes.includes(shape) || !target.tables.includes(table))) {
       errors.push({ field: `${at}.kind`, message: `is not allowed on ${table}` });
       continue;
     }
@@ -165,10 +194,39 @@ export function validateGuardedRootConditions(
       });
     }
     if (keys.includes("teamIds")) {
-      errors.push(...validateTeamIds(condition.teamIds, `${at}.teamIds`));
+      errors.push(...validateIdList(condition.teamIds, `${at}.teamIds`, 1));
+    }
+    if (keys.includes("projectIds")) {
+      errors.push(...validateIdList(condition.projectIds, `${at}.projectIds`, 0));
     }
   }
   return errors;
+}
+
+/**
+ * Checks the `rootConditions` of one composite step. A table with no
+ * composite-step kind refuses any condition list as a whole; otherwise each
+ * condition must be allowlisted for a composite step on `table`. Used by both
+ * the orchestration and `buildGuardedCompositeBatch`, so a condition is
+ * validated and rendered, never silently dropped.
+ */
+export function validateCompositeStepRootConditions(
+  table: unknown,
+  conditions: unknown,
+  path: string,
+): GuardedFieldError[] {
+  if (conditions === undefined) {
+    return [];
+  }
+  const acceptsConditions =
+    isGuardedResourceTable(table) &&
+    Object.values(ROOT_CONDITION_TARGETS).some(
+      (target) => target.shapes.includes("composite") && target.tables.includes(table),
+    );
+  if (!acceptsConditions) {
+    return [{ field: path, message: "is not allowed on a composite step" }];
+  }
+  return validateGuardedRootConditions(table, conditions, path, "composite");
 }
 
 /** Conditions in `GUARDED_ROOT_CONDITION_KINDS` order, so the first failure is deterministic. */
@@ -267,6 +325,31 @@ export function renderGuardedRootCondition(
       return {
         sql: `(NOT EXISTS (${PROJECTS_LOSING_OWNER_TEAM_SQL}))`,
         params: projectsLosingOwnerTeamParams(rowId, condition.userId),
+      };
+    case "eligible_project_owner_of_row":
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "member" AS "candidate"
+          WHERE "candidate"."user_id" = ? AND "candidate"."status" = 'active'
+            AND ("candidate"."role" = 'owner'
+              OR ("candidate"."role" IN ('director', 'cto')
+                AND EXISTS (SELECT 1 FROM "team_membership" AS "candidate_team"
+                  INNER JOIN "project_team" AS "row_team"
+                    ON "row_team"."team_id" = "candidate_team"."team_id"
+                  WHERE "candidate_team"."user_id" = "candidate"."user_id"
+                    AND "row_team"."project_id" = ?)))))`,
+        params: [condition.userId, rowId],
+      };
+    case "owns_only_listed_projects":
+      // A listed value that is not a JSON string never matches a project id,
+      // so it can never make `NOT IN` unknown and hide an owned project.
+      return {
+        sql: `(NOT EXISTS (SELECT 1 FROM "project" AS "owned_project"
+          WHERE "owned_project"."owner_user_id" IN (SELECT "owner_member"."user_id" FROM "member" AS "owner_member"
+              WHERE "owner_member"."id" = ?)
+            AND "owned_project"."lifecycle" NOT IN ('completed', 'canceled')
+            AND "owned_project"."id" NOT IN (SELECT "listed"."value" FROM json_each(?) AS "listed"
+              WHERE "listed"."type" = 'text')))`,
+        params: [rowId, JSON.stringify(condition.projectIds)],
       };
     default:
       throw new TypeError(`unknown root condition ${String((condition as { kind: unknown }).kind)}`);

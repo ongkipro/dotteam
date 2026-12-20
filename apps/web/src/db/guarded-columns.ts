@@ -55,10 +55,20 @@ const zeroOrOneColumn = {
 } as const satisfies GuardedColumnSpec;
 
 interface GuardedChildTableSpec {
-  /** Child column that always holds the root row id; bound by the guard. */
+  /** Child column that always holds the root row's key; bound by the guard. */
   parentColumn: string;
+  /**
+   * Root column whose value `parentColumn` holds, read from the stamped root
+   * row inside the statement; the root `id` when unset.
+   */
+  rootKeyColumn?: string;
   /** Columns a child insert sets or a child delete matches on. */
   columns: Record<string, GuardedColumnSpec>;
+  /**
+   * The guard only deletes rows of this child table, and a delete may match
+   * on the parent key alone (every child row of the root).
+   */
+  deleteOnly?: true;
 }
 
 interface GuardedResourceTableSpec {
@@ -162,7 +172,20 @@ export const GUARDED_RESOURCE_TABLES = {
     createColumns: [],
     requiredCreateColumns: [],
     updateColumns: ["role", "status"],
-    children: {},
+    // TASK-051 offboarding: rows of the member's user that a suspension or
+    // removal deletes in the same batch that stamps the `member` row.
+    children: {
+      session: { parentColumn: "user_id", rootKeyColumn: "user_id", columns: {}, deleteOnly: true },
+      // Better Auth stores a reset token as `identifier` = hash of
+      // `reset-password:<token>` (`verification.storeIdentifier: "hashed"`)
+      // and `value` = the user id, so the prefix is not visible in D1 and the
+      // rows are matched on `value`.
+      // lazy: assumes password reset is the only verification kind keyed by
+      // `value` = user id; revisit when email verification or another Better
+      // Auth plugin adds `verification` rows.
+      verification: { parentColumn: "value", rootKeyColumn: "user_id", columns: {}, deleteOnly: true },
+      team_membership: { parentColumn: "user_id", rootKeyColumn: "user_id", columns: {}, deleteOnly: true },
+    },
   },
 } as const satisfies Record<string, GuardedResourceTableSpec>;
 
@@ -195,11 +218,13 @@ export type GuardedCreateValues<TTable extends GuardedResourceTable> = Partial<
  */
 export type GuardedChildStatement<TTable extends GuardedResourceTable> = {
   [TChild in GuardedChildTable<TTable>]:
-    | {
-        kind: "insert";
-        table: TChild;
-        values: Record<GuardedChildColumn<TTable, TChild>, GuardedColumnValue>;
-      }
+    | (Tables[TTable]["children"][TChild] extends { deleteOnly: true }
+        ? never
+        : {
+            kind: "insert";
+            table: TChild;
+            values: Record<GuardedChildColumn<TTable, TChild>, GuardedColumnValue>;
+          })
     | {
         kind: "delete";
         table: TChild;
@@ -414,7 +439,7 @@ function validateChildColumns(
         errors.push({ field: fieldPath(path, column), message: "is required" });
       }
     }
-  } else if (entries.length === 0) {
+  } else if (entries.length === 0 && spec.deleteOnly !== true) {
     errors.push({ field: path, message: "must match on at least one column" });
   }
   return errors;
@@ -445,6 +470,10 @@ function validateChildStatement(
   const spec = guardedChildTableSpec(table, child.table);
   if (spec === null) {
     errors.push({ field: fieldPath(childPath, "table"), message: `is not a child table of ${table}` });
+    return errors;
+  }
+  if (kind === "insert" && spec.deleteOnly === true) {
+    errors.push({ field: fieldPath(childPath, "kind"), message: "must be delete for this child table" });
     return errors;
   }
   errors.push(

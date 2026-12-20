@@ -27,6 +27,7 @@ import {
   type GuardedMutationPlan,
   type GuardedMutationState,
   type GuardedResourceRef,
+  type GuardedStepRootCondition,
   type AnyGuardedUpdateStep,
   type MutationTransport,
   type StoredMutationReceipt,
@@ -34,6 +35,7 @@ import {
 } from "../db/guarded-mutation-batch";
 import {
   orderGuardedRootConditions,
+  validateCompositeStepRootConditions,
   validateGuardedRootConditions,
   type GuardedRootCondition,
   type GuardedRootConditionKind,
@@ -41,10 +43,10 @@ import {
 import { canonicalJson, sha256PayloadDigest } from "./payload-digest";
 
 // Orchestration of guarded mutations (TASK-006, TASK-036): validate, digest,
-// check the actor, the idempotency receipt and any create or update root conditions,
-// then run the single guarded D1 batch (update, create or composite) and
-// classify a rejected batch. Error codes follow docs/spec/07 §Concurrency,
-// retries and jobs.
+// check the actor, the idempotency receipt and any create, update or
+// composite-step root conditions, then run the single guarded D1 batch
+// (update, create or composite) and classify a rejected batch. Error codes
+// follow docs/spec/07 §Concurrency, retries and jobs.
 
 export type GuardedMutationErrorCode =
   | "VALIDATION_FAILED"
@@ -71,6 +73,14 @@ export interface GuardedUpdateCommandStep<TTable extends GuardedResourceTable> {
   /** May be empty when `children` has at least one statement; the root still bumps `version`. */
   changes: GuardedMutationChanges<TTable>;
   children?: readonly GuardedChildStatement<TTable>[];
+  /**
+   * Allowlisted conditions the root UPDATE must also satisfy, checked in SQL
+   * in the same transaction as the write and rendered against this row's id:
+   * update-shape kinds on a single update (TASK-040), composite-step kinds on
+   * a composite step (TASK-051). Like create conditions they gate the write
+   * and are not part of the payload digest, so a stored receipt still replays.
+   */
+  rootConditions?: readonly GuardedRootCondition[];
 }
 
 export type AnyGuardedUpdateCommandStep = {
@@ -78,15 +88,7 @@ export type AnyGuardedUpdateCommandStep = {
 }[GuardedResourceTable];
 
 export type GuardedMutationCommand<TTable extends GuardedResourceTable> = GuardedCommandBase &
-  GuardedUpdateCommandStep<TTable> & {
-    /**
-     * Allowlisted update conditions the root UPDATE must also satisfy, checked
-     * in SQL in the same transaction as the write (TASK-040). Like create
-     * conditions they gate the write and are not part of the payload digest,
-     * so a stored receipt still replays.
-     */
-    rootConditions?: readonly GuardedRootCondition[];
-  };
+  GuardedUpdateCommandStep<TTable>;
 
 export interface GuardedCreateCommand<TTable extends GuardedResourceTable> extends GuardedCommandBase {
   resourceTable: TTable;
@@ -107,6 +109,19 @@ export interface GuardedCreateCommand<TTable extends GuardedResourceTable> exten
 export interface GuardedCompositeCommand extends GuardedCommandBase {
   /** Distinct rows; all commit together or none does. */
   steps: readonly AnyGuardedUpdateCommandStep[];
+  /**
+   * The caller's request when the steps are derived from server state
+   * (TASK-051 member commands). The payload digest then covers the operation
+   * and this request instead of the steps, so a retry of a committed command
+   * replays although its derived steps (project versions) changed since. It
+   * must bind everything that decides the steps from the state: the target,
+   * the reason, the expected version and any caller-chosen transfers. The
+   * digest also covers `auditReason`, so a retry with another stored reason
+   * never replays.
+   */
+  requestPayload?: unknown;
+  /** Non-empty audit reason (suspension, removal), stored in every step's audit payload. */
+  auditReason?: string;
 }
 
 export interface GuardedMutationSuccess {
@@ -129,8 +144,11 @@ export type GuardedMutationFailure =
       /** `payload_mismatch`: same key, different payload. `replay_window_expired`: key older than 24 h. */
       reason: "payload_mismatch" | "replay_window_expired";
     }
-  /** The actor may write, but a root condition does not hold; nothing was written. */
-  | { ok: false; code: "PRECONDITION_FAILED"; condition: GuardedRootConditionKind };
+  /**
+   * The actor may write, but a root condition does not hold; nothing was
+   * written. `stepIndex` names the composite step whose condition failed.
+   */
+  | { ok: false; code: "PRECONDITION_FAILED"; condition: GuardedRootConditionKind; stepIndex?: number };
 
 export type GuardedMutationResult = GuardedMutationSuccess | GuardedMutationFailure;
 
@@ -143,6 +161,8 @@ export type PreparedGuardedMutation =
   | { status: "ready"; commit: () => Promise<GuardedMutationResult> };
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
+/** Upper bound of a composite audit reason (UTF-16 code units). */
+export const MAX_AUDIT_REASON_LENGTH = 500;
 
 /** Validates, pre-checks and commits one guarded update. */
 export async function runGuardedMutation<TTable extends GuardedResourceTable>(
@@ -196,6 +216,7 @@ export async function prepareGuardedMutation<TTable extends GuardedResourceTable
     shape: "update",
     requireOwner: false,
     rootConditions: fieldErrors.length === 0 ? orderGuardedRootConditions(command.rootConditions) : [],
+    stepRootConditions: [],
     rootResourceId: step.resourceId,
     digestPayload: () => ({
       operation: command.operation,
@@ -240,6 +261,7 @@ export async function prepareGuardedCreate<TTable extends GuardedResourceTable>(
     requireOwner:
       fieldErrors.length === 0 && guardedCreateRequiresOwner(command.resourceTable, command.values),
     rootConditions: fieldErrors.length === 0 ? orderGuardedRootConditions(command.rootConditions) : [],
+    stepRootConditions: [],
     digestPayload: () => ({
       operation: command.operation,
       resourceType: command.resourceTable,
@@ -267,29 +289,51 @@ export async function prepareGuardedComposite(
   d1: D1Database,
   command: GuardedCompositeCommand,
 ): Promise<PreparedGuardedMutation> {
-  const fieldErrors = [...validateCommandBase(command), ...validateCompositeSteps(command.steps)];
+  const fieldErrors = [
+    ...validateCommandBase(command),
+    ...validateCompositeSteps(command.steps),
+    ...validateAuditReason(command.auditReason),
+  ];
   const steps = Array.isArray(command.steps) ? command.steps : [];
+  const { auditReason, requestPayload } = command;
   return prepareGuarded(d1, {
     command,
     fieldErrors,
     shape: "composite",
     requireOwner: false,
     rootConditions: [],
-    digestPayload: () => ({
-      operation: command.operation,
-      steps: steps.map((step) => ({
-        resourceType: step.resourceTable,
-        resourceId: step.resourceId,
-        expectedVersion: step.expectedVersion,
-        changes: step.changes,
-        children: nonEmpty(step.children),
-      })),
-    }),
+    stepRootConditions:
+      fieldErrors.length === 0
+        ? steps.flatMap((step, stepIndex) =>
+            orderGuardedRootConditions(step.rootConditions).map((condition) => ({
+              stepIndex,
+              resourceId: step.resourceId,
+              condition,
+            })),
+          )
+        : [],
+    digestPayload: () =>
+      requestPayload !== undefined
+        ? { operation: command.operation, auditReason, request: requestPayload }
+        : {
+            operation: command.operation,
+            auditReason,
+            steps: steps.map((step) => ({
+              resourceType: step.resourceTable,
+              resourceId: step.resourceId,
+              expectedVersion: step.expectedVersion,
+              changes: step.changes,
+              children: nonEmpty(step.children),
+            })),
+          },
     resources: () =>
       steps.map((step) => ({ resourceTable: step.resourceTable, resourceId: step.resourceId })),
     expectedVersions: () => steps.map((step) => step.expectedVersion),
     buildPlan: (identity) =>
-      buildGuardedCompositeBatch(d1, { ...identity, steps: steps.map(updateStepPayloads) }),
+      buildGuardedCompositeBatch(d1, {
+        ...identity,
+        steps: steps.map((step) => updateStepPayloads(step, auditReason)),
+      }),
   });
 }
 
@@ -303,6 +347,8 @@ interface GuardedPreparation {
   requireOwner: boolean;
   /** Root conditions in canonical order; always empty for composites. */
   rootConditions: readonly GuardedRootCondition[];
+  /** Composite-step conditions, per step in canonical order; empty for other shapes. */
+  stepRootConditions: readonly (GuardedStepRootCondition & { stepIndex: number })[];
   /** The updated row an update condition is about; absent for creates and composites. */
   rootResourceId?: string;
   digestPayload: () => unknown;
@@ -336,16 +382,30 @@ async function prepareGuarded(
     resources: preparation.resources(),
     rootConditions: preparation.rootConditions,
     rootResourceId: preparation.rootResourceId,
+    stepRootConditions: preparation.stepRootConditions,
   };
 
   const actorAllowed = (state: GuardedMutationState): boolean =>
     state.actorStatus === "active" && (!preparation.requireOwner || state.actorRole === "owner");
 
-  // First root condition (canonical order) that does not hold, or `null`.
+  // First root condition (canonical order), then first composite-step
+  // condition (step order), that does not hold, or `null`.
   const failedCondition = (state: GuardedMutationState): GuardedMutationFailure | null => {
     const index = state.rootConditionsHold.indexOf(false);
     const condition = index === -1 ? undefined : preparation.rootConditions[index];
-    return condition === undefined ? null : { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind };
+    if (condition !== undefined) {
+      return { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind };
+    }
+    const stepIndex = state.stepRootConditionsHold.indexOf(false);
+    const stepCondition = stepIndex === -1 ? undefined : preparation.stepRootConditions[stepIndex];
+    return stepCondition === undefined
+      ? null
+      : {
+          ok: false,
+          code: "PRECONDITION_FAILED",
+          condition: stepCondition.condition.kind,
+          stepIndex: stepCondition.stepIndex,
+        };
   };
 
   const state = await readGuardedMutationState(d1, stateQuery);
@@ -472,8 +532,11 @@ export function constraintFieldErrors(
   return [{ field: "row", message: "violates a stored-data rule" }];
 }
 
-/** The batch step of a command step, with its canonical audit and outbox payloads. */
-function updateStepPayloads(step: AnyGuardedUpdateCommandStep): AnyGuardedUpdateStep {
+/**
+ * The batch step of a command step, with its canonical audit and outbox
+ * payloads; a composite's audit reason goes into the audit payload only.
+ */
+function updateStepPayloads(step: AnyGuardedUpdateCommandStep, auditReason?: string): AnyGuardedUpdateStep {
   const children = nonEmpty(step.children);
   return {
     resourceTable: step.resourceTable,
@@ -481,10 +544,12 @@ function updateStepPayloads(step: AnyGuardedUpdateCommandStep): AnyGuardedUpdate
     expectedVersion: step.expectedVersion,
     changes: step.changes,
     children: step.children,
+    rootConditions: step.rootConditions,
     auditPayloadJson: canonicalJson({
       expectedVersion: step.expectedVersion,
       changes: step.changes,
       children,
+      reason: auditReason,
     }),
     outboxPayloadJson: canonicalJson({ changes: step.changes, children }),
   } as AnyGuardedUpdateStep;
@@ -548,9 +613,16 @@ function validateCompositeSteps(steps: unknown): GuardedFieldError[] {
   let childCount = 0;
   for (const [index, step] of (steps as AnyGuardedUpdateCommandStep[]).entries()) {
     const stepErrors = validateUpdateStep(step, `steps[${index}]`);
-    // Root conditions gate a single update only; a composite step never silently drops one.
-    if (isPlainRecord(step) && (step as { rootConditions?: unknown }).rootConditions !== undefined) {
-      stepErrors.push({ field: `steps[${index}].rootConditions`, message: "is not allowed on a composite step" });
+    // A composite step accepts only composite-step kinds for its table; any
+    // other condition is a field error, never silently dropped.
+    if (isPlainRecord(step)) {
+      stepErrors.push(
+        ...validateCompositeStepRootConditions(
+          step.resourceTable,
+          (step as { rootConditions?: unknown }).rootConditions,
+          `steps[${index}].rootConditions`,
+        ),
+      );
     }
     errors.push(...stepErrors);
     if (stepErrors.length === 0) {
@@ -566,6 +638,15 @@ function validateCompositeSteps(steps: unknown): GuardedFieldError[] {
     errors.push({ field: "steps", message: `must have at most ${MAX_CHILD_STATEMENTS} child statements in total` });
   }
   return errors;
+}
+
+function validateAuditReason(reason: unknown): GuardedFieldError[] {
+  if (reason === undefined) {
+    return [];
+  }
+  return typeof reason === "string" && reason.trim().length > 0 && reason.length <= MAX_AUDIT_REASON_LENGTH
+    ? []
+    : [{ field: "auditReason", message: `must be 1-${MAX_AUDIT_REASON_LENGTH} characters with a non-space character` }];
 }
 
 function identifierError(field: string): GuardedFieldError {

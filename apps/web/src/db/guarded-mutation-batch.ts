@@ -19,6 +19,7 @@ import {
 import {
   orderGuardedRootConditions,
   renderGuardedRootCondition,
+  validateCompositeStepRootConditions,
   validateGuardedRootConditions,
   type GuardedRootCondition,
 } from "./guarded-root-conditions";
@@ -39,13 +40,17 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 //    root conditions (`guarded-root-conditions.ts`) ANDed into the same WHERE,
 //    so a fact checked before the batch (an eligible owner, the actor's
 //    teams) is checked again inside the transaction that writes. A single
-//    (non-composite) update may carry allowlisted update conditions the same
-//    way (an active member to add, a removal that keeps project owners in a
-//    participating team).
+//    update may carry allowlisted update conditions the same way (an active
+//    member to add, a removal that keeps project owners in a participating
+//    team, an eligible new project owner), and a composite step allowlisted
+//    composite-step conditions (TASK-051: a member owns no unlisted open
+//    project, a transferred project's new owner is eligible).
 // 2. Child inserts, audit, receipt and outbox are `INSERT … SELECT … FROM
 //    <root> WHERE id = ? AND last_mutation_id = ?`, child deletes carry the
-//    same `EXISTS` gate, so a zero-row root statement (stale version,
-//    concurrent writer, revoked actor, used key) writes nothing anywhere.
+//    same `EXISTS` gate (or, for a child keyed by another root column such as
+//    `member.user_id`, read that key from the stamped root row), so a
+//    zero-row root statement (stale version, concurrent writer, revoked
+//    actor, used key, false condition) writes nothing anywhere.
 // 3. A composite runs several root UPDATEs under one mutation id. Its receipt
 //    insert is the sentinel: `result_json` (NOT NULL) is `CASE WHEN <rows
 //    stamped with this mutation id> = <step count> THEN ? END`, so one stale
@@ -95,6 +100,12 @@ export interface GuardedUpdateStep<TTable extends GuardedResourceTable> {
   expectedVersion: number;
   changes: GuardedMutationChanges<TTable>;
   children?: readonly GuardedChildStatement<TTable>[];
+  /**
+   * Extra conditions the root UPDATE must satisfy, rendered against this
+   * row's id; update-shape kinds on a single update, composite-step kinds on
+   * a composite step.
+   */
+  rootConditions?: readonly GuardedRootCondition[];
   auditPayloadJson: string;
   outboxPayloadJson: string;
 }
@@ -103,11 +114,7 @@ export type AnyGuardedUpdateStep = {
   [TTable in GuardedResourceTable]: GuardedUpdateStep<TTable>;
 }[GuardedResourceTable];
 
-export type GuardedMutationBatchInput = GuardedMutationIdentity &
-  AnyGuardedUpdateStep & {
-    /** Extra conditions the root UPDATE must satisfy; rendered and bound by the guard. */
-    rootConditions?: readonly GuardedRootCondition[];
-  };
+export type GuardedMutationBatchInput = GuardedMutationIdentity & AnyGuardedUpdateStep;
 
 export interface GuardedCreateBatchInput<TTable extends GuardedResourceTable>
   extends GuardedMutationIdentity {
@@ -182,12 +189,20 @@ export interface GuardedMutationState {
   resourceVersions: (number | null)[];
   /** Whether each queried root condition holds now, in query order. */
   rootConditionsHold: boolean[];
+  /** Whether each queried composite-step condition holds now, in query order. */
+  stepRootConditionsHold: boolean[];
   receipt: StoredMutationReceipt | null;
 }
 
 export interface GuardedResourceRef {
   resourceTable: GuardedResourceTable;
   resourceId: string;
+}
+
+/** A composite-step condition with the id of the step row it is rendered against. */
+export interface GuardedStepRootCondition {
+  resourceId: string;
+  condition: GuardedRootCondition;
 }
 
 // Shared root predicate: actor is an active member (an active `owner` when
@@ -298,6 +313,9 @@ function addChildStatements(
     }
     const childTable = quoteIdentifier(child.table);
     const parentColumn = quoteIdentifier(spec.parentColumn);
+    if (child.kind === "insert" && spec.deleteOnly === true) {
+      throw new TypeError(`${child.table} rows of ${table} can only be deleted`);
+    }
     if (child.kind === "insert") {
       const values = (child.values ?? {}) as Record<string, GuardedColumnValue | undefined>;
       const columns = Object.keys(spec.columns);
@@ -309,6 +327,25 @@ function addChildStatements(
           [...columns.map((column) => values[column] ?? null), resourceId, mutationId],
         ),
         "dependent_insert",
+      );
+    } else if (spec.rootKeyColumn !== undefined) {
+      // The parent key is read from the stamped root row, so an unstamped
+      // root (rejected guard) yields no key and the delete matches nothing.
+      const where = orderedColumns(
+        Object.keys(spec.columns),
+        (child.where ?? {}) as Record<string, GuardedColumnValue | undefined>,
+      );
+      plan.add(
+        prepareBound(
+          d1,
+          `DELETE FROM ${childTable}
+           WHERE ${parentColumn} IN (SELECT ${quoteIdentifier(spec.rootKeyColumn)} ${stampedRowSql(table)})${where
+             .map(([column]) => `
+             AND ${quoteIdentifier(column)} = ?`)
+             .join("")}`,
+          [resourceId, mutationId, ...where.map(([, value]) => value)],
+        ),
+        "other",
       );
     } else {
       const where = orderedColumns(
@@ -584,8 +621,12 @@ export function buildGuardedCompositeBatch(
   }
   const seen = new Set<string>();
   let childCount = 0;
-  for (const step of input.steps) {
+  for (const [index, step] of input.steps.entries()) {
     assertUpdateStep(step);
+    // A condition is validated and rendered, never silently dropped.
+    assertFieldErrors(
+      validateCompositeStepRootConditions(step.resourceTable, step.rootConditions, `steps[${index}].rootConditions`),
+    );
     const key = `${step.resourceTable}\u0000${step.resourceId}`;
     if (seen.has(key)) {
       throw new TypeError(`composite steps must target distinct rows, ${step.resourceTable} ${step.resourceId} repeats`);
@@ -609,7 +650,7 @@ export function buildGuardedCompositeBatch(
 
   const plan = new PlanBuilder();
   for (const step of input.steps) {
-    addUpdateStep(plan, d1, input, step);
+    addUpdateStep(plan, d1, input, step, step.rootConditions);
     plan.add(outboxInsert(d1, input, step.resourceTable, step.resourceId, step.outboxPayloadJson), "dependent_insert");
   }
   plan.add(compositeSentinelReceiptInsert(d1, input, input.steps, result), "dependent_insert");
@@ -725,7 +766,8 @@ export async function executeGuardedMutationBatch(
  * command: actor status, the stored receipt for (actor, idempotency key) with
  * its 24-hour replay-window flag, the current version of each resource, and
  * whether each root condition holds (the same SQL the root write uses;
- * `rootResourceId` is the updated row an update condition is about).
+ * `rootResourceId` is the updated row an update condition is about, and each
+ * composite-step condition carries its own step row id).
  */
 export async function readGuardedMutationState(
   d1: D1Database,
@@ -735,15 +777,27 @@ export async function readGuardedMutationState(
     resources: readonly GuardedResourceRef[];
     rootConditions?: readonly GuardedRootCondition[];
     rootResourceId?: string;
+    stepRootConditions?: readonly GuardedStepRootCondition[];
   },
 ): Promise<GuardedMutationState> {
   for (const resource of query.resources) {
     assertResource(resource.resourceTable, resource.resourceId);
   }
-  assertFieldErrors(validateGuardedRootConditions(undefined, query.rootConditions));
-  const conditions = (query.rootConditions ?? []).map((condition) =>
-    renderGuardedRootCondition(condition, query.actorId, query.rootResourceId),
-  );
+  const stepConditions = query.stepRootConditions ?? [];
+  assertFieldErrors([
+    ...validateGuardedRootConditions(undefined, query.rootConditions),
+    // One list per entry: different steps may carry the same kind.
+    ...stepConditions.flatMap((step, index) =>
+      validateGuardedRootConditions(undefined, [step.condition], `stepRootConditions[${index}]`),
+    ),
+  ]);
+  const conditions = [
+    ...(query.rootConditions ?? []).map((condition) =>
+      renderGuardedRootCondition(condition, query.actorId, query.rootResourceId),
+    ),
+    ...stepConditions.map((step) => renderGuardedRootCondition(step.condition, query.actorId, step.resourceId)),
+  ];
+  const rootConditionCount = query.rootConditions?.length ?? 0;
   const [actorRows, receiptRows, ...readRows] = await d1.batch([
     d1.prepare(`SELECT "status", "role" FROM "member" WHERE "user_id" = ?`).bind(query.actorId),
     d1
@@ -764,6 +818,7 @@ export async function readGuardedMutationState(
   ]);
   const resourceRows = readRows.slice(0, query.resources.length);
   const conditionRows = readRows.slice(query.resources.length);
+  const holds = (rows: D1Result) => ((rows.results ?? []) as { holds: number }[])[0]?.holds === 1;
 
   const [actor] = (actorRows?.results ?? []) as { status: string; role: string }[];
   const [receipt] = (receiptRows?.results ?? []) as {
@@ -778,9 +833,8 @@ export async function readGuardedMutationState(
     resourceVersions: resourceRows.map(
       (rows) => ((rows.results ?? []) as { version: number }[])[0]?.version ?? null,
     ),
-    rootConditionsHold: conditionRows.map(
-      (rows) => ((rows.results ?? []) as { holds: number }[])[0]?.holds === 1,
-    ),
+    rootConditionsHold: conditionRows.slice(0, rootConditionCount).map(holds),
+    stepRootConditionsHold: conditionRows.slice(rootConditionCount).map(holds),
     receipt:
       receipt === undefined
         ? null

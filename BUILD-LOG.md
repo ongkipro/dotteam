@@ -309,3 +309,36 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   owner; `TASK-038` resolves the 64 px `design/admin-contract.json` header vs
   56 px in `docs/spec/03` through Lane 1/2 and replaces the temporary sign-out
   bar; `TASK-044`/`047` invalidate project queries after team commands.
+
+## 2026-12-20 — TASK-051 member administration and owner reassignment (Batch 01 Wave 1.4)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-051`); integrated by `p1`
+  through `RUN-20261220T030213Z-1d645161` (R3); `tests/unit/member-admin-*`
+  allowed beyond the contract paths (contract test only).
+- Owner-only role change, suspend, reinstate, remove, `owned-projects` read and
+  `PUT /api/v1/projects/:projectId/owner`. Suspend/remove delete the user's
+  `session` and reset `verification` rows (remove also `team_membership`) in
+  the batch that stamps the member; suspend flags owned open projects
+  `needs_owner` and moves `active` → `on_hold`; remove and demotion to Staff need
+  one eligible transfer per owned open project (422 `TRANSFER_REQUIRED`, nothing
+  changes); the `owner` membership answers 404.
+- `p1` rulings during the run: (Lane 1) composite steps carry allowlisted step
+  conditions `owns_only_listed_projects` (member) and
+  `eligible_project_owner_of_row` (project), validated in builder and
+  orchestrator, never dropped, closing three pre-check races in SQL; the
+  composite digest covers the caller request plus audit reason, and replay
+  rechecks current owner authority first; reset rows deleted by
+  `verification.value = user_id` (Better Auth stores `value: user.id`, identifier
+  hashed) with a `// lazy:` ceiling. (Lane 2, Dotflow) owner-only
+  `owned-projects` (open projects, capped at the 49-step composite with
+  `truncated`); more owned open projects than one composite holds → 422
+  `TOO_MANY_OWNED_PROJECTS`, never a partial removal.
+- Review 1 `REQUEST_CHANGES` (production code sound): CODEMAP described the old
+  composite rule; removal test lacked `/files/*` and session-authenticated
+  `/api/auth/*` proof; no demoted-caller replay test. Fix pass added both tests
+  (upload-backed file download, bystander control), put `auditReason` in the
+  digest; `p1` fixed the docs. Probes: worker 12, reviewer 3, all caught.
+  Re-review `APPROVE`.
+- Accepted: reassigning to the current owner bumps the version only; the
+  workerd test log carries ~33 pre-existing "FOREIGN KEY constraint failed"
+  lines from older suites (exit 0) — clean up before `TASK-048`.

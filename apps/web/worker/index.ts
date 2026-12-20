@@ -21,6 +21,20 @@ import {
 } from "./files";
 import { API_HEALTH_PATH, createHealthPayload } from "./health";
 import {
+  API_MEMBER_OWNED_PROJECTS_PATH,
+  API_MEMBER_REINSTATE_PATH,
+  API_MEMBER_REMOVE_PATH,
+  API_MEMBER_ROLE_PATH,
+  API_MEMBER_SUSPEND_PATH,
+  API_PROJECT_OWNER_PATH,
+  handleChangeMemberRole,
+  handleMemberOwnedProjects,
+  handleReassignProjectOwner,
+  handleReinstateMember,
+  handleRemoveMember,
+  handleSuspendMember,
+} from "./member-admin";
+import {
   API_INVITATIONS_PATH,
   API_MEMBERS_PATH,
   handleListInvitations,
@@ -109,6 +123,14 @@ app.post(API_TEAM_MEMBERS_PATH, handleAddTeamMember);
 app.delete(API_TEAM_MEMBER_PATH, handleRemoveTeamMember);
 app.get(API_MEMBERS_PATH, handleListMembers);
 app.get(API_INVITATIONS_PATH, handleListInvitations);
+// Member administration and project owner reassignment (TASK-051); one path
+// segment deeper than the TASK-039 and TASK-040 routes, so none shadows them.
+app.get(API_MEMBER_OWNED_PROJECTS_PATH, handleMemberOwnedProjects);
+app.put(API_MEMBER_ROLE_PATH, handleChangeMemberRole);
+app.post(API_MEMBER_SUSPEND_PATH, handleSuspendMember);
+app.post(API_MEMBER_REINSTATE_PATH, handleReinstateMember);
+app.post(API_MEMBER_REMOVE_PATH, handleRemoveMember);
+app.put(API_PROJECT_OWNER_PATH, handleReassignProjectOwner);
 
 app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 
