@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/sidebar";
 import type { MeResponse } from "../session/session-query";
 import { AccountMenu } from "./account-menu";
+import { InboxUnreadCount, unreadCountDescription, useUnreadCountDescription } from "./inbox-unread-count";
 import { isShellNavActive, shellNavItemsFor, type ShellNavItem } from "./nav-registry";
 
 // Navigation row (docs/spec/03 component table): text-secondary on the
@@ -20,20 +21,41 @@ import { isShellNavActive, shellNavItemsFor, type ShellNavItem } from "./nav-reg
 const NAV_ROW_CLASS =
   "relative h-9 hover:bg-muted hover:text-foreground active:bg-muted active:text-foreground data-[active=true]:bg-soft-indigo data-[active=true]:font-medium data-[active=true]:text-brand before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-brand before:opacity-0 data-[active=true]:before:opacity-100";
 
-function SidebarNavLink({ item, active }: { item: ShellNavItem; active: boolean }) {
+/**
+ * One registry row. `unreadCount` (the Inbox row only) shows as text at the
+ * row's end on the expanded sidebar and joins the tooltip of the collapsed
+ * sidebar and rail; it stays outside the link, whose description it is.
+ */
+function SidebarNavLink({
+  item,
+  active,
+  unreadCount = 0,
+}: {
+  item: ShellNavItem;
+  active: boolean;
+  unreadCount?: number;
+}) {
   const Icon = item.icon;
+  const { descriptionId, describedBy } = useUnreadCountDescription(unreadCount);
+  const tooltip = unreadCount > 0 ? `${item.label}, ${unreadCountDescription(unreadCount)}` : item.label;
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} tooltip={item.label} className={NAV_ROW_CLASS}>
+      <SidebarMenuButton asChild isActive={active} tooltip={tooltip} className={NAV_ROW_CLASS}>
         <Link
           to={item.to}
           activeOptions={{ exact: true, includeSearch: false }}
           aria-current={active ? "page" : undefined}
+          aria-describedby={describedBy}
         >
           <Icon aria-hidden="true" />
           <span>{item.label}</span>
         </Link>
       </SidebarMenuButton>
+      <InboxUnreadCount
+        count={unreadCount}
+        descriptionId={descriptionId}
+        className="absolute inset-e-2 top-2 flex h-5 min-w-5 items-center justify-center group-data-[collapsible=icon]:hidden"
+      />
     </SidebarMenuItem>
   );
 }
@@ -44,7 +66,15 @@ function SidebarNavLink({ item, active }: { item: ShellNavItem; active: boolean 
  * footer. The collapsed width comes from the sidebar primitive's icon mode,
  * which also turns each row's label into a tooltip.
  */
-export function AppSidebar({ me, pathname }: { me: MeResponse; pathname: string }) {
+export function AppSidebar({
+  me,
+  pathname,
+  inboxUnreadCount,
+}: {
+  me: MeResponse;
+  pathname: string;
+  inboxUnreadCount: number;
+}) {
   const items = shellNavItemsFor(me.membership.role, "sidebar");
   return (
     <Sidebar collapsible="icon" className="[&>[data-slot=sidebar-inner]]:bg-surface">
@@ -74,6 +104,7 @@ export function AppSidebar({ me, pathname }: { me: MeResponse; pathname: string 
                     key={item.id}
                     item={item}
                     active={isShellNavActive(item.activeOn, pathname)}
+                    unreadCount={item.id === "inbox" ? inboxUnreadCount : 0}
                   />
                 ))}
               </SidebarMenu>

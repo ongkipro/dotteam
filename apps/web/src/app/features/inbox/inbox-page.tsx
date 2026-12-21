@@ -1,0 +1,279 @@
+import type { InboxItem, InboxTab } from "@dotteam/shared/contracts/inbox";
+import { Link, useMatches } from "@tanstack/react-router";
+import { CircleCheck } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { DataState } from "@/components/data-state/data-state";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+import {
+  useInbox,
+  useInboxUnreadCount,
+  useMarkAllInboxItemsRead,
+  useMarkInboxItemRead,
+} from "../../api/inbox";
+import { formatWibInstant } from "../../lib/format";
+import {
+  INBOX_EMPTY_STATES,
+  INBOX_KIND_LABELS,
+  INBOX_TAB_LABELS,
+  inboxItemTarget,
+  inboxItemTitle,
+} from "./inbox-definitions";
+
+// Inbox (`ui.inbox`, TASK-070, AC-04, AC-14, DEC-032 (6)): the caller's
+// notifications in two tabs, Action needed and Updates, newest first. A row
+// names the kind, the current source title, project, actor and WIB time, with
+// an Unread label (weight plus a labelled dot, never color alone) and, for an
+// action item whose obligation no longer stands, a Resolved label. Opening a
+// row marks it read and follows its deep link; read never resolves anything.
+// Mark all read marks every visible unread item read. No bell, no toast.
+
+const TAB_ORDER: readonly InboxTab[] = ["action", "updates"];
+
+/** `data-inbox-list-state` of a tab's list. */
+export type InboxListState = "loading" | "error" | "empty" | "ready";
+
+/**
+ * Skeleton rows stay still: an endless pulse is moving content with no pause
+ * control (WCAG 2.2.2, the UI gate's `loop-pause`).
+ */
+const STILL_LOADING_STATE = "[&_[data-slot=skeleton]]:animate-none";
+
+/** Touch target below 768 px, the contract's 36 px from `md`. */
+const ACTION_BUTTON_CLASS = "h-11 md:h-9";
+
+function InboxItemLink({ item, onOpen, children }: { item: InboxItem; onOpen: () => void; children: ReactNode }) {
+  const className =
+    "flex min-h-11 gap-3 px-4 py-3 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+  const target = inboxItemTarget(item);
+  switch (target.kind) {
+    case "task":
+      return (
+        <Link to="/app/tasks/$taskId" params={{ taskId: target.taskId }} onClick={onOpen} className={className}>
+          {children}
+        </Link>
+      );
+    case "update":
+      return (
+        <Link
+          to="/app/projects/$projectId/updates"
+          params={{ projectId: target.projectId }}
+          onClick={onOpen}
+          className={className}
+        >
+          {children}
+        </Link>
+      );
+    case "project":
+      return (
+        <Link to="/app/projects/$projectId" params={{ projectId: target.projectId }} onClick={onOpen} className={className}>
+          {children}
+        </Link>
+      );
+  }
+}
+
+function InboxItemRow({ item, onOpen }: { item: InboxItem; onOpen: (item: InboxItem) => void }) {
+  const unread = item.readAt === null;
+  return (
+    <li
+      data-slot="inbox-item"
+      data-inbox-item-id={item.id}
+      data-kind={item.kind}
+      data-read={unread ? "false" : "true"}
+      data-resolved={item.resolved === true ? "true" : undefined}
+    >
+      <InboxItemLink item={item} onOpen={() => onOpen(item)}>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+            <span data-slot="inbox-kind" className="text-text-secondary">
+              {INBOX_KIND_LABELS[item.kind]}
+            </span>
+            {unread ? (
+              <span data-slot="inbox-unread" className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand" />
+                Unread
+              </span>
+            ) : null}
+            {item.resolved === true ? (
+              <span data-slot="inbox-resolved" className="inline-flex items-center gap-1.5 text-text-secondary">
+                <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
+                Resolved
+              </span>
+            ) : null}
+          </div>
+          <p
+            data-slot="inbox-title"
+            className={cn(
+              "break-words text-foreground [overflow-wrap:anywhere]",
+              unread ? "font-semibold" : "font-normal",
+            )}
+          >
+            {inboxItemTitle(item)}
+          </p>
+          <p className="text-sm text-text-secondary">
+            <span data-slot="inbox-project">{item.project.name}</span>
+            {" · "}
+            <span data-slot="inbox-actor">{item.actor.name}</span>
+            {" · "}
+            <time dateTime={item.createdAt} className="tabular-nums">
+              {formatWibInstant(item.createdAt)}
+            </time>
+          </p>
+        </div>
+      </InboxItemLink>
+    </li>
+  );
+}
+
+function InboxList({ tab }: { tab: InboxTab }) {
+  const query = useInbox(tab);
+  const markRead = useMarkInboxItemRead();
+  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+
+  let state: InboxListState;
+  if (query.data === undefined) {
+    state = query.isError ? "error" : "loading";
+  } else {
+    state = items.length === 0 ? "empty" : "ready";
+  }
+
+  function open(item: InboxItem) {
+    if (item.readAt === null) {
+      markRead.mutate({ notificationId: item.id });
+    }
+  }
+
+  let body: ReactNode;
+  switch (state) {
+    case "loading":
+      body = (
+        <DataState
+          state="loading"
+          label={`Loading ${INBOX_TAB_LABELS[tab]}…`}
+          rows={4}
+          className={STILL_LOADING_STATE}
+        />
+      );
+      break;
+    case "error":
+      body = (
+        <DataState
+          state="error"
+          title="The inbox could not be loaded."
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
+      );
+      break;
+    case "empty":
+      body = <DataState state="empty" {...INBOX_EMPTY_STATES[tab]} />;
+      break;
+    case "ready":
+      body = (
+        <>
+          <ul
+            aria-label={INBOX_TAB_LABELS[tab]}
+            className="divide-y divide-border overflow-hidden rounded-lg border border-border"
+          >
+            {items.map((item) => (
+              <InboxItemRow key={item.id} item={item} onOpen={open} />
+            ))}
+          </ul>
+          {query.isError && !query.isFetchNextPageError ? (
+            <p role="alert" className="text-sm text-text-secondary">
+              The inbox could not be refreshed. These items may be out of date.
+            </p>
+          ) : null}
+          {query.hasNextPage ? (
+            <div className="flex flex-col items-start gap-2">
+              {query.isFetchNextPageError ? (
+                <p role="alert" className="text-sm text-text-secondary">
+                  More items could not be loaded. Try again.
+                </p>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                className={ACTION_BUTTON_CLASS}
+                onClick={() => void query.fetchNextPage()}
+                disabled={query.isFetchingNextPage}
+              >
+                {query.isFetchingNextPage ? "Loading…" : "Load more"}
+              </Button>
+            </div>
+          ) : null}
+        </>
+      );
+      break;
+  }
+
+  return (
+    <section data-inbox-list-state={state} className="flex flex-col gap-3">
+      {body}
+    </section>
+  );
+}
+
+function useRouteId(): string | undefined {
+  return useMatches({ select: (matches) => matches.at(-1)?.routeId });
+}
+
+/** `/app/inbox`: the tab comes from the URL, so Back from an opened item returns to it. */
+export function InboxPage({ tab, onTabChange }: { tab: InboxTab; onTabChange: (tab: InboxTab) => void }) {
+  const unreadCount = useInboxUnreadCount().data;
+  const markAll = useMarkAllInboxItemsRead();
+  const statusId = useId();
+
+  let unreadText: string | null = null;
+  if (unreadCount !== undefined) {
+    unreadText = unreadCount === 0 ? "All read" : `${unreadCount} unread`;
+  }
+
+  return (
+    <main
+      data-route-id={useRouteId()}
+      data-inbox-tab={tab}
+      className="flex min-w-0 flex-col gap-6 bg-background p-4 md:p-6"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h1 className="text-2xl leading-8 font-semibold text-foreground">Inbox</h1>
+          <p id={statusId} data-slot="inbox-unread-status" className="min-h-5 text-sm text-text-secondary">
+            {unreadText}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          className={ACTION_BUTTON_CLASS}
+          aria-describedby={statusId}
+          disabled={unreadCount === undefined || unreadCount === 0 || markAll.isPending}
+          onClick={() => markAll.mutate()}
+        >
+          {markAll.isPending ? "Marking…" : "Mark all read"}
+        </Button>
+      </div>
+      {markAll.isError ? (
+        <p role="alert" className="text-sm text-text-secondary">
+          The items could not be marked read. Try again.
+        </p>
+      ) : null}
+      <Tabs value={tab} onValueChange={(value) => onTabChange(value === "updates" ? "updates" : "action")}>
+        <TabsList className="h-11 md:h-9">
+          {TAB_ORDER.map((value) => (
+            <TabsTrigger key={value} value={value} className="min-w-11 px-3">
+              {INBOX_TAB_LABELS[value]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {TAB_ORDER.map((value) => (
+          <TabsContent key={value} value={value} className="pt-2">
+            <InboxList tab={value} />
+          </TabsContent>
+        ))}
+      </Tabs>
+    </main>
+  );
+}

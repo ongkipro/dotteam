@@ -237,6 +237,6 @@ test("a session revoked while the page is open sends the next query to /sign-in?
   // Signing in again returns to the page the member was on.
   await signInThroughPage(page, member);
   await page.waitForURL(`${E2E_ORIGIN}/app/inbox`);
-  await expect(page.locator("main[data-route-id='/app/inbox']")).toHaveText("Not available yet");
+  await expect(page.locator("main[data-route-id='/app/inbox'] [data-inbox-list-state]")).toHaveAttribute("data-inbox-list-state", "empty");
   expect(errors).toEqual([]);
 });

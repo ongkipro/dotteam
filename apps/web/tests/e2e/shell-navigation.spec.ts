@@ -207,7 +207,7 @@ test("owner sidebar at 1366 px: registry items, Settings current on /app/setting
     ["Updates", "/app/updates", "Updates"],
   ] as const) {
     await page.goto(path);
-    await expect(page.locator(`main[data-route-id='${path}']`), path).toHaveText("Not available yet");
+    await expect(page.locator(`main[data-route-id='${path}']`), path).toBeVisible();
     await expect(primaryNav(page).getByRole("link", { name, exact: true }), path).toHaveAttribute("aria-current", "page");
     await expect(primaryNav(page).locator("[aria-current]"), path).toHaveCount(1);
     await expect(shellTitle(page), path).toHaveText(title);
@@ -518,7 +518,7 @@ test("an unknown /app/* path shows a neutral not-found state inside the shell, b
   await expect(primaryNav(page).locator("[aria-current]")).toHaveCount(0);
 
   await page.goto("/app/inbox");
-  await expect(page.locator("main[data-route-id='/app/inbox']")).toHaveText("Not available yet");
+  await expect(page.locator("main[data-route-id='/app/inbox'] [data-inbox-list-state]")).toHaveAttribute("data-inbox-list-state", /^(ready|empty)$/);
   await expectShellLandmarks(page);
   expect(errors).toEqual([]);
 });

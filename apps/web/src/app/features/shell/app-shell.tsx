@@ -4,6 +4,7 @@ import { SkipLink } from "@/components/layout/skip-link";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import type { MeResponse } from "../session/session-query";
 import { AppSidebar } from "./app-sidebar";
+import { useShellInboxUnreadCount } from "./inbox-unread-count";
 import { MOBILE_TAB_BAR_CLEARANCE, MobileTabBar } from "./mobile-tab-bar";
 import { shellSectionTitle } from "./nav-registry";
 import { ShellHeader } from "./shell-header";
@@ -27,6 +28,7 @@ export const SHELL_CONTENT_ID = "app-content";
 export function AppShell({ me, children }: { me: MeResponse; children: ReactNode }) {
   const tier = useShellTier();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const inboxUnreadCount = useShellInboxUnreadCount();
   const [expanded, setExpanded] = useState(() => readSidebarExpanded(sidebarPreferenceStorage()));
   const [notFoundPages, setNotFoundPages] = useState(0);
   const reportNotFound = useCallback((change: 1 | -1) => setNotFoundPages((count) => count + change), []);
@@ -42,7 +44,7 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
   return (
     <SidebarProvider open={tier === "sidebar" && expanded} onOpenChange={changeExpanded}>
       <SkipLink targetId={SHELL_CONTENT_ID}>Skip to content</SkipLink>
-      {tier === "tabs" ? null : <AppSidebar me={me} pathname={pathname} />}
+      {tier === "tabs" ? null : <AppSidebar me={me} pathname={pathname} inboxUnreadCount={inboxUnreadCount} />}
       <SidebarInset>
         <ShellHeader tier={tier} title={notFoundPages > 0 ? null : shellSectionTitle(pathname)} />
         <div
@@ -53,7 +55,7 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
         >
           <ShellNotFoundContext value={reportNotFound}>{children}</ShellNotFoundContext>
         </div>
-        {tier === "tabs" ? <MobileTabBar pathname={pathname} /> : null}
+        {tier === "tabs" ? <MobileTabBar pathname={pathname} inboxUnreadCount={inboxUnreadCount} /> : null}
       </SidebarInset>
     </SidebarProvider>
   );

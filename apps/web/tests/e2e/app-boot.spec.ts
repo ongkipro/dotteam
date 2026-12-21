@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_ORIGIN, E2E_OWNER } from "../../playwright.config";
 import { OWNER_PERSONA, openPersonaApi, signInPersona, useSyntheticClientIp } from "./helpers/session-personas";
 import { findProject } from "./project-overview-fixture";
@@ -89,20 +89,95 @@ const SEEDED_PROJECT_NAME = "Shared Delivery Platform";
 // (their own specs cover the content); the rest are still placeholders.
 // `{projectId}` is the seeded project's id. The project overview (the index of
 // the TASK-055 project layout) keeps the project route's id as its hook.
-const APP_ROUTES = [
-  { path: "/app", routeId: "/app/", hasScreen: true },
+// `ready` is the screen's own loaded state (TASK-070): the shell polls the
+// inbox unread count, so the network never has to fall idle and a route is
+// done when its screen says so (see `expectAppRouteReady`).
+interface AppRoute {
+  path: string;
+  routeId: string;
+  hasScreen?: true;
+  holdsSignOut?: true;
+  ready?: (main: Locator) => Promise<void>;
+}
+
+const APP_ROUTES: readonly AppRoute[] = [
+  {
+    path: "/app",
+    routeId: "/app/",
+    hasScreen: true,
+    ready: async (main) => {
+      await expect(main).toHaveAttribute("data-overview-state", /^(ready|no-projects)$/);
+      await expect(main.locator("[data-section-state=loading]")).toHaveCount(0);
+    },
+  },
   { path: "/app/work", routeId: "/app/work" },
-  { path: "/app/inbox", routeId: "/app/inbox" },
+  {
+    path: "/app/inbox",
+    routeId: "/app/inbox",
+    hasScreen: true,
+    ready: (main) =>
+      expect(main.locator("[data-inbox-list-state]")).toHaveAttribute("data-inbox-list-state", /^(ready|empty)$/),
+  },
   { path: "/app/updates", routeId: "/app/updates" },
   { path: "/app/more", routeId: "/app/more", holdsSignOut: true },
-  { path: "/app/projects", routeId: "/app/projects/", hasScreen: true },
-  { path: "/app/projects/{projectId}", routeId: "/app/projects/$projectId", hasScreen: true },
+  {
+    path: "/app/projects",
+    routeId: "/app/projects/",
+    hasScreen: true,
+    ready: (main) =>
+      expect(main.locator("[data-directory-state]")).toHaveAttribute(
+        "data-directory-state",
+        /^(list|first-run-empty|filtered-empty)$/,
+      ),
+  },
+  {
+    path: "/app/projects/{projectId}",
+    routeId: "/app/projects/$projectId",
+    hasScreen: true,
+    ready: (main) => expect(main).toHaveAttribute("data-project-state", "ready"),
+  },
   { path: "/app/projects/{projectId}/tasks", routeId: "/app/projects/$projectId/tasks" },
   { path: "/app/projects/{projectId}/updates", routeId: "/app/projects/$projectId/updates" },
   { path: "/app/tasks/synthetic-task-1", routeId: "/app/tasks/$taskId" },
-  { path: "/app/settings/members", routeId: "/app/settings/members", hasScreen: true },
-  { path: "/app/settings/teams", routeId: "/app/settings/teams", hasScreen: true },
-] as const;
+  {
+    path: "/app/settings/members",
+    routeId: "/app/settings/members",
+    hasScreen: true,
+    ready: (main) => expect(main.getByRole("table").first()).toBeVisible(),
+  },
+  {
+    path: "/app/settings/teams",
+    routeId: "/app/settings/teams",
+    hasScreen: true,
+    ready: (main) => expect(main.getByRole("table").first()).toBeVisible(),
+  },
+];
+
+/** The shell's inbox unread count request (TASK-070), fired once per page load inside `/app`. */
+const UNREAD_COUNT_PATH = "/api/v1/inbox/unread-count";
+
+/** Resolves when the next unread-count request has fully finished (body read). */
+function unreadCountFinished(page: Page): Promise<unknown> {
+  return page.waitForEvent("requestfinished", (request) => new URL(request.url()).pathname === UNREAD_COUNT_PATH);
+}
+
+/**
+ * A route inside the shell is ready when its screen shows its loaded state
+ * (`ready`), no loading state is left in `main`, and the shell's unread-count
+ * request finished, so the next `goto` cancels no request (a cancelled request
+ * still counts as an error here, on purpose).
+ */
+async function expectAppRouteReady(
+  main: Locator,
+  countFinished: Promise<unknown>,
+  ready: AppRoute["ready"],
+): Promise<void> {
+  if (ready !== undefined) {
+    await ready(main);
+  }
+  await expect(main.locator("[aria-busy=true]")).toHaveCount(0);
+  await countFinished;
+}
 
 /** An unknown project id: the neutral not-found of the project layout, on every tab path. */
 const UNKNOWN_PROJECT_PATHS = [
@@ -138,35 +213,37 @@ test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ p
   await signInPersona(page.context(), OWNER_PERSONA);
   for (const route of APP_ROUTES) {
     const path = route.path.replace("{projectId}", encodeURIComponent(projectId));
+    const countFinished = unreadCountFinished(page);
     await page.goto(path);
-    const placeholder = page.locator("main[data-route-id]");
-    await expect(placeholder, path).toHaveAttribute("data-route-id", route.routeId);
-    if ("holdsSignOut" in route) {
-      await expect(placeholder.getByRole("button", { name: "Sign out" }), path).toBeVisible();
-    } else if (!("hasScreen" in route)) {
-      await expect(placeholder, path).toHaveText("Not available yet");
+    const main = page.locator("main[data-route-id]");
+    await expect(main, path).toHaveAttribute("data-route-id", route.routeId);
+    if (route.holdsSignOut) {
+      await expect(main.getByRole("button", { name: "Sign out" }), path).toBeVisible();
+    } else if (!route.hasScreen) {
+      await expect(main, path).toHaveText("Not available yet");
     }
     await expect(page, path).toHaveTitle("DotTeam");
-    // A real screen fires its first queries on mount; let them settle so the
-    // next goto does not cancel them (a cancelled request still counts as an
-    // error here, on purpose).
-    await page.waitForLoadState("networkidle");
+    await expectAppRouteReady(main, countFinished, route.ready);
   }
 
   for (const path of UNKNOWN_PROJECT_PATHS) {
+    const countFinished = unreadCountFinished(page);
     await page.goto(path);
     const notFound = page.locator("main[data-route-id]");
     await expect(notFound, path).toHaveAttribute("data-route-id", "/app/projects/$projectId");
     await expect(notFound, path).toHaveAttribute("data-project-state", "not-found");
     await expect(page.getByRole("navigation", { name: "Project" }), path).toHaveCount(0);
     expect(await notFound.innerText(), path).not.toContain("synthetic-project-1");
-    await page.waitForLoadState("networkidle");
+    await expectAppRouteReady(notFound, countFinished, undefined);
   }
 
   for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
     await page.setViewportSize(viewport);
+    const countFinished = unreadCountFinished(page);
     await page.goto("/app/work");
-    await expect(page.locator("main[data-route-id]")).toHaveText("Not available yet");
+    const placeholder = page.locator("main[data-route-id]");
+    await expect(placeholder).toHaveText("Not available yet");
+    await expectAppRouteReady(placeholder, countFinished, undefined);
     await page.screenshot({ path: testInfo.outputPath(`placeholder-${viewport.width}.png`) });
   }
   expect(errors).toEqual([]);

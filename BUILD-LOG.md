@@ -672,3 +672,34 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   (`TASK-068` ‖ `069` ‖ `070`) starts from this commit; `TASK-068` gets a Lane 1
   scope extension to portal the `PersonPicker` list in `components/execution/`
   if it clips inside the task detail `Sheet`.
+
+## 2026-12-21 — TASK-070 inbox screen and unread count (Batch 02 Wave 2.5)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-070`, one round);
+  integrated by `p1` first in Wave 2.5 (disjoint paths; the `TASK-068`/`069`
+  workers were cut by an upstream `Request timed out` and finished by fresh
+  workers) through `RUN-20261221T174224Z-0610e8b6`. `/app/inbox`: Action needed
+  and Updates tabs (`?tab=updates`), rows with kind, current title, project,
+  actor, WIB time, Unread (weight + labelled dot) and Resolved labels; opening
+  marks read in the background and deep-links by id; Mark all read; loading,
+  error, empty, all-read and resolved states. Shell: unread count as text
+  beside the Inbox nav item and mobile tab, hidden at 0, `99+`, polled every
+  30 s in the foreground and on focus (`DEC-032` (6)); no bell, badge or toast.
+  `app-boot.spec.ts` replaces `networkidle` with per-route ready assertions.
+- Decisions: Lane 1 count beside the link with `aria-describedby` (tooltip on
+  the collapsed rail); tests trigger focus with `visibilitychange` and polling
+  with `page.clock`; Lane 2 mark read without blocking navigation, update
+  mentions deep-link to the project Updates tab.
+- `p1` integration patches: `shell-navigation.spec.ts` and
+  `session-boundary.spec.ts` no longer expect the `/app/inbox` placeholder;
+  `inbox-screen.spec.ts` writes evidence PNGs only with `INBOX_EVIDENCE_DIR`
+  set (the first check run came back `UNVERIFIED` because every run rewrote
+  the tracked PNGs). The `session-boundary.spec.ts` path floors the change to
+  R3: review `antigravity/gemini-4-neon` `high` `APPROVE` (the session test is
+  not weakened). Carried Lows: app-boot ready checks for the project Tasks and
+  Updates tabs and the `/app/projects` teams request (to `TASK-068`/`069`
+  integration); duplicated rail description and no rail test, no wide
+  action-unread PNG, no hidden-tab poll test, stale Mark all read error at 0
+  (to `TASK-071`/`074`).
+- Checks on `main`: `inbox-e2e`, `app-boot-e2e` (5 repeats), `inbox-ui-gate`,
+  `shell-ui-gate`, `project-check`, `e2e-all`, `codemap-check` `PASS`.
