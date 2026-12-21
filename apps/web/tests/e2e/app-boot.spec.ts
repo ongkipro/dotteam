@@ -100,6 +100,11 @@ interface AppRoute {
   ready?: (main: Locator) => Promise<void>;
 }
 
+/** A project tab route is ready once the project has loaded and its tab row shows. */
+function projectTabsReady(main: Locator): Promise<void> {
+  return expect(main.page().getByRole("navigation", { name: "Project" }).locator("[data-slot=project-tabs]")).toBeVisible();
+}
+
 const APP_ROUTES: readonly AppRoute[] = [
   {
     path: "/app",
@@ -136,9 +141,17 @@ const APP_ROUTES: readonly AppRoute[] = [
     hasScreen: true,
     ready: (main) => expect(main).toHaveAttribute("data-project-state", "ready"),
   },
-  { path: "/app/projects/{projectId}/tasks", routeId: "/app/projects/$projectId/tasks" },
-  { path: "/app/projects/{projectId}/updates", routeId: "/app/projects/$projectId/updates" },
-  { path: "/app/tasks/synthetic-task-1", routeId: "/app/tasks/$taskId" },
+  // The project tabs render once the project has loaded (TASK-055 layout).
+  { path: "/app/projects/{projectId}/tasks", routeId: "/app/projects/$projectId/tasks", ready: projectTabsReady },
+  { path: "/app/projects/{projectId}/updates", routeId: "/app/projects/$projectId/updates", ready: projectTabsReady },
+  {
+    path: "/app/tasks/synthetic-task-1",
+    routeId: "/app/tasks/$taskId",
+    hasScreen: true,
+    // An unknown id shows the neutral not-found (TASK-068) from an expected API 404.
+    ready: (main) =>
+      expect(main.locator("[data-task-detail='page']")).toHaveAttribute("data-task-state", "not-found"),
+  },
   {
     path: "/app/settings/members",
     routeId: "/app/settings/members",

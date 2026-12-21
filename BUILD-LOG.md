@@ -703,3 +703,38 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   (to `TASK-071`/`074`).
 - Checks on `main`: `inbox-e2e`, `app-boot-e2e` (5 repeats), `inbox-ui-gate`,
   `shell-ui-gate`, `project-check`, `e2e-all`, `codemap-check` `PASS`.
+
+## 2026-12-21 — TASK-068 UI-06 task detail (Batch 02 Wave 2.5)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-068`) cut by an
+  upstream `Request timed out` before its report; a fresh finisher verified
+  the work without code changes and reported. Integrated by `p1` through
+  `RUN-20261221T184842Z-7c0e1e18` (R2, boundary `PASS`). `features/task-detail/`:
+  one `TaskDetail` for `/app/tasks/$taskId` and `TaskDetailSheet` (`?task=<id>`,
+  right `Sheet` from 768 px, full screen below, focus returns to the opener);
+  status, priority and Blocked as separate labelled values; actions only from
+  `allowedActions` (Submit disabled with the no-evidence reason); one
+  `Idempotency-Key` per open dialog, `409` reloads and lists what changed,
+  `422` gate refusals inline, no optimistic success; checklist; URL and file
+  evidence (`POST /api/v1/files` then link; a failed upload is never listed;
+  withdraw with confirmation); activity; neutral not-found; a marked slot for
+  the `TASK-073` blockers and comments.
+- Decisions: Lane 1 `PersonPicker` portal fix not needed (the picker sits in
+  the assign and edit dialogs; an e2e checks the highlighted option is not
+  clipped); task heading is a `div`, evidence links at least 24 px (UI gate
+  rules). Lane 2: the sheet is proved on the task route itself through
+  `?task=<id>` (`taskDetailSearchSchema` exported for the `TASK-072` lists).
+- `p1` integration patches: `task-detail-screen.spec.ts` writes evidence PNGs
+  only with `TASK_DETAIL_EVIDENCE_DIR`; the kit's comment author line is a
+  `div`, not a `header` (the UI gate counts every `header` as the 64 px app
+  header; it failed 3 `TASK-069` snapshots); `app-boot.spec.ts` marks the task
+  route as a screen and waits for the project tab row on the Tasks and Updates
+  tabs (`TASK-070` review L1). No mutation probes were run; the 409, 422 and
+  upload paths are forced through a second persona in e2e.
+- Carried: advisory UI gate warnings (`zoom-reflow` sidebar labels at 200 %
+  text, 390 px overflow likely shell-wide, more than one primary button,
+  `transition-all`, 20 px checklist checkbox at 390 px); the task detail model
+  is covered only by e2e.
+- Checks on `main`: `task-detail-e2e` (9), `task-detail-ui-gate` (7/7),
+  `execution-kit-unit`, `app-boot-e2e` (5 repeats), `project-check`,
+  `e2e-all`, `codemap-check` `PASS`.

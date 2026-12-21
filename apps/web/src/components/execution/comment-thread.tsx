@@ -147,12 +147,12 @@ function ReplyList({ replies }: { replies: readonly Comment[] }) {
 function CommentEntry({ comment }: { comment: Comment | CommentThreadRecord }) {
   return (
     <article className="flex min-w-0 flex-col gap-1 text-base md:text-sm">
-      <header className="flex flex-wrap items-baseline gap-x-2">
+      <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-medium text-foreground">{personName(comment.author.name)}</span>
         <time dateTime={comment.createdAt} className="text-sm text-text-muted tabular-nums">
           {formatWibInstant(comment.createdAt)}
         </time>
-      </header>
+      </div>
       <CommentBodyText body={comment.body} mentions={comment.mentions} />
     </article>
   );

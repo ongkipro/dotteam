@@ -1,0 +1,304 @@
+import type { TaskStatus } from "@dotteam/shared";
+import {
+  TASK_EDITABLE_ITEM_STATUSES,
+  TASK_FLOW_REJECTION_REASONS,
+  type TaskDetail,
+  type TaskEvidenceItem,
+} from "@dotteam/shared/contracts/tasks";
+import { personName, taskPriorityLabel, taskStatusLabel } from "@/components/execution/logic/task-labels";
+import type { ApiError } from "../../api/client";
+
+// Display and authority rules of UI-06 task detail (`ui.task-detail`,
+// TASK-068). Status changes come only from the API's `allowedActions`.
+// Evidence and checklist rights are not in `allowedActions` (TASK-060 lists
+// edit, assign, unassign and transitions): they are read from it plus the
+// item-editable statuses, mirroring the TASK-063 rules (the assignee or a
+// leader adds evidence and toggles items; the adder or a leader withdraws;
+// leaders add items). `assign` is `true` only for a leader on a project that
+// accepts task writes, so it doubles as "leader on a writable project". The
+// server decides again on every write; a refusal is shown inline.
+
+/** A status change the detail offers, by target status. */
+export interface TransitionAction {
+  to: TaskStatus;
+  label: string;
+  /** `required` for Reopen and Cancel, `optional` for Request changes. */
+  reason: "none" | "optional" | "required";
+  destructive: boolean;
+  /** Dialog title and description. */
+  title: string;
+  description: string;
+}
+
+/** Action wording for each transition the domain knows (`allowedTaskTransitions`). */
+export function transitionAction(from: TaskStatus, to: TaskStatus): TransitionAction {
+  if (to === "canceled") {
+    return {
+      to,
+      label: "Cancel task",
+      reason: "required",
+      destructive: true,
+      title: "Cancel this task?",
+      description: "A canceled task leaves the active lists. Give the reason the team will see in the activity.",
+    };
+  }
+  if (from === "backlog" && to === "ready") {
+    return {
+      to,
+      label: "Mark ready",
+      reason: "none",
+      destructive: false,
+      title: "Mark this task ready?",
+      description: "The assignee can start a Ready task.",
+    };
+  }
+  if (from === "ready" && to === "in_progress") {
+    return {
+      to,
+      label: "Start",
+      reason: "none",
+      destructive: false,
+      title: "Start this task?",
+      description: "The task moves to In progress.",
+    };
+  }
+  if (from === "in_progress" && to === "in_review") {
+    return {
+      to,
+      label: "Submit for review",
+      reason: "none",
+      destructive: false,
+      title: "Submit for review?",
+      description: "The reviewer sees this evidence. Evidence and checklist are locked while the task is in review.",
+    };
+  }
+  if (from === "in_review" && to === "in_progress") {
+    return {
+      to,
+      label: "Request changes",
+      reason: "optional",
+      destructive: false,
+      title: "Request changes?",
+      description: "The task returns to In progress. Its evidence stays in the history.",
+    };
+  }
+  if (from === "in_review" && to === "done") {
+    return {
+      to,
+      label: "Accept",
+      reason: "none",
+      destructive: false,
+      title: "Accept this task as done?",
+      description: "Your sign-off marks the task Done.",
+    };
+  }
+  if (from === "done" && to === "in_progress") {
+    return {
+      to,
+      label: "Reopen",
+      reason: "required",
+      destructive: false,
+      title: "Reopen this task?",
+      description: "The task returns to In progress. Give the reason the team will see in the activity.",
+    };
+  }
+  return {
+    to,
+    label: `Move to ${taskStatusLabel(to)}`,
+    reason: "none",
+    destructive: false,
+    title: `Move this task to ${taskStatusLabel(to)}?`,
+    description: "",
+  };
+}
+
+/** Transitions offered now, in the API's order, Cancel last. */
+export function offeredTransitions(task: TaskDetail): TransitionAction[] {
+  const actions = task.allowedActions.transitions.map((to) => transitionAction(task.status, to));
+  return [...actions.filter((action) => action.to !== "canceled"), ...actions.filter((action) => action.to === "canceled")];
+}
+
+/** Evidence that counts for submitting (DEC-022): not withdrawn, a URL or a live file revision. */
+export function isReadyTaskEvidence(item: TaskEvidenceItem): boolean {
+  if (item.withdrawnAt !== null) return false;
+  if (item.kind === "external_url") return item.url !== null;
+  return item.file !== null && !item.file.deleted;
+}
+
+export function readyEvidence(task: TaskDetail): TaskEvidenceItem[] {
+  return task.evidence.filter(isReadyTaskEvidence);
+}
+
+export const NO_READY_EVIDENCE_REASON = "Add at least one evidence link or file before submitting for review.";
+
+/** Evidence and checklist can change only in Backlog, Ready and In progress (`B02-L2-07`, `B02-L2-08`). */
+export function itemsEditable(task: TaskDetail): boolean {
+  return (TASK_EDITABLE_ITEM_STATUSES as readonly string[]).includes(task.status);
+}
+
+/** A leader on a project that accepts task writes. */
+function isWritableLeader(task: TaskDetail): boolean {
+  return task.allowedActions.assign;
+}
+
+/** The assignee on a project that accepts task writes (`edit` lists `description` only then). */
+function isWritableAssignee(task: TaskDetail, userId: string): boolean {
+  return task.assignee?.id === userId && task.allowedActions.edit.includes("description");
+}
+
+export interface TaskItemRights {
+  addEvidence: boolean;
+  /** Withdraw a given evidence item. */
+  withdrawEvidence: (item: TaskEvidenceItem) => boolean;
+  toggleChecklist: boolean;
+  addChecklistItem: boolean;
+}
+
+export function taskItemRights(task: TaskDetail, userId: string): TaskItemRights {
+  const editable = itemsEditable(task);
+  const leader = isWritableLeader(task);
+  const assignee = isWritableAssignee(task, userId);
+  return {
+    addEvidence: editable && (leader || assignee),
+    withdrawEvidence: (item) =>
+      editable && item.withdrawnAt === null && (leader || (item.addedBy.id === userId && assignee)),
+    toggleChecklist: editable && (leader || assignee),
+    addChecklistItem: editable && leader,
+  };
+}
+
+/** Why evidence and checklist are read-only, when they are. */
+export function lockedItemsNote(task: TaskDetail): string | null {
+  switch (task.status) {
+    case "in_review":
+      return "Evidence and checklist are locked while the task is in review.";
+    case "done":
+      return "This task is done. Evidence and checklist are read-only.";
+    case "canceled":
+      return "This task is canceled. Evidence and checklist are read-only.";
+    default:
+      return null;
+  }
+}
+
+const BYTE_UNITS = ["KB", "MB", "GB"] as const;
+
+/** `1536` → `1.5 KB`; whole bytes below 1 KB. */
+export function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value >= 10 ? Math.round(value) : Math.round(value * 10) / 10} ${BYTE_UNITS[unit]}`;
+}
+
+const FILE_TYPE_LABELS: Readonly<Record<string, string>> = {
+  "application/pdf": "PDF",
+  "image/png": "PNG image",
+  "image/jpeg": "JPEG image",
+  "image/webp": "WebP image",
+};
+
+export function fileTypeLabel(contentType: string): string {
+  return FILE_TYPE_LABELS[contentType] ?? contentType;
+}
+
+/** Host of an evidence URL, or the URL itself when it does not parse. */
+export function urlHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
+/** Gate refusals (`422 TRANSITION_REJECTED`) in words. */
+const REJECTION_MESSAGES: Readonly<Record<string, string>> = {
+  [TASK_FLOW_REJECTION_REASONS.transitionNotAllowed]: "This task can no longer move to that status.",
+  [TASK_FLOW_REJECTION_REASONS.evidenceRequired]: NO_READY_EVIDENCE_REASON,
+  [TASK_FLOW_REJECTION_REASONS.criteriaNotSatisfied]:
+    "Every required checklist item must be complete before the task can be accepted.",
+  [TASK_FLOW_REJECTION_REASONS.requiredBlockerOpen]:
+    "A required or critical blocker is still open. Resolve it before accepting.",
+  [TASK_FLOW_REJECTION_REASONS.projectClosed]: "The project is closed, so its tasks cannot change.",
+  [TASK_FLOW_REJECTION_REASONS.taskLocked]:
+    "Evidence and checklist are locked in this status.",
+  [TASK_FLOW_REJECTION_REASONS.evidenceWithdrawn]: "This evidence was already withdrawn.",
+};
+
+export const UNAVAILABLE_MESSAGE = "This could not be saved. Check your connection, then try again.";
+
+/** What a failed command shows inline; nothing is applied until the API confirms. */
+export type CommandFailure =
+  | { kind: "conflict" }
+  | { kind: "gate"; message: string }
+  | { kind: "field"; field: string; message: string }
+  | { kind: "form"; message: string }
+  | { kind: "not-found" };
+
+export function commandFailureOf(error: ApiError): CommandFailure {
+  switch (error.code) {
+    case "VERSION_CONFLICT":
+    case "IDEMPOTENCY_CONFLICT":
+      return { kind: "conflict" };
+    case "TRANSITION_REJECTED":
+      return {
+        kind: "gate",
+        message: (error.reason ? REJECTION_MESSAGES[error.reason] : undefined) ?? error.message,
+      };
+    case "VALIDATION_FAILED": {
+      const [field, messages] = Object.entries(error.fieldErrors).find(([, list]) => list.length > 0) ?? [];
+      return field !== undefined && messages?.[0] !== undefined
+        ? { kind: "field", field, message: messages[0] }
+        : { kind: "form", message: error.message };
+    }
+    case "FORBIDDEN":
+      return { kind: "form", message: "You can no longer do this on this task. Reload it to see what changed." };
+    case "NOT_FOUND":
+      return { kind: "not-found" };
+    default:
+      return { kind: "form", message: UNAVAILABLE_MESSAGE };
+  }
+}
+
+/** One field that differs between the task a dialog loaded and the task now. */
+export interface TaskChange {
+  label: string;
+  before: string;
+  after: string;
+}
+
+function personText(person: TaskDetail["assignee"]): string {
+  return person === null ? "Nobody" : personName(person.name);
+}
+
+/** What changed since `before` was loaded (the `409` explanation). */
+export function describeTaskChanges(before: TaskDetail, after: TaskDetail): TaskChange[] {
+  const fields: [label: string, read: (task: TaskDetail) => string][] = [
+    ["Title", (task) => task.title],
+    ["Status", (task) => taskStatusLabel(task.status)],
+    ["Priority", (task) => taskPriorityLabel(task.priority)],
+    ["Assignee", (task) => personText(task.assignee)],
+    ["Reviewer", (task) => personText(task.reviewer)],
+    ["Start date", (task) => task.startDate ?? "Not set"],
+    ["Due date", (task) => task.dueDate ?? "Not set"],
+    ["Ready evidence", (task) => String(readyEvidence(task).length)],
+    [
+      "Checklist done",
+      (task) => `${task.checklist.filter((item) => item.completedAt !== null).length} of ${task.checklist.length}`,
+    ],
+    ["Description", (task) => (task.description === "" ? "Empty" : "Edited text")],
+  ];
+  const changes: TaskChange[] = [];
+  for (const [label, read] of fields) {
+    const was = read(before);
+    const now = read(after);
+    if (label === "Description" ? before.description !== after.description : was !== now) {
+      changes.push({ label, before: was, after: label === "Description" ? "Changed" : now });
+    }
+  }
+  return changes;
+}
