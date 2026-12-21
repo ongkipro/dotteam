@@ -207,7 +207,13 @@ test("owner sidebar at 1366 px: registry items, Settings current on /app/setting
     ["Updates", "/app/updates", "Updates"],
   ] as const) {
     await page.goto(path);
-    await expect(page.locator(`main[data-route-id='${path}']`), path).toBeVisible();
+    if (path === "/app/updates") {
+      await expect(page.locator(`main[data-route-id='${path}']`), path).toHaveAttribute("data-rollup-state", /^(empty|ready)$/);
+    } else if (path === "/app/work") {
+      await expect(page.locator(`main[data-route-id='${path}']`), path).toHaveText("Not available yet");
+    } else {
+      await expect(page.locator(`main[data-route-id='${path}']`), path).toBeVisible();
+    }
     await expect(primaryNav(page).getByRole("link", { name, exact: true }), path).toHaveAttribute("aria-current", "page");
     await expect(primaryNav(page).locator("[aria-current]"), path).toHaveCount(1);
     await expect(shellTitle(page), path).toHaveText(title);
@@ -436,7 +442,7 @@ test("390 px: five labelled 44 px bottom tabs above the safe area; More holds Se
 
   await moreDestinations.getByRole("link", { name: "Updates" }).click();
   await expect(page).toHaveURL(`${E2E_ORIGIN}/app/updates`);
-  await expect(page.locator("main[data-route-id='/app/updates']")).toHaveText("Not available yet");
+  await expect(page.locator("main[data-route-id='/app/updates']")).toHaveAttribute("data-rollup-state", /^(empty|ready)$/);
   await expect(tabBar.getByRole("link")).toHaveText(["Home", "Work", "Projects", "Inbox", "More"]);
   await expect(tabBar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
   await expect(shellTitle(page)).toHaveText("Updates");
@@ -620,7 +626,7 @@ test("UI gate: /app/updates and a project tab at 390, 1366 and 1536 px", async (
     .finally(() => owner.dispose());
 
   await openAs(page, OWNER_PERSONA, "/app/updates", DESKTOP);
-  await expect(page.locator("main[data-route-id='/app/updates']")).toHaveText("Not available yet");
+  await expect(page.locator("main[data-route-id='/app/updates']")).toHaveAttribute("data-rollup-state", /^(empty|ready)$/);
   await expectShellLandmarks(page);
   await expectNoDisabledModules(page);
   await snapshotShell(page, testInfo, "updates-owner", GATE_VIEWPORTS);

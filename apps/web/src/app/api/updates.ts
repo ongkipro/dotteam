@@ -64,10 +64,18 @@ function withQuery(path: string, params: Record<string, string | null | undefine
   return text === "" ? path : `${path}?${text}`;
 }
 
-/** Posted updates of one project (or the caller's own drafts), newest first. */
-export function useProjectUpdates(projectId: string, status: ProjectUpdateStatus = "posted") {
+/**
+ * Posted updates of one project (or the caller's own drafts), newest first.
+ * `enabled: false` holds the read (e.g. until the project itself has loaded).
+ */
+export function useProjectUpdates(
+  projectId: string,
+  status: ProjectUpdateStatus = "posted",
+  { enabled = true }: { enabled?: boolean } = {},
+) {
   return useInfiniteQuery({
     queryKey: updateQueryKeys.projectList(projectId, status),
+    enabled,
     queryFn: ({ pageParam, signal }) =>
       apiRequest(withQuery(projectUpdatesPath(projectId), { status, cursor: pageParam }), {
         schema: projectUpdateListResponseSchema,

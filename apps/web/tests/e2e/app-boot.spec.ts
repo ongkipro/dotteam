@@ -1,7 +1,22 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { E2E_ORIGIN, E2E_OWNER } from "../../playwright.config";
 import { OWNER_PERSONA, openPersonaApi, signInPersona, useSyntheticClientIp } from "./helpers/session-personas";
 import { findProject } from "./project-overview-fixture";
+
+/**
+ * Tracks the page's in-flight `/api/` requests. The returned check resolves
+ * once none is pending, so the next `page.goto` never aborts a request a screen
+ * started (for example the drafts read on an unknown project's Updates tab).
+ */
+function trackApiRequests(page: Page): () => Promise<void> {
+  const inFlight = new Set<Request>();
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) inFlight.add(request);
+  });
+  page.on("requestfinished", (request) => inFlight.delete(request));
+  page.on("requestfailed", (request) => inFlight.delete(request));
+  return () => expect.poll(() => inFlight.size, { message: "in-flight /api/ requests" }).toBe(0);
+}
 
 /** Browser console errors, uncaught page errors and failed requests on a page. */
 // Chrome's console line for an expected 404 answer (the unknown project id on
@@ -123,7 +138,12 @@ const APP_ROUTES: readonly AppRoute[] = [
     ready: (main) =>
       expect(main.locator("[data-inbox-list-state]")).toHaveAttribute("data-inbox-list-state", /^(ready|empty)$/),
   },
-  { path: "/app/updates", routeId: "/app/updates" },
+  {
+    path: "/app/updates",
+    routeId: "/app/updates",
+    hasScreen: true,
+    ready: (main) => expect(main).toHaveAttribute("data-rollup-state", /^(empty|ready)$/),
+  },
   { path: "/app/more", routeId: "/app/more", holdsSignOut: true },
   {
     path: "/app/projects",
@@ -143,7 +163,15 @@ const APP_ROUTES: readonly AppRoute[] = [
   },
   // The project tabs render once the project has loaded (TASK-055 layout).
   { path: "/app/projects/{projectId}/tasks", routeId: "/app/projects/$projectId/tasks", ready: projectTabsReady },
-  { path: "/app/projects/{projectId}/updates", routeId: "/app/projects/$projectId/updates", ready: projectTabsReady },
+  {
+    path: "/app/projects/{projectId}/updates",
+    routeId: "/app/projects/$projectId/updates",
+    hasScreen: true,
+    ready: async (main) => {
+      await projectTabsReady(main);
+      await expect(main).toHaveAttribute("data-updates-state", /^(empty|ready)$/);
+    },
+  },
   {
     path: "/app/tasks/synthetic-task-1",
     routeId: "/app/tasks/$taskId",
@@ -212,6 +240,7 @@ test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ p
   const routeIds = [...AUTH_ROUTES, ...APP_ROUTES].map((route) => route.routeId);
   expect(new Set(routeIds).size).toBe(routeIds.length);
   const errors = collectPageErrors(page, { allow404: true });
+  const apiSettled = trackApiRequests(page);
   const projectId = await seededProjectId();
 
   for (const route of AUTH_ROUTES) {
@@ -237,6 +266,7 @@ test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ p
     }
     await expect(page, path).toHaveTitle("DotTeam");
     await expectAppRouteReady(main, countFinished, route.ready);
+    await apiSettled();
   }
 
   for (const path of UNKNOWN_PROJECT_PATHS) {
@@ -248,6 +278,7 @@ test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ p
     await expect(page.getByRole("navigation", { name: "Project" }), path).toHaveCount(0);
     expect(await notFound.innerText(), path).not.toContain("synthetic-project-1");
     await expectAppRouteReady(notFound, countFinished, undefined);
+    await apiSettled();
   }
 
   for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
@@ -257,6 +288,7 @@ test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ p
     const placeholder = page.locator("main[data-route-id]");
     await expect(placeholder).toHaveText("Not available yet");
     await expectAppRouteReady(placeholder, countFinished, undefined);
+    await apiSettled();
     await page.screenshot({ path: testInfo.outputPath(`placeholder-${viewport.width}.png`) });
   }
   expect(errors).toEqual([]);

@@ -4,10 +4,13 @@ import { useMatches } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
+import { myWorkQueryKeys } from "../../api/inbox";
 import { projectQueryKeys, useProjectList, useProjectSummary } from "../../api/projects";
+import { updateQueryKeys } from "../../api/updates";
 import { formatWibInstant } from "../../lib/format";
 import { useShellMe } from "../shell/use-shell-me";
 import { OverviewCounts, type OverviewCountsState } from "./overview-counts";
+import { LatestUpdatesSection, MyNextWorkSection } from "./overview-daily-sections";
 import {
   isLeaderRole,
   lifecycleLabel,
@@ -30,9 +33,14 @@ import { OverviewProjectList, overviewListState, StaleNotice } from "./overview-
 //   most recently updated projects.
 // - Staff: header, their projects first, then the same counts.
 //
-// Updates, check-ins, workload, health and finance widgets are omitted until
-// their records exist (DEC-018). Each section keeps its own loading, error and
-// stale state, so a partial failure leaves the other sections in place.
+// Batch 02 (TASK-069, `B02-L2-22`) adds "My next work" (the first five rows of
+// My Work) and "Latest updates" (the five newest posted updates), in the
+// `docs/spec/04` UI-01 reading order: leaders read attention and their review
+// queue before the counts and updates last; Staff read their next work first,
+// then their projects before the counts. Check-in, workload, health and
+// finance widgets stay omitted until their records exist (DEC-018). Each
+// section keeps its own loading, error and stale state, so a partial failure
+// leaves the other sections in place.
 
 /** `data-overview-state` of the page `main`. */
 export type WorkspaceOverviewState = "ready" | "no-projects";
@@ -148,6 +156,8 @@ export function WorkspaceOverviewPage() {
   /** Refetches the summary and every list on the page together. */
   function refresh() {
     void queryClient.refetchQueries({ queryKey: projectQueryKeys.all, type: "active" });
+    void queryClient.refetchQueries({ queryKey: myWorkQueryKeys.all, type: "active" });
+    void queryClient.refetchQueries({ queryKey: updateQueryKeys.feed(), type: "active" });
   }
 
   const state: WorkspaceOverviewState = summary !== undefined && summary.total === 0 ? "no-projects" : "ready";
@@ -186,15 +196,19 @@ export function WorkspaceOverviewPage() {
     body = (
       <>
         <NeedsAttentionSection summary={summary} />
+        <MyNextWorkSection />
         {counts}
         <RecentProjectsSection leader summary={summary} />
+        <LatestUpdatesSection />
       </>
     );
   } else {
     body = (
       <>
+        <MyNextWorkSection />
         <RecentProjectsSection leader={false} summary={summary} />
         {counts}
+        <LatestUpdatesSection />
       </>
     );
   }

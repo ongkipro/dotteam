@@ -1,4 +1,5 @@
 import { PROJECT_LIFECYCLE_LABELS, type OrgRole } from "@dotteam/shared";
+import type { MyWorkGroup } from "@dotteam/shared/contracts/inbox";
 import type {
   ProjectDirectorySearch,
   ProjectListItem,
@@ -68,6 +69,17 @@ export const NEEDS_ATTENTION_SEARCH: ProjectDirectorySearch = { needsOwner: true
 
 /** UI-02 search of the recent project list (every visible project, newest update first). */
 export const RECENT_PROJECTS_SEARCH: ProjectDirectorySearch = {};
+
+/** My Work group names (`B02-L2-19`), shown beside each "My next work" row. */
+export const MY_WORK_GROUP_LABELS: Readonly<Record<MyWorkGroup, string>> = {
+  review: "Review",
+  overdue: "Overdue",
+  today: "Due today",
+  next_7_days: "Next 7 days",
+  later: "Later",
+  no_date: "No due date",
+  not_ready: "Not ready",
+};
 
 /** Rows a summary list shows before "View all". */
 export const OVERVIEW_LIST_LIMIT = 5;

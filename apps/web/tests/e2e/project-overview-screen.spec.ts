@@ -394,7 +394,7 @@ test("project tabs: text tabs with an indigo underline, aria-current, browser Ba
     underlineOpacity: "0",
   });
 
-  // Tasks and Updates: their own route under the same tabs, "Not available yet" until their task.
+  // Tasks: "Not available yet" until its task; Updates: the UI-04 screen (TASK-069).
   await tabs.nth(1).click();
   await expect(page).toHaveURL(new RegExp(`${overviewPath}/tasks$`));
   const tasksMain = page.locator("main[data-route-id='/app/projects/$projectId/tasks']");
@@ -411,7 +411,7 @@ test("project tabs: text tabs with an indigo underline, aria-current, browser Ba
   await page.setViewportSize(DESKTOP);
   await tabs.nth(2).click();
   await expect(page).toHaveURL(new RegExp(`${overviewPath}/updates$`));
-  await expect(page.locator("main[data-route-id='/app/projects/$projectId/updates']")).toHaveText("Not available yet");
+  await expect(page.locator("main[data-route-id='/app/projects/$projectId/updates']")).toHaveAttribute("data-updates-state", /^(empty|ready)$/);
   await expect(tabs.nth(2)).toHaveAttribute("aria-current", "page");
 
   // Browser Back walks the tab history: Updates → Tasks → Overview.

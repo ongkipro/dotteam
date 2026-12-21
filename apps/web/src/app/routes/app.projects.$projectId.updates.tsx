@@ -1,7 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ShellNotAvailableYet } from "../features/shell/shell-pages";
+import { ProjectUpdatesPage } from "../features/project-updates/project-updates-page";
 
-/** `/app/projects/$projectId/updates`: the project Updates tab (the feed arrives with TASK-069). */
+/** `/app/projects/$projectId/updates`: the UI-04 project Updates tab (TASK-069). */
 export const Route = createFileRoute("/app/projects/$projectId/updates")({
-  component: ShellNotAvailableYet,
+  component: ProjectUpdatesRoute,
 });
+
+function ProjectUpdatesRoute() {
+  const { projectId } = Route.useParams();
+  return <ProjectUpdatesPage projectId={projectId} />;
+}

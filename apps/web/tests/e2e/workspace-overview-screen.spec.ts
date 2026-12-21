@@ -27,6 +27,9 @@ import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 // projects), by walking the list for the count's filter, so a count is proved
 // equal to the rows that filter lists. `gate:workspace-overview` gates the
 // snapshots this suite writes to `design/compare/ui-gate/workspace-overview`.
+// TASK-069 adds "My next work" (the first five rows of `/api/v1/me/work`) and
+// "Latest updates" (the five newest of `/api/v1/updates`), each proved equal
+// to the persona's own API while the counts stay equal to the list API.
 
 const GATE_GROUP = "workspace-overview";
 const MOBILE = { width: 390, height: 844 } as const;
@@ -47,8 +50,17 @@ const STATE_TEST_TIMEOUT = 90_000;
 
 const DIRECTOR = SEED_E2E_PERSONAS.directorDelivery;
 const STAFF_OPS = SEED_E2E_PERSONAS.staffOps;
+const STAFF_DELIVERY = SEED_E2E_PERSONAS.staffDelivery;
 
 type CountId = "active" | "draft" | "on_hold" | "needs_owner";
+
+/**
+ * Section order (`docs/spec/04` UI-01, TASK-069 `B02-L2-22`): leaders read
+ * attention and their review queue before the counts, updates last; Staff
+ * read their next work, then their projects before the counts.
+ */
+const LEADER_SECTIONS = ["needs-attention", "my-next-work", "counts", "recent", "latest-updates"];
+const STAFF_SECTIONS = ["my-next-work", "your-projects", "counts", "latest-updates"];
 
 /** Each count with the exact UI-02 search its drill-down must carry. */
 const COUNTS: readonly { id: CountId; label: string; query: string; search: [string, string][] }[] = [
@@ -292,8 +304,14 @@ test("owner: scope and as-of header, needs attention before the counts, counts e
     `All workspace projects · as of ${wibInstantText(summary.summary.computedAt)}`,
   );
   await expect(main.locator("[data-slot=overview-scope] time")).toHaveAttribute("datetime", summary.summary.computedAt);
-  expect(await sectionOrder(page)).toEqual(["needs-attention", "counts", "recent"]);
-  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Needs attention", "Project counts", "Recently updated"]);
+  expect(await sectionOrder(page)).toEqual(LEADER_SECTIONS);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText([
+    "Needs attention",
+    "My next work",
+    "Project counts",
+    "Recently updated",
+    "Latest updates",
+  ]);
 
   // Needs attention: the needs-owner projects (at most five, with a counted "View all").
   const attention = section(page, "needs-attention");
@@ -321,7 +339,7 @@ test("owner: scope and as-of header, needs attention before the counts, counts e
   await expect(recent.locator("[data-slot=overview-view-all]")).toHaveText(`View all ${expected.total} projects`);
   await expect(recent.locator("[data-slot=overview-view-all]")).toHaveAttribute("href", "/app/projects");
 
-  // No updates, finance, workload or health widget (DEC-018); no invented metric.
+  // No finance, workload, health or check-in widget (DEC-018); no invented metric.
   await expect(main).not.toContainText(/Finance|Workload|Health|Updates|Check-in/);
   await expectNoChart(page);
   await expectPageFits(page);
@@ -381,7 +399,7 @@ test("a Delivery Director: leader layout scoped to the Director's projects, noth
   await expect(overviewMain(page).locator("[data-slot=overview-scope]")).toHaveText(
     new RegExp(`^Projects you own or your teams take part in · as of ${WIB_INSTANT}$`),
   );
-  expect(await sectionOrder(page)).toEqual(["needs-attention", "counts", "recent"]);
+  expect(await sectionOrder(page)).toEqual(LEADER_SECTIONS);
   const attention = section(page, "needs-attention");
   await expect(attention).toHaveAttribute("data-section-state", "empty");
   await expect(attention).toContainText("Nothing needs attention");
@@ -412,8 +430,13 @@ test("Ops Staff: their projects first, then the same counts scoped to Ops (Deliv
 
   const main = overviewMain(page);
   await expect(main).toHaveAttribute("data-overview-layout", "staff");
-  expect(await sectionOrder(page)).toEqual(["your-projects", "counts"]);
-  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["Your projects", "Project counts"]);
+  expect(await sectionOrder(page)).toEqual(STAFF_SECTIONS);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText([
+    "My next work",
+    "Your projects",
+    "Project counts",
+    "Latest updates",
+  ]);
   await expect(section(page, "needs-attention")).toHaveCount(0);
   await expect(main.locator("[data-slot=overview-scope]")).toHaveText(
     new RegExp(`^Projects you own or your teams take part in · as of ${WIB_INSTANT}$`),
@@ -571,5 +594,87 @@ test("stale after a failed refresh keeps the last counts with their time; failed
   await page.unroute(isListRequest, unavailable);
   await section(page, "recent").getByRole("button", { name: "Retry" }).click();
   await expect(rowNames(section(page, "recent"))).toHaveText(expected.recent);
+  expect(errors).toEqual([]);
+});
+
+/** The first five My Work rows in group order, and the five newest posted updates, from the persona's API. */
+async function dailyFor(persona: Persona): Promise<{ work: { id: string; group: string }[]; updates: string[] }> {
+  const api = await openPersonaApi(persona);
+  try {
+    const workResponse = await api.get("/api/v1/me/work");
+    expect(workResponse.status()).toBe(200);
+    const work = (await workResponse.json()) as { groups: { group: string; items: { id: string }[] }[] };
+    const feedResponse = await api.get("/api/v1/updates");
+    expect(feedResponse.status()).toBe(200);
+    const feed = (await feedResponse.json()) as { items: { id: string }[] };
+    return {
+      work: work.groups.flatMap((group) => group.items.map((item) => ({ id: item.id, group: group.group }))).slice(0, LIST_LIMIT),
+      updates: feed.items.slice(0, LIST_LIMIT).map((item) => item.id),
+    };
+  } finally {
+    await api.dispose();
+  }
+}
+
+async function rowIds(list: Locator): Promise<(string | null)[]> {
+  return list.locator("li[data-row-id]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-row-id")));
+}
+
+test("Delivery Staff: My next work and Latest updates equal the persona's API, with the counts unchanged", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const expected = await expectedFor(STAFF_DELIVERY);
+  const daily = await dailyFor(STAFF_DELIVERY);
+  expect(daily.work.length).toBe(LIST_LIMIT);
+  expect(daily.updates.length).toBeGreaterThan(0);
+  await openOverview(page, STAFF_DELIVERY, DESKTOP);
+
+  const main = overviewMain(page);
+  await expect(main).toHaveAttribute("data-overview-layout", "staff");
+  expect(await sectionOrder(page)).toEqual(STAFF_SECTIONS);
+  await expectCounts(page, expected);
+
+  // My next work: the first five My Work rows in group order, as kit task rows with their group.
+  const work = section(page, "my-next-work");
+  await expect(work).toHaveAttribute("data-section-state", "ready");
+  await expect(work.locator("[data-slot=task-row]")).toHaveCount(daily.work.length);
+  expect(await rowIds(work)).toEqual(daily.work.map((row) => row.id));
+  expect(
+    await work.locator("li[data-work-group]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-work-group"))),
+  ).toEqual(daily.work.map((row) => row.group));
+  for (const slot of ["task-status", "task-priority", "task-assignee", "task-due-date"]) {
+    await expect(work.locator(`[data-slot=${slot}]`)).toHaveCount(daily.work.length);
+  }
+  await expect(work.locator("[data-slot=overview-view-all]")).toHaveAttribute("href", "/app/work");
+
+  // Latest updates: the five newest posted updates of the projects the member sees.
+  const updates = section(page, "latest-updates");
+  await expect(updates).toHaveAttribute("data-section-state", "ready");
+  expect(await rowIds(updates)).toEqual(daily.updates);
+  await expect(updates.getByRole("link").first()).toHaveAttribute("href", /^\/app\/projects\/[^/]+\/updates$/);
+  await expect(updates.locator("[data-slot=overview-view-all]")).toHaveAttribute("href", "/app/updates");
+  await expectNoChart(page);
+  await expectPageFits(page);
+  await snapshot(page, testInfo, "staff-daily");
+
+  // 390 px: next work first, every row a 44 px target, nothing sideways.
+  await page.setViewportSize(MOBILE);
+  await settle(page);
+  const workBox = (await work.boundingBox())!;
+  const countsBox = (await section(page, "counts").boundingBox())!;
+  expect(workBox.y).toBeLessThan(countsBox.y);
+  expect((await updates.getByRole("link").first().boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  await expectPageFits(page);
+
+  // A task title opens the task detail route (UI-06) from the keyboard.
+  await page.setViewportSize(DESKTOP);
+  const firstTitle = work.locator("[data-slot=task-row] button[data-peek-trigger]").first();
+  await firstTitle.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL((url) => url.pathname === `/app/tasks/${daily.work[0]!.id}`);
+  await page.goBack();
+  await expect(section(page, "counts")).toHaveAttribute("data-section-state", "ready");
+  await expectCounts(page, expected);
   expect(errors).toEqual([]);
 });

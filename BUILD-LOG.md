@@ -738,3 +738,38 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks on `main`: `task-detail-e2e` (9), `task-detail-ui-gate` (7/7),
   `execution-kit-unit`, `app-boot-e2e` (5 repeats), `project-check`,
   `e2e-all`, `codemap-check` `PASS`.
+
+## 2026-12-21 — TASK-069 UI-04 project updates, `/app/updates` and UI-01 daily sections (Batch 02 Wave 2.5)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-069`) cut by an
+  upstream `Request timed out` before its report; a fresh finisher verified
+  the work without code changes and reported. Integrated by `p1` through
+  `RUN-20261221T190806Z-81a1f06f` (R2, boundary `PASS`). `features/project-updates/`:
+  Updates tab with open blockers as live references above the chronological
+  posted feed, own drafts, composer drafting from the API suggestions
+  (completed tasks pre-checked and removable, blockers read-only, never a
+  free-text completed-work field), save, post, amend with revision history,
+  kit `CommentThread`; `/app/updates` roll-up of visible projects plus My
+  check-ins. UI-01 gains My next work (top 5 of `/api/v1/me/work`) and Latest
+  updates (5) with their own states; `TASK-045` counts unchanged.
+- Decisions: Lane 2 UI-01 order (leaders: Needs attention → My next work →
+  counts → Recently updated → Latest updates; Staff: My next work → Your
+  projects → counts → Latest updates, `B02-L2-22`); Lane 1 Refresh also
+  refetches My Work and the update feed; "Load latest version" reads through
+  `apiRequest` with the shared schema.
+- `p1` integration patches: `project-overview-screen.spec.ts`,
+  `shell-navigation.spec.ts` and `app-boot.spec.ts` expect the Updates screens
+  (`data-updates-state`, `data-rollup-state`); `/app/work` keeps its exact
+  placeholder check until `TASK-071`. The first check run failed `app-boot`
+  5/5: on an unknown project the layout's not-found unmounted the Updates page
+  and TanStack Query aborted its feed reads. Lane 1 fix (`expand-scope`
+  `apps/web/src/app/api/updates.ts`): `useProjectUpdates` takes an optional
+  `enabled` flag and the page reads its feeds only once the project loaded
+  (project read error shows the page error with a project retry);
+  `app-boot.spec.ts` also waits for every in-flight `/api/` request after each
+  route (covers the `TASK-070` review L1 teams request). The project-updates
+  gate passes after the `TASK-068` kit fix (`header` → `div`).
+- Carried: no unit test for `update-composer-logic.ts` (e2e only).
+- Checks on `main`: `project-updates-e2e`, `workspace-overview-e2e`, both UI
+  gates, `app-boot-e2e` (30/30), `project-check`, `e2e-all` (136/136),
+  `codemap-check` `PASS`.
