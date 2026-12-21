@@ -500,3 +500,13 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks on `main`: `task-flow-tests`, `task-api-tests`, `blocker-api-tests`,
   `files-tests`, `d1-mutation-tests`, `project-check`, `codemap-check` `PASS`
   (round 2 re-ran task-flow, task-api, project-check and codemap).
+- Correction (ledger procedure): commit `019f1d0` landed while
+  `delivery-ledger finish` was refused (`blocker-api-tests`, `files-tests`,
+  `d1-mutation-tests` were stale after the round-2 test changes; a piped `tail`
+  hid the refusal), so the `PASS` above for those three checks was not yet true
+  at commit time. They were re-run `PASS` on `019f1d0`, but HEAD had moved past
+  the run baseline, so the boundary cannot be re-verified and
+  `RUN-20261221T024236Z-ff3c96e1` is closed `FAIL` (procedure, not code). The
+  shipped tree has every required check `PASS` and the R3 review `APPROVE`.
+  `p1` now runs `finish` and `commit` as separate unpiped steps and commits only
+  after `FINISHED … result=PASS`.
