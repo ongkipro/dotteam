@@ -11,13 +11,14 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 Wave 2.1: `TASK-057`, `TASK-058` and `TASK-059` finished `PASS` (R3
-reviews `APPROVE` after fixes) and are committed locally. The Wave 2.1 end gate
-on `51ab7a6` found a real bug (the assign-owner success toast is lost when the
-project refetch unmounts the form first). Two `TASK-059` repair runs finished
-`PASS` (assign-owner toast via `mutateAsync`; refetch-404 test race). The Wave 2.1 end gate passed on
-`43d2447`. Next action: Wave 2.2. Until the Antigravity Gemini quota resets, R3/R4
-reviews use the `DEC-031` (4) tertiary reviewer.
+Batch 02 Wave 2.1 closed: end gate passed on `43d2447` (`fcde357` records it).
+Wave 2.2 (`TASK-060` || `TASK-061` || `TASK-062`, all R3) is running in
+worktrees `task-060`..`062` from `fcde357`; integration order 060 → 061 → 062,
+then the Wave 2.2 end gate, Tranche A archive and Tranche B promotion. Delivery
+continues nonstop through Batch 08 (`DEC-031` (8)). R3/R4 reviews: cross-family
+`antigravity/gemini-4-hydrogen` `high` now; after 03:05Z prefer
+`antigravity/gemini-4-neon` → `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2`
+(tertiary). No OpenAI/ChatGPT models; local commits only, no push.
 
 ## Next
 
