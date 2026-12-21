@@ -322,3 +322,29 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   VERIFIED, `ci-local` PASS (`TMPDIR=$HOME/.cache/ci-local-tmp`: `/tmp` is
   tmpfs and `git clone --local` cannot hardlink across devices), full
   Playwright 118/118, full UI gate 412 PASS, 0 FAIL.
+
+## 2026-12-21 — TASK-060 task create, edit, assignment and read Web API (Batch 02 Wave 2.2)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-060`); integrated by `p1`
+  through `RUN-20261221T005344Z-3e8c5dee` (R3), byte-identical to the worktree.
+  `worker/tasks.ts`: create, `PATCH`, assignee, project list (priority, due
+  date nulls last, `id`; tuple cursor), detail (checklist, evidence, blocker
+  summaries, `blocked`, `needsReassignment`, `allowedActions`), activity and
+  people (names only). Every write carries `actor_sees_project`,
+  `project_accepts_task_writes` and one `eligible_task_member` per assignee and
+  reviewer written. `cursor.ts` gained additive tuple sort values (≤ 4 scalars,
+  shape-checked); scalar cursors unchanged. Worker probes 12/13 (the survivor,
+  the SQL-side unassign-in-`backlog` condition alone, is redundant behind the
+  version pin per review).
+- Lane 1: no `task.title_normalized` index; `q` is `instr` inside one project
+  over `task_project_id_status_idx` (no table scan; local p95 6.0 ms over 2,000
+  tasks, 750 ms budget). Closes the TASK-054 Info item.
+- Review `antigravity/gemini-4-hydrogen` `high` `APPROVE` (no Critical/High/
+  Medium). Carried Lows: no test that `q` treats `%`/`_` literally; no
+  multi-page `people` cursor test. Info: a Staff creator's retry after a
+  leader triages the task gets `403` instead of a replay (access is rechecked
+  before replay, per `docs/spec/07`). Integration runs print workerd "Network
+  connection lost" lines (known upload-abort noise, untraced).
+- `p1` wrote the `CODEMAP.md` entries and the `ARCHITECTURE.md` Task API threat
+  row (the worker supplied none). Checks on `main`: `task-api-tests`,
+  `perm-tests`, `d1-mutation-tests`, `project-check` `PASS`.

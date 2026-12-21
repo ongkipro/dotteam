@@ -1,0 +1,378 @@
+// Shared task contract (`api.tasks`, TASK-060): the create, edit and
+// assignment requests, the list/detail/activity/people response shapes with
+// their field allowlists, the list filter query and its query string. Used by
+// the Worker routes and the web client (docs/spec/07 §Shared service and data
+// contract, AC-14, AC-INT-03, AC-INT-12, `B02-L2-01`–`05`).
+import { z } from "zod";
+import type { TaskStatus } from "../task-status/index";
+import { pageSchema } from "./common";
+import { calendarDateSchema, PROJECT_ID_MAX_LENGTH } from "./projects";
+
+export const TASK_STATUSES = [
+  "backlog",
+  "ready",
+  "in_progress",
+  "in_review",
+  "done",
+  "canceled",
+] as const satisfies readonly TaskStatus[];
+
+/** P0 Urgent, P1 High, P2 Normal (default), P3 Low; fixed until Batch 06 (`B02-L2-18`). */
+export const TASK_PRIORITIES = [0, 1, 2, 3] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export const TASK_DEFAULT_PRIORITY = 2 satisfies TaskPriority;
+
+export const TASK_TITLE_MAX_LENGTH = 200;
+export const TASK_DESCRIPTION_MAX_LENGTH = 10_000;
+/** Upper bound for task and user ids in paths and bodies (the guard's identifier limit). */
+export const TASK_ID_MAX_LENGTH = PROJECT_ID_MAX_LENGTH;
+/** Upper bound for the raw `q` search text; no stored title is longer. */
+export const TASK_SEARCH_MAX_LENGTH = TASK_TITLE_MAX_LENGTH;
+
+/** `422` reason when the task's project is `completed` or `canceled` (`B02-L2-05`). */
+export const TASK_PROJECT_CLOSED_REASON = "PROJECT_CLOSED";
+/** `422` reason when an unassign is asked outside `backlog` (`B02-L2-04`). */
+export const TASK_UNASSIGN_OUTSIDE_BACKLOG_REASON = "UNASSIGN_OUTSIDE_BACKLOG";
+
+/**
+ * Create fields only a Director, CTO or `owner` may send (`B02-L2-01`,
+ * `B02-L2-02`); a `Staff` request naming any of them is `403`, so `Staff`
+ * creates an unassigned P2 `backlog` task with title and description only.
+ */
+export const LEADER_ONLY_CREATE_FIELDS = [
+  "priority",
+  "startDate",
+  "dueDate",
+  "assigneeUserId",
+  "reviewerUserId",
+] as const;
+
+/** Fields `PATCH /api/v1/tasks/:taskId` can change; who may change which is `B02-L2-02`. */
+export const TASK_EDITABLE_FIELDS = [
+  "title",
+  "description",
+  "priority",
+  "startDate",
+  "dueDate",
+  "reviewerUserId",
+] as const;
+export type TaskEditableField = (typeof TASK_EDITABLE_FIELDS)[number];
+
+export const taskStatusSchema = z.enum(TASK_STATUSES);
+export const taskPrioritySchema = z.literal(TASK_PRIORITIES, "Choose a priority from P0 to P3.");
+
+const identifierSchema = z
+  .string()
+  .min(1, "Choose a value.")
+  .max(TASK_ID_MAX_LENGTH, `Use at most ${TASK_ID_MAX_LENGTH} characters.`);
+
+const titleSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a task title.")
+  .max(TASK_TITLE_MAX_LENGTH, `Use at most ${TASK_TITLE_MAX_LENGTH} characters.`);
+
+const descriptionSchema = z
+  .string()
+  .max(TASK_DESCRIPTION_MAX_LENGTH, `Use at most ${TASK_DESCRIPTION_MAX_LENGTH} characters.`);
+
+/** Version the client last read; a stale value is `409 VERSION_CONFLICT`. */
+const expectedVersionSchema = z
+  .number("Send the version you last loaded.")
+  .int("Send the version you last loaded.")
+  .min(1, "Send the version you last loaded.");
+
+/** UTC instant in the D1 text form `YYYY-MM-DDTHH:MM:SSZ` (DEC-029). */
+const utcInstantSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+
+const DATE_ORDER_MESSAGE = "The due date cannot be before the start date.";
+const REVIEWER_IS_ASSIGNEE_MESSAGE = "The reviewer cannot be the assignee.";
+
+function datesInOrder(value: { startDate?: string | null; dueDate?: string | null }): boolean {
+  return (
+    value.startDate === undefined ||
+    value.startDate === null ||
+    value.dueDate === undefined ||
+    value.dueDate === null ||
+    value.startDate <= value.dueDate
+  );
+}
+
+/**
+ * `POST /api/v1/projects/:projectId/tasks` body. Strict: any other field
+ * (status, creator, version) is a field error. The task is always created in
+ * `backlog`; absent fields keep their column defaults (P2, no dates, nobody).
+ */
+export const createTaskRequestSchema = z
+  .strictObject({
+    title: titleSchema,
+    description: descriptionSchema.optional(),
+    priority: taskPrioritySchema.optional(),
+    startDate: calendarDateSchema.nullable().optional(),
+    dueDate: calendarDateSchema.nullable().optional(),
+    assigneeUserId: identifierSchema.nullable().optional(),
+    reviewerUserId: identifierSchema.nullable().optional(),
+  })
+  .refine(datesInOrder, { path: ["dueDate"], message: DATE_ORDER_MESSAGE })
+  .refine(
+    (value) =>
+      value.reviewerUserId === undefined ||
+      value.reviewerUserId === null ||
+      value.reviewerUserId !== value.assigneeUserId,
+    { path: ["reviewerUserId"], message: REVIEWER_IS_ASSIGNEE_MESSAGE },
+  );
+export type CreateTaskInput = z.input<typeof createTaskRequestSchema>;
+export type CreateTaskRequest = z.output<typeof createTaskRequestSchema>;
+
+/**
+ * `PATCH /api/v1/tasks/:taskId` body: `expectedVersion` plus at least one
+ * editable field. A date or the reviewer is cleared with `null`.
+ */
+export const updateTaskRequestSchema = z
+  .strictObject({
+    expectedVersion: expectedVersionSchema,
+    title: titleSchema.optional(),
+    description: descriptionSchema.optional(),
+    priority: taskPrioritySchema.optional(),
+    startDate: calendarDateSchema.nullable().optional(),
+    dueDate: calendarDateSchema.nullable().optional(),
+    reviewerUserId: identifierSchema.nullable().optional(),
+  })
+  .refine((value) => TASK_EDITABLE_FIELDS.some((field) => value[field] !== undefined), {
+    message: "Change at least one field.",
+  })
+  .refine(datesInOrder, { path: ["dueDate"], message: DATE_ORDER_MESSAGE });
+export type UpdateTaskInput = z.input<typeof updateTaskRequestSchema>;
+export type UpdateTaskRequest = z.output<typeof updateTaskRequestSchema>;
+
+/** `PUT /api/v1/tasks/:taskId/assignee` body; `null` unassigns (only in `backlog`). */
+export const assignTaskRequestSchema = z.strictObject({
+  assigneeUserId: identifierSchema.nullable(),
+  expectedVersion: expectedVersionSchema,
+});
+export type AssignTaskInput = z.input<typeof assignTaskRequestSchema>;
+
+/** A person shown with a task: user id and display name, never the email. */
+export const taskPersonSchema = z.strictObject({ id: z.string().min(1), name: z.string() });
+export type TaskPerson = z.infer<typeof taskPersonSchema>;
+
+const versionSchema = z.number().int().min(1);
+
+/** Field allowlist of one list row. */
+const taskListItemShape = {
+  id: z.string().min(1),
+  projectId: z.string().min(1),
+  title: z.string().min(1),
+  status: taskStatusSchema,
+  priority: taskPrioritySchema,
+  assignee: taskPersonSchema.nullable(),
+  reviewer: taskPersonSchema.nullable(),
+  startDate: calendarDateSchema.nullable(),
+  dueDate: calendarDateSchema.nullable(),
+  /** An unresolved blocker on a task that is not `done` or `canceled`; never a status. */
+  blocked: z.boolean(),
+  /** The assignee is no longer an active member (`B02-L2-04`). */
+  needsReassignment: z.boolean(),
+  updatedAt: utcInstantSchema,
+  version: versionSchema,
+};
+
+export const taskListItemSchema = z.strictObject(taskListItemShape);
+export type TaskListItem = z.infer<typeof taskListItemSchema>;
+
+export const taskChecklistItemSchema = z.strictObject({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  /** A required item is an acceptance criterion (`B02-L2-07`). */
+  required: z.boolean(),
+  position: z.number().int().min(0),
+  completedAt: utcInstantSchema.nullable(),
+  completedBy: taskPersonSchema.nullable(),
+  version: versionSchema,
+});
+export type TaskChecklistItem = z.infer<typeof taskChecklistItemSchema>;
+
+/** Metadata of the pinned file revision of a file evidence item; never the storage key. */
+export const taskEvidenceFileSchema = z.strictObject({
+  fileId: z.string().min(1),
+  revisionId: z.string().min(1),
+  revisionNumber: z.number().int().min(1),
+  filename: z.string().min(1),
+  contentType: z.string().min(1),
+  byteSize: z.number().int().min(0),
+  /** The file was tombstoned; the evidence row stays (append-only). */
+  deleted: z.boolean(),
+});
+
+export const taskEvidenceItemSchema = z.strictObject({
+  id: z.string().min(1),
+  kind: z.enum(["file_revision", "external_url"]),
+  label: z.string(),
+  url: z.string().nullable(),
+  file: taskEvidenceFileSchema.nullable(),
+  addedBy: taskPersonSchema,
+  createdAt: utcInstantSchema,
+  withdrawnAt: utcInstantSchema.nullable(),
+  version: versionSchema,
+});
+export type TaskEvidenceItem = z.infer<typeof taskEvidenceItemSchema>;
+
+export const taskBlockerSummarySchema = z.strictObject({
+  id: z.string().min(1),
+  status: z.enum(["open", "mitigating", "resolved"]),
+  impact: z.string().min(1),
+  required: z.boolean(),
+  critical: z.boolean(),
+  owner: taskPersonSchema,
+  followUpDate: calendarDateSchema,
+  createdAt: utcInstantSchema,
+});
+export type TaskBlockerSummary = z.infer<typeof taskBlockerSummarySchema>;
+
+/**
+ * What the caller's role allows on this task now (`TASK-003` rules,
+ * `B02-L2-02`, `B02-L2-04`, `B02-L2-05`). `transitions` lists the targets the
+ * role may request; evidence, checklist and blocker gates are decided when
+ * the transition is sent. Everything is empty on a closed project.
+ */
+export const taskAllowedActionsSchema = z.strictObject({
+  edit: z.array(z.enum(TASK_EDITABLE_FIELDS)),
+  assign: z.boolean(),
+  unassign: z.boolean(),
+  transitions: z.array(taskStatusSchema),
+});
+export type TaskAllowedActions = z.infer<typeof taskAllowedActionsSchema>;
+
+/** Field allowlist of the detail: the list row plus text, history fields and child records. */
+export const taskDetailSchema = z.strictObject({
+  ...taskListItemShape,
+  description: z.string(),
+  createdBy: taskPersonSchema,
+  statusChangedAt: utcInstantSchema,
+  createdAt: utcInstantSchema,
+  /** Ordered by position, then id. */
+  checklist: z.array(taskChecklistItemSchema),
+  /** Oldest first, withdrawn items included. */
+  evidence: z.array(taskEvidenceItemSchema),
+  /** Oldest first, resolved blockers included. */
+  blockers: z.array(taskBlockerSummarySchema),
+  allowedActions: taskAllowedActionsSchema,
+});
+export type TaskDetail = z.infer<typeof taskDetailSchema>;
+
+export const taskListResponseSchema = pageSchema(taskListItemSchema);
+export type TaskListResponse = z.infer<typeof taskListResponseSchema>;
+
+export const taskDetailResponseSchema = z.strictObject({ ok: z.literal(true), task: taskDetailSchema });
+export type TaskDetailResponse = z.infer<typeof taskDetailResponseSchema>;
+
+/** Create, edit and assignment (and their idempotent replays). */
+export const taskCommandResponseSchema = z.strictObject({
+  ok: z.literal(true),
+  task: taskDetailSchema,
+  version: versionSchema,
+  mutationId: z.string().min(1),
+});
+export type TaskCommandResponse = z.infer<typeof taskCommandResponseSchema>;
+
+export const taskActivityItemSchema = z.strictObject({
+  id: z.string().min(1),
+  kind: z.enum([
+    "created",
+    "updated",
+    "assigned",
+    "status_changed",
+    "checklist_changed",
+    "evidence_added",
+    "evidence_withdrawn",
+    "blocker_raised",
+    "blocker_updated",
+    "blocker_resolved",
+  ]),
+  actor: taskPersonSchema,
+  fromStatus: taskStatusSchema.nullable(),
+  toStatus: taskStatusSchema.nullable(),
+  reason: z.string().nullable(),
+  createdAt: utcInstantSchema,
+});
+export type TaskActivityItem = z.infer<typeof taskActivityItemSchema>;
+
+/** `GET /api/v1/tasks/:taskId/activity`: newest first. */
+export const taskActivityResponseSchema = pageSchema(taskActivityItemSchema);
+export type TaskActivityResponse = z.infer<typeof taskActivityResponseSchema>;
+
+/**
+ * `GET /api/v1/projects/:projectId/people`: active members who see the
+ * project (assignee, reviewer and mention candidates), by name then id;
+ * names only, never an email.
+ */
+export const projectPeopleResponseSchema = pageSchema(taskPersonSchema);
+export type ProjectPeopleResponse = z.infer<typeof projectPeopleResponseSchema>;
+
+/**
+ * `GET /api/v1/projects/:projectId/tasks` filters as they arrive in the URL
+ * (`limit` and `cursor` are read by the shared page request): `status`
+ * repeats, `priority` is `0`–`3`, `q` matches when `normalizeName(q)` occurs
+ * in the stored normalized title.
+ */
+export const taskListFiltersQuerySchema = z.object({
+  status: z.array(taskStatusSchema).max(TASK_STATUSES.length).optional(),
+  assigneeUserId: identifierSchema.optional(),
+  priority: z
+    .enum(["0", "1", "2", "3"], "Choose a priority from 0 to 3.")
+    .transform((value) => Number(value) as TaskPriority)
+    .optional(),
+  q: z.string().max(TASK_SEARCH_MAX_LENGTH, `Use at most ${TASK_SEARCH_MAX_LENGTH} characters.`).optional(),
+});
+export type TaskListFiltersQuery = z.output<typeof taskListFiltersQuerySchema>;
+
+/** Task list filters as a client holds them. */
+export interface TaskListFilters {
+  status?: readonly TaskStatus[];
+  assigneeUserId?: string;
+  priority?: TaskPriority;
+  q?: string;
+}
+
+/** Statuses deduplicated in `TASK_STATUSES` order, so equal sets give equal URLs and cursor bindings. */
+export function canonicalTaskStatuses(statuses: readonly TaskStatus[]): TaskStatus[] {
+  return TASK_STATUSES.filter((status) => statuses.includes(status));
+}
+
+/**
+ * Query string for `GET /api/v1/projects/:projectId/tasks` from filters and
+ * an optional cursor. Empty search text and absent filters are omitted.
+ */
+export function taskListQueryString(
+  filters: TaskListFilters,
+  page: { cursor?: string | null; limit?: number } = {},
+): string {
+  const params: [name: string, value: string][] = [];
+  for (const status of canonicalTaskStatuses(filters.status ?? [])) {
+    params.push(["status", status]);
+  }
+  if (filters.assigneeUserId) {
+    params.push(["assigneeUserId", filters.assigneeUserId]);
+  }
+  if (filters.priority !== undefined) {
+    params.push(["priority", String(filters.priority)]);
+  }
+  const q = filters.q?.trim();
+  if (q) {
+    params.push(["q", q]);
+  }
+  if (page.limit !== undefined) {
+    params.push(["limit", String(page.limit)]);
+  }
+  if (page.cursor) {
+    params.push(["cursor", page.cursor]);
+  }
+  // The shared package has no DOM types, so no URLSearchParams.
+  const query = params.map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("&");
+  return query === "" ? "" : `?${query}`;
+}
+
+/** Query string carrying only a cursor and limit (activity and people pages). */
+export function pageQueryString(page: { cursor?: string | null; limit?: number } = {}): string {
+  return taskListQueryString({}, page);
+}

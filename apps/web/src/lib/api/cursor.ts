@@ -8,7 +8,9 @@ import { sha256PayloadDigest } from "../payload-digest";
 // info `dotteam-cursor-v1`), so the cursor key never equals the auth secret.
 // A cursor binds the actor, the list resource, a hash of the filters and sort,
 // and the last row's sort value and `id`; any other caller, list or query
-// cannot reuse it.
+// cannot reuse it. A multi-column sort (TASK-060 task list: priority, due
+// date nulls last, `id`) signs its key as a tuple in the same payload
+// version, so every single-value cursor keeps its format and binding.
 
 const CURSOR_KEY_INFO = "dotteam-cursor-v1";
 const CURSOR_PAYLOAD_VERSION = 1;
@@ -32,7 +34,16 @@ export interface CursorScope {
   sort: string;
 }
 
-export type CursorSortValue = string | number | null;
+/** One column value of a sort key. */
+export type CursorSortScalar = string | number | null;
+
+/** Upper bound of columns in a tuple sort key (before the `id` tiebreaker). */
+export const MAX_CURSOR_SORT_TUPLE_LENGTH = 4;
+
+/** A multi-column sort key in sort-column order, 1 to `MAX_CURSOR_SORT_TUPLE_LENGTH` values. */
+export type CursorSortTuple = readonly CursorSortScalar[];
+
+export type CursorSortValue = CursorSortScalar | CursorSortTuple;
 
 /** The last row of a page: its sort value and its `id` tiebreaker. */
 export interface CursorPosition {
@@ -152,22 +163,33 @@ function parsePayload(bytes: Uint8Array): CursorPayload | null {
   }
   const record = value as Record<string, unknown>;
   const { v, actor, resource, query, sortValue, id } = record;
-  const validSortValue =
-    sortValue === null ||
-    typeof sortValue === "string" ||
-    (typeof sortValue === "number" && Number.isFinite(sortValue));
   if (
     v !== CURSOR_PAYLOAD_VERSION ||
     typeof actor !== "string" ||
     typeof resource !== "string" ||
     typeof query !== "string" ||
-    !validSortValue ||
+    !isCursorSortValue(sortValue) ||
     typeof id !== "string" ||
     id.length === 0
   ) {
     return null;
   }
   return { v, actor, resource, query, sortValue, id };
+}
+
+function isCursorSortScalar(value: unknown): value is CursorSortScalar {
+  return value === null || typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
+}
+
+function isCursorSortValue(value: unknown): value is CursorSortValue {
+  if (!Array.isArray(value)) {
+    return isCursorSortScalar(value);
+  }
+  return (
+    value.length >= 1 &&
+    value.length <= MAX_CURSOR_SORT_TUPLE_LENGTH &&
+    value.every((item: unknown) => isCursorSortScalar(item))
+  );
 }
 
 function toBase64Url(bytes: Uint8Array): string {
