@@ -13,6 +13,7 @@ import {
   type PreparedBlockerCommand,
 } from "../../src/lib/blockers/blocker-commands";
 import { prepareGuardedMutation } from "../../src/lib/guarded-mutation";
+import { UNKNOWN_FIELD_MESSAGE } from "../../src/lib/projects/project-create";
 import { expectApiError } from "../helpers/api-envelope";
 import {
   BLOCKER_PROJECTS,
@@ -85,6 +86,28 @@ function resolveAs(
 async function expectChanged(response: Response) {
   expect(response.status).toBe(200);
   return blockerCommandResponseSchema.parse(await response.json());
+}
+
+/**
+ * `body` as JSON text plus a raw `"__proto__":1` member; in an object literal
+ * `__proto__` would set the prototype instead of adding a key.
+ */
+function withRawProtoKey(body: Record<string, unknown>): string {
+  return `${JSON.stringify(body).slice(0, -1)},"__proto__":1}`;
+}
+
+/**
+ * Asserts a 422 that names exactly `field`, checked by own keys:
+ * `expectApiError` compares with object literals, where `__proto__` is no key.
+ */
+async function expectUnknownFieldNamed(response: Response, field: string): Promise<void> {
+  expect(response.status).toBe(422);
+  const body = (await response.json()) as { error: string; requestId: string; fieldErrors: Record<string, string[]> };
+  expect(Object.keys(body).sort()).toEqual(["error", "fieldErrors", "message", "ok", "requestId"]);
+  expect(body.error).toBe("VALIDATION_FAILED");
+  expect(response.headers.get("x-request-id")).toBe(body.requestId);
+  expect(Object.keys(body.fieldErrors)).toEqual([field]);
+  expect(Object.getOwnPropertyDescriptor(body.fieldErrors, field)?.value).toEqual([UNKNOWN_FIELD_MESSAGE]);
 }
 
 async function notFoundShape(response: Response) {
@@ -659,5 +682,18 @@ describe("a concurrent resolve never lets an edit or a second resolve through", 
     expect(outcome).toEqual({ ok: false, code: "TRANSITION_REJECTED", reason: "BLOCKER_RESOLVED" });
     expect(await countBlockerLedger()).toEqual(SEEDED_LEDGER);
     expect(await readBlockerRow(B)).toMatchObject({ status: "resolved", resolution_reason: "Out-of-band synthetic" });
+  });
+});
+
+describe("PATCH unknown fields named like Object members", () => {
+  const MITIGATE = { expectedVersion: 1, status: "mitigating" };
+
+  it.each([
+    ["constructor", JSON.stringify({ ...MITIGATE, constructor: 1 })],
+    ["__proto__", withRawProtoKey(MITIGATE)],
+  ])("answers a %s field with 422, not 503, and writes nothing", async (field, bodyText) => {
+    await expectUnknownFieldNamed(await patchAs(fixture.reviewer, bodyText), field);
+    expect(await countBlockerLedger()).toEqual(SEEDED_LEDGER);
+    expect(await readBlockerRow(B)).toMatchObject({ status: "open", version: 1 });
   });
 });

@@ -7,6 +7,7 @@ import {
   raiseBlocker,
 } from "../../src/lib/blockers/blocker-commands";
 import { prepareGuardedCreate } from "../../src/lib/guarded-mutation";
+import { UNKNOWN_FIELD_MESSAGE } from "../../src/lib/projects/project-create";
 import { expectApiError } from "../helpers/api-envelope";
 import {
   BLOCKER_PROJECTS,
@@ -81,6 +82,28 @@ function raiseAs(
 async function expectRaised(response: Response) {
   expect(response.status).toBe(201);
   return blockerCommandResponseSchema.parse(await response.json());
+}
+
+/**
+ * `body` as JSON text plus a raw `"__proto__":1` member; in an object literal
+ * `__proto__` would set the prototype instead of adding a key.
+ */
+function withRawProtoKey(body: Record<string, unknown>): string {
+  return `${JSON.stringify(body).slice(0, -1)},"__proto__":1}`;
+}
+
+/**
+ * Asserts a 422 that names exactly `field`, checked by own keys:
+ * `expectApiError` compares with object literals, where `__proto__` is no key.
+ */
+async function expectUnknownFieldNamed(response: Response, field: string): Promise<void> {
+  expect(response.status).toBe(422);
+  const body = (await response.json()) as { error: string; requestId: string; fieldErrors: Record<string, string[]> };
+  expect(Object.keys(body).sort()).toEqual(["error", "fieldErrors", "message", "ok", "requestId"]);
+  expect(body.error).toBe("VALIDATION_FAILED");
+  expect(response.headers.get("x-request-id")).toBe(body.requestId);
+  expect(Object.keys(body.fieldErrors)).toEqual([field]);
+  expect(Object.getOwnPropertyDescriptor(body.fieldErrors, field)?.value).toEqual([UNKNOWN_FIELD_MESSAGE]);
 }
 
 /** The 404 body without its per-request id, to compare a hidden and an absent task. */
@@ -436,5 +459,15 @@ describe("raise conditions are decided in SQL at write time", () => {
     } finally {
       await env.DB.prepare("UPDATE task SET status = 'in_progress' WHERE id = ?").bind(BLOCKER_TASKS.t).run();
     }
+  });
+});
+
+describe("raise unknown fields named like Object members", () => {
+  it.each([
+    ["constructor", JSON.stringify({ ...validBody(), constructor: 1 })],
+    ["__proto__", withRawProtoKey(validBody())],
+  ])("answers a %s field with 422, not 503, and writes nothing", async (field, bodyText) => {
+    await expectUnknownFieldNamed(await raiseAs(fixture.assignee, bodyText), field);
+    expect(await countBlockerLedger()).toEqual(EMPTY_BLOCKER_LEDGER);
   });
 });

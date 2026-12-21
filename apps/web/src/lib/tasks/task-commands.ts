@@ -204,14 +204,14 @@ const GUARD_COLUMN_FIELDS: Readonly<Record<string, string>> = {
  * request fields.
  */
 function guardFieldErrors(errors: readonly GuardedFieldError[]): FieldErrors {
-  const fieldErrors: FieldErrors = {};
+  const fieldErrors = Object.create(null) as FieldErrors;
   for (const { field, message } of errors) {
     const [head, column] = field.split(".");
     const requestField =
       (head === "values" || head === "changes") && column !== undefined
         ? (GUARD_COLUMN_FIELDS[column] ?? "body")
         : "body";
-    const messages = fieldErrors[requestField] ?? [];
+    const messages = Object.hasOwn(fieldErrors, requestField) ? (fieldErrors[requestField] ?? []) : [];
     if (!messages.includes(message)) {
       messages.push(message);
     }

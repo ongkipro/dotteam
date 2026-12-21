@@ -1,6 +1,7 @@
 import { taskCommandResponseSchema } from "@dotteam/shared/contracts/tasks";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { UNKNOWN_FIELD_MESSAGE } from "../../src/lib/projects/project-create";
 import { expectApiError } from "../helpers/api-envelope";
 import { PROJECT_USERS, memberName, type ProjectApiMember } from "../helpers/project-fixture";
 import {
@@ -60,6 +61,28 @@ function createAs(
 async function expectCreated(response: Response) {
   expect(response.status).toBe(201);
   return taskCommandResponseSchema.parse(await response.json());
+}
+
+/**
+ * `body` as JSON text plus a raw `"__proto__":1` member; in an object literal
+ * `__proto__` would set the prototype instead of adding a key.
+ */
+function withRawProtoKey(body: Record<string, unknown>): string {
+  return `${JSON.stringify(body).slice(0, -1)},"__proto__":1}`;
+}
+
+/**
+ * Asserts a 422 that names exactly `field`, checked by own keys:
+ * `expectApiError` compares with object literals, where `__proto__` is no key.
+ */
+async function expectUnknownFieldNamed(response: Response, field: string): Promise<void> {
+  expect(response.status).toBe(422);
+  const body = (await response.json()) as { error: string; requestId: string; fieldErrors: Record<string, string[]> };
+  expect(Object.keys(body).sort()).toEqual(["error", "fieldErrors", "message", "ok", "requestId"]);
+  expect(body.error).toBe("VALIDATION_FAILED");
+  expect(response.headers.get("x-request-id")).toBe(body.requestId);
+  expect(Object.keys(body.fieldErrors)).toEqual([field]);
+  expect(Object.getOwnPropertyDescriptor(body.fieldErrors, field)?.value).toEqual([UNKNOWN_FIELD_MESSAGE]);
 }
 
 const LEADER_BODY = {
@@ -299,6 +322,16 @@ describe("POST /api/v1/projects/:projectId/tasks refusals", () => {
     await expectApiError(await createAs(fixture.directorX, { title: "   " }), 422, "VALIDATION_FAILED", {
       fieldErrors: { title: ["Enter a task title."] },
     });
+    expect(await countTaskLedger()).toEqual(EMPTY_LEDGER);
+  });
+});
+
+describe("POST /api/v1/projects/:projectId/tasks unknown fields named like Object members", () => {
+  it.each([
+    ["constructor", JSON.stringify({ ...LEADER_BODY, constructor: 1 })],
+    ["__proto__", withRawProtoKey(LEADER_BODY)],
+  ])("answers a %s field with 422, not 503, and writes nothing", async (field, bodyText) => {
+    await expectUnknownFieldNamed(await createAs(fixture.directorX, bodyText), field);
     expect(await countTaskLedger()).toEqual(EMPTY_LEDGER);
   });
 });

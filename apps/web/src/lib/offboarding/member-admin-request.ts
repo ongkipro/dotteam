@@ -52,8 +52,17 @@ export function idempotencyConflict(reason: "payload_mismatch" | "replay_window_
   };
 }
 
+/**
+ * An empty field-error map without a prototype, so a request field named
+ * `constructor`, `__proto__` or `toString` is an ordinary key (a 422), never
+ * an inherited member that breaks `addFieldError`.
+ */
+function emptyFieldErrors(): FieldErrors {
+  return Object.create(null) as FieldErrors;
+}
+
 function addFieldError(fieldErrors: FieldErrors, field: string, message: string): void {
-  const messages = fieldErrors[field] ?? [];
+  const messages = Object.hasOwn(fieldErrors, field) ? (fieldErrors[field] ?? []) : [];
   if (!messages.includes(message)) {
     messages.push(message);
   }
@@ -62,7 +71,7 @@ function addFieldError(fieldErrors: FieldErrors, field: string, message: string)
 
 /** Zod issues keyed by top-level request field; an unknown key names itself. */
 function requestFieldErrors(error: z.ZodError): FieldErrors {
-  const fieldErrors: FieldErrors = {};
+  const fieldErrors = emptyFieldErrors();
   for (const issue of error.issues) {
     if (issue.code === "unrecognized_keys") {
       for (const key of issue.keys) {

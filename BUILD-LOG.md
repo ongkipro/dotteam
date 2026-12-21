@@ -418,3 +418,35 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   refused, so the Batch 02 composer should normalise them.
 - Checks on `main` (with `TASK-060`/`061` routes present): `comment-api-tests`,
   `perm-tests`, `d1-mutation-tests`, `routing-tests`, `project-check` `PASS`.
+
+## 2026-12-21 — Repair: prototype-free field-error maps (Wave 2.2 carry)
+
+- Carried from the `TASK-061`/`062` reviews. Worker child (Claude Opus 5.5
+  `high`, worktree `repair-proto`); integrated by `p1` through
+  `RUN-20261221T013045Z-0558a386` (R3), byte-identical to the worktree.
+- Bug: an unknown JSON body key named after an `Object.prototype` member
+  (`constructor`, `toString`, `hasOwnProperty`, or a raw `"__proto__"`) read
+  an inherited value in the field-error accumulator, `.includes` threw, and the
+  request answered `503 TEMPORARILY_UNAVAILABLE` instead of `422
+  VALIDATION_FAILED`. Nothing was written and nothing leaked.
+- Fix: the 8 accumulators in `project-create.ts`, `blocker-commands.ts`,
+  `team-commands.ts`, `member-admin-request.ts` and `task-commands.ts` start
+  from `Object.create(null)` and read own keys only (the `TASK-062` pattern);
+  envelopes and messages unchanged. Task create, update and assign, team
+  rename/add/remove and the member owner commands share these parsers.
+  `zod` `flattenError` already uses an own-key check. The stale
+  `replyToCommentId` JSDoc in `execution-schema.ts` now names the
+  `comment_reply_target` guard (comment only, no migration).
+- Tests: 12 cases (`constructor` and raw `__proto__`) on project create, task
+  create, blocker raise and update, team create and member suspend, asserting
+  `422`, the key by own keys and no write. Probes: the original bug is caught;
+  two equivalent mutants survive (an unreachable guard-column mapper, and the
+  redundant own-key read).
+- Review `cc/claude-fable-5-2` `high` (`DEC-031` (4) tertiary; Hydrogen at
+  quota) `APPROVE`. Carried, non-blocking: the 12 cases do not assert `ok` and
+  `message` (L1); `GUARD_COLUMN_FIELDS[column]` still reads through a prototype
+  but is unreachable from requests (I1); the browser envelope schema
+  (`z.record`) drops a `__proto__` field error the app never sends (I2); the
+  field-error helpers are duplicated in five files and six tests (I3).
+- Checks on `main`: `field-error-api-tests` (plus `comment-api`),
+  `d1-mutation-tests`, `project-check`, `codemap-check` `PASS`.

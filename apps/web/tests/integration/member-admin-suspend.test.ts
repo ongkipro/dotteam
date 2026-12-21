@@ -6,6 +6,7 @@ import { TEAM_REMOVAL_OWNER_REASON } from "@dotteam/shared/contracts/teams";
 import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MEMBER_OPERATIONS } from "../../src/lib/offboarding/member-commands";
+import { UNKNOWN_FIELD_MESSAGE } from "../../src/lib/projects/project-create";
 import { removalRefusalMessage } from "../../src/lib/teams/team-commands";
 import { expectApiError } from "../helpers/api-envelope";
 import { getApi, postJson } from "../helpers/auth-fixtures";
@@ -53,6 +54,28 @@ function reinstate(userId: string, expectedVersion: number, key = "reinstate-1")
     body: { expectedVersion },
     idempotencyKey: key,
   });
+}
+
+/**
+ * `body` as JSON text plus a raw `"__proto__":1` member; in an object literal
+ * `__proto__` would set the prototype instead of adding a key.
+ */
+function withRawProtoKey(body: Record<string, unknown>): string {
+  return `${JSON.stringify(body).slice(0, -1)},"__proto__":1}`;
+}
+
+/**
+ * Asserts a 422 that names exactly `field`, checked by own keys:
+ * `expectApiError` compares with object literals, where `__proto__` is no key.
+ */
+async function expectUnknownFieldNamed(response: Response, field: string): Promise<void> {
+  expect(response.status).toBe(422);
+  const body = (await response.json()) as { error: string; requestId: string; fieldErrors: Record<string, string[]> };
+  expect(Object.keys(body).sort()).toEqual(["error", "fieldErrors", "message", "ok", "requestId"]);
+  expect(body.error).toBe("VALIDATION_FAILED");
+  expect(response.headers.get("x-request-id")).toBe(body.requestId);
+  expect(Object.keys(body.fieldErrors)).toEqual([field]);
+  expect(Object.getOwnPropertyDescriptor(body.fieldErrors, field)?.value).toEqual([UNKNOWN_FIELD_MESSAGE]);
 }
 
 async function seedDirectorProjects(): Promise<void> {
@@ -320,5 +343,18 @@ describe("reinstate a member", () => {
     await expectApiError(await reinstate(MA_USERS.staff, 1, "reinstate-2"), 422, "TRANSITION_REJECTED", {
       reason: MEMBER_ADMIN_REASONS.memberRemoved,
     });
+  });
+});
+
+describe("suspend unknown fields named like Object members", () => {
+  const SUSPEND = { reason: "Lost laptop", expectedVersion: 1 };
+
+  it.each([
+    ["constructor", JSON.stringify({ ...SUSPEND, constructor: 1 })],
+    ["__proto__", withRawProtoKey(SUSPEND)],
+  ])("answers a %s field with 422, not 503, and writes nothing", async (field, bodyText) => {
+    const before = await snapshotMemberAdminTables();
+    await expectUnknownFieldNamed(await suspend(MA_USERS.staff, bodyText), field);
+    expect(await snapshotMemberAdminTables()).toEqual(before);
   });
 });

@@ -527,7 +527,10 @@ export const comment = sqliteTable(
       .references(() => project.id),
     taskId: text("task_id").references(() => task.id),
     projectUpdateId: text("project_update_id").references(() => projectUpdate.id),
-    /** One reply level; the service checks the target is top-level on the same parent. */
+    /**
+     * One reply level; the `comment_reply_target` guard kind checks in SQL that
+     * the target is top-level on the same parent (TASK-062).
+     */
     replyToCommentId: text("reply_to_comment_id").references((): AnySQLiteColumn => comment.id),
     authorUserId: text("author_user_id")
       .notNull()

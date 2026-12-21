@@ -248,8 +248,17 @@ function rejected(reason: BlockerRejectionReason): BlockerCommandOutcome {
   return { ok: false, code: "TRANSITION_REJECTED", reason };
 }
 
+/**
+ * An empty field-error map without a prototype, so a request field named
+ * `constructor`, `__proto__` or `toString` is an ordinary key (a 422), never
+ * an inherited member that breaks `addFieldError`.
+ */
+function emptyFieldErrors(): FieldErrors {
+  return Object.create(null) as FieldErrors;
+}
+
 function addFieldError(fieldErrors: FieldErrors, field: string, message: string): void {
-  const messages = fieldErrors[field] ?? [];
+  const messages = Object.hasOwn(fieldErrors, field) ? (fieldErrors[field] ?? []) : [];
   if (!messages.includes(message)) {
     messages.push(message);
   }
@@ -258,7 +267,7 @@ function addFieldError(fieldErrors: FieldErrors, field: string, message: string)
 
 /** Zod issues keyed by top-level request field; an unknown key names itself. */
 function requestFieldErrors(error: z.ZodError): FieldErrors {
-  const fieldErrors: FieldErrors = {};
+  const fieldErrors = emptyFieldErrors();
   for (const issue of error.issues) {
     if (issue.code === "unrecognized_keys") {
       for (const key of issue.keys) {
@@ -286,7 +295,7 @@ const GUARD_COLUMN_FIELDS: Readonly<Record<string, string>> = {
 
 /** Maps guard field errors (a stored-data rule after request validation) to request fields. */
 function guardFieldErrors(errors: readonly GuardedFieldError[]): FieldErrors {
-  const fieldErrors: FieldErrors = {};
+  const fieldErrors = emptyFieldErrors();
   for (const { field, message } of errors) {
     const [head, column] = field.split(".");
     const requestField =
