@@ -208,7 +208,7 @@ function guardFieldErrors(errors: readonly GuardedFieldError[]): FieldErrors {
   for (const { field, message } of errors) {
     const [head, column] = field.split(".");
     const requestField =
-      (head === "values" || head === "changes") && column !== undefined
+      (head === "values" || head === "changes") && column !== undefined && Object.hasOwn(GUARD_COLUMN_FIELDS, column)
         ? (GUARD_COLUMN_FIELDS[column] ?? "body")
         : "body";
     const messages = Object.hasOwn(fieldErrors, requestField) ? (fieldErrors[requestField] ?? []) : [];

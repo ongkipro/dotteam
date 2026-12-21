@@ -4,7 +4,7 @@
 // the Worker routes and the web client (docs/spec/07 §Shared service and data
 // contract, AC-14, AC-INT-03, AC-INT-12, `B02-L2-01`–`05`).
 import { z } from "zod";
-import type { TaskStatus } from "../task-status/index";
+import { isReadyEvidence, type TaskStatus } from "../task-status/index";
 import { pageSchema } from "./common";
 import { calendarDateSchema, PROJECT_ID_MAX_LENGTH } from "./projects";
 
@@ -376,3 +376,172 @@ export function taskListQueryString(
 export function pageQueryString(page: { cursor?: string | null; limit?: number } = {}): string {
   return taskListQueryString({}, page);
 }
+
+// TASK-063 transitions, evidence and checklist (`api.tasks`, AC-03, AC-05,
+// DEC-022, `B02-L2-06`–`08`).
+
+export const TASK_REASON_MAX_LENGTH = 1000;
+export const TASK_CHECKLIST_LABEL_MAX_LENGTH = 200;
+export const TASK_EVIDENCE_URL_MAX_LENGTH = 2048;
+export const TASK_EVIDENCE_LABEL_MAX_LENGTH = 200;
+
+/**
+ * Task statuses in which evidence and checklist items may change: the set is
+ * frozen once the task is submitted (`in_review`), accepted or canceled
+ * (`B02-L2-07`, `B02-L2-08`).
+ */
+export const TASK_EDITABLE_ITEM_STATUSES = ["backlog", "ready", "in_progress"] as const satisfies readonly TaskStatus[];
+
+/** `TRANSITION_REJECTED` refinements of a transition, evidence or checklist write (`reason` in the envelope). */
+export const TASK_FLOW_REJECTION_REASONS = {
+  /** The requested status is not reachable from the current one. */
+  transitionNotAllowed: "TRANSITION_NOT_ALLOWED",
+  /** Submitting needs at least one ready evidence item (DEC-022). */
+  evidenceRequired: "EVIDENCE_REQUIRED",
+  /** `Done` needs every required checklist item complete (`B02-L2-07`). */
+  criteriaNotSatisfied: "CRITERIA_NOT_SATISFIED",
+  /** `Done` is refused while a required or critical blocker is unresolved. */
+  requiredBlockerOpen: "REQUIRED_BLOCKER_OPEN",
+  /** The project is `completed` or `canceled` (`B02-L2-05`). */
+  projectClosed: TASK_PROJECT_CLOSED_REASON,
+  /** Evidence and checklist are locked in `in_review`, `done` and `canceled`. */
+  taskLocked: "TASK_LOCKED",
+  /** The evidence item is already withdrawn. */
+  evidenceWithdrawn: "EVIDENCE_WITHDRAWN",
+} as const;
+export type TaskFlowRejectionReason = (typeof TASK_FLOW_REJECTION_REASONS)[keyof typeof TASK_FLOW_REJECTION_REASONS];
+
+/** C0 and C1 control characters and lone surrogates; never part of a URL or a one-line label. */
+// eslint-disable-next-line no-control-regex
+const CONTROL_OR_LONE_SURROGATE_PATTERN = /[\u0000-\u001F\u007F-\u009F]|\p{Cs}/u;
+
+const NO_CONTROL_CHARACTER_MESSAGE = "Remove control characters.";
+
+const reasonSchema = z
+  .string("Enter a reason.")
+  .max(TASK_REASON_MAX_LENGTH, `Use at most ${TASK_REASON_MAX_LENGTH} characters.`);
+
+/**
+ * `POST /api/v1/tasks/:taskId/transitions` body. `reason` is required to
+ * reopen or cancel, optional when requesting changes, and ignored otherwise.
+ */
+export const transitionTaskRequestSchema = z.strictObject({
+  to: taskStatusSchema,
+  reason: reasonSchema.optional(),
+  expectedVersion: expectedVersionSchema,
+});
+export type TransitionTaskInput = z.input<typeof transitionTaskRequestSchema>;
+export type TransitionTaskRequest = z.output<typeof transitionTaskRequestSchema>;
+
+const evidenceLabelSchema = z
+  .string()
+  .trim()
+  .max(TASK_EVIDENCE_LABEL_MAX_LENGTH, `Use at most ${TASK_EVIDENCE_LABEL_MAX_LENGTH} characters.`)
+  .refine((value) => !CONTROL_OR_LONE_SURROGATE_PATTERN.test(value), NO_CONTROL_CHARACTER_MESSAGE);
+
+/**
+ * An absolute http(s) URL of at most 2048 characters that `isReadyEvidence`
+ * accepts (a host, no whitespace, no user info) and with no control
+ * character (the SQL ready-evidence rule cannot see past a NUL).
+ */
+export const evidenceUrlSchema = z
+  .string("Enter an http or https URL.")
+  .min(1, "Enter an http or https URL.")
+  .max(TASK_EVIDENCE_URL_MAX_LENGTH, `Use at most ${TASK_EVIDENCE_URL_MAX_LENGTH} characters.`)
+  .refine((value) => !CONTROL_OR_LONE_SURROGATE_PATTERN.test(value), NO_CONTROL_CHARACTER_MESSAGE)
+  .refine((url) => isReadyEvidence({ kind: "external_url", url }), "Enter an http or https URL.");
+
+/**
+ * `POST /api/v1/tasks/:taskId/evidence` body (`Idempotency-Key` header): an
+ * external URL, or a revision of a live file the caller uploaded.
+ */
+export const addTaskEvidenceRequestSchema = z.discriminatedUnion(
+  "kind",
+  [
+    z.strictObject({
+      kind: z.literal("external_url"),
+      url: evidenceUrlSchema,
+      label: evidenceLabelSchema.optional(),
+    }),
+    z.strictObject({
+      kind: z.literal("file_revision"),
+      fileRevisionId: identifierSchema,
+      label: evidenceLabelSchema.optional(),
+    }),
+  ],
+  "Choose external_url or file_revision.",
+);
+export type AddTaskEvidenceInput = z.input<typeof addTaskEvidenceRequestSchema>;
+export type AddTaskEvidenceRequest = z.output<typeof addTaskEvidenceRequestSchema>;
+
+/** `POST /api/v1/tasks/:taskId/evidence/:evidenceId/withdraw` body: the evidence version last read. */
+export const withdrawTaskEvidenceRequestSchema = z.strictObject({ expectedVersion: expectedVersionSchema });
+export type WithdrawTaskEvidenceInput = z.input<typeof withdrawTaskEvidenceRequestSchema>;
+
+const checklistLabelSchema = z
+  .string("Enter a checklist item.")
+  .trim()
+  .min(1, "Enter a checklist item.")
+  .max(TASK_CHECKLIST_LABEL_MAX_LENGTH, `Use at most ${TASK_CHECKLIST_LABEL_MAX_LENGTH} characters.`)
+  .refine((value) => !CONTROL_OR_LONE_SURROGATE_PATTERN.test(value), NO_CONTROL_CHARACTER_MESSAGE);
+
+const checklistPositionSchema = z
+  .number("Send a position from 0.")
+  .int("Send a position from 0.")
+  .min(0, "Send a position from 0.")
+  .max(Number.MAX_SAFE_INTEGER, "Send a smaller position.");
+
+/**
+ * `POST /api/v1/tasks/:taskId/checklist` body (leaders, `B02-L2-07`). A
+ * required item is an acceptance criterion. Without `position` the item goes
+ * after the last one.
+ */
+export const createChecklistItemRequestSchema = z.strictObject({
+  label: checklistLabelSchema,
+  required: z.boolean("Send true or false.").optional(),
+  position: checklistPositionSchema.optional(),
+});
+export type CreateChecklistItemInput = z.input<typeof createChecklistItemRequestSchema>;
+export type CreateChecklistItemRequest = z.output<typeof createChecklistItemRequestSchema>;
+
+/** Checklist fields only a leader may change; `completed` may also be toggled by the assignee. */
+export const CHECKLIST_LEADER_FIELDS = ["label", "required", "position"] as const;
+
+/**
+ * `PATCH /api/v1/tasks/:taskId/checklist/:itemId` body: the item version last
+ * read plus at least one change.
+ */
+export const updateChecklistItemRequestSchema = z
+  .strictObject({
+    expectedVersion: expectedVersionSchema,
+    label: checklistLabelSchema.optional(),
+    required: z.boolean("Send true or false.").optional(),
+    position: checklistPositionSchema.optional(),
+    completed: z.boolean("Send true or false.").optional(),
+  })
+  .refine(
+    (value) => [...CHECKLIST_LEADER_FIELDS, "completed" as const].some((field) => value[field] !== undefined),
+    { path: ["body"], message: "Change at least one field." },
+  );
+export type UpdateChecklistItemInput = z.input<typeof updateChecklistItemRequestSchema>;
+export type UpdateChecklistItemRequest = z.output<typeof updateChecklistItemRequestSchema>;
+
+/**
+ * `DELETE /api/v1/tasks/:taskId/checklist/:itemId` body: the TASK version last
+ * read (a delete is a write on the task, so it bumps the task version).
+ */
+export const deleteChecklistItemRequestSchema = z.strictObject({ expectedVersion: expectedVersionSchema });
+export type DeleteChecklistItemInput = z.input<typeof deleteChecklistItemRequestSchema>;
+
+/**
+ * Evidence add and withdraw, checklist create and edit (and their replays):
+ * the task as it is now, the written item's id and the item's new version.
+ */
+export const taskItemCommandResponseSchema = z.strictObject({
+  ok: z.literal(true),
+  task: taskDetailSchema,
+  itemId: z.string().min(1),
+  version: versionSchema,
+  mutationId: z.string().min(1),
+});
+export type TaskItemCommandResponse = z.infer<typeof taskItemCommandResponseSchema>;

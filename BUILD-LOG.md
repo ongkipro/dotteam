@@ -459,3 +459,44 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   PASS, 0 FAIL. Batch 02 tranche A (`TASK-054`–`062`) is archived in
   `docs/archive/TASKS-2026-12-21.md`; tranche B (`TASK-063`–`074`) moved
   verbatim into `TASKS.md` (`DEC-031` (6)).
+
+## 2026-12-21 — TASK-063 task transitions, evidence and checklist Web API (Batch 02 Wave 2.3)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-063`, two rounds);
+  integrated by `p1` through `RUN-20261221T024236Z-ff3c96e1` (R3),
+  byte-identical to the worktree. `POST /tasks/:taskId/transitions` decides
+  authority with the shared `transitionTask` (required checklist items as one
+  aggregate evidence item) and re-checks `task_in_statuses`,
+  `task_has_ready_evidence` (submit), `task_criteria_satisfied` and
+  `task_no_open_required_blocker` (accept) in SQL; activity `from` comes from
+  the row; notifications go to the reviewer (else the accountable owner) or the
+  assignee, never the actor. Evidence add/withdraw (http(s) URL ≤ 2048 without
+  control characters, or a live revision of a file the actor created) and
+  checklist create/update/delete only in `backlog`/`ready`/`in_progress`.
+- Lane 1 scope extension (approved by `p1`, option A): one delete-only
+  `task.children.task_checklist_item` entry in `guarded-columns.ts`, so a
+  checklist delete is a versioned `task` write. The guard would allow a
+  parent-only match, so the service always passes `where: { id }` (sibling,
+  other-task, unstamped and stale tests; probe caught).
+- Review `cc/claude-fable-5-2` `high` (`DEC-031` (4) tertiary; Gemini pool at
+  quota) `APPROVE`; round 2 added the recommended race tests for evidence
+  add/withdraw and checklist create/update (M1), `readTransitionGates`
+  aggregate tests (M2), closed-project cases and a corrected race comment
+  (L1). Probes 14/14 caught (reviewer's 12 plus the delete `where` and M1).
+- Accepted (in `ARCHITECTURE.md`): evidence and checklist authority
+  (assignee, adder, leader) is decided on the fresh read only, so a
+  reassignment between the read and the write is not re-checked in SQL (no
+  guard kind expresses "current assignee"); same-key first requests across a
+  one-second tick get `PAYLOAD_MISMATCH`; evidence add, like withdraw, is
+  refused outside `backlog`/`ready`/`in_progress` (Lane 2 reading of
+  `B02-L2-08`: evidence under review is frozen); evidence add and checklist
+  create carry no `expectedVersion`. Carried Info: `reasonSchema` accepts
+  control characters and lone surrogates (stored as plain text);
+  `review_requested` falls back to a suspended accountable owner
+  (`needs_owner`) with no active recipient; a same-state `completed` toggle
+  bumps the version and writes an activity. Rule slip: the worker wrote the
+  `CODEMAP.md`/`ARCHITECTURE.md` text itself (in its Allowed Paths); `p1`
+  corrected the delete wording.
+- Checks on `main`: `task-flow-tests`, `task-api-tests`, `blocker-api-tests`,
+  `files-tests`, `d1-mutation-tests`, `project-check`, `codemap-check` `PASS`
+  (round 2 re-ran task-flow, task-api, project-check and codemap).

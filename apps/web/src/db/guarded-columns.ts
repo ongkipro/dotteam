@@ -426,6 +426,8 @@ export const GUARDED_RESOURCE_TABLES = {
         rootColumn("project_id"),
         VERSIONED_SOURCE_DEDUP_KEY,
       ),
+      // TASK-063: a leader deletes one checklist item of the stamped task (`B02-L2-07`).
+      task_checklist_item: { parentColumn: "task_id", columns: { id: identifierColumn }, deleteOnly: true },
     },
   },
   task_checklist_item: {

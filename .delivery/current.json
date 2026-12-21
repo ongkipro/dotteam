@@ -1,14 +1,23 @@
 {
-  "activeRun": null,
+  "activeRun": "RUN-20261221T024236Z-ff3c96e1",
+  "activeTask": "TASK-063",
+  "capability": "application-security",
+  "job": "implementation",
   "lastRun": {
     "finishedAt": "2026-12-21T01:35:22Z",
     "result": "PASS",
     "runId": "RUN-20261221T013045Z-0558a386"
   },
-  "observedHead": "23e2926d3aced411fc559000f7cb3fcc9c984fb9",
+  "model": "claude-opus-5-5",
+  "observedHead": "d18b864efcc57339fcfcccebff7724b69fe7ce18",
   "observedState": "READY",
   "project": "dotteam",
+  "provider": "9router-fantastico",
+  "reasoningEffort": "high",
+  "requirement": "AC-03",
+  "risk": "R3",
   "schemaVersion": 1,
   "statusAuthority": "STATUS.md",
-  "updatedAt": "2026-12-21T01:35:22Z"
+  "updatedAt": "2026-12-21T03:09:28Z",
+  "worker": "pi-worker-fedac6c6"
 }

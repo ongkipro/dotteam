@@ -6,12 +6,20 @@ import {
   taskCommandResponseSchema,
   taskDetailResponseSchema,
   taskListQueryString,
+  taskItemCommandResponseSchema,
   taskListResponseSchema,
+  type AddTaskEvidenceInput,
   type AssignTaskInput,
+  type CreateChecklistItemInput,
   type CreateTaskInput,
+  type DeleteChecklistItemInput,
   type TaskCommandResponse,
+  type TaskItemCommandResponse,
   type TaskListFilters,
+  type TransitionTaskInput,
+  type UpdateChecklistItemInput,
   type UpdateTaskInput,
+  type WithdrawTaskEvidenceInput,
 } from "@dotteam/shared/contracts/tasks";
 import {
   useInfiniteQuery,
@@ -23,7 +31,9 @@ import { apiRequest, type ApiError } from "./client";
 
 // Typed TanStack Query hooks over the task API (TASK-060, `api.tasks`): the
 // project task list, task detail, task activity, project people, and the
-// create, edit and assignment commands. Every call goes through `apiRequest`,
+// create, edit and assignment commands; TASK-063 adds transitions, evidence
+// and checklist commands (`TRANSITION_REJECTED` carries a `reason` from
+// `TASK_FLOW_REJECTION_REASONS`). Every call goes through `apiRequest`,
 // so responses are validated against the shared contract and failures arrive
 // as `ApiError`. No UI here; screens arrive in later Batch 02 tasks.
 
@@ -115,7 +125,7 @@ export function useProjectPeople(projectId: string) {
 /** Stores the committed task and refreshes its lists and activity. */
 function useTaskCommandSuccess() {
   const queryClient = useQueryClient();
-  return async (response: TaskCommandResponse) => {
+  return async (response: Pick<TaskCommandResponse, "task">) => {
     queryClient.setQueryData(taskQueryKeys.detail(response.task.id), { ok: true, task: response.task });
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: taskQueryKeys.projectLists(response.task.projectId) }),
@@ -181,6 +191,126 @@ export function useAssignTask() {
     mutationFn: ({ taskId, input, idempotencyKey }) =>
       apiRequest(`${taskPath(taskId)}/assignee`, {
         method: "PUT",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: taskCommandResponseSchema,
+      }),
+    onSuccess,
+  });
+}
+
+/** Path of a task sub-resource, each id encoded. */
+function taskSubPath(taskId: string, ...segments: string[]): string {
+  return [taskPath(taskId), ...segments.map((segment) => encodeURIComponent(segment))].join("/");
+}
+
+export interface TransitionTaskVariables {
+  taskId: string;
+  input: TransitionTaskInput;
+  idempotencyKey: string;
+}
+
+/** Moves a task to another status; a failed gate is `TRANSITION_REJECTED` with its `reason`. */
+export function useTransitionTask() {
+  const onSuccess = useTaskCommandSuccess();
+  return useMutation<TaskCommandResponse, ApiError, TransitionTaskVariables>({
+    mutationFn: ({ taskId, input, idempotencyKey }) =>
+      apiRequest(taskSubPath(taskId, "transitions"), {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: taskCommandResponseSchema,
+      }),
+    onSuccess,
+  });
+}
+
+interface TaskItemCommandVariables<Input> {
+  taskId: string;
+  input: Input;
+  /** One key per open form, reused on every retry of that form. */
+  idempotencyKey: string;
+}
+
+export type AddTaskEvidenceVariables = TaskItemCommandVariables<AddTaskEvidenceInput>;
+
+/** Adds an external URL or an own file revision as evidence. */
+export function useAddTaskEvidence() {
+  const onSuccess = useTaskCommandSuccess();
+  return useMutation<TaskItemCommandResponse, ApiError, AddTaskEvidenceVariables>({
+    mutationFn: ({ taskId, input, idempotencyKey }) =>
+      apiRequest(taskSubPath(taskId, "evidence"), {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: taskItemCommandResponseSchema,
+      }),
+    onSuccess,
+  });
+}
+
+export interface WithdrawTaskEvidenceVariables extends TaskItemCommandVariables<WithdrawTaskEvidenceInput> {
+  evidenceId: string;
+}
+
+/** Withdraws an evidence item; the row stays in the history. */
+export function useWithdrawTaskEvidence() {
+  const onSuccess = useTaskCommandSuccess();
+  return useMutation<TaskItemCommandResponse, ApiError, WithdrawTaskEvidenceVariables>({
+    mutationFn: ({ taskId, evidenceId, input, idempotencyKey }) =>
+      apiRequest(taskSubPath(taskId, "evidence", evidenceId, "withdraw"), {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: taskItemCommandResponseSchema,
+      }),
+    onSuccess,
+  });
+}
+
+export type CreateChecklistItemVariables = TaskItemCommandVariables<CreateChecklistItemInput>;
+
+/** Adds a checklist item (leaders); a required item is an acceptance criterion. */
+export function useCreateChecklistItem() {
+  const onSuccess = useTaskCommandSuccess();
+  return useMutation<TaskItemCommandResponse, ApiError, CreateChecklistItemVariables>({
+    mutationFn: ({ taskId, input, idempotencyKey }) =>
+      apiRequest(taskSubPath(taskId, "checklist"), {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: taskItemCommandResponseSchema,
+      }),
+    onSuccess,
+  });
+}
+
+export interface ChangeChecklistItemVariables<Input> extends TaskItemCommandVariables<Input> {
+  itemId: string;
+}
+
+/** Edits a checklist item or toggles `completed`. */
+export function useUpdateChecklistItem() {
+  const onSuccess = useTaskCommandSuccess();
+  return useMutation<TaskItemCommandResponse, ApiError, ChangeChecklistItemVariables<UpdateChecklistItemInput>>({
+    mutationFn: ({ taskId, itemId, input, idempotencyKey }) =>
+      apiRequest(taskSubPath(taskId, "checklist", itemId), {
+        method: "PATCH",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: taskItemCommandResponseSchema,
+      }),
+    onSuccess,
+  });
+}
+
+/** Deletes a checklist item (leaders); `expectedVersion` is the TASK version. */
+export function useDeleteChecklistItem() {
+  const onSuccess = useTaskCommandSuccess();
+  return useMutation<TaskCommandResponse, ApiError, ChangeChecklistItemVariables<DeleteChecklistItemInput>>({
+    mutationFn: ({ taskId, itemId, input, idempotencyKey }) =>
+      apiRequest(taskSubPath(taskId, "checklist", itemId), {
+        method: "DELETE",
         json: input,
         headers: { "Idempotency-Key": idempotencyKey },
         schema: taskCommandResponseSchema,

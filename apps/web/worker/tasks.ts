@@ -7,17 +7,25 @@ import {
   type TaskActivityResponse,
   type TaskCommandResponse,
   type TaskDetailResponse,
+  type TaskItemCommandResponse,
   type TaskListResponse,
 } from "@dotteam/shared/contracts/tasks";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { readPageRequest } from "../src/lib/api/page-request";
 import {
+  createChecklistItem,
+  deleteChecklistItem,
+  updateChecklistItem,
+} from "../src/lib/tasks/task-checklist";
+import {
   assignTask,
   createTask,
   updateTask,
   type TaskCommandOutcome,
 } from "../src/lib/tasks/task-commands";
+import { addTaskEvidence, withdrawTaskEvidence } from "../src/lib/tasks/task-evidence";
+import type { TaskFlowOutcome } from "../src/lib/tasks/task-flow-command";
 import {
   PROJECT_PEOPLE_RESOURCE,
   PROJECT_PEOPLE_SORT,
@@ -33,6 +41,7 @@ import {
   taskListSortValue,
   type TaskListFilters,
 } from "../src/lib/tasks/task-read";
+import { transitionTaskCommand } from "../src/lib/tasks/task-transition";
 import { apiError } from "./api-error";
 import type { WorkerEnv } from "./auth";
 import { readTextKeyedPage, withActorScope } from "./teams";
@@ -55,6 +64,11 @@ export const PROJECT_PEOPLE_PATH = "/projects/:projectId/people" as const;
 export const TASK_PATH = "/tasks/:taskId" as const;
 export const TASK_ASSIGNEE_PATH = "/tasks/:taskId/assignee" as const;
 export const TASK_ACTIVITY_PATH = "/tasks/:taskId/activity" as const;
+export const TASK_TRANSITIONS_PATH = "/tasks/:taskId/transitions" as const;
+export const TASK_EVIDENCE_PATH = "/tasks/:taskId/evidence" as const;
+export const TASK_EVIDENCE_WITHDRAW_PATH = "/tasks/:taskId/evidence/:evidenceId/withdraw" as const;
+export const TASK_CHECKLIST_PATH = "/tasks/:taskId/checklist" as const;
+export const TASK_CHECKLIST_ITEM_PATH = "/tasks/:taskId/checklist/:itemId" as const;
 
 const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
@@ -260,3 +274,96 @@ tasksApi.get(
     return c.json(body, 200);
   }),
 );
+
+/**
+ * Answers a TASK-063 task-flow command: a write of the task itself as
+ * `TaskCommandResponse`, a write of an evidence or checklist row as
+ * `TaskItemCommandResponse`. A replay answers exactly like the original.
+ */
+function flowResponse(c: Context<WorkerEnv>, outcome: TaskFlowOutcome, status: 200 | 201): Response {
+  if (!outcome.ok) {
+    switch (outcome.code) {
+      case "VALIDATION_FAILED":
+        return apiError(c, outcome.code, { fieldErrors: outcome.fieldErrors });
+      case "TRANSITION_REJECTED":
+      case "IDEMPOTENCY_CONFLICT":
+        return apiError(c, outcome.code, { reason: outcome.reason });
+      default:
+        return apiError(c, outcome.code);
+    }
+  }
+  if (outcome.itemId === null) {
+    const body: TaskCommandResponse = {
+      ok: true,
+      task: outcome.task,
+      version: outcome.version,
+      mutationId: outcome.mutationId,
+    };
+    return c.json(body, status);
+  }
+  const body: TaskItemCommandResponse = {
+    ok: true,
+    task: outcome.task,
+    itemId: outcome.itemId,
+    version: outcome.version,
+    mutationId: outcome.mutationId,
+  };
+  return c.json(body, status);
+}
+
+/** `POST /api/v1/tasks/:taskId/transitions` with `{ to, reason?, expectedVersion }`. */
+tasksApi.post(TASK_TRANSITIONS_PATH, async (c) => {
+  const outcome = await transitionTaskCommand(c.env.DB, {
+    ...commandBase(c, await c.req.text()),
+    taskId: c.req.param("taskId"),
+  });
+  return flowResponse(c, outcome, 200);
+});
+
+/** `POST /api/v1/tasks/:taskId/evidence` with an external URL or an own file revision. */
+tasksApi.post(TASK_EVIDENCE_PATH, async (c) => {
+  const outcome = await addTaskEvidence(c.env.DB, {
+    ...commandBase(c, await c.req.text()),
+    taskId: c.req.param("taskId"),
+  });
+  return flowResponse(c, outcome, 201);
+});
+
+/** `POST /api/v1/tasks/:taskId/evidence/:evidenceId/withdraw` with `{ expectedVersion }`. */
+tasksApi.post(TASK_EVIDENCE_WITHDRAW_PATH, async (c) => {
+  const outcome = await withdrawTaskEvidence(c.env.DB, {
+    ...commandBase(c, await c.req.text()),
+    taskId: c.req.param("taskId"),
+    evidenceId: c.req.param("evidenceId"),
+  });
+  return flowResponse(c, outcome, 200);
+});
+
+/** `POST /api/v1/tasks/:taskId/checklist` with `{ label, required?, position? }` (leaders). */
+tasksApi.post(TASK_CHECKLIST_PATH, async (c) => {
+  const outcome = await createChecklistItem(c.env.DB, {
+    ...commandBase(c, await c.req.text()),
+    taskId: c.req.param("taskId"),
+  });
+  return flowResponse(c, outcome, 201);
+});
+
+/** `PATCH /api/v1/tasks/:taskId/checklist/:itemId` with `{ expectedVersion, …changes }`. */
+tasksApi.patch(TASK_CHECKLIST_ITEM_PATH, async (c) => {
+  const outcome = await updateChecklistItem(c.env.DB, {
+    ...commandBase(c, await c.req.text()),
+    taskId: c.req.param("taskId"),
+    itemId: c.req.param("itemId"),
+  });
+  return flowResponse(c, outcome, 200);
+});
+
+/** `DELETE /api/v1/tasks/:taskId/checklist/:itemId` with the TASK's `{ expectedVersion }` (leaders). */
+tasksApi.delete(TASK_CHECKLIST_ITEM_PATH, async (c) => {
+  const outcome = await deleteChecklistItem(c.env.DB, {
+    ...commandBase(c, await c.req.text()),
+    taskId: c.req.param("taskId"),
+    itemId: c.req.param("itemId"),
+  });
+  return flowResponse(c, outcome, 200);
+});
