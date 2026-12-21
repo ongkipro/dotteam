@@ -13,9 +13,12 @@ import {
 } from "../../src/lib/dev-seed/seed-dataset";
 import type { SeedTableCounts } from "../../src/lib/dev-seed/seed-counts";
 import { countSeedTables } from "../../src/lib/dev-seed/seed-synthetic";
+import { SEED_EXECUTION_KEY_PREFIX } from "../../src/lib/dev-seed/seed-execution-dataset";
 import { bootstrapTestOwner, cookieHeaderFrom, getApi, signIn } from "../helpers/auth-fixtures";
 import {
+  SEED_RUN_TIMEOUT_MS,
   SEED_TEST_PASSWORD,
+  expectedExecutionCreated,
   expectedVisibleProjectNames,
   projectTeamNames,
   resetSeedState,
@@ -27,8 +30,22 @@ import {
 } from "../helpers/seed-fixture";
 
 // TASK-041 synthetic workspace seed on the local test D1: idempotent counts,
-// the dataset shape, writes only through the services as the owner over
-// `cli`, the TASK-050 visibility matrix, and refusals that write nothing.
+// the dataset shape, Batch 01 writes only through the services as the owner
+// over `cli` (TASK-066 execution writes act as each persona, see
+// seed-execution.test.ts), the TASK-050 visibility matrix, and refusals that
+// write nothing.
+
+/** Resource types the TASK-066 execution part writes (as the personas). */
+const EXECUTION_RESOURCE_TYPES = [
+  "task",
+  "task_evidence",
+  "task_checklist_item",
+  "blocker",
+  "comment",
+  "project_update",
+  "daily_checkin",
+  "file_object",
+];
 
 function seedProjectName(key: string): string {
   const seedProject = SEED_PROJECTS.find((candidate) => candidate.key === key);
@@ -38,7 +55,7 @@ function seedProjectName(key: string): string {
   return seedProject.name;
 }
 
-describe("seedSyntheticWorkspace on an empty database", () => {
+describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIMEOUT_MS }, () => {
   let firstCounts: SeedTableCounts;
   let ownerUserId: string;
 
@@ -57,8 +74,9 @@ describe("seedSyntheticWorkspace on an empty database", () => {
       teamMemberships: 6,
       projects: SEED_PROJECTS.length,
       suspensions: 1,
+      ...expectedExecutionCreated(),
     });
-  });
+  }, SEED_RUN_TIMEOUT_MS);
 
   it("writes nothing on a second run: identical counts, nothing created", async () => {
     const second = await runSeed();
@@ -73,6 +91,12 @@ describe("seedSyntheticWorkspace on an empty database", () => {
       teamMemberships: 0,
       projects: 0,
       suspensions: 0,
+      tasks: 0,
+      taskWrites: 0,
+      updateWrites: 0,
+      comments: 0,
+      files: 0,
+      checkins: 0,
     });
     expect(second.counts).toEqual(firstCounts);
     expect(await countSeedTables(env.DB)).toEqual(firstCounts);
@@ -100,21 +124,25 @@ describe("seedSyntheticWorkspace on an empty database", () => {
     expect(accepted?.value).toBe(SEED_PERSONAS.length);
   });
 
-  it("acts as the owner over `cli`; only the invitees' own acceptance is theirs", async () => {
+  it("acts as the owner over `cli` for Batch 01; only the invitees' own acceptance is theirs", async () => {
     const { results: audits } = await env.DB.prepare(
-      "SELECT actor_id, transport, action FROM audit_event",
-    ).all<{ actor_id: string; transport: string; action: string }>();
+      "SELECT actor_id, transport, action, resource_type FROM audit_event",
+    ).all<{ actor_id: string; transport: string; action: string; resource_type: string }>();
     const byOthers = audits.filter((row) => row.action === "identity.invitation_accepted");
     expect(byOthers).toHaveLength(SEED_PERSONAS.length);
     expect(byOthers.every((row) => row.actor_id !== ownerUserId)).toBe(true);
-    const byOwner = audits.filter((row) => row.action !== "identity.invitation_accepted");
-    expect(byOwner.length).toBeGreaterThan(0);
-    expect(byOwner.every((row) => row.actor_id === ownerUserId && row.transport === "cli")).toBe(true);
+    const workspace = audits.filter(
+      (row) => row.action !== "identity.invitation_accepted" && !EXECUTION_RESOURCE_TYPES.includes(row.resource_type),
+    );
+    expect(workspace.length).toBeGreaterThan(0);
+    expect(workspace.every((row) => row.actor_id === ownerUserId)).toBe(true);
+    const written = audits.filter((row) => row.action !== "identity.invitation_accepted");
+    expect(written.every((row) => row.transport === "cli")).toBe(true);
 
     const receipts = await env.DB.prepare(
-      "SELECT COUNT(*) AS total, SUM(actor_id = ?) AS by_owner FROM mutation_receipt",
+      "SELECT COUNT(*) AS total, SUM(actor_id = ?) AS by_owner FROM mutation_receipt WHERE idempotency_key NOT LIKE ?",
     )
-      .bind(ownerUserId)
+      .bind(ownerUserId, `${SEED_EXECUTION_KEY_PREFIX}%`)
       .first<{ total: number; by_owner: number }>();
     expect(receipts?.total).toBeGreaterThan(0);
     expect(receipts?.by_owner).toBe(receipts?.total);
@@ -194,7 +222,7 @@ describe("seedSyntheticWorkspace on an empty database", () => {
   });
 });
 
-describe("seedSyntheticWorkspace refusals write nothing", () => {
+describe("seedSyntheticWorkspace refusals write nothing", { timeout: SEED_RUN_TIMEOUT_MS }, () => {
   it("refuses an invalid password before any write", async () => {
     await resetSeedState();
     const before = await countSeedTables(env.DB);

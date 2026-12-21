@@ -1,7 +1,7 @@
 import { normalizeName } from "@dotteam/shared/contracts/common";
 import { and, eq } from "drizzle-orm";
 import { createDb, type DotteamDb } from "../../db/client";
-import { invitation, member, project, team, teamMembership, user } from "../../db/schema";
+import { invitation, member, mutationReceipt, project, team, teamMembership, user } from "../../db/schema";
 import {
   bootstrapOwner,
   isAllowedPasswordLength,
@@ -19,6 +19,8 @@ import { suspendMember } from "../offboarding/member-commands";
 import { createProject } from "../projects/project-create";
 import { addTeamMember, createTeam } from "../teams/team-commands";
 import { SEED_COUNTS_SQL, type SeedTableCounts } from "./seed-counts";
+import { SeedExecutionRun, type SeedExecutionCreated } from "./seed-execution";
+import { SEED_NEEDS_REASSIGNMENT_TASK_KEY, seedExecutionPlan, seedTaskCreateKey } from "./seed-execution-dataset";
 import {
   SEED_OWNER,
   SEED_PERSONAS,
@@ -32,12 +34,16 @@ import {
   type SeedTeamKey,
 } from "./seed-dataset";
 
-// Synthetic local workspace seed (TASK-041, `dev.synthetic-seed`, AC-01,
-// DEC-006, DEC-030). Writes the `seed-dataset.ts` workspace only through the
-// Batch 01 services, acting as the bootstrapped `owner` over transport `cli`:
-// TASK-007 owner bootstrap (only when no owner exists), TASK-008 invitation
-// create and accept (and revoke of a stale pending invitation), TASK-040 team
-// create and member add, TASK-039 project create and TASK-051 suspension. It
+// Synthetic local workspace seed (TASK-041, TASK-066, `dev.synthetic-seed`,
+// AC-01, AC-03, DEC-006, DEC-030). Writes the `seed-dataset.ts` workspace only
+// through the Batch 01 services, acting as the bootstrapped `owner` over
+// transport `cli`: TASK-007 owner bootstrap (only when no owner exists),
+// TASK-008 invitation create and accept (and revoke of a stale pending
+// invitation), TASK-040 team create and member add, TASK-039 project create
+// and TASK-051 suspension. Then `seed-execution.ts` writes the
+// `seed-execution-dataset.ts` daily-execution data through the Batch 02
+// services, acting as each persona over `cli`; the task assigned to the Ops
+// Director is written before the suspension, so it needs reassignment. It
 // never INSERTs or UPDATEs a domain or identity row itself; the SELECTs below
 // only decide which service call is still missing.
 //
@@ -55,9 +61,17 @@ export interface SeedSyntheticInput {
 export interface SeedSyntheticDeps {
   /** Better Auth password hasher (`better-auth/crypto` or `ctx.password.hash`). */
   hashPassword(password: string): Promise<string>;
+  /**
+   * Private R2 bucket for the one file evidence upload. Only `workerd` can
+   * run the upload's streaming write; without it the file evidence is skipped.
+   */
+  files?: R2Bucket;
+  /** Server clock (epoch ms) that decides today's WIB date; defaults to `Date.now()`. */
+  now?: number;
 }
 
-export interface SeedCreated {
+/** Rows the Batch 01 part created. */
+export interface SeedWorkspaceCreated {
   owner: number;
   personas: number;
   teams: number;
@@ -66,9 +80,13 @@ export interface SeedCreated {
   suspensions: number;
 }
 
+export type SeedCreated = SeedWorkspaceCreated & SeedExecutionCreated;
+
 export type SeedSyntheticResult =
   | { ok: true; ownerUserId: string; created: SeedCreated; counts: SeedTableCounts }
   | { ok: false; reason: "PASSWORD_INVALID" | "OWNER_NOT_ACTIVE" }
+  /** The Ops Director was suspended before this seed assigned their task (a pre-TASK-066 state). */
+  | { ok: false; reason: "NEEDS_FRESH_STATE" }
   | { ok: false; reason: "UNEXPECTED_MEMBERS"; unexpectedCount: number };
 
 export async function countSeedTables(d1: D1Database): Promise<SeedTableCounts> {
@@ -109,12 +127,30 @@ function isExpectedUser(row: UserRow, personasByEmail: ReadonlyMap<string, SeedP
   return row.status === "active" || (row.status === "suspended" && persona.status === "suspended");
 }
 
+/**
+ * Whether the owner committed the task the seed assigns to the Ops Director
+ * before suspending them (same `(actor, key)` receipt `SeedExecutionRun` reads).
+ */
+async function hasNeedsReassignmentTask(db: DotteamDb, ownerUserId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: mutationReceipt.id })
+    .from(mutationReceipt)
+    .where(
+      and(
+        eq(mutationReceipt.actorId, ownerUserId),
+        eq(mutationReceipt.idempotencyKey, seedTaskCreateKey(SEED_NEEDS_REASSIGNMENT_TASK_KEY)),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 function refused(step: string, outcome: unknown): Error {
   return new Error(`seed: ${step} was refused: ${JSON.stringify(outcome)}`);
 }
 
 class SeedRun {
-  readonly created: SeedCreated = {
+  readonly created: SeedWorkspaceCreated = {
     owner: 0,
     personas: 0,
     teams: 0,
@@ -240,7 +276,7 @@ class SeedRun {
     return id;
   }
 
-  private userId(key: SeedAccountableOwner): string {
+  userId(key: SeedAccountableOwner): string {
     if (key === "owner") {
       return this.ownerUserId;
     }
@@ -363,6 +399,16 @@ export async function seedSyntheticWorkspace(
   }
 
   const owner = users.find((row) => row.role === "owner");
+  const suspendedPersona = SEED_PERSONAS.find((persona) => persona.key === SEED_SUSPENDED_PERSONA_KEY);
+  const suspendedRow = users.find((row) => row.email === suspendedPersona?.email);
+  if (
+    suspendedRow?.status === "suspended" &&
+    (owner === undefined || !(await hasNeedsReassignmentTask(db, owner.userId)))
+  ) {
+    return { ok: false, reason: "NEEDS_FRESH_STATE" };
+  }
+  const now = deps.now ?? Date.now();
+
   let ownerUserId: string;
   let ownerCreated = 0;
   if (owner === undefined) {
@@ -387,12 +433,21 @@ export async function seedSyntheticWorkspace(
   await run.ensurePersonas();
   await run.ensureTeamMemberships();
   await run.ensureProjects();
+
+  const execution = await SeedExecutionRun.open(d1, {
+    now,
+    userId: (actor) => run.userId(actor),
+    files: deps.files,
+  });
+  const plan = seedExecutionPlan(execution.wibToday);
+  await execution.ensureTasks(plan.beforeSuspension);
   await run.ensureSuspension();
+  await execution.ensurePlan(plan);
 
   return {
     ok: true,
     ownerUserId,
-    created: { ...run.created, owner: ownerCreated },
+    created: { ...run.created, ...execution.created, owner: ownerCreated },
     counts: await countSeedTables(d1),
   };
 }

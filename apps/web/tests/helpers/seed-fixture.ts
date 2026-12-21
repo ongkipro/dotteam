@@ -9,6 +9,8 @@ import {
   SEED_TEAMS,
   type SeedPersona,
 } from "../../src/lib/dev-seed/seed-dataset";
+import type { SeedExecutionCreated } from "../../src/lib/dev-seed/seed-execution";
+import { seedExecutionPlan } from "../../src/lib/dev-seed/seed-execution-dataset";
 import {
   seedSyntheticWorkspace,
   type SeedSyntheticResult,
@@ -16,28 +18,50 @@ import {
 import { loadActorScope } from "../../src/lib/permissions/actor-scope";
 import { projectVisibility } from "../../src/lib/permissions/project-visibility";
 import { resetDomainTables } from "./db-domain-reset";
+import { resetExecutionTables } from "./db-execution-reset";
 
-// TASK-041 seed fixture for the integration layer: a clean identity and
-// domain state, the seed run with Better Auth's own hasher, and the project
-// names a user sees through the TASK-050 visibility predicate.
+// TASK-041/TASK-066 seed fixture for the integration layer: a clean identity,
+// domain, execution and file state, the seed run with Better Auth's own
+// hasher and the test R2 bucket, and the project names a user sees through
+// the TASK-050 visibility predicate.
+
+/**
+ * A full seed run writes several hundred guarded commands; under the whole
+ * suite's load it takes longer than Vitest's 5 s test and 10 s hook defaults.
+ */
+export const SEED_RUN_TIMEOUT_MS = 120_000;
 
 /** Synthetic test-only persona password. */
 export const SEED_TEST_PASSWORD = "synthetic-seed-passphrase-1";
 
-/** Clears invitations, the mutation ledger, domain and identity rows. */
+/** Clears invitations, the mutation ledger, execution, file, domain and identity rows and R2 objects. */
 export async function resetSeedState(): Promise<void> {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM invitation"),
     env.DB.prepare("DELETE FROM verification"),
     env.DB.prepare("DELETE FROM auth_rate_limit"),
   ]);
+  await resetExecutionTables();
+  await env.DB.batch(
+    ["file_revision", "file_object", "upload_reservation"].map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
+  );
+  const objects = await env.FILES.list();
+  if (objects.objects.length > 0) {
+    await env.FILES.delete(objects.objects.map((object) => object.key));
+  }
   await resetDomainTables();
 }
 
-export async function runSeed(password = SEED_TEST_PASSWORD): Promise<SeedSyntheticResult> {
+/**
+ * Runs the seed with the test R2 bucket, so the file evidence upload runs
+ * (workerd); `now` fixes the clock that decides the seeded WIB day.
+ */
+export async function runSeed(password = SEED_TEST_PASSWORD, now?: number): Promise<SeedSyntheticResult> {
   const context = await createAuth(env).$context;
   return seedSyntheticWorkspace(env.DB, { password }, {
     hashPassword: (value) => context.password.hash(value),
+    files: env.FILES,
+    ...(now === undefined ? {} : { now }),
   });
 }
 
@@ -102,4 +126,25 @@ export async function userIdByEmail(email: string): Promise<string> {
     throw new Error(`no user with ${email}`);
   }
   return row.id;
+}
+
+/**
+ * What a first run on an empty store creates in the TASK-066 execution part
+ * with the test R2 bucket: one per task, step, update write, comment, file
+ * upload and check-in of the plan (the plan's shape does not depend on the date).
+ */
+export function expectedExecutionCreated(): SeedExecutionCreated {
+  const plan = seedExecutionPlan("2027-01-15");
+  const taskPlans = [...plan.beforeSuspension, ...plan.tasks];
+  const steps = taskPlans.flatMap((taskPlan) => taskPlan.steps);
+  return {
+    tasks: taskPlans.length,
+    taskWrites: steps.length,
+    updateWrites: plan.updates.reduce((sum, update) => sum + 2 + (update.amendedSummary === null ? 0 : 1), 0),
+    comments:
+      steps.filter((step) => step.kind === "comment").length +
+      plan.updates.reduce((sum, update) => sum + update.comments.length, 0),
+    files: steps.filter((step) => step.kind === "fileEvidence").length,
+    checkins: 1,
+  };
 }

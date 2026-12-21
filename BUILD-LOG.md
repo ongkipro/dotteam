@@ -624,3 +624,42 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   detail `Sheet`.
 - Checks on `main`: `execution-kit-unit`, `typecheck`, `lint`,
   `project-check`, `codemap-check` `PASS`.
+
+## 2026-12-21 — TASK-066 synthetic seed v2 for daily execution (Batch 02 Wave 2.4)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-066`, two rounds);
+  integrated by `p1` through `RUN-20261221T045405Z-ddd7e038` (R3), 12 files
+  byte-identical to the worktree. `seed-execution-dataset.ts` (date-relative
+  plan) and `seed-execution.ts` write through the Batch 02 services only,
+  acting as each persona over `cli` (the seed's own SQL is SELECT only): 122
+  tasks (40 each on the Delivery and Engineering bulk projects, 41 on Ops with
+  the Ops Director task written before the suspension, 1 Staff-reviewed task
+  on the shared project) in every status and priority with overdue, due-today,
+  undated, canceled and reopened tasks and a 200-character title; blockers
+  (open required, open critical, resolved), URL evidence with one withdrawal,
+  checklist items, comments with replies and mentions (unread inbox items for
+  every persona), two posted updates (one amended) and one check-in. Dates
+  come from the seeding day in WIB (`seed-clock.ts`, optional `now`).
+- Lane 1: idempotency by receipt lookup on fixed date-free `seed.x.*` keys
+  bound to the actor (not the guard's 24 h replay; a re-run after aging
+  receipts writes nothing); Node cannot stream to R2 under `getPlatformProxy`
+  (no `FixedLengthStream`/`DigestStream`), so the CLI and e2e state seed URL
+  evidence only, while `workerd` integration writes one PDF through
+  `uploadFileRevision` + `addTaskEvidence` (contract escalation clause);
+  `NEEDS_FRESH_STATE` refusal kept and extended to an owner-less store with a
+  suspended Ops Director. Lane 2: the check-in persona is Sami (Engineering
+  Staff) so Delivery Staff can submit their own check-in in the daily-loop e2e.
+- Review `antigravity/gemini-4-neon` `high` `APPROVE` with M1 (check-in rule
+  untested across days), M2 (Ops Staff HTTP proof missing files, people,
+  suggestions, check-ins, My Work, inbox count), L1 (owner-bound receipt
+  pre-check), L2 (fixed seeding day, 17:00Z boundary), L3 (resume and CLI
+  refusal tests), L4 (test-order coupling), L5 (CODEMAP wording); all fixed in
+  round 2 (with a Delivery Director positive control), delta recheck `APPROVE`
+  with no findings. Probes 7 + 9 caught; three random test orders pass.
+- Carried: e2e screens needing a file evidence row upload one through the
+  running Worker; a persist directory kept across days keeps its first day's
+  dates; the fixed 2027 clock test asserts WIB dates only (SQLite `now`
+  timestamps stay real-time).
+- Checks on `main`: `seed-tests`, `seed-unit`, `task-api-tests`,
+  `project-check`, `e2e-all` (Playwright with the new seed), `codemap-check`
+  `PASS`.

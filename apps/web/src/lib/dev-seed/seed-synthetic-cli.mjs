@@ -10,7 +10,9 @@
 // `DOTTEAM_SEED_PASSWORD`, never from an argument. Remote bindings are off and
 // no `.dev.vars` or `.env` file is read. The seed refuses, writing nothing,
 // when a member other than the owner and the seed personas exists; it is
-// idempotent, so a second run writes nothing. Prints the table counts as one
+// idempotent, so a second run writes nothing. Node cannot run the upload
+// service's streaming R2 write (`FixedLengthStream`), so no `files` binding is
+// passed and the daily-execution data carries URL evidence only (TASK-066). Prints the table counts as one
 // JSON line on stdout. Delete the directory to reset.
 import console from "node:console";
 import { existsSync } from "node:fs";
@@ -80,7 +82,9 @@ try {
         ? `${result.unexpectedCount} user(s) other than the owner and the seed personas exist`
         : result.reason === "PASSWORD_INVALID"
           ? `${PASSWORD_ENV} must be 12-128 characters`
-          : "the owner is not active";
+          : result.reason === "NEEDS_FRESH_STATE"
+            ? "the directory holds an older seed; delete it, apply the migrations and seed again"
+            : "the owner is not active";
     console.error(`refused (${result.reason}): ${detail}; nothing was written`);
     process.exitCode = 1;
   } else {

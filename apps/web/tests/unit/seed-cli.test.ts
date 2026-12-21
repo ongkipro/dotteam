@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { SEED_PERSONAS, SEED_SUSPENDED_PERSONA_KEY } from "../../src/lib/dev-seed/seed-dataset";
 import {
   SEED_CLI,
   SEED_CLI_TEST_PASSWORD,
@@ -11,9 +12,10 @@ import {
   seedCliSummary,
 } from "../helpers/seed-cli";
 
-// TASK-041 `seed-synthetic-cli.mjs` against temporary `--persist-to`
+// TASK-041/TASK-066 `seed-synthetic-cli.mjs` against temporary `--persist-to`
 // directories: idempotent exit 0 twice with equal counts; non-zero and
-// nothing written without the password variable or with a foreign member.
+// nothing written without the password variable, with a foreign member, or
+// with an Ops Director suspended by an older seed (`NEEDS_FRESH_STATE`).
 
 const CLI_TIMEOUT_MS = 180_000;
 const persistDirs: string[] = [];
@@ -42,6 +44,13 @@ describe("seed-synthetic-cli.mjs", () => {
       const secondSummary = seedCliSummary(second);
       expect(firstSummary.counts.member).toBe(7);
       expect(firstSummary.counts.project).toBeGreaterThanOrEqual(30);
+      // TASK-066 daily-execution data through the Batch 02 services.
+      expect(firstSummary.counts.task).toBeGreaterThanOrEqual(120);
+      expect(firstSummary.counts.daily_checkin).toBe(1);
+      expect(firstSummary.counts.project_update).toBe(2);
+      // Node cannot stream an upload to R2 (no `FixedLengthStream`): URL evidence only.
+      expect(firstSummary.counts.file_object).toBe(0);
+      expect(firstSummary.counts.task_evidence).toBeGreaterThan(0);
       expect(Object.values(secondSummary.created).every((count) => count === 0)).toBe(true);
       expect(secondSummary.counts).toEqual(firstSummary.counts);
       expect(await d1Counts(persistTo)).toEqual(firstSummary.counts);
@@ -97,6 +106,28 @@ describe("seed-synthetic-cli.mjs", () => {
       expect(result.stderr).toContain("UNEXPECTED_MEMBERS");
       expect(await d1Counts(persistTo)).toEqual(before);
       expect(before).toMatchObject({ user: 1, member: 1, project: 0, team: 0 });
+    },
+    CLI_TIMEOUT_MS,
+  );
+
+  it(
+    "exits non-zero without writing when the Ops Director was suspended before this seed (NEEDS_FRESH_STATE)",
+    async () => {
+      const persistTo = await newPersistDir();
+      const directorOps = SEED_PERSONAS.find((persona) => persona.key === SEED_SUSPENDED_PERSONA_KEY);
+      await d1Execute(
+        persistTo,
+        `INSERT INTO user (id, name, email, email_verified) VALUES ('cli-director-ops', 'Older Seed', '${directorOps?.email ?? ""}', 0); ` +
+          `INSERT INTO member (id, user_id, role, status) VALUES ('member-cli-director-ops', 'cli-director-ops', '${directorOps?.role ?? ""}', 'suspended');`,
+      );
+      const before = await d1Counts(persistTo);
+      const result = await runSeedCli(persistTo, SEED_CLI_TEST_PASSWORD);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("NEEDS_FRESH_STATE");
+      expect(result.stderr).toContain("delete it");
+      expect(result.stdout).not.toContain('"counts"');
+      expect(await d1Counts(persistTo)).toEqual(before);
+      expect(before).toMatchObject({ user: 1, member: 1, project: 0, team: 0, task: 0 });
     },
     CLI_TIMEOUT_MS,
   );

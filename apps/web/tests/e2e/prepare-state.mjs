@@ -8,11 +8,15 @@
 //      env set by playwright.config.ts (never from apps/web/.dev.vars);
 //   3. applies the `drizzle/` migrations with `wrangler d1 migrations apply`;
 //   4. bootstraps one synthetic `example.test` owner;
-//   5. seeds the synthetic workspace (TASK-041) through
-//      `src/lib/dev-seed/seed-synthetic-cli.mjs` as that owner, with the
-//      synthetic persona password from `helpers/seed-credentials.ts` passed in
-//      `DOTTEAM_SEED_PASSWORD` (`helpers/seed-personas.ts` gives the personas
-//      to the suites).
+//   5. seeds the synthetic workspace (TASK-041) and its daily-execution data
+//      (TASK-066: tasks, blockers, evidence, comments, updates, a check-in and
+//      unread inbox items, dated from today in WIB) through
+//      `src/lib/dev-seed/seed-synthetic-cli.mjs` as that owner and the
+//      personas, with the synthetic persona password from
+//      `helpers/seed-credentials.ts` passed in `DOTTEAM_SEED_PASSWORD`
+//      (`helpers/seed-personas.ts` gives the personas to the suites). The CLI
+//      runs in Node, so the seeded evidence is URL evidence only; a suite that
+//      needs a file uploads it through the running Worker.
 //
 // Local only: no Cloudflare login, no remote bindings. The owner credentials
 // are synthetic test values passed in by playwright.config.ts.
