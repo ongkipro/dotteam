@@ -348,3 +348,36 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - `p1` wrote the `CODEMAP.md` entries and the `ARCHITECTURE.md` Task API threat
   row (the worker supplied none). Checks on `main`: `task-api-tests`,
   `perm-tests`, `d1-mutation-tests`, `project-check` `PASS`.
+
+## 2026-12-21 — TASK-061 blocker raise, mitigate and resolve Web API (Batch 02 Wave 2.2)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-061`, two rounds);
+  integrated by `p1` through `RUN-20261221T010445Z-63121624` (R3),
+  byte-identical to the worktree. `worker/blockers.ts`: raise on a task,
+  `PATCH` (edit or `open` → `mitigating`), resolve with a reason, project list
+  through the predicate. Raise carries `actor_sees_project`,
+  `project_accepts_task_writes`, `task_in_statuses` and `eligible_task_member`
+  for the owner written; `blocker_assigned` only to a non-actor owner; follow-up
+  date is a WIB calendar date not before today (`DEC-013`).
+- Review round 1 `antigravity/gemini-4-hydrogen` `high` `REQUEST_CHANGES`.
+  High: the resolved-is-final check ran only when `expectedVersion` equalled
+  the fresh read, so a crafted future version racing a concurrent resolve could
+  edit or re-resolve a resolved blocker. Fixed: an `expectedVersion` ahead of
+  the fresh read is `409` before any write, and a CHECK failure on a resolved
+  row maps to `BLOCKER_RESOLVED`; prepare/commit race tests. Low 1 fixed: a
+  committed raise or `PATCH` for "today" retried after WIB midnight replays its
+  receipt. Test gaps closed (idempotency conflicts, page 2 after team loss,
+  closed-task edits, canceled-task raise). Round 2 `cc/claude-fable-5-2` `high`
+  (`DEC-031` (4) tertiary; Hydrogen hit its quota at 00:58Z) `APPROVE`.
+  Worker probes 15/15 over both rounds.
+- Accepted (in `ARCHITECTURE.md`): raise authority is checked on a fresh read,
+  not in SQL (no guard kind); two concurrent identical first resolves across a
+  1-second tick get `PAYLOAD_MISMATCH`; the future-version rule assumes primary
+  reads (revisit if D1 read replication is enabled). Carried Low (both
+  reviews, also `TASK-060`/`062` and Batch 01 services): an unknown body key
+  named like an `Object.prototype` member makes the field-error accumulator
+  throw, so the request gets `503` instead of `422` (no write, no leak); one
+  shared repair run follows `TASK-062`. Rule slip: the worker ran
+  `git reset -q` (index only) in round 1; disclosed, no file affected.
+- Checks on `main` (with `TASK-060` routes present): `blocker-api-tests`,
+  `perm-tests`, `d1-mutation-tests`, `project-check` `PASS`.
