@@ -381,3 +381,40 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `git reset -q` (index only) in round 1; disclosed, no file affected.
 - Checks on `main` (with `TASK-060` routes present): `blocker-api-tests`,
   `perm-tests`, `d1-mutation-tests`, `project-check` `PASS`.
+
+## 2026-12-21 — TASK-062 task and update comments with mentions Web API (Batch 02 Wave 2.2)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-062`, two rounds);
+  integrated by `p1` through `RUN-20261221T011535Z-db6d04de` (R3),
+  byte-identical to the worktree. `worker/comments.ts`: `GET`/`POST` on
+  `/tasks/:taskId/comments` and `/updates/:updateId/comments`; append-only
+  plain-text bodies stored verbatim; threads oldest first with nested replies;
+  signed cursor bound to actor and parent; predicate on every page.
+- Lane 1 scope extension (approved by `p1`, option A): two additive create-only
+  guard kinds on `comment` in `guarded-root-conditions.ts`,
+  `comment_parent_open` (task exists or update is `posted`; draft answers the
+  unknown-id `404`) and `comment_reply_target` (top-level comment on the same
+  parent, else `422`), ANDed into the root INSERT and re-checked after a
+  rejection. Reason: `project_update.status` can return to `draft` in the DB,
+  so a pre-check alone could be raced. Existing kinds, allowlists and SQL
+  unchanged (all prior d1-mutation tests pass unchanged).
+- Lane 2: any draft (own included) is `404`; bodies need one non-space
+  character and refuse control characters other than tab/LF/CR and lone
+  surrogates (`/\p{Cs}/u`; `isWellFormed` needs ES2024 `lib`); a repeated
+  mention id is `422` and the message names nobody; a self-mention keeps its
+  mention row without a notification.
+- Review `cc/claude-fable-5-2` `high` (`DEC-031` (4) tertiary; Hydrogen hit
+  its quota at 00:58Z before reviewing) `APPROVE`; the worker then fixed L1 (an
+  unknown key named `constructor`/`__proto__` made the field-error accumulator
+  throw, `503`; now a prototype-free map) and added the L2–L4/I2 tests (tie at
+  a page break, non-ASCII verbatim round-trip, lone surrogate `422`, ineligible
+  mention on a posted update); delta re-check `APPROVE`. Worker probes 17/18
+  (the survivor removed a redundant second safeguard).
+- Accepted (in `ARCHITECTURE.md`): replies per thread are not paged; the two
+  guard kinds are opt-in per caller; same-second comments order by id;
+  comments are accepted on completed or canceled projects; the posted-update
+  rule lives in `comment-parent.ts` and the guard SQL. Carried: the stale
+  comment at `execution-schema.ts:530`; pasted U+000B/U+000C soft breaks are
+  refused, so the Batch 02 composer should normalise them.
+- Checks on `main` (with `TASK-060`/`061` routes present): `comment-api-tests`,
+  `perm-tests`, `d1-mutation-tests`, `routing-tests`, `project-check` `PASS`.

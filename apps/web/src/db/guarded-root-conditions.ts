@@ -26,6 +26,12 @@ import {
 // the guard resolves itself from the written row (an update: the row id; a
 // create: its validated values), and on a checklist item, evidence or blocker
 // row through that row's task, never from a caller field.
+//
+// TASK-062 adds two create-only kinds on `comment`, rendered against the
+// create's own validated values: `comment_parent_open` (the commented task
+// exists, or the commented update exists and is `posted`) and
+// `comment_reply_target` (no reply target, or a top-level comment on the same
+// task or update), because `comment.reply_to_comment_id` is FK-only.
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
@@ -34,7 +40,9 @@ import {
  * (`keeps_project_owners_in_teams`, `owns_only_listed_projects`) last. The
  * daily-execution kinds follow the same rule: project visibility first (a
  * hidden project reads as absent), then the project lifecycle and task
- * status, the named members, and the task gates last.
+ * status, the named members, and the task gates last. A comment's parent
+ * (`comment_parent_open`, a draft update reads as absent) follows project
+ * visibility, and its reply target follows the named members.
  */
 export const GUARDED_ROOT_CONDITION_KINDS = [
   "actor_in_teams",
@@ -45,9 +53,11 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "keeps_project_owners_in_teams",
   "owns_only_listed_projects",
   "actor_sees_project",
+  "comment_parent_open",
   "project_accepts_task_writes",
   "task_in_statuses",
   "eligible_task_member",
+  "comment_reply_target",
   "task_has_ready_evidence",
   "task_criteria_satisfied",
   "task_no_open_required_blocker",
@@ -126,7 +136,18 @@ export type GuardedRootCondition =
   /** The written task has no incomplete required checklist item. */
   | { kind: "task_criteria_satisfied" }
   /** The written task has no unresolved blocker that is required or critical. */
-  | { kind: "task_no_open_required_blocker" };
+  | { kind: "task_no_open_required_blocker" }
+  /**
+   * The created comment's parent is open for comments: its task exists, or
+   * its project update exists and is `posted` (a draft reads as absent).
+   */
+  | { kind: "comment_parent_open" }
+  /**
+   * The created comment's `reply_to_comment_id` is NULL, or names a top-level
+   * comment (itself no reply) on the same task or project update: one reply
+   * level (`B02-L2-12`).
+   */
+  | { kind: "comment_reply_target" };
 
 /**
  * The row a daily-execution condition is about: the updated row, or the
@@ -160,6 +181,8 @@ const ROOT_CONDITION_TARGETS: Readonly<
   task_has_ready_evidence: { update: ["task"] },
   task_criteria_satisfied: { update: ["task"] },
   task_no_open_required_blocker: { update: ["task"] },
+  comment_parent_open: { create: ["comment"] },
+  comment_reply_target: { create: ["comment"] },
 };
 
 const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly string[]>> = {
@@ -177,6 +200,8 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   task_has_ready_evidence: ["kind"],
   task_criteria_satisfied: ["kind"],
   task_no_open_required_blocker: ["kind"],
+  comment_parent_open: ["kind"],
+  comment_reply_target: ["kind"],
 };
 
 /** Kinds rendered against a `GuardedConditionSubject` (the written row's project or task). */
@@ -188,6 +213,8 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "task_has_ready_evidence",
   "task_criteria_satisfied",
   "task_no_open_required_blocker",
+  "comment_parent_open",
+  "comment_reply_target",
 ];
 
 /** Kinds rendered against the updated root row's id. */
@@ -446,6 +473,14 @@ function taskAnchor(subject: GuardedConditionSubject | undefined): RenderedAncho
   throw new TypeError(`a task condition cannot be rendered for ${table}`);
 }
 
+/** The validated values of a comment create; the comment kinds have no other subject. */
+function commentCreateValues(subject: GuardedConditionSubject | undefined): Readonly<Record<string, unknown>> {
+  if (subject === undefined || subject.table !== "comment" || !("createValues" in subject)) {
+    throw new TypeError("a comment condition needs the values of a comment create");
+  }
+  return subject.createValues;
+}
+
 /**
  * The TASK-050 project predicate for one user, read at write time: an active
  * `member` who is the `owner`, the accountable owner, or in a participating
@@ -688,6 +723,32 @@ export function renderGuardedRootCondition(
       return taskGate(target, noIncompleteRequiredItem("criteria_item"));
     case "task_no_open_required_blocker":
       return taskGate(target, NO_OPEN_REQUIRED_BLOCKER_PREDICATE);
+    case "comment_parent_open": {
+      const values = commentCreateValues(target);
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "task" AS "open_task" WHERE "open_task"."id" = ?)
+          OR EXISTS (SELECT 1 FROM "project_update" AS "open_update"
+            WHERE "open_update"."id" = ? AND "open_update"."status" = 'posted'))`,
+        params: [createValue(values, "task_id"), createValue(values, "project_update_id")],
+      };
+    }
+    case "comment_reply_target": {
+      // `IS ?` matches the parent column that is NULL on both comments too,
+      // so the target must sit on exactly the same task or update.
+      const values = commentCreateValues(target);
+      const replyToCommentId = createValue(values, "reply_to_comment_id");
+      return {
+        sql: `(? IS NULL OR EXISTS (SELECT 1 FROM "comment" AS "reply_target"
+          WHERE "reply_target"."id" = ? AND "reply_target"."reply_to_comment_id" IS NULL
+            AND "reply_target"."task_id" IS ? AND "reply_target"."project_update_id" IS ?))`,
+        params: [
+          replyToCommentId,
+          replyToCommentId,
+          createValue(values, "task_id"),
+          createValue(values, "project_update_id"),
+        ],
+      };
+    }
     default:
       throw new TypeError(`unknown root condition ${String((condition as { kind: unknown }).kind)}`);
   }
