@@ -11,16 +11,15 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 Wave 2.2 closed: end gate passed on `f3827a9` (`TASK-060`–`062` plus the
-prototype-free field-error repair). Tranche A (`TASK-054`–`062`) is archived and
-tranche B (`TASK-063`–`074`) is now in `TASKS.md`. Wave 2.3 (`TASK-063` ||
-`TASK-064` || `TASK-065`, all R3) runs in worktrees `task-063`..`065`; integration
-order 063 → 064 → 065, then the Wave 2.3 end gate. Delivery continues nonstop
-through Batch 08 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-hydrogen`
-is at quota until about 03:02Z, so `9router-fantastico/cc/claude-fable-5-2`
-(tertiary) reviews until then; after 03:05Z prefer `antigravity/gemini-4-neon` →
-`gemini-4-hydrogen` → `claude-fable-5-2`. No OpenAI/ChatGPT models; local commits
-only, no push.
+Batch 02 Wave 2.3 closed: end gate passed on `048470f` (`TASK-063`, `TASK-064`,
+`TASK-065`; the `TASK-063` ledger run is closed `FAIL` for a commit-before-finish
+procedure slip, code verified, see `BUILD-LOG.md`). Wave 2.4 (`TASK-066` R3 ||
+`TASK-067` R2) runs in worktrees `task-066`/`067`; integration order 066 → 067,
+then Waves 2.5 (`068`/`069`/`070`), 2.6 (`071`/`072`/`073`) and the `TASK-074`
+Batch 02 gate. Delivery continues nonstop through Batch 08 (`DEC-031` (8)).
+R3/R4 reviews: `antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
+`9router-fantastico/cc/claude-fable-5-2` (tertiary). No OpenAI/ChatGPT models;
+local commits only, no push.
 
 ## Next
 

@@ -591,3 +591,11 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `inbox-api-resolved` against the real `TASK-063` transitions),
   `my-work-api-tests`, `perm-tests`, `task-flow-tests`, `project-check`,
   `codemap-check` `PASS`.
+
+## 2026-12-21 — Wave 2.3 end gate (Batch 02)
+
+- On `048470f` (`TASK-063`, `TASK-064`, `TASK-065`): `project-check --full`
+  VERIFIED 4/4, `codemap` 468/468, ledger VERIFIED, `ci-local` PASS, full
+  Playwright 118/118, full UI gate 412 PASS, 0 FAIL. Waves 2.4–2.7 derived from
+  the tranche B `Depends On` lines and written into the `TASKS.md` wave table:
+  2.4 `066`/`067`, 2.5 `068`/`069`/`070`, 2.6 `071`/`072`/`073`, 2.7 `074`.

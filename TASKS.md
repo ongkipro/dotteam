@@ -72,7 +72,10 @@ replace a placeholder get a `p1` `app-boot.spec.ts` `hasScreen` patch.
 | 2.1 | `TASK-057` ‖ `TASK-058` ‖ `TASK-059` | 057 → 058 → 059 | `worker/index.ts`, guard, permissions: 057; `worker/files.ts`: 058; `components/ui/`: 059 |
 | 2.2 | `TASK-060` ‖ `TASK-061` ‖ `TASK-062` | 060 → 061 → 062 | `src/lib/api/cursor.ts`: 060 |
 | 2.3 | `TASK-063` ‖ `TASK-064` ‖ `TASK-065` | 063 → 064 → 065 | one Worker module each (tranche B) |
-| 2.4–2.7 | `TASK-066`–`074` | staged | tranche B |
+| 2.4 | `TASK-066` ‖ `TASK-067` | 066 → 067 | `src/lib/dev-seed/**`, `prepare-state.mjs`: 066; `components/execution/**`: 067 |
+| 2.5 | `TASK-068` ‖ `TASK-069` ‖ `TASK-070` | 068 → 069 → 070 | one route/feature folder each; `app-boot.spec.ts` `hasScreen` patches by `p1` |
+| 2.6 | `TASK-071` ‖ `TASK-072` ‖ `TASK-073` | 071 → 072 → 073 | `features/task-detail/**`: 073 (after 068) |
+| 2.7 | `TASK-074` | 074 | written by `p1` |
 
 Tranche A (`TASK-054`–`062`) is archived in [`docs/archive/TASKS-2026-12-21.md`](docs/archive/TASKS-2026-12-21.md). Tranche B (`TASK-063`–`074`, Waves 2.3–2.7) moved verbatim from the staged [`docs/research/2026-12-20-batch-02-tranche-b.md`](docs/research/2026-12-20-batch-02-tranche-b.md) (`DEC-031` (6)). Batch 01 carries explicitly kept deferred (not owned by any Batch 02 task):
 `TASK-052` end-to-end runs leaving `Synthetic Team <id>` rows in the local e2e
