@@ -510,3 +510,46 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   shipped tree has every required check `PASS` and the R3 review `APPROVE`.
   `p1` now runs `finish` and `commit` as separate unpiped steps and commits only
   after `FINISHED … result=PASS`.
+
+## 2026-12-21 — TASK-064 project updates and daily check-in Web API (Batch 02 Wave 2.3)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-064`, three rounds;
+  round 1 resumed after the 30-minute child timeout); integrated by `p1`
+  through `RUN-20261221T031744Z-a652f075` (R3), byte-identical to the
+  worktree. `worker/updates.ts`: project updates (draft private to its author,
+  post → revision 1, amendments append revisions, second post `422
+  UPDATE_ALREADY_POSTED`, a posted update never returns to `draft`),
+  suggestions from `done` transitions in the WIB period plus open blockers,
+  `GET /api/v1/updates`; daily check-ins (`GET`/`PUT /checkins/today`, server
+  WIB date, 16:30 Mon–Fri prompt, auto list from today's status changes,
+  same-day amend with `expectedVersion`, concurrent duplicate create `409
+  CHECKIN_ALREADY_SUBMITTED`; readers: self, `owner`, Director/CTO sharing a
+  team, else `404`; hidden references dropped on read). No notifications.
+- Lane 1 scope extension (approved by `p1`): optional `requestPayload` on
+  single guarded create and update commands in `guarded-mutation.ts`, as for
+  composites (`TASK-051`). When set, the digest covers operation, resource
+  type (and id for an update) and the caller request instead of the derived
+  write, so a same-key retry replays after the auto list, visibility or
+  `amended_at` changed; when absent, every existing digest is byte-identical
+  (new `d1-mutation-request-payload.test.ts` recomputes the old formula).
+- Review `antigravity/gemini-4-hydrogen` `high` `REQUEST_CHANGES` (M1: a
+  check-in retry got `409 PAYLOAD_MISMATCH` because the digest covered the
+  server-derived task references; L2 the same for amendment 1 retried after
+  amendment 2; L4 CTO reader, single-bound period and 25-item cap tests; I5
+  explicit aliases), then `APPROVE` on round 2; round 3 is the reviewer's own
+  recommendation (resource type and id in the `requestPayload` digest) with a
+  new other-row mismatch test and a caught probe. Probes 8 + 5 + 1, all caught.
+- Worker decisions (Lane 2): second post `422` per the shared status map; a
+  check-in amendment only adds task references; caps 24 completed tasks per
+  update, 25 auto-list items with `truncated`, 100 suggestions, 50 revisions.
+  Fixed during the task: Drizzle `db.batch()` maps D1 rows by column name, so
+  two joined `name`/`id` columns collided (503); both queries now alias.
+  Accepted (in `ARCHITECTURE.md`): `daily_checkin_task.task_id` is scoped
+  before the write only, so a team removal between the read and the batch can
+  store a reference the read side drops (L3); a draft edit retried after the
+  update was posted and amended gets `PAYLOAD_MISMATCH`. Carried Info:
+  `personSchema` allows an empty name; no lint guards `batch()` column-name
+  collisions (`main` audited clean).
+- Checks on `main` (final tree): `update-api-tests`, `checkin-api-tests`,
+  `perm-tests`, `d1-mutation-tests`, `checkin-unit`, `project-check`,
+  `codemap-check` `PASS`.

@@ -90,7 +90,18 @@ export type AnyGuardedUpdateCommandStep = {
 }[GuardedResourceTable];
 
 export type GuardedMutationCommand<TTable extends GuardedResourceTable> = GuardedCommandBase &
-  GuardedUpdateCommandStep<TTable>;
+  GuardedUpdateCommandStep<TTable> & {
+  /**
+   * The caller's request when values, changes or children are derived from
+   * server state (TASK-064 check-ins and update amendments, as TASK-051 for
+   * composites). The payload digest then covers the operation, the resource
+   * table (and an update's row id) and this request instead of the derived
+   * write, so a retry of a committed command replays although its derived
+   * write changed since. It must bind everything that decides the write from
+   * the state. Absent: the digest covers the write itself, as before.
+   */
+  requestPayload?: unknown;
+  };
 
 export interface GuardedCreateCommand<TTable extends GuardedResourceTable> extends GuardedCommandBase {
   resourceTable: TTable;
@@ -106,6 +117,16 @@ export interface GuardedCreateCommand<TTable extends GuardedResourceTable> exten
    * part of the payload digest, so a stored receipt still replays.
    */
   rootConditions?: readonly GuardedRootCondition[];
+  /**
+   * The caller's request when values, changes or children are derived from
+   * server state (TASK-064 check-ins and update amendments, as TASK-051 for
+   * composites). The payload digest then covers the operation, the resource
+   * table (and an update's row id) and this request instead of the derived
+   * write, so a retry of a committed command replays although its derived
+   * write changed since. It must bind everything that decides the write from
+   * the state. Absent: the digest covers the write itself, as before.
+   */
+  requestPayload?: unknown;
 }
 
 export interface GuardedCompositeCommand extends GuardedCommandBase {
@@ -228,14 +249,22 @@ export async function prepareGuardedMutation<TTable extends GuardedResourceTable
     stepRootConditions: [],
     rootResourceId: step.resourceId,
     rootSubject: { table: step.resourceTable, rowId: step.resourceId },
-    digestPayload: () => ({
-      operation: command.operation,
-      resourceType: step.resourceTable,
-      resourceId: step.resourceId,
-      expectedVersion: step.expectedVersion,
-      changes: step.changes,
-      children,
-    }),
+    digestPayload: () =>
+      command.requestPayload !== undefined
+        ? {
+            operation: command.operation,
+            resourceType: step.resourceTable,
+            resourceId: step.resourceId,
+            request: command.requestPayload,
+          }
+        : {
+            operation: command.operation,
+            resourceType: step.resourceTable,
+            resourceId: step.resourceId,
+            expectedVersion: step.expectedVersion,
+            changes: step.changes,
+            children,
+          },
     resources: () => [{ resourceTable: step.resourceTable, resourceId: step.resourceId }],
     expectedVersions: () => [step.expectedVersion],
     buildPlan: (identity) =>
@@ -280,12 +309,15 @@ export async function prepareGuardedCreate<TTable extends GuardedResourceTable>(
     rootConditions: fieldErrors.length === 0 ? orderGuardedRootConditions(command.rootConditions) : [],
     stepRootConditions: [],
     rootSubject: { table: command.resourceTable, createValues: command.values },
-    digestPayload: () => ({
-      operation: command.operation,
-      resourceType: command.resourceTable,
-      values: command.values,
-      children,
-    }),
+    digestPayload: () =>
+      command.requestPayload !== undefined
+        ? { operation: command.operation, resourceType: command.resourceTable, request: command.requestPayload }
+        : {
+            operation: command.operation,
+            resourceType: command.resourceTable,
+            values: command.values,
+            children,
+          },
     resources: () => [],
     expectedVersions: () => [],
     buildPlan: (identity) =>
