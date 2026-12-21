@@ -1,5 +1,7 @@
 # Batch 02 tranche B task contracts (staged)
 
+> **Promoted 2026-12-21.** These contracts moved verbatim into [`TASKS.md`](../../TASKS.md) after the Wave 2.2 end gate; `TASKS.md` is now authoritative and this copy is history only.
+
 Staged by `p1` on 2026-12-20 under `DEC-031` (6): these contracts (`TASK-063`–`074`,
 Waves 2.3–2.7) move verbatim into [`TASKS.md`](../../TASKS.md) when Batch 02 tranche A
 (`TASK-054`–`062`) is archived. They were drafted with tranche A, cold-reviewed by an

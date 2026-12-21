@@ -1,6 +1,6 @@
 # Status — dotteam
 
-Updated: 2026-12-20
+Updated: 2026-12-21
 Status: Active
 State: READY
 Review-Risk: R2
@@ -11,14 +11,16 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 Wave 2.1 closed: end gate passed on `43d2447` (`fcde357` records it).
-Wave 2.2 (`TASK-060` || `TASK-061` || `TASK-062`, all R3) is running in
-worktrees `task-060`..`062` from `fcde357`; integration order 060 → 061 → 062,
-then the Wave 2.2 end gate, Tranche A archive and Tranche B promotion. Delivery
-continues nonstop through Batch 08 (`DEC-031` (8)). R3/R4 reviews: cross-family
-`antigravity/gemini-4-hydrogen` `high` now; after 03:05Z prefer
-`antigravity/gemini-4-neon` → `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2`
-(tertiary). No OpenAI/ChatGPT models; local commits only, no push.
+Batch 02 Wave 2.2 closed: end gate passed on `f3827a9` (`TASK-060`–`062` plus the
+prototype-free field-error repair). Tranche A (`TASK-054`–`062`) is archived and
+tranche B (`TASK-063`–`074`) is now in `TASKS.md`. Wave 2.3 (`TASK-063` ||
+`TASK-064` || `TASK-065`, all R3) runs in worktrees `task-063`..`065`; integration
+order 063 → 064 → 065, then the Wave 2.3 end gate. Delivery continues nonstop
+through Batch 08 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-hydrogen`
+is at quota until about 03:02Z, so `9router-fantastico/cc/claude-fable-5-2`
+(tertiary) reviews until then; after 03:05Z prefer `antigravity/gemini-4-neon` →
+`gemini-4-hydrogen` → `claude-fable-5-2`. No OpenAI/ChatGPT models; local commits
+only, no push.
 
 ## Next
 

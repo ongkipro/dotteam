@@ -450,3 +450,12 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   field-error helpers are duplicated in five files and six tests (I3).
 - Checks on `main`: `field-error-api-tests` (plus `comment-api`),
   `d1-mutation-tests`, `project-check`, `codemap-check` `PASS`.
+
+## 2026-12-21 — Wave 2.2 end gate (Batch 02)
+
+- On `f3827a9` (`TASK-060`, `TASK-061`, `TASK-062` and the prototype-free
+  field-error repair): `project-check --full` VERIFIED 4/4, `codemap` 433/433,
+  ledger VERIFIED, `ci-local` PASS, full Playwright 118/118, full UI gate 412
+  PASS, 0 FAIL. Batch 02 tranche A (`TASK-054`–`062`) is archived in
+  `docs/archive/TASKS-2026-12-21.md`; tranche B (`TASK-063`–`074`) moved
+  verbatim into `TASKS.md` (`DEC-031` (6)).
