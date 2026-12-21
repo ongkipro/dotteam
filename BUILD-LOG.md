@@ -773,3 +773,13 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks on `main`: `project-updates-e2e`, `workspace-overview-e2e`, both UI
   gates, `app-boot-e2e` (30/30), `project-check`, `e2e-all` (136/136),
   `codemap-check` `PASS`.
+
+## 2026-12-21 — Wave 2.5 end gate (Batch 02)
+
+- On `5176815` (`TASK-070`, `TASK-068`, `TASK-069`): `project-check --full`
+  VERIFIED 4/4, `codemap` 517/517, ledger VERIFIED, `ci-local` PASS, full
+  Playwright 136/136, full UI gate 528 PASS, 0 FAIL. Lessons applied to Wave
+  2.6 briefs: e2e specs never write tracked evidence on an ordinary run, no
+  `<header>` inside page content, `p1` alone edits shared specs and the kit,
+  workers keep a progress file so a finisher can resume after an upstream
+  timeout.
