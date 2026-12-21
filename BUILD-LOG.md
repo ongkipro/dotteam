@@ -599,3 +599,28 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   Playwright 118/118, full UI gate 412 PASS, 0 FAIL. Waves 2.4–2.7 derived from
   the tranche B `Depends On` lines and written into the `TASKS.md` wave table:
   2.4 `066`/`067`, 2.5 `068`/`069`/`070`, 2.6 `071`/`072`/`073`, 2.7 `074`.
+
+## 2026-12-21 — TASK-067 daily-execution UI kit (Batch 02 Wave 2.4)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-067`, one round);
+  integrated by `p1` through `RUN-20261221T043608Z-4ae0cc09` (R2, boundary
+  `PASS`), 18 new files byte-identical to the worktree, ahead of `TASK-066`
+  (disjoint paths). `components/execution/`: `TaskStatusLabel` (text + muted
+  dot), `PriorityLabel` (P0 Urgent–P3 Low with `CircleAlert`/`SignalHigh`/
+  `SignalMedium`/`SignalLow`), `BlockedLabel`, `TaskAssigneeLabel`, `DueDate`
+  (WIB, `done`/`canceled` never overdue or due today), `TaskRow`, `TaskCard`,
+  `PersonPicker` (hand-built keyboard combobox over the project people
+  endpoint, all pages), `CommentThread` (oldest first, one reply level, plain
+  text with mention chips) and `CommentComposer` (one key per draft, reused on
+  retry, new key after `IDEMPOTENCY_CONFLICT`, text kept on failure, U+000B/
+  U+000C soft breaks normalised to `\n`). Pure logic in `logic/`; 42 unit
+  tests; 13 probes caught; no dependency added.
+- Decisions (Lane 2): mentions picked through `PersonPicker` chips (only chips
+  send `mentionUserIds`, at most 20); Needs reassignment shows the former
+  assignee's name; `done`/`canceled` show a plain due date. Lane 1: combobox
+  built on the existing `Input` (no `cmdk`, `B02-L1-04` not needed).
+- Carried to `TASK-068`/`TASK-073`: the kit is not browser-rendered yet, and
+  the `PersonPicker` list is not portaled, so it may clip inside the task
+  detail `Sheet`.
+- Checks on `main`: `execution-kit-unit`, `typecheck`, `lint`,
+  `project-check`, `codemap-check` `PASS`.
