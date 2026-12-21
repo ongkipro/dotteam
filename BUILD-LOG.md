@@ -553,3 +553,41 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks on `main` (final tree): `update-api-tests`, `checkin-api-tests`,
   `perm-tests`, `d1-mutation-tests`, `checkin-unit`, `project-check`,
   `codemap-check` `PASS`.
+
+## 2026-12-21 — TASK-065 inbox and My Work read API (Batch 02 Wave 2.3)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-065`, two rounds;
+  round 1 resumed after the 30-minute child timeout, probe sources verified
+  byte-identical to their backups before the rerun); integrated by `p1`
+  through `RUN-20261221T033602Z-a38c7fa5` (R3), byte-identical to the
+  worktree. `worker/inbox.ts`: `GET /inbox?tab=action|updates`,
+  `GET /inbox/unread-count`, `POST /inbox/:notificationId/read`,
+  `POST /inbox/read-all`, `GET /me/work`. Rows store ids only; list and count
+  join live rows under the recipient filter, `projectVisibility` and an
+  open-source rule on every page; `resolved` is derived from current rows and
+  the task's audited `resource_version` versus `source_version`.
+- Lane 1: mark-read is one unaudited conditional `UPDATE` outside the guard
+  (`B02-L1-02`), scoped in SQL to recipient, active member seeing the project,
+  open source and `read_at IS NULL`; `resolved` reads `audit_event` (not
+  `task_activity`, which has no version or sub-second order). Lane 2: review
+  queue = designated reviewer, else accountable owner, never the caller's own
+  task; every `backlog` task is `not_ready`; `next_7_days` = today+1..+7; all 7
+  groups returned; update kinds `resolved: null`. EXPLAIN: no scan; local p95
+  ≤ 24 ms at 6,000 notifications and 3,000 tasks; no index needed.
+- Review `antigravity/gemini-4-neon` `high` `APPROVE` (no Critical/High/
+  Medium); round 2 fixed L1 (`subqueryAlias` accepts only lowercase
+  identifiers), L2 (read-all skips a draft-update mention, tested), L3 (test
+  comment) and hardened a missing `source_version`. Probes 15 + 3 caught; the
+  `COALESCE` variant survives as an equivalent mutant. The worker renamed
+  `my-work-api.test.ts` to `my-work-api-groups.test.ts` so the
+  `my-work-api-*` Verification glob runs it.
+- Accepted (in `ARCHITECTURE.md`): mark-read unaudited; a third SQL copy of
+  the `TASK-050` predicate; sequential My Work queries (Drizzle batch column
+  names); `resolved` does not flip on reviewer-only or assignee-only edits and
+  is state-based for reassignments. Carried Info: an optional
+  `(recipient_user_id, action_required, created_at, id)` index would remove the
+  list's temp B-tree sort.
+- Checks on `main` (with `TASK-063`/`064`): `inbox-api-tests` (including
+  `inbox-api-resolved` against the real `TASK-063` transitions),
+  `my-work-api-tests`, `perm-tests`, `task-flow-tests`, `project-check`,
+  `codemap-check` `PASS`.

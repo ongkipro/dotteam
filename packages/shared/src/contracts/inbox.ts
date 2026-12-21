@@ -1,0 +1,144 @@
+// Shared inbox and My Work contract (`api.inbox`, TASK-065): the inbox list
+// query, item, page and count shapes, the mark-read responses, and the My Work
+// groups and response. Used by the Worker routes and the web client
+// (docs/spec/07 §Shared service and data contract, AC-04, AC-14, `B02-L2-06`,
+// `B02-L2-17`, `B02-L2-19`). Inbox items carry ids from the notification and
+// titles and names read from the current rows at request time; an item whose
+// project the caller cannot see now is never listed or counted.
+import { z } from "zod";
+import { pageSchema } from "./common";
+import { calendarDateSchema } from "./projects";
+import { taskListItemSchema } from "./tasks";
+
+/** "Action needed" kinds (`B02-L2-17`); each item carries a derived `resolved`. */
+export const INBOX_ACTION_KINDS = [
+  "task_assigned",
+  "review_requested",
+  "changes_requested",
+  "blocker_assigned",
+] as const;
+/** "Updates" kinds (`B02-L2-17`); `resolved` is always `null`. */
+export const INBOX_UPDATE_KINDS = ["mentioned", "task_accepted", "task_reopened"] as const;
+export const INBOX_ITEM_KINDS = [...INBOX_ACTION_KINDS, ...INBOX_UPDATE_KINDS] as const;
+export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];
+
+export const INBOX_TABS = ["action", "updates"] as const;
+export type InboxTab = (typeof INBOX_TABS)[number];
+
+export const INBOX_TAB_INVALID_MESSAGE = "Choose the action or updates tab.";
+
+/** `GET /api/v1/inbox?tab=action|updates&cursor&limit`: `tab` is required. */
+export const inboxListQuerySchema = z.object({
+  tab: z.enum(INBOX_TABS, INBOX_TAB_INVALID_MESSAGE),
+});
+
+/** UTC instant in the D1 text form `YYYY-MM-DDTHH:MM:SSZ` (DEC-029). */
+const utcInstantSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+
+/** A member shown with an item: user id and display name, never the email. */
+const inboxPersonSchema = z.strictObject({ id: z.string().min(1), name: z.string() });
+
+export const inboxItemSchema = z.strictObject({
+  id: z.string().min(1),
+  kind: z.enum(INBOX_ITEM_KINDS),
+  /** `true` for the "Action needed" kinds. */
+  actionRequired: z.boolean(),
+  /** When the caller marked the item read; read is never resolved. */
+  readAt: utcInstantSchema.nullable(),
+  createdAt: utcInstantSchema,
+  /** Who caused the event (current name). */
+  actor: inboxPersonSchema,
+  /** The source's project (current name). */
+  project: z.strictObject({ id: z.string().min(1), name: z.string() }),
+  /** The source task (current title): the task, a blocker's task or a commented task. */
+  task: z.strictObject({ id: z.string().min(1), title: z.string().min(1) }).nullable(),
+  /** The commented project update of a mention on an update (deep link to the project's Updates). */
+  update: z
+    .strictObject({ id: z.string().min(1), periodStart: calendarDateSchema, periodEnd: calendarDateSchema })
+    .nullable(),
+  blockerId: z.string().min(1).nullable(),
+  commentId: z.string().min(1).nullable(),
+  /**
+   * Derived from the current source rows for an action kind (the obligation
+   * no longer stands); `null` for an update kind. Independent of `readAt`.
+   */
+  resolved: z.boolean().nullable(),
+});
+export type InboxItem = z.infer<typeof inboxItemSchema>;
+
+/** Newest first by `createdAt`, then `id`. */
+export const inboxListResponseSchema = pageSchema(inboxItemSchema);
+export type InboxListResponse = z.infer<typeof inboxListResponseSchema>;
+
+/** `GET /api/v1/inbox/unread-count`: unread items the caller can see now, both tabs. */
+export const inboxUnreadCountResponseSchema = z.strictObject({
+  ok: z.literal(true),
+  unreadCount: z.number().int().min(0),
+});
+export type InboxUnreadCountResponse = z.infer<typeof inboxUnreadCountResponseSchema>;
+
+/**
+ * `POST /api/v1/inbox/:notificationId/read` and `POST /api/v1/inbox/read-all`
+ * take no fields: an empty body or `{}`; any field is a field error.
+ */
+export const inboxReadRequestSchema = z.strictObject({});
+
+/** `POST /api/v1/inbox/:notificationId/read`: `readAt` is the first time it was marked read. */
+export const inboxMarkReadResponseSchema = z.strictObject({
+  ok: z.literal(true),
+  id: z.string().min(1),
+  readAt: utcInstantSchema,
+});
+export type InboxMarkReadResponse = z.infer<typeof inboxMarkReadResponseSchema>;
+
+/** `POST /api/v1/inbox/read-all`: how many visible unread items were marked read. */
+export const inboxMarkAllReadResponseSchema = z.strictObject({
+  ok: z.literal(true),
+  markedCount: z.number().int().min(0),
+});
+export type InboxMarkAllReadResponse = z.infer<typeof inboxMarkAllReadResponseSchema>;
+
+/**
+ * My Work groups in reading order (`B02-L2-19`, `docs/spec/04` UI-05), each
+ * against today in WIB (DEC-013): `review` the caller's review queue
+ * (`B02-L2-06`); the caller's own non-terminal tasks by due date (`overdue`
+ * before today, `today`, `next_7_days` up to today + 7, `later`, `no_date`);
+ * `not_ready` an assigned task still in `backlog`, whatever its due date.
+ */
+export const MY_WORK_GROUPS = [
+  "review",
+  "overdue",
+  "today",
+  "next_7_days",
+  "later",
+  "no_date",
+  "not_ready",
+] as const;
+export type MyWorkGroup = (typeof MY_WORK_GROUPS)[number];
+
+/** Upper bound of rows across all groups (`truncated` when more exist). */
+export const MY_WORK_MAX_ROWS = 200;
+
+export const myWorkItemSchema = taskListItemSchema.extend({ projectName: z.string() });
+export type MyWorkItem = z.infer<typeof myWorkItemSchema>;
+
+export const myWorkGroupSchema = z.strictObject({
+  group: z.enum(MY_WORK_GROUPS),
+  items: z.array(myWorkItemSchema),
+});
+export type MyWorkGroupItems = z.infer<typeof myWorkGroupSchema>;
+
+/**
+ * `GET /api/v1/me/work`: every group in `MY_WORK_GROUPS` order (empty groups
+ * included), at most `MY_WORK_MAX_ROWS` rows in total. Within a group: due
+ * date (undated last), priority, then `id`.
+ */
+export const myWorkResponseSchema = z.strictObject({
+  ok: z.literal(true),
+  /** The WIB calendar date the groups were computed against. */
+  today: calendarDateSchema,
+  groups: z.array(myWorkGroupSchema).length(MY_WORK_GROUPS.length),
+  /** More rows exist than the response carries. */
+  truncated: z.boolean(),
+});
+export type MyWorkResponse = z.infer<typeof myWorkResponseSchema>;
