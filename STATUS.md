@@ -11,15 +11,14 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 Wave 2.3 closed: end gate passed on `048470f` (`TASK-063`, `TASK-064`,
-`TASK-065`; the `TASK-063` ledger run is closed `FAIL` for a commit-before-finish
-procedure slip, code verified, see `BUILD-LOG.md`). Wave 2.4 (`TASK-066` R3 ||
-`TASK-067` R2) runs in worktrees `task-066`/`067`; integration order 066 → 067,
-then Waves 2.5 (`068`/`069`/`070`), 2.6 (`071`/`072`/`073`) and the `TASK-074`
-Batch 02 gate. Delivery continues nonstop through Batch 08 (`DEC-031` (8)).
-R3/R4 reviews: `antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
-`9router-fantastico/cc/claude-fable-5-2` (tertiary). No OpenAI/ChatGPT models;
-local commits only, no push.
+Batch 02 Wave 2.4 closed: end gate passed on `f3591ba` (`TASK-067` UI kit,
+`TASK-066` seed v2). Wave 2.5 (`TASK-068` task detail || `TASK-069` updates and
+UI-01 sections || `TASK-070` inbox) runs in worktrees `task-068`/`069`/`070`;
+integration order 068 → 069 → 070, then Wave 2.6 (`071`/`072`/`073`) and the
+`TASK-074` Batch 02 gate. Delivery continues nonstop through Batch 08
+(`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
+`gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
+OpenAI/ChatGPT models; local commits only, no push.
 
 ## Next
 

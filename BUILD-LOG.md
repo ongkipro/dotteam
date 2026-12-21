@@ -663,3 +663,12 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks on `main`: `seed-tests`, `seed-unit`, `task-api-tests`,
   `project-check`, `e2e-all` (Playwright with the new seed), `codemap-check`
   `PASS`.
+
+## 2026-12-21 — Wave 2.4 end gate (Batch 02)
+
+- On `f3591ba` (`TASK-067`, `TASK-066`): `project-check --full` VERIFIED 4/4,
+  `codemap` 491/491, ledger VERIFIED, `ci-local` PASS, full Playwright 118/118
+  with seed v2 in `prepare-state.mjs`, full UI gate 412 PASS, 0 FAIL. Wave 2.5
+  (`TASK-068` ‖ `069` ‖ `070`) starts from this commit; `TASK-068` gets a Lane 1
+  scope extension to portal the `PersonPicker` list in `components/execution/`
+  if it clips inside the task detail `Sheet`.
