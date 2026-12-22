@@ -200,7 +200,7 @@ describe("PUT /api/v1/projects/:projectId/owner", () => {
     const request = { ownerUserId: MA_USERS.cto, expectedVersion: 1 };
     const first = await reassign("p-flagged", request);
     expect(first.status).toBe(200);
-    const firstBody: unknown = await first.json();
+    const firstBody = (await first.json()) as { project: { health: Record<string, unknown> } };
     const after = await snapshotMemberAdminTables();
     await env.DB.prepare("UPDATE member SET role = 'director' WHERE user_id = ?").bind(fixture.ownerUserId).run();
     const demoted = await snapshotMemberAdminTables();
@@ -213,7 +213,11 @@ describe("PUT /api/v1/projects/:projectId/owner", () => {
     await env.DB.prepare("UPDATE member SET role = 'owner' WHERE user_id = ?").bind(fixture.ownerUserId).run();
     const replay = await reassign("p-flagged", request);
     expect(replay.status).toBe(200);
-    expect(await replay.json()).toEqual(firstBody);
+    // Live health is computed per request (TASK-081), so only its `computedAt` may differ.
+    expect(await replay.json()).toEqual({
+      ...firstBody,
+      project: { ...firstBody.project, health: { ...firstBody.project.health, computedAt: expect.any(String) } },
+    });
     expect(await snapshotMemberAdminTables()).toEqual(after);
   });
 
