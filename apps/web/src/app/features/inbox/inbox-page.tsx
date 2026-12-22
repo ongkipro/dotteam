@@ -223,11 +223,14 @@ function useRouteId(): string | undefined {
 /** `/app/inbox`: the tab comes from the URL, so Back from an opened item returns to it. */
 export function InboxPage({ tab, onTabChange }: { tab: InboxTab; onTabChange: (tab: InboxTab) => void }) {
   const unreadCount = useInboxUnreadCount().data;
+  // The same query as the tab's list (deduplicated by key): the status speaks
+  // only once that list has loaded, never above a skeleton or a load error.
+  const listLoaded = useInbox(tab).data !== undefined;
   const markAll = useMarkAllInboxItemsRead();
   const statusId = useId();
 
   let unreadText: string | null = null;
-  if (unreadCount !== undefined) {
+  if (unreadCount !== undefined && listLoaded) {
     unreadText = unreadCount === 0 ? "All read" : `${unreadCount} unread`;
   }
 

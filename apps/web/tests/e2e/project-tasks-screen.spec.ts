@@ -6,7 +6,7 @@ import { E2E_ORIGIN } from "../../playwright.config";
 import { findProject } from "./project-overview-fixture";
 import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
-import { openPersonaApi, signInPersona, useSyntheticClientIp, userIdOf, type Persona } from "./helpers/session-personas";
+import { OWNER_PERSONA, openPersonaApi, signInPersona, useSyntheticClientIp, userIdOf, type Persona } from "./helpers/session-personas";
 import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 
 // TASK-072: the project Tasks tab with the seeded Delivery personas (TASK-041,
@@ -108,7 +108,7 @@ async function transition(api: APIRequestContext, taskId: string, to: string): P
 async function createTask(
   title: string,
   status: "backlog" | "ready" | "in_progress",
-  options: { assigned?: boolean; priority?: number } = {},
+  options: { assigned?: boolean; priority?: number; dueDate?: string } = {},
 ): Promise<TaskRow> {
   const assigned = options.assigned ?? true;
   const response = await fixture.director.post(`/api/v1/projects/${encodeURIComponent(fixture.projectId)}/tasks`, {
@@ -117,6 +117,7 @@ async function createTask(
       title,
       description: "Synthetic project tasks check.",
       priority: options.priority ?? 1,
+      ...(options.dueDate === undefined ? {} : { dueDate: options.dueDate }),
       ...(assigned ? { assigneeUserId: fixture.staffId } : {}),
     },
   });
@@ -544,6 +545,84 @@ test("Ops Staff gets the neutral not-found on a Delivery project's Tasks tab", a
     expect(html).not.toContain(task.title);
     expect(html).not.toContain(PROJECT_NAME);
   }
+  expect(errors).toEqual([]);
+});
+
+test("390 px: a saved toast ends above the mobile tab bar and leaves every tab visible", async ({ page }) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const task = await createTask(`Toast clearance ${newToken()}`, "ready");
+  await signIn(page, STAFF, MOBILE);
+  await page.goto(`/app/tasks/${encodeURIComponent(task.id)}`);
+  const detail = page.locator("main[data-route-id='/app/tasks/$taskId'] [data-task-detail='page']");
+  await expect(detail).toHaveAttribute("data-task-state", "ready");
+  await detail.getByRole("group", { name: "Task actions" }).getByRole("button", { name: "Start", exact: true }).click();
+  const dialog = page.locator("[data-task-dialog='transition-in_progress']");
+  await dialog.getByRole("button", { name: "Start" }).click();
+  await expect(dialog).toBeHidden();
+
+  const toast = page.locator("[data-sonner-toast]").filter({ hasText: "Start: saved." });
+  const tabBar = page.locator("[data-slot=mobile-tab-bar]");
+  await expect(toast).toBeVisible();
+  await expect(tabBar).toBeVisible();
+  // The toast slides in; once settled its box ends above the bar's top edge.
+  await expect
+    .poll(async () => {
+      const [toastBox, barBox] = [await toast.boundingBox(), await tabBar.boundingBox()];
+      return toastBox !== null && barBox !== null && toastBox.y + toastBox.height <= barBox.y;
+    })
+    .toBe(true);
+  // Every tab's centre still hits the tab bar, not the toast.
+  const covered = await tabBar.locator("a").evaluateAll((links) =>
+    links
+      .map((link) => {
+        const box = link.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return hit?.closest("[data-slot=mobile-tab-bar]") ? null : link.textContent;
+      })
+      .filter((label) => label !== null),
+  );
+  expect(covered).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("1366 px owner with the expanded sidebar: a long title and the due date stay inside their cells", async ({ page }) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const token = newToken();
+  const title = `Review the shared platform integration notes and the vendor handover checklist ${token}`;
+  const due = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+  await createTask(title, "ready", { dueDate: due });
+  await signIn(page, OWNER_PERSONA, DESKTOP);
+  await openTasks(page, `?q=${token}`);
+  await expect(page.locator("[data-slot=sidebar][data-state=expanded]")).toBeVisible();
+  const rows = tableRows(page);
+  await expect(rows).toHaveCount(1);
+
+  const cells = await rows.first().locator("td").evaluateAll((tds) =>
+    tds.map((td) => ({
+      text: td.textContent ?? "",
+      right: td.getBoundingClientRect().right,
+      overflows: td.scrollWidth > td.clientWidth,
+      // A box that hides its own overflow (the title clamp) still clips glyphs.
+      clipped: Array.from(td.querySelectorAll("*")).some((child) => child.scrollWidth > child.clientWidth + 1),
+      contentRight: Math.max(
+        ...Array.from(td.querySelectorAll("*"), (child) => child.getBoundingClientRect().right),
+        td.getBoundingClientRect().left,
+      ),
+    })),
+  );
+  // Columns: Title, Status, Priority, Assignee, Due, Updated, Actions.
+  expect(cells).toHaveLength(7);
+  const [titleCell, , , , dueCell] = cells as [(typeof cells)[number], ...(typeof cells)[number][]];
+  if (dueCell === undefined) throw new Error("The task row has no due cell.");
+  expect(titleCell.text).toContain(token);
+  expect(dueCell.text).toContain(due.slice(0, 4));
+  for (const cell of [titleCell, dueCell]) {
+    expect(cell.overflows, `${cell.text} overflows its cell`).toBe(false);
+    expect(cell.clipped, `${cell.text} is clipped inside its cell`).toBe(false);
+    expect(cell.contentRight, `${cell.text} runs into the next cell`).toBeLessThanOrEqual(cell.right + 0.5);
+  }
+  // The clamp ends the title in an ellipsis inside the cell; its full text stays the accessible name.
+  await expect(rows.first().getByRole("button", { name: title, exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

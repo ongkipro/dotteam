@@ -462,3 +462,23 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   the toaster; the documentation drafts of attempt 1 wait outside the tree.
   Finished `TASK-063`–`073` archived to `docs/archive/TASKS-2026-12-22.md`
   (`TASKS.md` budget).
+
+## 2026-12-22 — TASK-075 Batch 02 visual-gate fixes (Wave 2.7)
+
+- `RUN-20261222T053254Z-50b215ce` (R2, `p1`), after the first `TASK-074`
+  visual verdict. `sonner.tsx` reads `--toaster-offset-bottom`, which
+  `index.css` raises above the mobile tab bar while it is shown (`:has`), so a
+  toast never covers a tab; `inbox-page.tsx` shows `All read`/`N unread` only
+  once the tab's list has loaded; `checkin-card.tsx` opens the 16:30 prompt only
+  without a check-in, and `my-work-screen.spec.ts` now removes its `promptOpen`
+  override by the same predicate and handler (the leak behind the rejected
+  captures); the task table title and due cells may wrap (`TableCell` is
+  `whitespace-nowrap`), so a long title clamps to two lines with an ellipsis.
+- New e2e checks: toast box above the tab bar with every tab centre hittable
+  (390 px), Inbox status empty while the list is held or failed, no prompt
+  beside a stored check-in, and no overflow or clipped element in the owner's
+  long-title row (1366 px, expanded sidebar). Mutation probes 5/5 caught (the
+  first title probe passed the box checks, so the test gained a clipped-element
+  check), restored by hash.
+- Checks: `inbox-e2e`, `my-work-e2e`, `project-tasks-e2e`, `project-check`,
+  `e2e-all`, `ui-gate-all`, `codemap-check` `PASS`.

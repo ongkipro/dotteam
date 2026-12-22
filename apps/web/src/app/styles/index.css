@@ -37,3 +37,12 @@
   --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 4px var(--color-ring);
   scroll-margin-block: 4px;
 }
+
+/*
+ * Toasts clear the fixed mobile tab bar while it is shown (< 768 px): its
+ * 3.5rem row, 1px top border and the safe-area inset (`MOBILE_TAB_BAR_CLEARANCE`
+ * in mobile-tab-bar.tsx), plus Sonner's own 16 px gap. `sonner.tsx` reads it.
+ */
+:root:has([data-slot="mobile-tab-bar"]) {
+  --toaster-offset-bottom: calc(3.5rem + 1px + env(safe-area-inset-bottom) + 16px);
+}

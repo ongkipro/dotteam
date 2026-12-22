@@ -232,7 +232,9 @@ export function CheckinCard() {
   const amendFocusPending = useRef(false);
   const today = query.data;
   const state = checkinCardState(today, query.isError, amending);
-  const promptOpen = today?.promptOpen === true;
+  // The API never opens the prompt once today has a check-in; the card holds
+  // the same rule so a stale or reshaped response cannot show both.
+  const promptOpen = today?.promptOpen === true && today.checkin === null;
 
   // A first submit renders the receipt only after the refetched check-in
   // reaches this card, which can be a frame after the save resolved.

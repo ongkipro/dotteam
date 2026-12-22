@@ -73,11 +73,12 @@ const TASK_COLUMNS = [
     header: "Title",
     cell: (info) => (
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-        <TaskTitle task={info.row.original} onOpen={() => undefined} className="line-clamp-2" />
+        <TaskTitle task={info.row.original} onOpen={() => undefined} className="line-clamp-2 min-w-0" />
         {info.row.original.blocked ? <BlockedLabel className="text-sm" /> : null}
       </div>
     ),
-    meta: { headClassName: "w-[30%]" },
+    // `TableCell` is `whitespace-nowrap`; the title wraps to its two-line clamp.
+    meta: { headClassName: "w-[30%]", cellClassName: "whitespace-normal" },
   }),
   column.accessor("status", {
     id: "status",
@@ -101,7 +102,7 @@ const TASK_COLUMNS = [
     id: "dueDate",
     header: "Due",
     cell: (info) => <DueCell task={info.row.original} />,
-    meta: { headClassName: "w-[11%]" },
+    meta: { headClassName: "w-[11%]", cellClassName: "whitespace-normal" },
   }),
   column.accessor("updatedAt", {
     id: "updatedAt",

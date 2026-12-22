@@ -303,15 +303,21 @@ test("loading, then an error with a user-initiated retry", async ({ page }, test
   await useSyntheticClientIp(page.context());
   await signInPersona(page.context(), member);
   const held = await holdNextRequest(page, "/api/v1/inbox");
+  const countLoaded = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/inbox/unread-count");
   await page.goto("/app/inbox");
   await held.arrived;
   await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "loading");
   await expect(listState(page).locator("[aria-busy=true]")).toHaveCount(1);
   await expect(inboxMain(page).getByRole("button", { name: "Mark all read" })).toBeDisabled();
+  // The count (0) has arrived, but the status waits for the list: no `All read` above a skeleton.
+  const status = inboxMain(page).locator("[data-slot=inbox-unread-status]");
+  await countLoaded;
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(status).toHaveText("");
   await snapshotInbox(page, testInfo, "loading", [TABS, DESKTOP]);
   await held.release();
   await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "empty");
-  await expectShellCount(page, 0);
+  await expect(status).toHaveText("All read");
 
   // Error: every list request fails (after the client's own retries); Retry recovers.
   const inboxList = (url: URL) => url.pathname === "/api/v1/inbox";
@@ -324,9 +330,12 @@ test("loading, then an error with a user-initiated retry", async ({ page }, test
   await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "error", { timeout: 20_000 });
   const retry = listState(page).getByRole("button", { name: "Retry" });
   await expect(retry).toBeVisible();
+  await expectShellCount(page, 0);
+  await expect(status).toHaveText("");
   await snapshotInbox(page, testInfo, "error", [TABS, DESKTOP]);
   await page.unroute(inboxList);
   await retry.click();
   await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "empty");
+  await expect(status).toHaveText("All read");
   expect(errors).toEqual([]);
 });

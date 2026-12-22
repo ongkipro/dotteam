@@ -6,6 +6,11 @@ export function Toaster({ ...props }: ToasterProps) {
   return (
     <Sonner
       theme='light'
+      // Bottom offsets read `--toaster-offset-bottom` (index.css raises it
+      // above the mobile tab bar while that bar is shown), else Sonner's
+      // 24 px desktop and 16 px mobile defaults.
+      offset={{ bottom: 'var(--toaster-offset-bottom, 24px)' }}
+      mobileOffset={{ bottom: 'var(--toaster-offset-bottom, 16px)' }}
       className='toaster group [&_div[data-content]]:w-full'
       style={
         {

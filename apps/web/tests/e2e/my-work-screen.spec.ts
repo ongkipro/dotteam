@@ -1,6 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 import { seedExecutionPlan } from "../../src/lib/dev-seed/seed-execution-dataset";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { wibTodayDate } from "./inbox-fixture";
@@ -528,15 +528,16 @@ test("states: loading, nothing assigned, the prompted check-in, all caught up, t
   // prompt (served from the real response with `promptOpen` set) adds the
   // blue border and the prompt line.
   const member = await createInvitedMember("staff");
-  await page.route(
-    (url) => url.pathname === CHECKIN_PATH,
-    async (route) => {
-      if (route.request().method() !== "GET") return route.fallback();
-      const response = await route.fetch();
-      const body = (await response.json()) as Record<string, unknown>;
-      return route.fulfill({ response, json: { ...body, promptOpen: true } });
-    },
-  );
+  // One predicate and handler pair: `unroute` matches the registered
+  // predicate by identity, so a fresh arrow function would leave it active.
+  const isCheckinToday = (url: URL) => url.pathname === CHECKIN_PATH;
+  const forcePrompt = async (route: Route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as Record<string, unknown>;
+    return route.fulfill({ response, json: { ...body, promptOpen: true } });
+  };
+  await page.route(isCheckinToday, forcePrompt);
   await page.setViewportSize(DESKTOP);
   await useSyntheticClientIp(page.context());
   await signInPersona(page.context(), member);
@@ -559,7 +560,6 @@ test("states: loading, nothing assigned, the prompted check-in, all caught up, t
   await expect(card).toHaveCSS("border-top-color", MY_WORK_BLUE);
   await expect(card.locator("[data-slot=checkin-auto-list-empty]")).toBeVisible();
   await snapshotWork(page, testInfo, "nothing-assigned", GATE_VIEWPORTS);
-  await page.unroute((url) => url.pathname === CHECKIN_PATH);
   await page.context().clearCookies();
 
   // The Delivery Staff with review, overdue and due-today emptied and
@@ -577,6 +577,12 @@ test("states: loading, nothing assigned, the prompted check-in, all caught up, t
   );
   await openWorkAs(page, STAFF, DESKTOP);
   await expectReady(page);
+  // The prompt override stays on: the Delivery Staff checked in earlier in
+  // this file, so `promptOpen: true` beside a stored check-in shows no prompt.
+  const checkedIn = checkinCard(page);
+  await expect(checkedIn).toHaveAttribute("data-checkin-state", /^(submitted|amended)$/);
+  await expect(checkedIn).toHaveAttribute("data-prompt-open", "false");
+  await expect(checkedIn.locator("[data-slot=checkin-prompt]")).toHaveCount(0);
   await expect(workMain(page).locator("[data-slot=my-work-caught-up]")).toHaveText(
     "All caught up: nothing waits for your review, is overdue or is due today.",
   );
@@ -584,6 +590,7 @@ test("states: loading, nothing assigned, the prompted check-in, all caught up, t
   await expect(workMain(page).locator("[data-work-group-section=overdue]")).toHaveCount(0);
   await snapshotWork(page, testInfo, "caught-up-truncated", [MOBILE, DESKTOP]);
   await page.unroute((url) => url.pathname === WORK_PATH);
+  await page.unroute(isCheckinToday, forcePrompt);
 
   // A failed load (after the client's three retries): the error state with a
   // user-initiated Retry.
