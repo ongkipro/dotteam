@@ -228,3 +228,26 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks: `guard-lint-rules` unit (81), `coordination-schema` (104),
   `blocker-api-allowed-actions` (32), `jobs` (40), typecheck, lint, codemap
   `PASS`; probes 7/7 killed (two would have passed the old `status !== 200`).
+
+## 2026-12-22 — TASK-084 search, Team Workspace, Calendar and summaries (Wave 3.3)
+
+- `RUN-20261222T152521Z-c8247ad4` (R3, `AC-14`) `PASS`; independent review
+  `antigravity/gemini-4-neon` high `REQUEST_CHANGES` (2 Medium, 2 Low), all
+  fixed, delta `APPROVE`.
+- `GET /api/v1/search` (`instr()` over `normalizeName(q)`, never `LIKE`;
+  posted updates only; closed hidden unless `includeClosed`; signed cursor bound
+  to actor, query, role and teams), `team-workspaces` (`404` outside the
+  reader's teams; workload only over visible projects, `capacity: "unknown"`),
+  `calendar` (WIB, `<= 93` days, `500` cap with `truncated`), `weekly-summary`
+  and `checkins/missing` (`Staff` `403`, non-performance disclaimer). Every
+  row and count is scoped by `project-visibility-sql.ts` in SQL; scoped reads
+  fail closed above D1's 100 bound parameters (runbook `scoped-reads`).
+- Lane 2 (`B03-L2-12a`/`01a`, Dotflow record): `includeClosed=false` hides all
+  records of closed projects plus canceled tasks/handovers; `teamId` filters
+  and Team Workspace need real team membership for non-owners.
+- Review fixes: stale freshness uses the latest of posted update, activation
+  and creation (matches project health); the current week counts up to
+  `computedAt` inclusive; the missing check-ins team list is one correlated
+  subquery; doc wording.
+- Checks: `search-api` (16), `coordination-api` (19), `perm`, `api-envelope`,
+  `routing`, typecheck, lint, codemap `PASS`; probes 13/13 killed.

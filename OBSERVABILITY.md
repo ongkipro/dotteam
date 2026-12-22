@@ -67,5 +67,12 @@ sequence, move it into a script and name the script.
 - Rollback: RELEASE.md Rollback-Command; no migration involved (tables from 0006).
 - Escalation: owner; Cloudflare status page for D1/R2 incidents.
 
+### scoped-reads (search and coordination reads)
+- Symptom and impact: `GET /api/v1/search`, `/team-workspaces*`, `/calendar`, `/weekly-summary` or `/checkins/missing` answers 503; the read fails closed and exposes no data.
+- Check: search the Worker log for `unhandled worker error <requestId>`; the message `scoped read binds N parameters, above the D1 limit of 100` means a scoped read gained parameters that grow with data.
+- Mitigation: fix the statement in `src/lib/search` or `src/lib/coordination` so its parameter count stays fixed; never raise the limit.
+- Rollback: RELEASE.md Rollback-Command; no migration involved.
+- Escalation: owner.
+
 After user-visible downtime, data loss, or a manual rollback, add a short
 blameless note to `BUILD-LOG.md`: impact, cause, fix, and the check that now catches it.
