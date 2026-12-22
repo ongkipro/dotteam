@@ -384,3 +384,28 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks on `main`: `project-tasks-e2e`, `project-tasks-ui-gate`,
   `app-boot-e2e` (x3), `project-check`, `e2e-all` (151/151), `shell-ui-gate`,
   `project-overview-ui-gate`, `codemap-check` `PASS`.
+
+## 2026-12-22 — TASK-073 UI-06 blockers and comments (Batch 02 Wave 2.6)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-073`) stopped by the
+  workflow timeout after its checks; a finisher confirmed the full run (140/140
+  started after the last source change) and wrote the evidence. Integrated by
+  `p1` through `RUN-20261222T014822Z-f33316ea` (R2, boundary `PASS`).
+  `features/task-detail/`: `TaskBlockersSection` between checklist and evidence
+  (unresolved first with Required/Critical text labels, owner, impact, next
+  action, follow-up date and open age; resolved collapsed with the reason;
+  Raise, Mark mitigating and Resolve dialogs); the transition dialog reloads
+  the task on `REQUIRED_BLOCKER_OPEN` and names the blocking blocker; kit
+  `CommentThread` (append-only, mentions, replies) after activity.
+- Lane 1 (supervisor decision): the blocker API has no `allowedActions`, so
+  `blockerRights` in `task-detail-model.ts` mirrors `blocker-authority.ts` from
+  API fields only (leader = `task.allowedActions.assign`, assignee/reviewer,
+  owner/raiser, writable lifecycle); nothing is offered while the project is
+  unknown; the server still decides and refusals render inline.
+- Carried: add `allowedActions` to the blocker API and drop the client mirror;
+  the task-detail sheet now has more than 8 content sections at 1366/1536 px
+  (advisory `section-count`; Lane 2 collapsible sections if reading suffers);
+  `useAllProjectBlockers` follows every page (`// lazy:` ceiling).
+- Checks on `main`: `task-collab-e2e`, `task-detail-e2e`, `task-detail-ui-gate`,
+  `task-collab-ui-gate`, `project-tasks-e2e` (shared dialog), `project-check`,
+  `e2e-all` (155/155), `codemap-check` `PASS`.

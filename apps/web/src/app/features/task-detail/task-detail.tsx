@@ -2,6 +2,7 @@ import type { TaskDetail as TaskDetailData } from "@dotteam/shared/contracts/tas
 import { Link } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
+import { CommentThread } from "@/components/execution/comment-thread";
 import { DueDate } from "@/components/execution/due-date";
 import { wibToday } from "@/components/execution/logic/due-date";
 import { personName } from "@/components/execution/logic/task-labels";
@@ -15,6 +16,7 @@ import { useShellMe } from "../shell/use-shell-me";
 import { useShellNotFound } from "../shell/shell-not-found";
 import { TaskActivitySection } from "./task-activity-section";
 import { TaskAssignDialog } from "./task-assign-dialog";
+import { TaskBlockersSection } from "./task-blockers-section";
 import { TaskChecklistSection } from "./task-checklist-section";
 import { TOUCH_BUTTON } from "./task-command-dialog";
 import {
@@ -31,7 +33,8 @@ import { TaskTransitionDialog } from "./task-transition-dialog";
 // UI-06 Task detail (`ui.task-detail`, TASK-068): the one component behind
 // both `/app/tasks/$taskId` and `TaskDetailSheet`. Order (docs/spec/04
 // UI-06): title, status, priority, Blocked → assignee, reviewer, dates →
-// actions → description → checklist → evidence → activity. Status, priority
+// actions → description → checklist → blockers → evidence → activity →
+// comments (TASK-073; kit `CommentThread`, append-only). Status, priority
 // and Blocked are separate labelled values (no progress bar, no colored
 // status fill). Actions come only from the API's `allowedActions`; the
 // detail changes only after the API confirmed a write. A hidden or absent
@@ -329,9 +332,14 @@ function TaskDetailReady({
       </section>
 
       <TaskChecklistSection task={task} rights={rights} focusFallback={focusStatus} />
+      <TaskBlockersSection task={task} userId={me.user.id} focusFallback={focusStatus} />
       <TaskEvidenceSection task={task} rights={rights} focusFallback={focusStatus} />
-      {/* TASK-073 adds the blockers panel and the comment thread here, between evidence and activity. */}
       <TaskActivitySection taskId={task.id} />
+      <div data-task-section="comments" className="flex flex-col gap-3">
+        <h2 className="text-base font-semibold text-foreground">Comments</h2>
+        {/* Every member who sees the task may comment (TASK-062); comments have no edit or delete. */}
+        <CommentThread parent={{ kind: "task", taskId: task.id }} projectId={task.projectId} />
+      </div>
 
       {lastTransition !== null ? (
         <TaskTransitionDialog

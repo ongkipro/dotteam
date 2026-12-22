@@ -1,7 +1,9 @@
-import type { TaskStatus } from "@dotteam/shared";
+import { epochMsToInstant, hoursBetween, type ProjectLifecycle, type TaskStatus } from "@dotteam/shared";
+import { BLOCKER_REJECTION_REASONS, type Blocker, type BlockerStatus } from "@dotteam/shared/contracts/blockers";
 import {
   TASK_EDITABLE_ITEM_STATUSES,
   TASK_FLOW_REJECTION_REASONS,
+  type TaskBlockerSummary,
   type TaskDetail,
   type TaskEvidenceItem,
 } from "@dotteam/shared/contracts/tasks";
@@ -167,6 +169,149 @@ export function taskItemRights(task: TaskDetail, userId: string): TaskItemRights
   };
 }
 
+// Blocker rights (TASK-073, `B02-L2-10`).
+// lazy: client mirror of blocker-authority.ts; upgrade = blocker allowedActions in the API.
+// The blocker API exposes no allowed actions, so these mirror the server rules
+// from API fields only (never the viewer's role): `allowedActions.assign` is
+// the "leader on a writable project" signal, identities come from the task and
+// blocker rows, and the project lifecycle from the project API. Without a
+// known lifecycle nothing is offered. The server decides again on every write.
+
+/** Project lifecycles that accept blocker writes (`TASK_WRITABLE_PROJECT_LIFECYCLES`, `B02-L2-05`). */
+const BLOCKER_WRITABLE_PROJECT_LIFECYCLES: readonly ProjectLifecycle[] = ["draft", "active", "on_hold"];
+
+/** Task statuses that accept a new blocker (`BLOCKER_OPEN_TASK_STATUSES`): not `done` or `canceled`. */
+const BLOCKER_OPEN_TASK_STATUSES: readonly TaskStatus[] = ["backlog", "ready", "in_progress", "in_review"];
+
+export interface BlockerRights {
+  /** Raise a new blocker on this task. */
+  raise: boolean;
+  /** Move an `open` blocker to `mitigating`. */
+  mitigate: (blocker: Blocker) => boolean;
+  /** Resolve an unresolved blocker with a reason. */
+  resolve: (blocker: Blocker) => boolean;
+}
+
+export const NO_BLOCKER_RIGHTS: BlockerRights = { raise: false, mitigate: () => false, resolve: () => false };
+
+/**
+ * Raise: a leader, the task's assignee or its designated reviewer, on a task
+ * that is not `done`/`canceled`. Mitigate and resolve: a leader, the
+ * blocker's owner or its raiser, on a blocker that is not `resolved`. Both
+ * only on a `draft`, `active` or `on_hold` project.
+ */
+export function blockerRights(
+  task: TaskDetail,
+  userId: string,
+  projectLifecycle: ProjectLifecycle | undefined,
+): BlockerRights {
+  if (projectLifecycle === undefined || !BLOCKER_WRITABLE_PROJECT_LIFECYCLES.includes(projectLifecycle)) {
+    return NO_BLOCKER_RIGHTS;
+  }
+  const leader = task.allowedActions.assign;
+  const change = (blocker: Blocker) =>
+    blocker.status !== "resolved" && (leader || blocker.owner.id === userId || blocker.raisedBy.id === userId);
+  return {
+    raise:
+      BLOCKER_OPEN_TASK_STATUSES.includes(task.status) &&
+      (leader || task.assignee?.id === userId || task.reviewer?.id === userId),
+    mitigate: (blocker) => blocker.status === "open" && change(blocker),
+    resolve: change,
+  };
+}
+
+/** One blocker of the task: the task's summary row, plus the full row once the project list has it. */
+export interface TaskBlockerView {
+  id: string;
+  status: BlockerStatus;
+  summary: TaskBlockerSummary;
+  /** Next action, raiser, resolution and version; `null` while the project blocker list is loading. */
+  detail: Blocker | null;
+}
+
+function summaryOf(blocker: Blocker): TaskBlockerSummary {
+  return {
+    id: blocker.id,
+    status: blocker.status,
+    impact: blocker.impact,
+    required: blocker.required,
+    critical: blocker.critical,
+    owner: blocker.owner,
+    followUpDate: blocker.followUpDate,
+    createdAt: blocker.createdAt,
+  };
+}
+
+/**
+ * The task's blockers, oldest first: every summary on the task plus any of
+ * this task's rows the project list already has (a blocker raised since the
+ * task was read). The full row wins where both exist.
+ */
+export function taskBlockerViews(task: TaskDetail, projectBlockers: readonly Blocker[] | undefined): TaskBlockerView[] {
+  const details = new Map((projectBlockers ?? []).filter((row) => row.task.id === task.id).map((row) => [row.id, row]));
+  const views = new Map<string, TaskBlockerView>();
+  for (const summary of task.blockers) {
+    const detail = details.get(summary.id) ?? null;
+    views.set(summary.id, {
+      id: summary.id,
+      status: detail?.status ?? summary.status,
+      summary: detail === null ? summary : summaryOf(detail),
+      detail,
+    });
+  }
+  for (const detail of details.values()) {
+    if (!views.has(detail.id)) {
+      views.set(detail.id, { id: detail.id, status: detail.status, summary: summaryOf(detail), detail });
+    }
+  }
+  return [...views.values()].sort(
+    (a, b) => a.summary.createdAt.localeCompare(b.summary.createdAt) || a.id.localeCompare(b.id),
+  );
+}
+
+export const BLOCKER_STATUS_LABELS: Readonly<Record<BlockerStatus, string>> = {
+  open: "Open",
+  mitigating: "Mitigating",
+  resolved: "Resolved",
+};
+
+/** How long an unresolved blocker has been open (DEC-022 counts hours): `Open 5 hours`, `Open 3 days`. */
+export function blockerOpenAge(createdAt: string, nowMs: number = Date.now()): string {
+  const hours = Math.max(0, hoursBetween(createdAt, epochMsToInstant(nowMs)));
+  if (hours < 1) return "Open under an hour";
+  if (hours < 24) {
+    const whole = Math.floor(hours);
+    return `Open ${whole} ${whole === 1 ? "hour" : "hours"}`;
+  }
+  const days = Math.floor(hours / 24);
+  return `Open ${days} ${days === 1 ? "day" : "days"}`;
+}
+
+const REFUSAL_IMPACT_MAX_LENGTH = 120;
+
+function shortImpact(impact: string): string {
+  const text = impact.trim().replace(/\s+/g, " ");
+  return text.length > REFUSAL_IMPACT_MAX_LENGTH ? `${text.slice(0, REFUSAL_IMPACT_MAX_LENGTH - 1)}…` : text;
+}
+
+/** Unresolved required or critical blockers: what refuses `Done`. */
+export function acceptanceBlockers(task: TaskDetail): TaskBlockerSummary[] {
+  return task.blockers.filter((blocker) => blocker.status !== "resolved" && (blocker.required || blocker.critical));
+}
+
+/** The Accept refusal naming the blocking blocker(s); `null` when none is open on the reloaded task. */
+export function acceptanceRefusal(blockers: readonly TaskBlockerSummary[]): string | null {
+  if (blockers.length === 0) return null;
+  const named = blockers.map(
+    (blocker) =>
+      `“${shortImpact(blocker.impact)}” (${blocker.critical ? "critical" : "required"}, owner ${personName(blocker.owner.name)})`,
+  );
+  if (named.length === 1) {
+    return `Accept was refused: the blocker ${named[0]} is still open. Resolve it before accepting.`;
+  }
+  return `Accept was refused: ${named.length} blockers are still open: ${named.join("; ")}. Resolve them before accepting.`;
+}
+
 /** Why evidence and checklist are read-only, when they are. */
 export function lockedItemsNote(task: TaskDetail): string | null {
   switch (task.status) {
@@ -227,6 +372,8 @@ const REJECTION_MESSAGES: Readonly<Record<string, string>> = {
   [TASK_FLOW_REJECTION_REASONS.taskLocked]:
     "Evidence and checklist are locked in this status.",
   [TASK_FLOW_REJECTION_REASONS.evidenceWithdrawn]: "This evidence was already withdrawn.",
+  [BLOCKER_REJECTION_REASONS.taskClosed]: "This task is done or canceled, so no new blocker can be raised.",
+  [BLOCKER_REJECTION_REASONS.blockerResolved]: "This blocker is already resolved.",
 };
 
 export const UNAVAILABLE_MESSAGE = "This could not be saved. Check your connection, then try again.";
