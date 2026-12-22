@@ -11,15 +11,15 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 Wave 2.5 closed: end gate passed on `5176815` (`TASK-070` inbox,
-`TASK-068` task detail, `TASK-069` updates and UI-01 sections). Wave 2.6
-(`TASK-071` My Work || `TASK-072` project tasks || `TASK-073` blockers and
-comments) runs in worktrees `task-071`/`072`/`073`; integration order
-071 → 072 → 073, then the `TASK-074` Batch 02 gate. Delivery continues
-nonstop through Batch 08 (`DEC-031` (8)). R3/R4 reviews:
-`antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
-`9router-fantastico/cc/claude-fable-5-2` (tertiary). No OpenAI/ChatGPT models;
-local commits only, no push.
+Batch 02 Wave 2.6 closed: end gate passed on `794c103` (`TASK-071` My Work
+and check-in `ecf0ac1`, `TASK-072` project tasks `bf4b431`, `TASK-073`
+blockers and comments `794c103`). Wave 2.7 (`TASK-074` Batch 02 gate and
+evidence) runs next: a worker writes the `daily-loop` exit scenario in
+worktree `task-074`; `p1` runs the batch gate, the cross-family visual
+verdict and the spec 12 statuses. Delivery continues nonstop through Batch 08
+(`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
+`gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
+OpenAI/ChatGPT models; local commits only, no push.
 
 ## Next
 

@@ -409,3 +409,11 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks on `main`: `task-collab-e2e`, `task-detail-e2e`, `task-detail-ui-gate`,
   `task-collab-ui-gate`, `project-tasks-e2e` (shared dialog), `project-check`,
   `e2e-all` (155/155), `codemap-check` `PASS`.
+
+## 2026-12-22 — Wave 2.6 end gate (Batch 02)
+
+- On `794c103` (`TASK-071`, `TASK-072`, `TASK-073`): `project-check --full`
+  VERIFIED 4/4, `codemap` 538/538, ledger VERIFIED, `ci-local` PASS, full
+  Playwright 155/155, full UI gate 616 PASS, 0 FAIL. The first Wave 2.6 workflow
+  hit its 90-minute limit with all three children mid-check; finishers resumed
+  from the progress files (workflow limit for later waves: 3 h).
