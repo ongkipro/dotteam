@@ -123,7 +123,13 @@ describe("GET /api/v1/projects/:projectId", () => {
         "version",
         "brief",
         "publicationCadenceDays",
+        "updateCadenceDays",
+        "onHoldReviewDate",
         "createdAt",
+        "health",
+        "progress",
+        "nextMilestone",
+        "allowedActions",
       ].sort(),
     );
     expect(projectDetailResponseSchema.parse(raw).project).toMatchObject({
@@ -202,6 +208,9 @@ describe("GET /api/v1/projects", () => {
           "targetDate",
           "updatedAt",
           "version",
+          "health",
+          "progress",
+          "nextMilestone",
         ].sort(),
       );
     }
@@ -238,6 +247,7 @@ describe("GET /api/v1/projects", () => {
     ["a non-boolean needsOwner", "?needsOwner=yes", "needsOwner"],
     ["an over-long q", `?q=${"q".repeat(121)}`, "q"],
     ["an empty teamId", "?teamId=", "teamId"],
+    ["an unknown health state", "?health=critical", "health"],
   ] as const)("answers 422 for %s", async (_label, query, field) => {
     const response = await projectApi(fixture.owner, `${PROJECTS_PATH}${query}`);
 
@@ -269,17 +279,27 @@ describe("GET /api/v1/projects/summary", () => {
         canceled: countOf("canceled"),
       },
       needsOwner: visible.filter((seeded) => seeded.needsOwner).length,
+      healthCounts: {
+        // Active/on_hold with no overdue items or blockers compute on_track; empty draft is unknown; closed are omitted.
+        on_track: countOf("active") + countOf("on_hold"),
+        at_risk: 0,
+        off_track: 0,
+        unknown: countOf("draft"),
+      },
       computedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
       timeZone: "Asia/Jakarta",
     });
   });
 
-  it("agrees with the filtered list for each lifecycle and needs-owner count", async () => {
+  it("agrees with the filtered list for each lifecycle, health and needs-owner count", async () => {
     const response = await projectApi(fixture.directorX, SUMMARY_PATH);
     const { summary } = projectSummaryResponseSchema.parse(await response.json());
 
     for (const [lifecycle, total] of Object.entries(summary.lifecycleCounts)) {
       expect((await listAs("directorX", `?lifecycle=${lifecycle}`)).items).toHaveLength(total);
+    }
+    for (const [health, total] of Object.entries(summary.healthCounts)) {
+      expect((await listAs("directorX", `?health=${health}`)).items).toHaveLength(total);
     }
     expect((await listAs("directorX", "?needsOwner=true")).items).toHaveLength(summary.needsOwner);
   });

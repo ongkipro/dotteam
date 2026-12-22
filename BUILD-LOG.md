@@ -633,3 +633,33 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   and `worker/scheduled.ts` overstates use (only escalation uses `now`) →
   `TASK-087`. Optional: bounded `LIMIT` on the reused purge DELETEs and a
   `handover (status, offered_at)` index if `TASK-094` measures it slow.
+
+## 2026-12-22 — TASK-081 milestones, baselines, progress, health and lifecycle (Wave 3.2)
+
+- `RUN-20261222T135119Z-99e9efb9` (R3, `AC-05`) `PASS`; independent review
+  `antigravity/gemini-4-neon` high `REQUEST_CHANGES` (1 Medium, 4 Low), all
+  fixed, delta `APPROVE`.
+- Project-plan API on `projectPlanApi`: lifecycle, team sharing, baselines,
+  milestones (verify, task links), retainer period KPIs, health and its
+  override; live `health`/`progress`/`nextMilestone` on project list, detail
+  and summary (`health` filter, `healthCounts`). Baselines are insert-only
+  (`<= 24` milestones, `v2+` needs a reason and SQL owner approval); finite
+  completion pins every current-baseline milestone `verified` in one composite
+  and every completion records `deliverables_accepted = 1` (closes the
+  `TASK-076` Low); override actor, role and `+7 days` expiry come from SQL.
+- Lane 1 (scope expansion): `eligible_project_owner_of_row` anchors on the
+  written row's project (`projectAnchor`) and is allowed on `milestone` and
+  `project_period_kpi`, so leader authority on milestone and KPI writes is
+  re-checked inside the guarded write; on `project` rows the SQL is unchanged.
+- Lane 2 `B03-L2-02a`: a leader may remove their own last participating team
+  (`B03-L2-02`); the committed `PUT …/teams` answers `200` with
+  `project: null`, and a replay or later read answers `404`.
+- Review fixes: deterministic milestone order, expired override ignored on an
+  empty draft, health filter skips closed projects (`// lazy:` scan ceiling),
+  `ARCHITECTURE.md` composite-step wording; also closes the `TASK-080` stale
+  `CODEMAP.md` worker tail. Carried Low: a second create-replay test compares
+  `health.computedAt` (flake risk) → fixed in `TASK-082`.
+- Checks: `milestone-api` (10), `health-api` (5), `project-api` (126), `perm`,
+  `d1-mutation` (431), `member-admin` (55), typecheck, lint, codemap `PASS`;
+  probes 7/7 killed. `OBSERVABILITY.md` unchanged (routes use the existing
+  request-ID triage).

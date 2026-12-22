@@ -1,12 +1,22 @@
 import {
   createProjectResponseSchema,
+  healthOverrideResponseSchema,
+  projectCommandResponseSchema,
   projectDetailResponseSchema,
+  projectHealthResponseSchema,
+  projectTeamsCommandResponseSchema,
   projectListQueryString,
   projectListResponseSchema,
   projectSummaryResponseSchema,
   type CreateProjectInput,
   type CreateProjectResponse,
+  type HealthOverrideInput,
+  type HealthOverrideResponse,
+  type ProjectCommandResponse,
   type ProjectDirectorySearch,
+  type ProjectLifecycleInput,
+  type ProjectTeamsCommandResponse,
+  type ProjectTeamsInput,
 } from "@dotteam/shared/contracts/projects";
 import {
   useInfiniteQuery,
@@ -30,6 +40,7 @@ function canonicalFilters(filters: ProjectDirectorySearch): ProjectDirectorySear
     ...(filters.lifecycle ? { lifecycle: filters.lifecycle } : {}),
     ...(filters.teamId ? { teamId: filters.teamId } : {}),
     ...(filters.needsOwner !== undefined ? { needsOwner: filters.needsOwner } : {}),
+    ...(filters.health ? { health: filters.health } : {}),
   };
 }
 
@@ -42,6 +53,7 @@ export const projectQueryKeys = {
     [...PROJECTS_KEY, "list", canonicalFilters(filters)] as const,
   detail: (projectId: string) => [...PROJECTS_KEY, "detail", projectId] as const,
   summary: () => [...PROJECTS_KEY, "summary"] as const,
+  health: (projectId: string) => [...PROJECTS_KEY, "health", projectId] as const,
 };
 
 /** Paged project list for UI-02 filters; `fetchNextPage` follows `nextCursor`. */
@@ -109,5 +121,81 @@ export function useCreateProject() {
         queryClient.invalidateQueries({ queryKey: projectQueryKeys.summary() }),
       ]);
     },
+  });
+}
+
+/** Live WIB health, the computed base, override history and whether the caller may override (TASK-081). */
+export function useProjectHealth(projectId: string) {
+  return useQuery({
+    queryKey: projectQueryKeys.health(projectId),
+    queryFn: ({ signal }) =>
+      apiRequest(`${PROJECTS_PATH}/${encodeURIComponent(projectId)}/health`, {
+        schema: projectHealthResponseSchema,
+        signal,
+      }),
+  });
+}
+
+/** Refreshes everything a project-plan write can change: lists, summary, detail, health and plan reads. */
+async function invalidateProjectPlan(queryClient: ReturnType<typeof useQueryClient>, projectId: string) {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: PROJECTS_KEY }),
+    queryClient.invalidateQueries({ queryKey: ["project-plan", projectId] }),
+  ]);
+}
+
+export interface ProjectWriteVariables<Input> {
+  projectId: string;
+  input: Input;
+  /** One key per open dialog, reused on every retry of that dialog. */
+  idempotencyKey: string;
+}
+
+/** `POST .../lifecycle` (`Start`, `On hold`, `Resume`, `Complete`, `Cancel`). */
+export function useChangeProjectLifecycle() {
+  const queryClient = useQueryClient();
+  return useMutation<ProjectCommandResponse, ApiError, ProjectWriteVariables<ProjectLifecycleInput>>({
+    mutationFn: ({ projectId, input, idempotencyKey }) =>
+      apiRequest(`${PROJECTS_PATH}/${encodeURIComponent(projectId)}/lifecycle`, {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: projectCommandResponseSchema,
+      }),
+    onSuccess: (response) => invalidateProjectPlan(queryClient, response.project.id),
+  });
+}
+
+/**
+ * `PUT .../teams` with the full next list of participating teams. The response
+ * `project` is `null` when the caller removed their own last team (the
+ * project is now hidden from them), so the refresh keys on the request id.
+ */
+export function useChangeProjectTeams() {
+  const queryClient = useQueryClient();
+  return useMutation<ProjectTeamsCommandResponse, ApiError, ProjectWriteVariables<ProjectTeamsInput>>({
+    mutationFn: ({ projectId, input, idempotencyKey }) =>
+      apiRequest(`${PROJECTS_PATH}/${encodeURIComponent(projectId)}/teams`, {
+        method: "PUT",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: projectTeamsCommandResponseSchema,
+      }),
+    onSuccess: (_response, variables) => invalidateProjectPlan(queryClient, variables.projectId),
+  });
+}
+
+/** `POST .../health/override`: a 7-day leader override with an audited reason. */
+export function useOverrideProjectHealth() {
+  const queryClient = useQueryClient();
+  return useMutation<HealthOverrideResponse, ApiError, ProjectWriteVariables<HealthOverrideInput>>({
+    mutationFn: ({ projectId, input, idempotencyKey }) =>
+      apiRequest(`${PROJECTS_PATH}/${encodeURIComponent(projectId)}/health/override`, {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: healthOverrideResponseSchema,
+      }),
+    onSuccess: (_response, variables) => invalidateProjectPlan(queryClient, variables.projectId),
   });
 }

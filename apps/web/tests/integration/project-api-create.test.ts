@@ -125,9 +125,37 @@ describe("POST /api/v1/projects success", () => {
       targetDate: "2027-03-31",
       updatedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
       version: 1,
+      health: {
+        basis: "unknown",
+        effective: "unknown",
+        label: "Unknown",
+        computed: {
+          health: "unknown",
+          label: "Unknown",
+          reason: "No milestone or open blocker to compute health from yet.",
+        },
+        override: null,
+        computedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
+        timeZone: "Asia/Jakarta",
+      },
+      progress: {
+        reportingMode: "finite",
+        baselineVersion: null,
+        progress: { kind: "unknown", reason: "no_baseline" },
+      },
+      nextMilestone: null,
       brief: "Synthetic brief",
       publicationCadenceDays: 7,
+      updateCadenceDays: 7,
+      onHoldReviewDate: null,
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
+      allowedActions: {
+        lifecycle: ["start", "cancel"],
+        editTeams: true,
+        toggleableTeamIds: null,
+        overrideHealth: true,
+        createBaseline: true,
+      },
     });
     expect(await countProjectLedger()).toEqual(ONE_CREATE_LEDGER);
 
@@ -224,7 +252,11 @@ describe("POST /api/v1/projects idempotency", () => {
 
     const replay = await createAs(fixture.owner, validBody());
 
-    expect(await expectCreated(replay)).toEqual(firstBody);
+    // Live health is computed per request (TASK-081), so only its `computedAt` may differ.
+    expect(await expectCreated(replay)).toEqual({
+      ...firstBody,
+      project: { ...firstBody.project, health: { ...firstBody.project.health, computedAt: expect.any(String) } },
+    });
     expect(await countProjectLedger()).toEqual(ONE_CREATE_LEDGER);
   });
 

@@ -42,6 +42,11 @@ import {
 // composite steps. The visibility kinds (`actor_sees_project`,
 // `actor_sees_handover`) render the single TASK-050 text from
 // `src/lib/permissions/project-visibility-sql.ts`.
+//
+// TASK-081 anchors `eligible_project_owner_of_row` on the written row's
+// project (`projectAnchor`), so project-plan writes on `milestone` and
+// `project_period_kpi` re-check leader authority in SQL; on `project` the
+// anchor is the row id itself, as before.
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
@@ -133,9 +138,10 @@ export type GuardedRootCondition =
   | { kind: "keeps_project_owners_in_teams"; userId: string }
   /**
    * `userId` has an active `member` row and is the `owner`, or a Director/CTO
-   * who belongs to a team participating in the updated project (TASK-050
-   * rule against the project's own `project_team` rows; TASK-051 owner
-   * reassignment and removal transfers).
+   * who belongs to a team participating in the written row's project
+   * (TASK-050 rule against the project's own `project_team` rows; TASK-051
+   * owner reassignment and removal transfers; TASK-081 project-plan leader
+   * writes on the project, its milestones and its period KPIs).
    */
   | { kind: "eligible_project_owner_of_row"; userId: string }
   /**
@@ -249,7 +255,12 @@ const ROOT_CONDITION_TARGETS: Readonly<
   // TASK-078: on a project update, `teamIds` is the team delta (`B03-L2-02`).
   actor_in_teams: { create: ["project"], update: ["project"] },
   eligible_project_owner: { create: ["project"] },
-  eligible_project_owner_of_row: { update: ["project"], composite: ["project"] },
+  // TASK-081: the project-plan leader rule on the project and its plan rows.
+  eligible_project_owner_of_row: {
+    create: ["project_period_kpi"],
+    update: ["project", "milestone", "project_period_kpi"],
+    composite: ["project", "milestone"],
+  },
   active_member: { update: ["team"] },
   team_has_member: { update: ["team"] },
   keeps_project_owners_in_teams: { update: ["team"] },
@@ -315,6 +326,7 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
 
 /** Kinds rendered against a `GuardedConditionSubject` (the written row's project or task). */
 const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
+  "eligible_project_owner_of_row",
   "actor_sees_project",
   "project_accepts_task_writes",
   "task_in_statuses",
@@ -335,7 +347,6 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
 
 /** Kinds rendered against the updated root row's id. */
 const ROOT_ROW_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
-  "eligible_project_owner_of_row",
   "team_has_member",
   "keeps_project_owners_in_teams",
   "owns_only_listed_projects",
@@ -849,7 +860,8 @@ export function renderGuardedRootCondition(
         sql: `(NOT EXISTS (${PROJECTS_LOSING_OWNER_TEAM_SQL}))`,
         params: projectsLosingOwnerTeamParams(rowId, condition.userId),
       };
-    case "eligible_project_owner_of_row":
+    case "eligible_project_owner_of_row": {
+      const project = projectAnchor(target);
       return {
         sql: `(EXISTS (SELECT 1 FROM "member" AS "candidate"
           WHERE "candidate"."user_id" = ? AND "candidate"."status" = 'active'
@@ -859,9 +871,10 @@ export function renderGuardedRootCondition(
                   INNER JOIN "project_team" AS "row_team"
                     ON "row_team"."team_id" = "candidate_team"."team_id"
                   WHERE "candidate_team"."user_id" = "candidate"."user_id"
-                    AND "row_team"."project_id" = ?)))))`,
-        params: [condition.userId, rowId],
+                    AND "row_team"."project_id" = ${project.sql})))))`,
+        params: [condition.userId, ...project.params],
       };
+    }
     case "owns_only_listed_projects":
       // A listed value that is not a JSON string never matches a project id,
       // so it can never make `NOT IN` unknown and hide an owned project.

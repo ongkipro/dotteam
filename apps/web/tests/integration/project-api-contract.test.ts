@@ -26,8 +26,9 @@ describe("project contract", () => {
         lifecycle: "on_hold",
         teamId: "team-1",
         needsOwner: true,
+        health: "at_risk",
       }),
-    ).toEqual({ q: "launch", lifecycle: "on_hold", teamId: "team-1", needsOwner: true });
+    ).toEqual({ q: "launch", lifecycle: "on_hold", teamId: "team-1", needsOwner: true, health: "at_risk" });
   });
 
   it("drops invalid UI-02 search values instead of failing the page", () => {
@@ -37,6 +38,7 @@ describe("project contract", () => {
         lifecycle: "archived",
         teamId: "",
         needsOwner: "yes",
+        health: "red",
         unrelated: "kept out",
       }),
     ).toEqual({});
@@ -47,9 +49,11 @@ describe("project contract", () => {
     expect(projectListQueryString({ q: "   " })).toBe("");
     expect(
       projectListQueryString(
-        { q: " Launch & co ", lifecycle: "active", teamId: "team-1", needsOwner: false },
+        { q: " Launch & co ", lifecycle: "active", teamId: "team-1", needsOwner: false, health: "off_track" },
         { cursor: "abc.def", limit: 50 },
       ),
-    ).toBe("?q=Launch%20%26%20co&lifecycle=active&teamId=team-1&needsOwner=false&limit=50&cursor=abc.def");
+    ).toBe(
+      "?q=Launch%20%26%20co&lifecycle=active&teamId=team-1&needsOwner=false&health=off_track&limit=50&cursor=abc.def",
+    );
   });
 });

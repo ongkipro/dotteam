@@ -60,26 +60,28 @@ export const handleProjectSummary = withActorScope(async (c, db, scope) => {
   return c.json(body, 200);
 });
 
-/** `GET /api/v1/projects?q&lifecycle&teamId&needsOwner&cursor&limit`. */
+/** `GET /api/v1/projects?q&lifecycle&teamId&needsOwner&health&cursor&limit`. */
 export const handleListProjects = withActorScope(async (c, db, scope) => {
   const query = projectListFiltersQuerySchema.safeParse({
     q: c.req.query("q"),
     lifecycle: c.req.query("lifecycle"),
     teamId: c.req.query("teamId"),
     needsOwner: c.req.query("needsOwner"),
+    health: c.req.query("health"),
   });
   if (!query.success) {
     return apiError(c, "VALIDATION_FAILED", {
       fieldErrors: z.flattenError(query.error).fieldErrors as FieldErrors,
     });
   }
-  const { q, lifecycle, teamId, needsOwner } = query.data;
+  const { q, lifecycle, teamId, needsOwner, health } = query.data;
   const normalizedQ = q === undefined ? "" : normalizeName(q);
   const filters: ProjectListFilters = {
     q: normalizedQ === "" ? undefined : normalizedQ,
     lifecycle,
     teamId,
     needsOwner,
+    health,
   };
 
   const page = await readPageRequest(
