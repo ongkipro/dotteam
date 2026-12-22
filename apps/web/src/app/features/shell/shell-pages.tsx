@@ -9,23 +9,10 @@ import { useShellNotFound } from "./shell-not-found";
 import { useShellMe } from "./use-shell-me";
 
 // Pages the shell itself owns. Each renders the page's single `<main>`;
-// `data-route-id` names the matched file route, as `NotAvailableYet` does.
+// `data-route-id` names the matched file route.
 
 function useRouteId(): string | undefined {
   return useMatches({ select: (matches) => matches.at(-1)?.routeId });
-}
-
-/**
- * A declared route whose screen has not landed yet (My Work, Inbox, Updates,
- * task detail, the project Tasks and Updates tabs): an honest "not available
- * yet" state, no placeholder content.
- */
-export function ShellNotAvailableYet() {
-  return (
-    <main data-route-id={useRouteId()} className="bg-background px-4 md:px-6">
-      <DataState state="not-available" />
-    </main>
-  );
 }
 
 /**

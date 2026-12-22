@@ -173,7 +173,15 @@ const APP_ROUTES: readonly AppRoute[] = [
     ready: (main) => expect(main).toHaveAttribute("data-project-state", "ready"),
   },
   // The project tabs render once the project has loaded (TASK-055 layout).
-  { path: "/app/projects/{projectId}/tasks", routeId: "/app/projects/$projectId/tasks", ready: projectTabsReady },
+  {
+    path: "/app/projects/{projectId}/tasks",
+    routeId: "/app/projects/$projectId/tasks",
+    hasScreen: true,
+    ready: async (main) => {
+      await projectTabsReady(main);
+      await expect(main.locator("[data-tasks-content]")).toHaveAttribute("data-tasks-state", /^(ready|empty)$/);
+    },
+  },
   {
     path: "/app/projects/{projectId}/updates",
     routeId: "/app/projects/$projectId/updates",
@@ -247,7 +255,7 @@ async function seededProjectId(): Promise<string> {
   }
 }
 
-test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ page }, testInfo) => {
+test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ page }) => {
   const routeIds = [...AUTH_ROUTES, ...APP_ROUTES].map((route) => route.routeId);
   expect(new Set(routeIds).size).toBe(routeIds.length);
   const errors = collectPageErrors(page, { allow404: true });
@@ -292,16 +300,6 @@ test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ p
     await apiSettled();
   }
 
-  for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
-    await page.setViewportSize(viewport);
-    const countFinished = unreadCountFinished(page);
-    await page.goto(`/app/projects/${encodeURIComponent(projectId)}/tasks`);
-    const placeholder = page.locator("main[data-route-id]");
-    await expect(placeholder).toHaveText("Not available yet");
-    await expectAppRouteReady(placeholder, countFinished, projectTabsReady);
-    await apiSettled();
-    await page.screenshot({ path: testInfo.outputPath(`placeholder-${viewport.width}.png`) });
-  }
   expect(errors).toEqual([]);
 });
 

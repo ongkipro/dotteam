@@ -394,11 +394,11 @@ test("project tabs: text tabs with an indigo underline, aria-current, browser Ba
     underlineOpacity: "0",
   });
 
-  // Tasks: "Not available yet" until its task; Updates: the UI-04 screen (TASK-069).
+  // Tasks: the project tasks screen (TASK-072); Updates: the UI-04 screen (TASK-069).
   await tabs.nth(1).click();
   await expect(page).toHaveURL(new RegExp(`${overviewPath}/tasks$`));
   const tasksMain = page.locator("main[data-route-id='/app/projects/$projectId/tasks']");
-  await expect(tasksMain).toHaveText("Not available yet");
+  await expect(tasksMain.locator("[data-tasks-content]")).toHaveAttribute("data-tasks-state", /^(ready|empty)$/);
   await expect(tabs.nth(1)).toHaveAttribute("aria-current", "page");
   await expect(projectNav(page).locator("[aria-current]")).toHaveCount(1);
   await expect(shellTitle(page)).toHaveText("Projects");

@@ -636,7 +636,9 @@ test("UI gate: /app/updates and a project tab at 390, 1366 and 1536 px", async (
 
   await page.setViewportSize(DESKTOP);
   await page.goto(`/app/projects/${encodeURIComponent(projectId)}/tasks`);
-  await expect(page.locator("main[data-route-id='/app/projects/$projectId/tasks']")).toHaveText("Not available yet");
+  await expect(
+    page.locator("main[data-route-id='/app/projects/$projectId/tasks'] [data-tasks-content]"),
+  ).toHaveAttribute("data-tasks-state", /^(ready|empty)$/);
   const projectTabs = page.getByRole("navigation", { name: "Project" }).locator("[data-slot=project-tabs]");
   await expect(projectTabs.getByRole("link", { name: "Tasks" })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("main")).toHaveCount(1);

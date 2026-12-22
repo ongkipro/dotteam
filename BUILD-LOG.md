@@ -361,3 +361,26 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   draft), so its repeat proof runs separate invocations.
 - Checks on `main`: `my-work-e2e`, `my-work-ui-gate`, `project-updates-e2e`
   (3 invocations), `project-check`, `e2e-all` (143/143), `codemap-check` `PASS`.
+
+## 2026-12-22 — TASK-072 project tasks list, board and create (Batch 02 Wave 2.6)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-072`) stopped by the
+  workflow timeout; a finisher completed the checks. Integrated by `p1` through
+  `RUN-20261222T011251Z-17031723` (R2, boundary `PASS`). `features/project-tasks/`:
+  validated URL search (`view`, `status`, `assignee`, `priority`, `q`, `task`)
+  surviving refresh and Back; `DataTable` from 768 px and kit `TaskCard` below;
+  board from 1024 px (Backlog → Done, Canceled behind a toggle, loaded counts);
+  moves only through the transition command (Move to menu for keyboard and
+  touch, native drag on fine pointers, gated targets open `TASK-068`'s
+  `TaskTransitionDialog`, disallowed targets disabled with the reason); New task
+  for anyone who sees the project, assignment fields only when the API grants
+  them; one Idempotency-Key per form.
+- `p1` patches: `app-boot.spec.ts` (Tasks tab `hasScreen` + ready; the
+  placeholder screenshot loop dropped, no placeholder route remains),
+  `project-overview-screen.spec.ts`, `shell-navigation.spec.ts`. `expand-scope`
+  `features/shell/shell-pages.tsx`: `ShellNotAvailableYet` deleted (no callers).
+- Carried: board column headings share one muted dot (cards carry their own
+  status dot); shell-wide advisory gate warnings unchanged.
+- Checks on `main`: `project-tasks-e2e`, `project-tasks-ui-gate`,
+  `app-boot-e2e` (x3), `project-check`, `e2e-all` (151/151), `shell-ui-gate`,
+  `project-overview-ui-gate`, `codemap-check` `PASS`.
