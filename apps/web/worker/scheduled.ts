@@ -1,11 +1,16 @@
+import { epochMsToInstant } from "@dotteam/shared";
+import { runScheduledJobs } from "../src/lib/jobs/job-registry";
+
 // Worker Cron entry (`B03-L1-04`, DEC-030): `worker/index.ts` exports
 // `scheduled()` and delegates here, so tests and the `owner`-only jobs API run
 // the same code through `createScheduledController()` without a hosted Cron
 // trigger (no `triggers.crons` in `wrangler.jsonc` during local development).
-// Pre-mounted by TASK-078; TASK-080 adds the four bounded jobs to this file.
 
 /**
- * Runs the scheduled maintenance jobs for one Cron tick. No job is registered
- * before TASK-080, so a tick does nothing yet.
+ * Runs the four bounded jobs of TASK-080 for one Cron tick, each writing its
+ * own `job_run` row; time-based rules are evaluated at the tick's
+ * `scheduledTime`. Awaited, so the tick ends once every job has finished.
  */
-export const runScheduled: ExportedHandlerScheduledHandler<Env> = async () => {};
+export const runScheduled: ExportedHandlerScheduledHandler<Env> = async (controller, env) => {
+  await runScheduledJobs({ d1: env.DB, bucket: env.FILES, now: epochMsToInstant(controller.scheduledTime) });
+};

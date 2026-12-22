@@ -60,5 +60,12 @@ sequence, move it into a script and name the script.
 - Rollback: RELEASE.md Rollback-Command; no migration involved.
 - Escalation: owner; Cloudflare status page for platform-wide 5xx.
 
+### scheduled-jobs (job_run failures)
+- Symptom and impact: a `job_run` row ends `failed` (`GET /api/v1/jobs` as `owner` shows `lastRun.status = "failed"`), outbox events stay `pending` or reach `failed`, handover escalations or upload/retention cleanup stop advancing. No user data is lost: every job is idempotent and resumes on the next tick.
+- Check: `GET /api/v1/jobs` (owner session); Worker logs for "job <name> aborted", "outbox dispatch failed <eventId>", "outbox event with an unknown resource type", "handover escalation failed <handoverId>", "orphan cleanup: <n> R2 delete(s) failed"; D1 `SELECT status, COUNT(*) FROM outbox_event GROUP BY status`.
+- Mitigation: fix the logged cause, then `POST /api/v1/jobs/<jobName>/run` as `owner`; an outbox event marked `failed` after 5 attempts needs a code fix (it is never retried automatically). An R2 outage only delays orphan cleanup (rows are kept until their object is deleted).
+- Rollback: RELEASE.md Rollback-Command; no migration involved (tables from 0006).
+- Escalation: owner; Cloudflare status page for D1/R2 incidents.
+
 After user-visible downtime, data loss, or a manual rollback, add a short
 blameless note to `BUILD-LOG.md`: impact, cause, fix, and the check that now catches it.

@@ -1,0 +1,102 @@
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import { countJobsRows, insertJobsUser, readJobsRuns, resetJobsState, runJobsScheduledTick } from "../helpers/jobs-fixture";
+
+// TASK-080 `ephemeral_retention_cleanup` (DEC-027): sessions expired over 30
+// days, mutation receipts older than 30 days and `pending` invitations expired
+// over 30 days go; `audit_event`, accepted/revoked invitations and anything
+// inside the window stay.
+
+const OWNER = "retention-owner";
+const INVITEE = "retention-invitee";
+
+function daysAgo(days: number): string {
+  return `strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-${days} days')`;
+}
+
+async function insertSession(id: string, expiredDaysAgo: number): Promise<void> {
+  await env.DB.prepare(`INSERT INTO session (id, token, user_id, expires_at) VALUES (?, ?, ?, ${daysAgo(expiredDaysAgo)})`)
+    .bind(id, `token-${id}`, OWNER)
+    .run();
+}
+
+async function insertReceipt(id: string, ageDays: number): Promise<void> {
+  await env.DB.prepare(
+    `INSERT INTO mutation_receipt (id, actor_id, idempotency_key, operation, payload_digest, mutation_id,
+       resource_type, resource_id, resource_version, result_json, created_at)
+     VALUES (?, ?, ?, 'team.create', 'digest', ?, 'team', 'team-x', 1, '{}', ${daysAgo(ageDays)})`,
+  )
+    .bind(id, OWNER, `key-${id}`, `mutation-${id}`)
+    .run();
+}
+
+async function insertInvitation(id: string, status: "pending" | "accepted" | "revoked", expiredDaysAgo: number) {
+  const accepted = status === "accepted";
+  const revoked = status === "revoked";
+  await env.DB.prepare(
+    `INSERT INTO invitation (id, token_hash, email, role, status, invited_by_user_id, accepted_user_id,
+       revoked_by_user_id, expires_at, accepted_at, revoked_at, last_mutation_id, created_at, updated_at)
+     VALUES (?, ?, ?, 'staff', ?, ?, ?, ?, ${daysAgo(expiredDaysAgo)}, ${accepted ? daysAgo(expiredDaysAgo + 1) : "NULL"},
+       ${revoked ? daysAgo(expiredDaysAgo + 1) : "NULL"}, ?, ${daysAgo(expiredDaysAgo + 7)}, ${daysAgo(expiredDaysAgo + 7)})`,
+  )
+    .bind(
+      id,
+      `hash-${id}`,
+      `${id}@example.test`,
+      status,
+      OWNER,
+      accepted ? INVITEE : null,
+      revoked ? OWNER : null,
+      `mutation-${id}`,
+    )
+    .run();
+}
+
+async function ids(table: string): Promise<string[]> {
+  const { results } = await env.DB.prepare(`SELECT id FROM ${table} ORDER BY id`).all<{ id: string }>();
+  return results.map((row) => row.id);
+}
+
+beforeEach(async () => {
+  await resetJobsState();
+  await insertJobsUser(OWNER, "owner");
+  await insertJobsUser(INVITEE, "staff");
+});
+
+describe("ephemeral_retention_cleanup", () => {
+  it("deletes 31 d sessions, receipts and pending invitations and keeps audit events and accepted invitations", async () => {
+    await insertSession("session-31d", 31);
+    await insertSession("session-29d", 29);
+    await insertReceipt("receipt-31d", 31);
+    await insertReceipt("receipt-1d", 1);
+    await insertInvitation("invite-pending-31d", "pending", 31);
+    await insertInvitation("invite-pending-29d", "pending", 29);
+    await insertInvitation("invite-accepted-31d", "accepted", 31);
+    await insertInvitation("invite-revoked-31d", "revoked", 31);
+    await env.DB.prepare(
+      `INSERT INTO audit_event (id, actor_id, transport, action, resource_type, resource_id, resource_version,
+         mutation_id, payload_json, occurred_at)
+       VALUES ('audit-400d', ?, 'web', 'team.create', 'team', 'team-x', 1, 'mutation-audit', '{}', ${daysAgo(400)})`,
+    )
+      .bind(OWNER)
+      .run();
+
+    await runJobsScheduledTick();
+
+    expect(await ids("session")).toEqual(["session-29d"]);
+    expect(await ids("mutation_receipt")).toEqual(["receipt-1d"]);
+    expect(await ids("invitation")).toEqual(["invite-accepted-31d", "invite-pending-29d", "invite-revoked-31d"]);
+    expect(await ids("audit_event")).toEqual(["audit-400d"]);
+    expect(await readJobsRuns("ephemeral_retention_cleanup")).toEqual([
+      expect.objectContaining({ status: "succeeded", processedCount: 3 }),
+    ]);
+  });
+
+  it("deletes nothing more on a repeated run", async () => {
+    await insertInvitation("invite-pending-31d", "pending", 31);
+    await runJobsScheduledTick();
+    await runJobsScheduledTick();
+    expect(await countJobsRows("invitation")).toBe(0);
+    expect((await readJobsRuns("ephemeral_retention_cleanup")).map((run) => run.processedCount)).toEqual([1, 0]);
+  });
+});

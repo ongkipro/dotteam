@@ -601,3 +601,35 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks: `shell`/`update-composer` unit, `shell`/`inbox`/`my-work`/
   `project-tasks`/`app-boot` e2e, `shell` UI gate, `project-check`, codemap
   `PASS`; probes 11/11 (one test strengthened after a missed probe).
+
+## 2026-12-22 — Wave 3.1 end gate
+
+- `ci-local` `PASS` on `0e01510` (`TASK-078`, `TASK-079`, `TASK-077`);
+  `delivery-ledger verify` `VERIFIED`, no active run.
+
+## 2026-12-22 — TASK-080 outbox dispatcher and scheduled jobs (Wave 3.2)
+
+- `RUN-20261222T133221Z-915e103f` (R3, `AC-INT-02`) `PASS`; independent review
+  `antigravity/gemini-4-neon` high `APPROVE` (no Critical/High/Medium).
+- Local `scheduled()` and an `owner`-only jobs API (`GET /api/v1/jobs`,
+  `POST /api/v1/jobs/:jobName/run`), no hosted Cron (`DEC-030`, `B03-L1-04`).
+  The outbox dispatcher re-checks the initiating actor from `audit_event`
+  (never `payload_json`) inside the receipt INSERT; a revoked, suspended or
+  off-team actor gets `skipped_unauthorized` and zero effect; the unique receipt
+  and `pending` gates make overlapping runs idempotent; the 5th failed attempt
+  marks the event `failed`. Orphan upload cleanup fences stale `uploading` rows,
+  deletes R2 before D1 and never touches a revision-referenced key; retention
+  cleanup follows `DEC-027`.
+- Lane 2 `B03-L2-09a`: each Offer (first and every re-offer after Changes
+  Requested) opens its own 24 WIB working-hour window and escalates at most
+  once (`escalated_at IS NULL OR escalated_at <= offered_at`; `p1` chose `<=`
+  for a same-second re-offer); `TASK-082` writes a fresh `offered_at` on every
+  offer. Dotflow record in `design/compare/dotflow/decision-records/`.
+- Checks: `jobs` (40), `files`, `perm`, `d1-mutation`, `routing` integration,
+  typecheck, lint, codemap `PASS`; probes 14 killed, one single-filter
+  survivor by design.
+- Carried Lows: stale "empty until `TASK-080`" tail in the `CODEMAP.md` worker
+  entry (tidied with `TASK-081`); `scheduledTime`/`now` JSDoc in `job-run.ts`
+  and `worker/scheduled.ts` overstates use (only escalation uses `now`) →
+  `TASK-087`. Optional: bounded `LIMIT` on the reused purge DELETEs and a
+  `handover (status, offered_at)` index if `TASK-094` measures it slow.

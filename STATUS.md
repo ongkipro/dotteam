@@ -23,8 +23,8 @@ findings, all resolved), delta `APPROVE_WITH_EDITS` (applied). Lane decisions
 `B03-L1-01`–`10`, `B03-L2-01`–`14` summarized in `docs/spec/09`. Wave 3.0 `TASK-076`
 (migration `0006`, R3, Neon `APPROVE`) `PASS`. Wave 3.1: `TASK-078`
 and `TASK-079`
-`PASS`, `TASK-077` `PASS`; next the Wave 3.1 end gate, then Wave 3.2
-`TASK-080` ‖ `081` ‖ `082`. Delivery continues nonstop through Batch 08
+`PASS`, `TASK-077` `PASS`; Wave 3.1 end gate `PASS`. Wave 3.2: `TASK-080`
+`PASS`; next `TASK-081`, then `TASK-082`. Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
 OpenAI/ChatGPT models; local commits only, no push.

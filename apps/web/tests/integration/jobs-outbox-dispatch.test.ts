@@ -1,0 +1,230 @@
+import { JOB_BATCH_LIMIT, OUTBOX_MAX_ATTEMPTS } from "@dotteam/shared/contracts/jobs";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  countJobsRows,
+  insertJobsOutboxEvent,
+  insertJobsProject,
+  insertJobsTask,
+  insertJobsTeam,
+  insertJobsUser,
+  readJobsOutboxState,
+  readJobsRuns,
+  resetJobsState,
+  runJobsScheduledTick,
+} from "../helpers/jobs-fixture";
+
+// TASK-080 `outbox_dispatch` (`B03-L1-04`, AC-02, AC-INT-02, AC-INT-12): every
+// queued event re-checks its initiating actor's current authority inside the
+// receipt INSERT, so a revoked actor gets `skipped_unauthorized` with zero
+// effect; `outbox_dispatch_receipt` makes repeated and overlapping runs add
+// nothing. Events are written the way the guard writes them (audit event +
+// outbox event sharing one mutation id) with a misleading `payload_json` that
+// the dispatcher must ignore.
+
+const OWNER = "jobs-owner";
+const DIRECTOR = "jobs-director";
+const STAFF = "jobs-staff";
+const OUTSIDER = "jobs-outsider";
+const TEAM_A = "jobs-team-a";
+const TEAM_B = "jobs-team-b";
+const PROJECT = "jobs-project";
+const TASK = "jobs-task";
+
+/** Row counts of every table a consumer effect could touch. */
+const EFFECT_TABLES = ["notification", "task_activity", "audit_event", "mutation_receipt", "handover_event"] as const;
+
+async function effectCounts(): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  for (const table of EFFECT_TABLES) {
+    counts[table] = await countJobsRows(table);
+  }
+  return counts;
+}
+
+beforeEach(async () => {
+  await resetJobsState();
+  await insertJobsUser(OWNER, "owner");
+  await insertJobsUser(DIRECTOR, "director");
+  await insertJobsUser(STAFF, "staff");
+  await insertJobsUser(OUTSIDER, "staff");
+  await insertJobsTeam(TEAM_A, [DIRECTOR, STAFF]);
+  await insertJobsTeam(TEAM_B, [OUTSIDER]);
+  await insertJobsProject(PROJECT, DIRECTOR, [TEAM_A]);
+  await insertJobsTask(TASK, PROJECT, STAFF);
+});
+
+describe("outbox_dispatch authorization recheck", () => {
+  it("dispatches an authorized project-root event once and records the run", async () => {
+    const eventId = await insertJobsOutboxEvent({ resourceType: "task", resourceId: TASK, actorId: STAFF });
+    await runJobsScheduledTick();
+    const state = await readJobsOutboxState(eventId);
+    expect(state.status).toBe("dispatched");
+    expect(state.attemptCount).toBe(1);
+    expect(state.dispatchedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(state.receipts).toEqual([{ consumerName: "in_app", outcome: "dispatched" }]);
+    expect(await readJobsRuns("outbox_dispatch")).toEqual([
+      expect.objectContaining({ trigger: "scheduled", status: "succeeded", processedCount: 1, errorMessage: null }),
+    ]);
+  });
+
+  it("skips with zero effect when the actor left every participating team before dispatch", async () => {
+    const eventId = await insertJobsOutboxEvent({ resourceType: "task", resourceId: TASK, actorId: STAFF });
+    await env.DB.prepare("DELETE FROM team_membership WHERE team_id = ? AND user_id = ?").bind(TEAM_A, STAFF).run();
+    const before = await effectCounts();
+    await runJobsScheduledTick();
+    const state = await readJobsOutboxState(eventId);
+    expect(state.status).toBe("dispatched");
+    expect(state.receipts).toEqual([{ consumerName: "in_app", outcome: "skipped_unauthorized" }]);
+    expect(await effectCounts()).toEqual(before);
+  });
+
+  it.each([
+    ["suspended", "UPDATE member SET status = 'suspended' WHERE user_id = ?"],
+    ["removed", "UPDATE member SET status = 'removed' WHERE user_id = ?"],
+  ])("skips a project event whose accountable-owner actor was %s", async (_label, revoke) => {
+    const eventId = await insertJobsOutboxEvent({ resourceType: "project", resourceId: PROJECT, actorId: DIRECTOR });
+    await env.DB.prepare(revoke).bind(DIRECTOR).run();
+    await runJobsScheduledTick();
+    expect((await readJobsOutboxState(eventId)).receipts).toEqual([
+      { consumerName: "in_app", outcome: "skipped_unauthorized" },
+    ]);
+  });
+
+  it("re-checks the project of a task child through its task and ignores payload_json", async () => {
+    await env.DB.prepare("INSERT INTO task_checklist_item (id, task_id, label, position) VALUES (?, ?, 'Step', 1)")
+      .bind("jobs-item", TASK)
+      .run();
+    const allowed = await insertJobsOutboxEvent({
+      resourceType: "task_checklist_item",
+      resourceId: "jobs-item",
+      actorId: STAFF,
+    });
+    // The outsider sees no project of team A; the payload claims the owner acted.
+    const denied = await insertJobsOutboxEvent({
+      resourceType: "task_checklist_item",
+      resourceId: "jobs-item",
+      actorId: OUTSIDER,
+      payloadJson: JSON.stringify({ actorId: OWNER, projectId: PROJECT }),
+    });
+    await runJobsScheduledTick();
+    expect((await readJobsOutboxState(allowed)).receipts[0]?.outcome).toBe("dispatched");
+    expect((await readJobsOutboxState(denied)).receipts[0]?.outcome).toBe("skipped_unauthorized");
+  });
+
+  it("lets the workspace owner dispatch on any project", async () => {
+    const eventId = await insertJobsOutboxEvent({ resourceType: "task", resourceId: TASK, actorId: OWNER });
+    await runJobsScheduledTick();
+    expect((await readJobsOutboxState(eventId)).receipts[0]?.outcome).toBe("dispatched");
+  });
+
+  it("requires the active owner for team and member events", async () => {
+    const ownerTeam = await insertJobsOutboxEvent({ resourceType: "team", resourceId: TEAM_A, actorId: OWNER });
+    const directorTeam = await insertJobsOutboxEvent({ resourceType: "team", resourceId: TEAM_A, actorId: DIRECTOR });
+    const ownerMember = await insertJobsOutboxEvent({
+      resourceType: "member",
+      resourceId: `member-${STAFF}`,
+      actorId: OWNER,
+    });
+    const staffMember = await insertJobsOutboxEvent({
+      resourceType: "member",
+      resourceId: `member-${STAFF}`,
+      actorId: STAFF,
+    });
+    await runJobsScheduledTick();
+    expect((await readJobsOutboxState(ownerTeam)).receipts[0]?.outcome).toBe("dispatched");
+    expect((await readJobsOutboxState(directorTeam)).receipts[0]?.outcome).toBe("skipped_unauthorized");
+    expect((await readJobsOutboxState(ownerMember)).receipts[0]?.outcome).toBe("dispatched");
+    expect((await readJobsOutboxState(staffMember)).receipts[0]?.outcome).toBe("skipped_unauthorized");
+  });
+
+  it("requires an active member for daily check-in events", async () => {
+    await env.DB.prepare("INSERT INTO daily_checkin (id, user_id, wib_date) VALUES ('jobs-checkin', ?, '2026-01-09')")
+      .bind(STAFF)
+      .run();
+    const active = await insertJobsOutboxEvent({ resourceType: "daily_checkin", resourceId: "jobs-checkin", actorId: STAFF });
+    await runJobsScheduledTick();
+    const revoked = await insertJobsOutboxEvent({ resourceType: "daily_checkin", resourceId: "jobs-checkin", actorId: STAFF });
+    await env.DB.prepare("UPDATE member SET status = 'suspended' WHERE user_id = ?").bind(STAFF).run();
+    await runJobsScheduledTick();
+    expect((await readJobsOutboxState(active)).receipts[0]?.outcome).toBe("dispatched");
+    expect((await readJobsOutboxState(revoked)).receipts[0]?.outcome).toBe("skipped_unauthorized");
+  });
+
+  it("skips an event without an initiating audit event", async () => {
+    const eventId = await insertJobsOutboxEvent({ resourceType: "task", resourceId: TASK, actorId: null });
+    await runJobsScheduledTick();
+    expect((await readJobsOutboxState(eventId)).receipts).toEqual([
+      { consumerName: "in_app", outcome: "skipped_unauthorized" },
+    ]);
+  });
+});
+
+describe("outbox_dispatch idempotency and bounds", () => {
+  it("adds nothing on repeated runs", async () => {
+    const eventId = await insertJobsOutboxEvent({ resourceType: "task", resourceId: TASK, actorId: STAFF });
+    await runJobsScheduledTick();
+    const first = await readJobsOutboxState(eventId);
+    await runJobsScheduledTick();
+    await runJobsScheduledTick();
+    expect(await readJobsOutboxState(eventId)).toEqual(first);
+    expect(await countJobsRows("outbox_dispatch_receipt")).toBe(1);
+    expect((await readJobsRuns("outbox_dispatch")).map((run) => run.processedCount)).toEqual([1, 0, 0]);
+  });
+
+  it("writes one receipt when two runs overlap", async () => {
+    const eventIds = await Promise.all(
+      [0, 1, 2].map((index) =>
+        insertJobsOutboxEvent({ resourceType: "task", resourceId: TASK, actorId: STAFF, ageSeconds: 60 + index }),
+      ),
+    );
+    await Promise.all([runJobsScheduledTick(), runJobsScheduledTick()]);
+    for (const eventId of eventIds) {
+      const state = await readJobsOutboxState(eventId);
+      expect(state.receipts).toHaveLength(1);
+      expect(state.attemptCount).toBe(1);
+    }
+    const runs = await readJobsRuns("outbox_dispatch");
+    expect(runs.map((run) => run.status)).toEqual(["succeeded", "succeeded"]);
+    expect(runs.reduce((sum, run) => sum + run.processedCount, 0)).toBe(3);
+  });
+
+  it(`handles at most ${JOB_BATCH_LIMIT} events per run, oldest first`, async () => {
+    const statements = Array.from({ length: JOB_BATCH_LIMIT + 1 }, (_, index) =>
+      insertJobsOutboxEvent({ resourceType: "task", resourceId: TASK, actorId: STAFF, ageSeconds: 1000 - index }),
+    );
+    const eventIds = await Promise.all(statements);
+    await runJobsScheduledTick();
+    expect(await countJobsRows("outbox_event", "status = 'pending'")).toBe(1);
+    expect((await readJobsOutboxState(eventIds[JOB_BATCH_LIMIT] as string)).status).toBe("pending");
+    await runJobsScheduledTick();
+    expect(await countJobsRows("outbox_event", "status = 'pending'")).toBe(0);
+    expect((await readJobsRuns("outbox_dispatch")).map((run) => run.processedCount)).toEqual([JOB_BATCH_LIMIT, 1]);
+  });
+
+  it(`never retries an event after ${OUTBOX_MAX_ATTEMPTS} attempts`, async () => {
+    const exhausted = await insertJobsOutboxEvent({
+      resourceType: "task",
+      resourceId: TASK,
+      actorId: STAFF,
+      attemptCount: OUTBOX_MAX_ATTEMPTS,
+    });
+    await runJobsScheduledTick();
+    expect(await readJobsOutboxState(exhausted)).toEqual(
+      expect.objectContaining({ status: "pending", attemptCount: OUTBOX_MAX_ATTEMPTS, receipts: [] }),
+    );
+  });
+
+  it(`marks an undispatchable event failed on attempt ${OUTBOX_MAX_ATTEMPTS}`, async () => {
+    const eventId = await insertJobsOutboxEvent({ resourceType: "spike_task", resourceId: TASK, actorId: STAFF });
+    for (let attempt = 1; attempt <= OUTBOX_MAX_ATTEMPTS + 1; attempt += 1) {
+      await runJobsScheduledTick();
+    }
+    expect(await readJobsOutboxState(eventId)).toEqual(
+      expect.objectContaining({ status: "failed", attemptCount: OUTBOX_MAX_ATTEMPTS, receipts: [] }),
+    );
+    const runs = await readJobsRuns("outbox_dispatch");
+    expect(runs.map((run) => run.status)).toEqual([...Array(OUTBOX_MAX_ATTEMPTS).fill("failed"), "succeeded"]);
+    expect(runs[0]?.errorMessage).toBe("1 item(s) failed; see the Worker log.");
+  });
+});
