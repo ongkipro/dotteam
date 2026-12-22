@@ -21,8 +21,9 @@ and `REPAIR-B03-LOWS` are in `TASKS.md`; Tranche B2 (`091`–`095`) stays staged
 [`docs/research/2026-12-22-batch-03-tranche-b.md`](docs/research/2026-12-22-batch-03-tranche-b.md).
 Lane decisions `B03-L1-01`–`10`, `B03-L2-01`–`14` (plus `B03-L2-02a`, `09a`
 in `BUILD-LOG.md`) are summarized in `docs/spec/09`. Wave 3.3: `REPAIR-B03-LOWS`
-`TASK-084` and `TASK-083` `PASS`; next the Wave 3.3 end gate, then
-Wave 3.4 (`TASK-085` ‖ `TASK-086` ‖ `TASK-087`). Delivery continues nonstop through Batch 08
+`TASK-084` and `TASK-083` `PASS` (gate PASS); Wave 3.4 `TASK-086`, `TASK-085`,
+`TASK-087` `PASS`; next the Wave 3.4 end gate (now incl. full e2e) and
+Wave 3.5 (`TASK-088` ‖ `TASK-089` ‖ `TASK-090`, in progress). Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
 OpenAI/ChatGPT models; local commits only, no push.
