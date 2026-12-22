@@ -237,6 +237,8 @@ test("owner at 1366 px: the white table, Load more by cursor, a truncated long n
 
   // Load more follows the cursor until every visible project is listed.
   await page.getByRole("button", { name: "Load more" }).click();
+  // The button hides while the next page loads; wait for its rows before reading them.
+  await expect.poll(() => tableNames(page).count()).toBeGreaterThanOrEqual(SEED_PROJECT_NAMES.length);
   await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
   const allNames = await tableNames(page).allInnerTexts();
   expect(allNames.length).toBeGreaterThanOrEqual(SEED_PROJECT_NAMES.length);
