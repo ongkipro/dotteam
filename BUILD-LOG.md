@@ -539,3 +539,30 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `milestone_task_required_check`, `project_period_kpi_period_end_check`; the
   lifecycle-event CHECK lets `completed` record `deliverables_accepted = 0`
   (`TASK-081` enforces acceptance in the service; tighten at the next schema touch).
+
+## 2026-12-22 — Wave 3.0 end gate (Batch 03)
+
+- `ci-local` PASS on `a307cb6`; ledger `VERIFIED`; `project-check` and
+  `codemap` passed inside the `TASK-076` run.
+
+## 2026-12-22 — TASK-078 single visibility predicate and guard v3 (Batch 03 Wave 3.1)
+
+- `RUN-20261222T121446Z-8b514858` (R3, `AC-INT-04`) `PASS`.
+  `project-visibility-sql.ts` is the single SQL text of the `TASK-050`
+  predicate for reads, guarded writes, file reads and inbox state
+  (`perm-visibility-parity.test.ts` plus a static scan; sole documented
+  exception: the inverted member picker `memberSeesProject`). Guard v3
+  allowlists the `0006` roots and children, adds the coordination conditions
+  (with the Lane 1 extra `handover_teams_participate`, so team participation
+  is checked in the same D1 statement), `resourceTable` on composite steps,
+  and ranks visibility failures before `NOT_FOUND`/`VERSION_CONFLICT`. Inbox
+  resolves the new kinds live; updates store `summary_normalized`; five empty
+  Batch 03 sub-apps and an inert `scheduled()` are mounted. Shared:
+  `workingHoursBetween` (Mon–Fri 09:00–17:00 WIB) and handover custody rules.
+- Checks: `working-hours`, `handover`, `d1-mutation`, `perm`, `files`,
+  `inbox-api`, `update-normalized`, `routing`, typecheck, lint, codemap
+  `PASS`; worker probes 5/5 and `p1` probes on `main` 4/4 caught.
+- R3 review `antigravity/gemini-4-neon` `high`: `REQUEST_CHANGES` (Medium:
+  `activeMemberSeesProjectSql` fragment validation, missing guard tests;
+  Low: `milestone_tasks_done` true on an absent row, the 409 baseline-race
+  wording), fixed in the same run; delta `APPROVE`.

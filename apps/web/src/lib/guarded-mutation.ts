@@ -35,6 +35,7 @@ import {
   type StoredMutationResult,
 } from "../db/guarded-mutation-batch";
 import {
+  GUARDED_VISIBILITY_CONDITION_KINDS,
   orderGuardedRootConditions,
   validateCompositeStepRootConditions,
   validateGuardedRootConditions,
@@ -357,6 +358,7 @@ export async function prepareGuardedComposite(
         ? steps.flatMap((step, stepIndex) =>
             orderGuardedRootConditions(step.rootConditions).map((condition) => ({
               stepIndex,
+              resourceTable: step.resourceTable,
               resourceId: step.resourceId,
               condition,
             })),
@@ -441,27 +443,45 @@ async function prepareGuarded(
   const actorAllowed = (state: GuardedMutationState): boolean =>
     state.actorStatus === "active" && (!preparation.requireOwner || state.actorRole === "owner");
 
-  // First root condition (canonical order), then first composite-step
+  // A failed visibility condition (`actor_sees_project`, `actor_sees_handover`)
+  // first, so a hidden row never reports another failure (AC-14); otherwise
+  // the first root condition (canonical order), then the first composite-step
   // condition (step order), that does not hold, or `null`.
   const failedCondition = (state: GuardedMutationState): GuardedMutationFailure | null => {
-    const index = state.rootConditionsHold.indexOf(false);
-    const condition = index === -1 ? undefined : preparation.rootConditions[index];
-    if (condition !== undefined) {
-      return condition.kind === "eligible_task_member"
-        ? { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind, userId: condition.userId }
-        : { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind };
-    }
-    const stepIndex = state.stepRootConditionsHold.indexOf(false);
-    const stepCondition = stepIndex === -1 ? undefined : preparation.stepRootConditions[stepIndex];
-    return stepCondition === undefined
-      ? null
-      : {
+    const isVisibility = (condition: GuardedRootCondition) =>
+      GUARDED_VISIBILITY_CONDITION_KINDS.includes(condition.kind);
+    const failedRoot = (visibilityOnly: boolean) =>
+      preparation.rootConditions.find(
+        (condition, index) => state.rootConditionsHold[index] === false && (!visibilityOnly || isVisibility(condition)),
+      );
+    const failedStep = (visibilityOnly: boolean) =>
+      preparation.stepRootConditions.find(
+        (step, index) =>
+          state.stepRootConditionsHold[index] === false && (!visibilityOnly || isVisibility(step.condition)),
+      );
+    for (const visibilityOnly of [true, false]) {
+      const condition = failedRoot(visibilityOnly);
+      if (condition !== undefined) {
+        return condition.kind === "eligible_task_member"
+          ? { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind, userId: condition.userId }
+          : { ok: false, code: "PRECONDITION_FAILED", condition: condition.kind };
+      }
+      const stepCondition = failedStep(visibilityOnly);
+      if (stepCondition !== undefined) {
+        return {
           ok: false,
           code: "PRECONDITION_FAILED",
           condition: stepCondition.condition.kind,
           stepIndex: stepCondition.stepIndex,
         };
+      }
+    }
+    return null;
   };
+
+  /** A failed visibility condition, which outranks NOT_FOUND and VERSION_CONFLICT. */
+  const isHiddenFailure = (failure: GuardedMutationFailure | null): failure is GuardedMutationFailure =>
+    failure?.code === "PRECONDITION_FAILED" && GUARDED_VISIBILITY_CONDITION_KINDS.includes(failure.condition);
 
   const state = await readGuardedMutationState(d1, stateQuery);
   if (!actorAllowed(state)) {
@@ -470,13 +490,13 @@ async function prepareGuarded(
   if (state.receipt !== null) {
     return { status: "resolved", result: resolveStoredReceipt(state.receipt, payloadDigest) };
   }
-  // An actor who cannot see the row's project (`actor_sees_project`) must not
+  // An actor who cannot see the row (`actor_sees_project`, `actor_sees_handover`) must not
   // learn whether the row exists or what version it is at (AC-14: hidden =
   // absent). Otherwise a missing or stale row outranks a failed condition:
   // such a command still runs its batch, which writes nothing, and the
   // re-read below reports NOT_FOUND or VERSION_CONFLICT first.
   const preconditionFailure = failedCondition(state);
-  if (preconditionFailure?.code === "PRECONDITION_FAILED" && preconditionFailure.condition === "actor_sees_project") {
+  if (isHiddenFailure(preconditionFailure)) {
     return { status: "resolved", result: preconditionFailure };
   }
   const rowsAtExpectedVersions = preparation
@@ -513,7 +533,7 @@ async function prepareGuarded(
       // Visibility outranks NOT_FOUND and VERSION_CONFLICT so losing access
       // during a concurrent version bump never leaks the new version (AC-14).
       const afterCondition = failedCondition(after);
-      if (afterCondition?.code === "PRECONDITION_FAILED" && afterCondition.condition === "actor_sees_project") {
+      if (isHiddenFailure(afterCondition)) {
         return afterCondition;
       }
     }

@@ -1,10 +1,11 @@
 import type { FieldErrors } from "@dotteam/shared/contracts/common";
 import { inboxReadRequestSchema } from "@dotteam/shared/contracts/inbox";
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
 import type { DotteamDb } from "../../db/client";
-import { member, notification, project, projectTeam, teamMembership } from "../../db/schema";
+import { notification } from "../../db/schema";
 import { utcNowIsoSql } from "../../db/utc-timestamp";
-import { notificationSourceOpenSql, subqueryAlias } from "./inbox-read";
+import { activeMemberSeesProjectSql, visibilitySqlToDrizzle } from "../permissions/project-visibility-sql";
+import { notificationSourceOpenSql } from "./inbox-read";
 
 // Inbox read state (`domain.inbox-read`, TASK-065, `B02-L1-02`): marking an
 // item read is UI state, not a business record, so it is one conditional
@@ -23,25 +24,18 @@ export const INBOX_NOTIFICATION_ID_MAX_LENGTH = 128;
 export const INBOX_READ_BODY_INVALID_MESSAGE = "Send an empty body or an empty JSON object.";
 export const INBOX_READ_UNKNOWN_FIELD_MESSAGE = "This field is not accepted.";
 
-const recipient = subqueryAlias(member, "inbox_recipient");
-const recipientProject = subqueryAlias(project, "inbox_recipient_project");
-const recipientProjectTeam = subqueryAlias(projectTeam, "inbox_recipient_project_team");
-const recipientMembership = subqueryAlias(teamMembership, "inbox_recipient_membership");
-
 /**
  * The row's recipient is an active member who sees the row's project now:
- * `owner`, the project's accountable owner, or a member of a participating
- * team. Correlated on the unaliased `notification` row being updated.
+ * the TASK-050 predicate from `project-visibility-sql.ts`, correlated on the
+ * unaliased `notification` row being updated. Binds nothing.
  */
-const recipientSeesNotificationSql: SQL = sql`EXISTS (SELECT 1 FROM ${recipient.from}
-  INNER JOIN ${recipientProject.from} ON ${recipientProject.table.id} = ${notification.projectId}
-  WHERE ${recipient.table.userId} = ${notification.recipientUserId} AND ${recipient.table.status} = 'active'
-    AND (${recipient.table.role} = 'owner'
-      OR ${recipientProject.table.ownerUserId} = ${recipient.table.userId}
-      OR EXISTS (SELECT 1 FROM ${recipientProjectTeam.from}
-        INNER JOIN ${recipientMembership.from} ON ${recipientMembership.table.teamId} = ${recipientProjectTeam.table.teamId}
-        WHERE ${recipientProjectTeam.table.projectId} = ${recipientProject.table.id}
-          AND ${recipientMembership.table.userId} = ${recipient.table.userId})))`;
+const recipientSeesNotificationSql: SQL = visibilitySqlToDrizzle(
+  activeMemberSeesProjectSql(
+    { sql: `"notification"."recipient_user_id"`, params: [] },
+    { sql: `"notification"."project_id"`, params: [] },
+    "inbox_recipient",
+  ),
+);
 
 /** Rows `actorId` may mark read now (read or not). */
 function markableConditions(actorId: string): SQL[] {

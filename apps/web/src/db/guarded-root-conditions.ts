@@ -1,3 +1,5 @@
+import { activeMemberSeesProjectSql } from "../lib/permissions/project-visibility-sql";
+import { HANDOVER_STATUSES, MILESTONE_STATUSES } from "./coordination-schema";
 import { TASK_STATUSES } from "./execution-schema";
 import {
   MAX_CHILD_STATEMENTS,
@@ -32,6 +34,14 @@ import {
 // exists, or the commented update exists and is `posted`) and
 // `comment_reply_target` (no reply target, or a top-level comment on the same
 // task or update), because `comment.reply_to_comment_id` is FK-only.
+//
+// TASK-078 adds the 0006 coordination kinds (project team sharing, owner
+// approval, milestones, handovers, assigned comments) and extends the project
+// anchor to `project`, `milestone`, `project_period_kpi`, `handover` and
+// `comment_assignment`, so the project kinds also gate those writes and
+// composite steps. The visibility kinds (`actor_sees_project`,
+// `actor_sees_handover`) render the single TASK-050 text from
+// `src/lib/permissions/project-visibility-sql.ts`.
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
@@ -42,7 +52,12 @@ import {
  * hidden project reads as absent), then the project lifecycle and task
  * status, the named members, and the task gates last. A comment's parent
  * (`comment_parent_open`, a draft update reads as absent) follows project
- * visibility, and its reply target follows the named members.
+ * visibility, and its reply target follows the named members. The TASK-078
+ * kinds slot in the same way: visibility (`actor_sees_handover`), then the
+ * assignable comment, authority (`project_owner_approval_satisfied`,
+ * `handover_receiver_eligible`), states, inputs and consequences
+ * (`project_owner_in_teams`, `milestone_tasks_done`) last. The orchestration
+ * reports a failed visibility kind before any other failure.
  */
 export const GUARDED_ROOT_CONDITION_KINDS = [
   "actor_in_teams",
@@ -53,18 +68,38 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "keeps_project_owners_in_teams",
   "owns_only_listed_projects",
   "actor_sees_project",
+  "actor_sees_handover",
   "comment_parent_open",
+  "comment_assignable",
+  "project_owner_approval_satisfied",
+  "handover_receiver_eligible",
   "project_accepts_task_writes",
   "task_in_statuses",
+  "milestone_in_statuses",
+  "handover_in_statuses",
+  "handover_teams_participate",
   "eligible_task_member",
   "comment_reply_target",
+  "project_owner_in_teams",
   "task_has_ready_evidence",
   "task_criteria_satisfied",
   "task_no_open_required_blocker",
+  "milestone_tasks_done",
 ] as const;
+
+/**
+ * Kinds whose failure means the actor cannot see the written row: reported
+ * before any other failure and before a missing or stale row (AC-14).
+ */
+export const GUARDED_VISIBILITY_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
+  "actor_sees_project",
+  "actor_sees_handover",
+];
 export type GuardedRootConditionKind = (typeof GUARDED_ROOT_CONDITION_KINDS)[number];
 
 type TaskStatusValue = (typeof TASK_STATUSES)[number];
+type MilestoneStatusValue = (typeof MILESTONE_STATUSES)[number];
+type HandoverStatusValue = (typeof HANDOVER_STATUSES)[number];
 
 /** Project lifecycles that accept task writes (`B02-L2-05`); `completed` and `canceled` refuse them. */
 export const TASK_WRITABLE_PROJECT_LIFECYCLES = ["draft", "active", "on_hold"] as const;
@@ -138,6 +173,48 @@ export type GuardedRootCondition =
   /** The written task has no unresolved blocker that is required or critical. */
   | { kind: "task_no_open_required_blocker" }
   /**
+   * The acting user sees the written handover's project (the TASK-050
+   * predicate, read at write time; a create's project from its values).
+   * Ranked like `actor_sees_project`: a hidden handover reads as absent.
+   */
+  | { kind: "actor_sees_handover" }
+  /**
+   * The updated project's accountable owner is a member with role `owner`,
+   * or an active member of at least one of `teamIds` (the next participating
+   * teams, `B03-L2-02`).
+   */
+  | { kind: "project_owner_in_teams"; teamIds: readonly string[] }
+  /**
+   * The updated project does not require owner approval, or the acting user
+   * is an active `owner` (`B03-L2-04` baseline revisions, DEC-020).
+   */
+  | { kind: "project_owner_approval_satisfied" }
+  /**
+   * Every required task linked to the updated milestone that is not
+   * `canceled` is `done` and has no unresolved required or critical blocker
+   * (`B03-L2-05`).
+   */
+  | { kind: "milestone_tasks_done" }
+  /** The written milestone is in one of `statuses`. */
+  | { kind: "milestone_in_statuses"; statuses: readonly MilestoneStatusValue[] }
+  /** The written handover is in one of `statuses`. */
+  | { kind: "handover_in_statuses"; statuses: readonly HandoverStatusValue[] }
+  /**
+   * The acting user leads the written handover's receiving team: an active
+   * `owner`, or an active Director/CTO who belongs to that team (`B03-L2-08`).
+   */
+  | { kind: "handover_receiver_eligible" }
+  /**
+   * The handover's sending and receiving teams both participate in its
+   * project now (a create's teams and project from its values).
+   */
+  | { kind: "handover_teams_participate" }
+  /**
+   * The assigned comment is a top-level comment on a task or on a `posted`
+   * project update, in a project that accepts writes (`B03-L2-10`).
+   */
+  | { kind: "comment_assignable" }
+  /**
    * The created comment's parent is open for comments: its task exists, or
    * its project update exists and is `posted` (a draft reads as absent).
    */
@@ -159,12 +236,18 @@ export type GuardedConditionSubject =
 
 const TASK_ROW_TABLES = ["task_checklist_item", "task_evidence", "blocker"] as const;
 const TASK_WRITE_TABLES = ["task", ...TASK_ROW_TABLES] as const;
+/** Coordination roots whose row carries its own `project_id` (0006). */
+const PROJECT_ROW_TABLES = ["milestone", "project_period_kpi", "handover", "comment_assignment"] as const;
+/** Tables whose rows a project condition can be anchored on, per write shape. */
+const PROJECT_CREATE_TABLES = [...TASK_WRITE_TABLES, ...PROJECT_ROW_TABLES] as const;
+const PROJECT_UPDATE_TABLES = [...TASK_WRITE_TABLES, "project", ...PROJECT_ROW_TABLES] as const;
 
 /** Per write shape, the resource tables that may carry each condition. */
 const ROOT_CONDITION_TARGETS: Readonly<
   Record<GuardedRootConditionKind, Partial<Record<GuardedRootConditionShape, readonly GuardedResourceTable[]>>>
 > = {
-  actor_in_teams: { create: ["project"] },
+  // TASK-078: on a project update, `teamIds` is the team delta (`B03-L2-02`).
+  actor_in_teams: { create: ["project"], update: ["project"] },
   eligible_project_owner: { create: ["project"] },
   eligible_project_owner_of_row: { update: ["project"], composite: ["project"] },
   active_member: { update: ["team"] },
@@ -172,17 +255,34 @@ const ROOT_CONDITION_TARGETS: Readonly<
   keeps_project_owners_in_teams: { update: ["team"] },
   owns_only_listed_projects: { composite: ["member"] },
   actor_sees_project: {
-    create: [...TASK_WRITE_TABLES, "comment", "project_update"],
-    update: [...TASK_WRITE_TABLES, "project_update"],
+    create: [...PROJECT_CREATE_TABLES, "comment", "project_update"],
+    update: [...PROJECT_UPDATE_TABLES, "project_update"],
+    composite: PROJECT_UPDATE_TABLES,
   },
-  project_accepts_task_writes: { create: TASK_WRITE_TABLES, update: TASK_WRITE_TABLES },
-  task_in_statuses: { create: TASK_ROW_TABLES, update: TASK_WRITE_TABLES },
-  eligible_task_member: { create: ["task", "blocker", "comment"], update: ["task", "blocker"] },
+  project_accepts_task_writes: {
+    create: PROJECT_CREATE_TABLES,
+    update: PROJECT_UPDATE_TABLES,
+    composite: PROJECT_UPDATE_TABLES,
+  },
+  task_in_statuses: { create: TASK_ROW_TABLES, update: TASK_WRITE_TABLES, composite: TASK_WRITE_TABLES },
+  eligible_task_member: {
+    create: ["task", "blocker", "comment", "comment_assignment"],
+    update: ["task", "blocker"],
+  },
   task_has_ready_evidence: { update: ["task"] },
   task_criteria_satisfied: { update: ["task"] },
   task_no_open_required_blocker: { update: ["task"] },
   comment_parent_open: { create: ["comment"] },
   comment_reply_target: { create: ["comment"] },
+  actor_sees_handover: { create: ["handover"], update: ["handover"], composite: ["handover"] },
+  project_owner_in_teams: { update: ["project"] },
+  project_owner_approval_satisfied: { update: ["project"], composite: ["project"] },
+  milestone_tasks_done: { update: ["milestone"], composite: ["milestone"] },
+  milestone_in_statuses: { update: ["milestone"], composite: ["milestone"] },
+  handover_in_statuses: { update: ["handover"], composite: ["handover"] },
+  handover_receiver_eligible: { update: ["handover"] },
+  handover_teams_participate: { create: ["handover"], update: ["handover"] },
+  comment_assignable: { create: ["comment_assignment"], update: ["comment_assignment"] },
 };
 
 const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly string[]>> = {
@@ -202,6 +302,15 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   task_no_open_required_blocker: ["kind"],
   comment_parent_open: ["kind"],
   comment_reply_target: ["kind"],
+  actor_sees_handover: ["kind"],
+  project_owner_in_teams: ["kind", "teamIds"],
+  project_owner_approval_satisfied: ["kind"],
+  milestone_tasks_done: ["kind"],
+  milestone_in_statuses: ["kind", "statuses"],
+  handover_in_statuses: ["kind", "statuses"],
+  handover_receiver_eligible: ["kind"],
+  handover_teams_participate: ["kind"],
+  comment_assignable: ["kind"],
 };
 
 /** Kinds rendered against a `GuardedConditionSubject` (the written row's project or task). */
@@ -215,6 +324,13 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "task_no_open_required_blocker",
   "comment_parent_open",
   "comment_reply_target",
+  "actor_sees_handover",
+  "milestone_tasks_done",
+  "milestone_in_statuses",
+  "handover_in_statuses",
+  "handover_receiver_eligible",
+  "handover_teams_participate",
+  "comment_assignable",
 ];
 
 /** Kinds rendered against the updated root row's id. */
@@ -223,6 +339,8 @@ const ROOT_ROW_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "team_has_member",
   "keeps_project_owners_in_teams",
   "owns_only_listed_projects",
+  "project_owner_in_teams",
+  "project_owner_approval_satisfied",
 ];
 
 /** Upper bound of ids in one condition list; the same budget as child statements. */
@@ -326,19 +444,26 @@ export function validateGuardedRootConditions(
       errors.push(...validateIdList(condition.projectIds, `${at}.projectIds`, 0));
     }
     if (keys.includes("statuses")) {
-      errors.push(...validateTaskStatuses(condition.statuses, `${at}.statuses`));
+      errors.push(...validateStatuses(condition.statuses, `${at}.statuses`, STATUSES_BY_KIND[kind] ?? TASK_STATUSES));
     }
   }
   return errors;
 }
 
-function validateTaskStatuses(value: unknown, field: string): GuardedFieldError[] {
-  const invalid = [{ field, message: `must list 1-${TASK_STATUSES.length} distinct of ${TASK_STATUSES.join(", ")}` }];
-  if (!Array.isArray(value) || value.length < 1 || value.length > TASK_STATUSES.length) {
+/** The status enum of each `*_in_statuses` kind. */
+const STATUSES_BY_KIND: Partial<Record<GuardedRootConditionKind, readonly string[]>> = {
+  task_in_statuses: TASK_STATUSES,
+  milestone_in_statuses: MILESTONE_STATUSES,
+  handover_in_statuses: HANDOVER_STATUSES,
+};
+
+function validateStatuses(value: unknown, field: string, allowed: readonly string[]): GuardedFieldError[] {
+  const invalid = [{ field, message: `must list 1-${allowed.length} distinct of ${allowed.join(", ")}` }];
+  if (!Array.isArray(value) || value.length < 1 || value.length > allowed.length) {
     return invalid;
   }
   for (let index = 0; index < value.length; index += 1) {
-    if (!Object.hasOwn(value, index) || !(TASK_STATUSES as readonly unknown[]).includes(value[index])) {
+    if (!Object.hasOwn(value, index) || !(allowed as readonly unknown[]).includes(value[index])) {
       return invalid;
     }
   }
@@ -400,6 +525,10 @@ function isTaskRowTable(table: GuardedResourceTable): table is (typeof TASK_ROW_
   return (TASK_ROW_TABLES as readonly string[]).includes(table);
 }
 
+function isProjectRowTable(table: GuardedResourceTable): table is (typeof PROJECT_ROW_TABLES)[number] {
+  return (PROJECT_ROW_TABLES as readonly string[]).includes(table);
+}
+
 /** The task id of a stored checklist item, evidence or blocker row. */
 function taskOfStoredRow(table: (typeof TASK_ROW_TABLES)[number], rowId: string): RenderedAnchor {
   return {
@@ -434,9 +563,24 @@ function projectAnchor(subject: GuardedConditionSubject | undefined): RenderedAn
         params: [subject.rowId],
       };
     }
+    if (table === "project") {
+      return { sql: "?", params: [subject.rowId] };
+    }
+    if (isProjectRowTable(table)) {
+      return {
+        sql: `(SELECT "anchor_row"."project_id" FROM ${quoteIdentifier(table)} AS "anchor_row" WHERE "anchor_row"."id" = ?)`,
+        params: [subject.rowId],
+      };
+    }
   } else {
     const values = subject.createValues;
-    if (table === "task" || table === "project_update") {
+    if (table === "comment_assignment") {
+      return {
+        sql: `(SELECT "anchor_comment"."project_id" FROM "comment" AS "anchor_comment" WHERE "anchor_comment"."id" = ?)`,
+        params: [createValue(values, "comment_id")],
+      };
+    }
+    if (table === "task" || table === "project_update" || isProjectRowTable(table)) {
       return { sql: "?", params: [createValue(values, "project_id")] };
     }
     if (isTaskRowTable(table)) {
@@ -473,6 +617,50 @@ function taskAnchor(subject: GuardedConditionSubject | undefined): RenderedAncho
   throw new TypeError(`a task condition cannot be rendered for ${table}`);
 }
 
+/**
+ * `predicate` over the written row of `table` (`milestone` or `handover`) as
+ * `"gate_row"`, which must be an update's stored row. An absent row never
+ * holds. Binds the row id, then `predicateParams`.
+ */
+function storedRowGate(
+  subject: GuardedConditionSubject | undefined,
+  table: "milestone" | "handover",
+  predicate: string,
+  predicateParams: (string | null)[] = [],
+): RenderedRootCondition {
+  if (subject?.table !== table || !("rowId" in subject)) {
+    throw new TypeError(`this condition needs an updated ${table} row`);
+  }
+  return {
+    sql: `(EXISTS (SELECT 1 FROM ${quoteIdentifier(table)} AS "gate_row" WHERE "gate_row"."id" = ?
+      AND ${predicate}))`,
+    params: [subject.rowId, ...predicateParams],
+  };
+}
+
+/** `"gate_row"."status"` is one of the JSON array bound next (non-text values never match). */
+const GATE_ROW_STATUS_IN_JSON = `"gate_row"."status" IN (SELECT "wanted_status"."value" FROM json_each(?) AS "wanted_status"
+          WHERE "wanted_status"."type" = 'text')`;
+
+/** Team `teamSql` participates in project `projectSql` (both one SQL expression). */
+function teamParticipates(projectSql: string, teamSql: string): string {
+  return `EXISTS (SELECT 1 FROM "project_team" AS "participating_team"
+          WHERE "participating_team"."project_id" = ${projectSql} AND "participating_team"."team_id" = ${teamSql})`;
+}
+
+/** The assigned comment's id: a create's value or the stored assignment's comment. */
+function assignedCommentAnchor(subject: GuardedConditionSubject | undefined): RenderedAnchor {
+  if (subject?.table !== "comment_assignment") {
+    throw new TypeError("comment_assignable needs a comment_assignment write");
+  }
+  return "rowId" in subject
+    ? {
+        sql: `(SELECT "anchor_assignment"."comment_id" FROM "comment_assignment" AS "anchor_assignment" WHERE "anchor_assignment"."id" = ?)`,
+        params: [subject.rowId],
+      }
+    : { sql: "?", params: [createValue(subject.createValues, "comment_id")] };
+}
+
 /** The validated values of a comment create; the comment kinds have no other subject. */
 function commentCreateValues(subject: GuardedConditionSubject | undefined): Readonly<Record<string, unknown>> {
   if (subject === undefined || subject.table !== "comment" || !("createValues" in subject)) {
@@ -484,22 +672,12 @@ function commentCreateValues(subject: GuardedConditionSubject | undefined): Read
 /**
  * The TASK-050 project predicate for one user, read at write time: an active
  * `member` who is the `owner`, the accountable owner, or in a participating
- * team. Binds the user id, then the project anchor.
+ * team (`project-visibility-sql.ts`, the single SQL text). Binds the user id,
+ * then the project anchor.
  */
 function projectVisibleToMember(userId: string, project: RenderedAnchor): RenderedRootCondition {
-  return {
-    sql: `(EXISTS (SELECT 1 FROM "project" AS "visible_project"
-      INNER JOIN "member" AS "viewer" ON "viewer"."user_id" = ? AND "viewer"."status" = 'active'
-      WHERE "visible_project"."id" = ${project.sql}
-        AND ("viewer"."role" = 'owner'
-          OR "visible_project"."owner_user_id" = "viewer"."user_id"
-          OR EXISTS (SELECT 1 FROM "project_team" AS "visible_team"
-            INNER JOIN "team_membership" AS "visible_membership"
-              ON "visible_membership"."team_id" = "visible_team"."team_id"
-            WHERE "visible_team"."project_id" = "visible_project"."id"
-              AND "visible_membership"."user_id" = "viewer"."user_id"))))`,
-    params: [userId, ...project.params],
-  };
+  const rendered = activeMemberSeesProjectSql({ sql: "?", params: [userId] }, project, "visible");
+  return { sql: rendered.sql, params: [...rendered.params] };
 }
 
 /**
@@ -730,6 +908,97 @@ export function renderGuardedRootCondition(
           OR EXISTS (SELECT 1 FROM "project_update" AS "open_update"
             WHERE "open_update"."id" = ? AND "open_update"."status" = 'posted'))`,
         params: [createValue(values, "task_id"), createValue(values, "project_update_id")],
+      };
+    }
+    case "actor_sees_handover":
+      return projectVisibleToMember(actorId, projectAnchor(target));
+    case "project_owner_in_teams":
+      // A listed value that is not a JSON string never matches a team.
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "project" AS "owned_project"
+          INNER JOIN "member" AS "project_owner" ON "project_owner"."user_id" = "owned_project"."owner_user_id"
+          WHERE "owned_project"."id" = ?
+            AND ("project_owner"."role" = 'owner'
+              OR ("project_owner"."status" = 'active'
+                AND EXISTS (SELECT 1 FROM "team_membership" AS "owner_team"
+                  WHERE "owner_team"."user_id" = "project_owner"."user_id"
+                    AND "owner_team"."team_id" IN (SELECT "listed"."value" FROM json_each(?) AS "listed"
+                      WHERE "listed"."type" = 'text'))))))`,
+        params: [rowId, JSON.stringify(condition.teamIds)],
+      };
+    case "project_owner_approval_satisfied":
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "project" AS "approval_project"
+          WHERE "approval_project"."id" = ?
+            AND ("approval_project"."requires_owner_approval" = 0
+              OR EXISTS (SELECT 1 FROM "member" AS "approver"
+                WHERE "approver"."user_id" = ? AND "approver"."status" = 'active' AND "approver"."role" = 'owner'))))`,
+        params: [rowId, actorId],
+      };
+    case "milestone_tasks_done":
+      return storedRowGate(
+        target,
+        "milestone",
+        `NOT EXISTS (SELECT 1 FROM "milestone_task" AS "done_link"
+          INNER JOIN "task" AS "done_task" ON "done_task"."id" = "done_link"."task_id"
+          WHERE "done_link"."milestone_id" = "gate_row"."id" AND "done_link"."required" = 1
+            AND "done_task"."status" <> 'canceled'
+            AND ("done_task"."status" <> 'done'
+              OR EXISTS (SELECT 1 FROM "blocker" AS "done_blocker"
+                WHERE "done_blocker"."task_id" = "done_task"."id" AND "done_blocker"."status" <> 'resolved'
+                  AND ("done_blocker"."required" = 1 OR "done_blocker"."critical" = 1))))`,
+      );
+    case "milestone_in_statuses":
+      return storedRowGate(target, "milestone", GATE_ROW_STATUS_IN_JSON, [JSON.stringify(condition.statuses)]);
+    case "handover_in_statuses":
+      return storedRowGate(target, "handover", GATE_ROW_STATUS_IN_JSON, [JSON.stringify(condition.statuses)]);
+    case "handover_receiver_eligible":
+      return storedRowGate(
+        target,
+        "handover",
+        `EXISTS (SELECT 1 FROM "member" AS "receiving_leader"
+          WHERE "receiving_leader"."user_id" = ? AND "receiving_leader"."status" = 'active'
+            AND ("receiving_leader"."role" = 'owner'
+              OR ("receiving_leader"."role" IN ('director', 'cto')
+                AND EXISTS (SELECT 1 FROM "team_membership" AS "receiving_membership"
+                  WHERE "receiving_membership"."team_id" = "gate_row"."receiving_team_id"
+                    AND "receiving_membership"."user_id" = "receiving_leader"."user_id"))))`,
+        [actorId],
+      );
+    case "handover_teams_participate": {
+      if (target !== undefined && "createValues" in target) {
+        const values = target.createValues;
+        const projectId = createValue(values, "project_id");
+        return {
+          sql: `(${teamParticipates("?", "?")}
+          AND ${teamParticipates("?", "?")})`,
+          params: [
+            projectId,
+            createValue(values, "sending_team_id"),
+            projectId,
+            createValue(values, "receiving_team_id"),
+          ],
+        };
+      }
+      return storedRowGate(
+        target,
+        "handover",
+        `${teamParticipates(`"gate_row"."project_id"`, `"gate_row"."sending_team_id"`)}
+          AND ${teamParticipates(`"gate_row"."project_id"`, `"gate_row"."receiving_team_id"`)}`,
+      );
+    }
+    case "comment_assignable": {
+      const assigned = assignedCommentAnchor(target);
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "comment" AS "assignable_comment"
+          INNER JOIN "project" AS "assignable_project" ON "assignable_project"."id" = "assignable_comment"."project_id"
+          WHERE "assignable_comment"."id" = ${assigned.sql} AND "assignable_comment"."reply_to_comment_id" IS NULL
+            AND "assignable_project"."lifecycle" IN (${TASK_WRITABLE_PROJECT_LIFECYCLES.map((lifecycle) => `'${lifecycle}'`).join(", ")})
+            AND ("assignable_comment"."task_id" IS NOT NULL
+              OR EXISTS (SELECT 1 FROM "project_update" AS "assignable_update"
+                WHERE "assignable_update"."id" = "assignable_comment"."project_update_id"
+                  AND "assignable_update"."status" = 'posted'))))`,
+        params: assigned.params,
       };
     }
     case "comment_reply_target": {

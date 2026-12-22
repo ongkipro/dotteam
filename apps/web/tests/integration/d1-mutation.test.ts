@@ -73,15 +73,15 @@ beforeEach(async () => {
   await seedTeam(TEAM, "Original");
 });
 
-describe("guarded mutation allowlist (TASK-033, TASK-057)", () => {
-  it("allows only the Batch 01 and Batch 02 update columns", () => {
+describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078)", () => {
+  it("allows only the Batch 01, Batch 02 and Batch 03 update columns", () => {
     expect(
       Object.fromEntries(
         Object.entries(GUARDED_RESOURCE_TABLES).map(([table, spec]) => [table, spec.updateColumns]),
       ),
     ).toEqual({
       team: ["name", "name_normalized"],
-      project: ["owner_user_id", "needs_owner", "lifecycle"],
+      project: ["owner_user_id", "needs_owner", "lifecycle", "update_cadence_days", "on_hold_review_date"],
       member: ["role", "status"],
       task: [
         "title",
@@ -115,12 +115,51 @@ describe("guarded mutation allowlist (TASK-033, TASK-057)", () => {
         "period_start",
         "period_end",
         "summary",
+        "summary_normalized",
         "active_work",
         "next_steps",
         "posted_at",
         "amended_at",
       ],
       daily_checkin: ["note"],
+      milestone: [
+        "name",
+        "name_normalized",
+        "criteria",
+        "weight",
+        "start_date",
+        "target_date",
+        "status",
+        "verified_at",
+        "verified_by_user_id",
+      ],
+      project_period_kpi: [
+        "name",
+        "period_start",
+        "period_end",
+        "target_value",
+        "actual_value",
+        "unit",
+        "measurement_source",
+      ],
+      handover: [
+        "title",
+        "title_normalized",
+        "deliverables",
+        "acceptance_criteria",
+        "pending_items",
+        "status",
+        "custody_team_id",
+        "offered_at",
+        "acknowledged_at",
+      ],
+      comment_assignment: [
+        "status",
+        "acknowledged_at",
+        "resolved_at",
+        "resolved_by_user_id",
+        "reopen_reason",
+      ],
     });
   });
 

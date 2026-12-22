@@ -1,5 +1,5 @@
 import { epochMsToInstant } from "@dotteam/shared";
-import type { FieldErrors } from "@dotteam/shared/contracts/common";
+import { normalizeName, type FieldErrors } from "@dotteam/shared/contracts/common";
 import {
   UPDATE_ALREADY_POSTED_REASON,
   UPDATE_COMPLETED_TASKS_MAX,
@@ -252,6 +252,8 @@ export async function prepareCreateUpdate(d1: D1Database, command: CreateUpdateC
       period_start: request.periodStart,
       period_end: request.periodEnd,
       summary: request.summary,
+      // Search key (`B03-L1-05`), written with every summary.
+      summary_normalized: normalizeName(request.summary),
       active_work: request.activeWork,
       next_steps: request.nextSteps,
     },
@@ -340,7 +342,10 @@ export function buildEditUpdateCommand(input: {
   const changes: GuardedMutationChanges<"project_update"> = {};
   if (request.periodStart !== undefined) changes.period_start = request.periodStart;
   if (request.periodEnd !== undefined) changes.period_end = request.periodEnd;
-  if (request.summary !== undefined) changes.summary = request.summary;
+  if (request.summary !== undefined) {
+    changes.summary = request.summary;
+    changes.summary_normalized = normalizeName(request.summary);
+  }
   if (request.activeWork !== undefined) changes.active_work = request.activeWork;
   if (request.nextSteps !== undefined) changes.next_steps = request.nextSteps;
   if (input.amendedAt !== undefined) changes.amended_at = input.amendedAt;

@@ -204,8 +204,13 @@ export interface GuardedResourceRef {
   resourceId: string;
 }
 
-/** A composite-step condition with the id of the step row it is rendered against. */
+/**
+ * A composite-step condition with the step row it is rendered against: its
+ * table and id, so a project, task or milestone condition (TASK-078) resolves
+ * that row's project or task exactly as the step's root UPDATE does.
+ */
 export interface GuardedStepRootCondition {
+  resourceTable: GuardedResourceTable;
   resourceId: string;
   condition: GuardedRootCondition;
 }
@@ -341,7 +346,7 @@ function addChildStatements(
       throw new TypeError(`${child.table} is not a child table of ${table}`);
     }
     const childTable = quoteIdentifier(child.table);
-    const parentColumn = quoteIdentifier(spec.parentColumn);
+    const parentColumn = spec.parentColumn === null ? null : quoteIdentifier(spec.parentColumn);
     if (child.kind === "insert" && spec.deleteOnly === true) {
       throw new TypeError(`${child.table} rows of ${table} can only be deleted`);
     }
@@ -358,13 +363,17 @@ function addChildStatements(
       );
       const scoped = spec.scopedInsertColumns ?? {};
       const callerSql = columns.map((column) => (Object.hasOwn(scoped, column) ? scoped[column] : "?"));
-      const rootKey = `"root".${quoteIdentifier(spec.rootKeyColumn ?? "id")}`;
-      const insertColumns = [parentColumn, ...[...columns, ...derived.map(([column]) => column)].map(quoteIdentifier)];
+      // A child without a parent column has every reference scoped to the root.
+      const rootKey = parentColumn === null ? [] : [`"root".${quoteIdentifier(spec.rootKeyColumn ?? "id")}`];
+      const insertColumns = [
+        ...(parentColumn === null ? [] : [parentColumn]),
+        ...[...columns, ...derived.map(([column]) => column)].map(quoteIdentifier),
+      ];
       plan.add(
         prepareBound(
           d1,
           `INSERT INTO ${childTable} (${insertColumns.join(", ")})
-           SELECT ${[rootKey, ...callerSql, ...derived.map(([, rendered]) => rendered.sql)].join(", ")}
+           SELECT ${[...rootKey, ...callerSql, ...derived.map(([, rendered]) => rendered.sql)].join(", ")}
            FROM ${quoteIdentifier(table)} AS "root" WHERE "root"."id" = ? AND "root"."last_mutation_id" = ?`,
           [
             ...columns.map((column) => values[column] ?? null),
@@ -375,6 +384,8 @@ function addChildStatements(
         ),
         "dependent_insert",
       );
+    } else if (parentColumn === null) {
+      throw new TypeError(`${child.table} rows of ${table} can only be inserted`);
     } else if (spec.rootKeyColumn !== undefined) {
       // The parent key is read from the stamped root row, so an unstamped
       // root (rejected guard) yields no key and the delete matches nothing.
@@ -846,6 +857,9 @@ export async function readGuardedMutationState(
     assertResource(resource.resourceTable, resource.resourceId);
   }
   const stepConditions = query.stepRootConditions ?? [];
+  for (const step of stepConditions) {
+    assertResource(step.resourceTable, step.resourceId);
+  }
   assertFieldErrors([
     ...validateGuardedRootConditions(undefined, query.rootConditions),
     // One list per entry: different steps may carry the same kind.
@@ -857,7 +871,12 @@ export async function readGuardedMutationState(
     ...(query.rootConditions ?? []).map((condition) =>
       renderGuardedRootCondition(condition, query.actorId, query.rootSubject ?? query.rootResourceId),
     ),
-    ...stepConditions.map((step) => renderGuardedRootCondition(step.condition, query.actorId, step.resourceId)),
+    ...stepConditions.map((step) =>
+      renderGuardedRootCondition(step.condition, query.actorId, {
+        table: step.resourceTable,
+        rowId: step.resourceId,
+      }),
+    ),
   ];
   const rootConditionCount = query.rootConditions?.length ?? 0;
   const [actorRows, receiptRows, ...readRows] = await d1.batch([

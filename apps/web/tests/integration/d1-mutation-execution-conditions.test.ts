@@ -701,7 +701,7 @@ describe("daily-execution condition validation", () => {
     });
   });
 
-  it("refuses a daily-execution condition on a composite step", async () => {
+  it("refuses a non-composite daily-execution condition on a composite step", async () => {
     const result = await runGuardedComposite(env.DB, {
       actorId: director,
       transport: "web",
@@ -713,7 +713,7 @@ describe("daily-execution condition validation", () => {
           resourceId: T,
           expectedVersion: 1,
           changes: { priority: 1 },
-          rootConditions: [{ kind: "actor_sees_project" }],
+          rootConditions: [{ kind: "task_has_ready_evidence" }],
         },
       ],
     });
@@ -721,7 +721,7 @@ describe("daily-execution condition validation", () => {
     expect(result).toEqual({
       ok: false,
       code: "VALIDATION_FAILED",
-      fieldErrors: [{ field: "steps[0].rootConditions", message: "is not allowed on a composite step" }],
+      fieldErrors: [{ field: "steps[0].rootConditions[0].kind", message: "is not allowed on task" }],
     });
   });
 

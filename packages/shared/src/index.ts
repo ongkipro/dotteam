@@ -8,6 +8,7 @@ export * from "./project-lifecycle/index";
 export * from "./health/index";
 export * from "./triage/index";
 export * from "./workflow/index";
+export * from "./handover/index";
 export * from "./client-publication/index";
 export * from "./money/index";
 export * from "./assets/index";

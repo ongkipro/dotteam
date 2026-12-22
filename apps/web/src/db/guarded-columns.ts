@@ -1,4 +1,19 @@
 import { MEMBER_ROLES, MEMBER_STATUSES } from "./auth-schema";
+import {
+  COMMENT_ASSIGNMENT_STATUSES,
+  COORDINATION_REASON_MAX_LENGTH,
+  HANDOVER_EVENT_KINDS,
+  HANDOVER_STATUSES,
+  HANDOVER_TEXT_MAX_LENGTH,
+  HANDOVER_TITLE_MAX_LENGTH,
+  MILESTONE_CRITERIA_MAX_LENGTH,
+  MILESTONE_NAME_MAX_LENGTH,
+  MILESTONE_STATUSES,
+  PERIOD_KPI_NAME_MAX_LENGTH,
+  PERIOD_KPI_SOURCE_MAX_LENGTH,
+  PERIOD_KPI_UNIT_MAX_LENGTH,
+  PROJECT_HEALTH_VALUES,
+} from "./coordination-schema";
 import { PROJECT_LIFECYCLES, PROJECT_REPORTING_MODES } from "./domain-schema";
 import {
   ACTION_REQUIRED_NOTIFICATION_KINDS,
@@ -20,9 +35,11 @@ import {
   TASK_STATUSES,
   TASK_TITLE_MAX_LENGTH,
 } from "./execution-schema";
+import { UTC_ISO_FORMAT_SQL_TEXT } from "./utc-timestamp";
 
 // Allowlist and typed column specs for the guarded D1 mutation (TASK-006,
-// TASK-033, TASK-036, TASK-057). Every SQL identifier the guard writes comes
+// TASK-033, TASK-036, TASK-057; TASK-078 adds the 0006 coordination roots and
+// children). Every SQL identifier the guard writes comes
 // from this file, never from caller input, and every value is checked against
 // its column spec before any SQL runs, so a bad value is a field error instead
 // of a raw SQLite constraint error. Every SQL fragment in a spec here is fixed
@@ -62,6 +79,8 @@ export type GuardedColumnSpec =
   | { type: "integer"; nullable: boolean; enum: readonly number[] }
   /** Safe integer in `[min, max]`. */
   | { type: "integer_range"; nullable: boolean; min: number; max: number }
+  /** Finite number stored as SQLite REAL (a period KPI value). */
+  | { type: "finite_number"; nullable: boolean }
   /** `YYYY-MM-DD` that SQLite `date()` returns unchanged (the table CHECK). */
   | { type: "calendar_date"; nullable: boolean }
   /**
@@ -99,6 +118,14 @@ const nullableIdentifierColumn = { ...identifierColumn, nullable: true } as cons
 const utcTimestampColumn = { type: "utc_timestamp", nullable: true } as const satisfies GuardedColumnSpec;
 const calendarDateColumn = { type: "calendar_date", nullable: false } as const satisfies GuardedColumnSpec;
 const nullableCalendarDateColumn = { type: "calendar_date", nullable: true } as const satisfies GuardedColumnSpec;
+const positiveIntegerColumn = {
+  type: "integer_range",
+  nullable: false,
+  min: 1,
+  max: Number.MAX_SAFE_INTEGER,
+} as const satisfies GuardedColumnSpec;
+const reasonColumn = { type: "text", nullable: false, minLength: 1, maxLength: COORDINATION_REASON_MAX_LENGTH } as const;
+const nullableReasonColumn = { ...reasonColumn, nullable: true } as const satisfies GuardedColumnSpec;
 
 function textColumn(minLength: number, maxLength: number, nullable = false) {
   return { type: "text", nullable, minLength, maxLength } as const satisfies GuardedColumnSpec;
@@ -165,14 +192,28 @@ const COMMENT_DEDUP_KEY: GuardedDerivedColumn = {
 
 /**
  * Notification kinds per source table (`B02-L2-17`); the guard binds the
- * source key column (`task_id`, `blocker_id`, `comment_id`) from the root row,
- * so a kind always matches the source key that is set.
+ * source key column (`task_id`, `blocker_id`, `comment_id`, `handover_id`)
+ * from the root row, so a kind always matches the source key that is set. A
+ * `comment_assignment` notification carries its assignment's `comment_id`
+ * (TASK-078). `handover_escalated` has no actor and is written by the
+ * scheduled escalation job (TASK-080), never by the guard.
  */
 export const NOTIFICATION_KINDS_BY_SOURCE = {
   task: ["task_assigned", "review_requested", "changes_requested", "task_accepted", "task_reopened"],
   blocker: ["blocker_assigned"],
   comment: ["mentioned"],
+  handover: ["handover_offered", "handover_changes_requested", "handover_acknowledged"],
+  comment_assignment: ["comment_assigned"],
 } as const;
+
+/** Upper bound of `milestone_task` inserts, and of its deletes, in one write (`B03-L2-05`). */
+export const MAX_MILESTONE_TASK_CHANGES = 25;
+
+/** A health override applies for 7 days from its recording (`B03-L2-07`). */
+export const HEALTH_OVERRIDE_DURATION_MODIFIER = "+7 days";
+
+/** The project of the stamped root row, read from its `project_id`. */
+const ROOT_PROJECT_ID: GuardedDerivedColumn = { sql: `"root"."project_id"`, params: [] };
 export type NotificationSourceTable = keyof typeof NOTIFICATION_KINDS_BY_SOURCE;
 
 /** Caller columns of a task activity entry; task, project and actor come from the guard. */
@@ -197,9 +238,11 @@ function notificationChild<const TKinds extends readonly string[]>(
   kinds: TKinds,
   projectId: GuardedDerivedColumn,
   dedupKey: GuardedDerivedColumn,
+  rootKeyColumn?: string,
 ) {
   return {
     parentColumn,
+    ...(rootKeyColumn === undefined ? {} : { rootKeyColumn }),
     columns: { recipient_user_id: identifierColumn, kind: textEnumColumn(kinds) },
     derivedColumns: {
       id: NEW_ID,
@@ -215,8 +258,12 @@ function notificationChild<const TKinds extends readonly string[]>(
 }
 
 interface GuardedChildTableSpec {
-  /** Child column that always holds the root row's key; bound by the guard. */
-  parentColumn: string;
+  /**
+   * Child column that always holds the root row's key; bound by the guard.
+   * `null` only for an insert-only child without a root key column, whose
+   * every reference is a `scopedInsertColumns` entry scoped to the root.
+   */
+  parentColumn: string | null;
   /**
    * Root column whose value `parentColumn` holds, read from the stamped root
    * row inside the statement; the root `id` when unset.
@@ -244,6 +291,8 @@ interface GuardedChildTableSpec {
   deleteOnly?: true;
   /** Append-only history: the guard only inserts rows of this child table. */
   insertOnly?: true;
+  /** Upper bound of inserts, and separately of deletes, of this child table in one root write. */
+  maxStatementsPerKind?: number;
 }
 
 interface GuardedResourceTableSpec {
@@ -315,6 +364,8 @@ export const GUARDED_RESOURCE_TABLES = {
       requires_owner_approval: zeroOrOneColumn,
       start_date: { type: "calendar_date", nullable: true },
       target_date: { type: "calendar_date", nullable: true },
+      update_cadence_days: positiveIntegerColumn,
+      on_hold_review_date: nullableCalendarDateColumn,
     },
     createColumns: [
       "name",
@@ -327,12 +378,81 @@ export const GUARDED_RESOURCE_TABLES = {
       "target_date",
     ],
     requiredCreateColumns: ["name", "name_normalized", "owner_user_id"],
-    updateColumns: ["owner_user_id", "needs_owner", "lifecycle"],
+    updateColumns: ["owner_user_id", "needs_owner", "lifecycle", "update_cadence_days", "on_hold_review_date"],
     createdByColumn: "created_by_user_id",
     ownerOnlyCreateFlags: ["requires_owner_approval"],
     dateOrder: ["start_date", "target_date"],
+    // TASK-078 (0006): team sharing (`B03-L2-02`), lifecycle history
+    // (`B03-L2-03`), immutable baselines with their milestones (`B03-L2-04`),
+    // new milestones and health overrides (`B03-L2-07`) are children of a
+    // guarded project update, gated on its version and conditions.
     children: {
       project_team: { parentColumn: "project_id", columns: { team_id: identifierColumn } },
+      project_lifecycle_event: {
+        parentColumn: "project_id",
+        columns: {
+          from_lifecycle: textEnumColumn(PROJECT_LIFECYCLES),
+          reason: nullableReasonColumn,
+          next_review_date: nullableCalendarDateColumn,
+          deliverables_accepted: zeroOrOneColumn,
+        },
+        // The transition's target is the lifecycle the stamped root row now has.
+        derivedColumns: { id: NEW_ID, to_lifecycle: rootColumn("lifecycle"), actor_user_id: ACTOR_ID },
+        insertOnly: true,
+      },
+      project_health_override: {
+        parentColumn: "project_id",
+        columns: { health: textEnumColumn(PROJECT_HEALTH_VALUES), reason: reasonColumn },
+        derivedColumns: {
+          id: NEW_ID,
+          actor_user_id: ACTOR_ID,
+          actor_role: {
+            sql: `(SELECT "override_actor"."role" FROM "member" AS "override_actor" WHERE "override_actor"."user_id" = ?)`,
+            params: ["actor"],
+          },
+          // Fixed text: the guard, never the caller, sets the 7-day expiry.
+          expires_at: { sql: `strftime(${UTC_ISO_FORMAT_SQL_TEXT}, 'now', '${HEALTH_OVERRIDE_DURATION_MODIFIER}')`, params: [] },
+        },
+        insertOnly: true,
+      },
+      // Caller-chosen ids let `project_baseline_milestone` rows of the same
+      // write reference a new baseline and new milestones.
+      project_baseline: {
+        parentColumn: "project_id",
+        columns: { id: identifierColumn, reason: nullableReasonColumn },
+        derivedColumns: {
+          baseline_version: {
+            sql: `(SELECT COALESCE(MAX("prior_baseline"."baseline_version"), 0) + 1 FROM "project_baseline" AS "prior_baseline" WHERE "prior_baseline"."project_id" = "root"."id")`,
+            params: [],
+          },
+          created_by_user_id: ACTOR_ID,
+        },
+        insertOnly: true,
+      },
+      project_baseline_milestone: {
+        parentColumn: null,
+        columns: { project_baseline_id: identifierColumn, milestone_id: identifierColumn, weight: positiveIntegerColumn },
+        // Only a baseline and a milestone of the stamped project.
+        scopedInsertColumns: {
+          project_baseline_id: `(SELECT "scoped_baseline"."id" FROM "project_baseline" AS "scoped_baseline" WHERE "scoped_baseline"."id" = ? AND "scoped_baseline"."project_id" = "root"."id")`,
+          milestone_id: `(SELECT "scoped_milestone"."id" FROM "milestone" AS "scoped_milestone" WHERE "scoped_milestone"."id" = ? AND "scoped_milestone"."project_id" = "root"."id")`,
+        },
+        insertOnly: true,
+      },
+      milestone: {
+        parentColumn: "project_id",
+        columns: {
+          id: identifierColumn,
+          name: textColumn(1, MILESTONE_NAME_MAX_LENGTH),
+          name_normalized: textColumn(1, 4 * MILESTONE_NAME_MAX_LENGTH),
+          criteria: textColumn(0, MILESTONE_CRITERIA_MAX_LENGTH),
+          weight: positiveIntegerColumn,
+          start_date: nullableCalendarDateColumn,
+          target_date: calendarDateColumn,
+        },
+        derivedColumns: { created_by_user_id: ACTOR_ID },
+        insertOnly: true,
+      },
     },
   },
   member: {
@@ -428,6 +548,16 @@ export const GUARDED_RESOURCE_TABLES = {
       ),
       // TASK-063: a leader deletes one checklist item of the stamped task (`B02-L2-07`).
       task_checklist_item: { parentColumn: "task_id", columns: { id: identifierColumn }, deleteOnly: true },
+      // TASK-078 (0006): finish-to-start links into the stamped successor task
+      // (`B03-L2-06`); the predecessor must be a task of the same project.
+      task_dependency: {
+        parentColumn: "successor_task_id",
+        columns: { id: identifierColumn, predecessor_task_id: identifierColumn },
+        scopedInsertColumns: {
+          predecessor_task_id: `(SELECT "scoped_task"."id" FROM "task" AS "scoped_task" WHERE "scoped_task"."id" = ? AND "scoped_task"."project_id" = "root"."project_id")`,
+        },
+        derivedColumns: { project_id: ROOT_PROJECT_ID, created_by_user_id: ACTOR_ID },
+      },
     },
   },
   task_checklist_item: {
@@ -545,18 +675,29 @@ export const GUARDED_RESOURCE_TABLES = {
       period_start: calendarDateColumn,
       period_end: calendarDateColumn,
       summary: textColumn(1, PROJECT_UPDATE_TEXT_MAX_LENGTH),
+      // TASK-078: the search key `normalizeName(summary)`, written with every summary (`B03-L1-05`).
+      summary_normalized: textColumn(0, 4 * PROJECT_UPDATE_TEXT_MAX_LENGTH),
       active_work: textColumn(0, PROJECT_UPDATE_TEXT_MAX_LENGTH),
       next_steps: textColumn(0, PROJECT_UPDATE_TEXT_MAX_LENGTH),
       posted_at: utcTimestampColumn,
       amended_at: utcTimestampColumn,
     },
-    createColumns: ["project_id", "period_start", "period_end", "summary", "active_work", "next_steps"],
+    createColumns: [
+      "project_id",
+      "period_start",
+      "period_end",
+      "summary",
+      "summary_normalized",
+      "active_work",
+      "next_steps",
+    ],
     requiredCreateColumns: ["project_id", "period_start", "period_end", "summary"],
     updateColumns: [
       "status",
       "period_start",
       "period_end",
       "summary",
+      "summary_normalized",
       "active_work",
       "next_steps",
       "posted_at",
@@ -607,6 +748,180 @@ export const GUARDED_RESOURCE_TABLES = {
         parentColumn: "daily_checkin_id",
         columns: { task_id: identifierColumn, to_status: textEnumColumn(TASK_STATUSES) },
       },
+    },
+  },
+  // TASK-078 coordination roots (migration 0006). Each row's project is fixed
+  // at create; creator columns and every child's actor are bound by the guard.
+  milestone: {
+    columns: {
+      project_id: identifierColumn,
+      name: textColumn(1, MILESTONE_NAME_MAX_LENGTH),
+      name_normalized: textColumn(1, 4 * MILESTONE_NAME_MAX_LENGTH),
+      criteria: textColumn(0, MILESTONE_CRITERIA_MAX_LENGTH),
+      weight: positiveIntegerColumn,
+      start_date: nullableCalendarDateColumn,
+      target_date: calendarDateColumn,
+      status: textEnumColumn(MILESTONE_STATUSES),
+      verified_at: utcTimestampColumn,
+      verified_by_user_id: nullableIdentifierColumn,
+    },
+    createColumns: ["project_id", "name", "name_normalized", "criteria", "weight", "start_date", "target_date"],
+    requiredCreateColumns: ["project_id", "name", "name_normalized", "weight", "target_date"],
+    updateColumns: [
+      "name",
+      "name_normalized",
+      "criteria",
+      "weight",
+      "start_date",
+      "target_date",
+      "status",
+      "verified_at",
+      "verified_by_user_id",
+    ],
+    createdByColumn: "created_by_user_id",
+    actorColumns: ["verified_by_user_id"],
+    dateOrder: ["start_date", "target_date"],
+    children: {
+      // A task belongs to at most one milestone (primary key `task_id`); only
+      // a task of the milestone's own project.
+      milestone_task: {
+        parentColumn: "milestone_id",
+        columns: { task_id: identifierColumn, required: zeroOrOneColumn },
+        scopedInsertColumns: {
+          task_id: `(SELECT "scoped_task"."id" FROM "task" AS "scoped_task" WHERE "scoped_task"."id" = ? AND "scoped_task"."project_id" = "root"."project_id")`,
+        },
+        maxStatementsPerKind: MAX_MILESTONE_TASK_CHANGES,
+      },
+    },
+  },
+  project_period_kpi: {
+    columns: {
+      project_id: identifierColumn,
+      name: textColumn(1, PERIOD_KPI_NAME_MAX_LENGTH),
+      period_start: calendarDateColumn,
+      period_end: calendarDateColumn,
+      target_value: { type: "finite_number", nullable: false },
+      // NULL reads `Unknown`, never 0 (DEC-024).
+      actual_value: { type: "finite_number", nullable: true },
+      unit: textColumn(0, PERIOD_KPI_UNIT_MAX_LENGTH),
+      measurement_source: textColumn(0, PERIOD_KPI_SOURCE_MAX_LENGTH),
+    },
+    createColumns: [
+      "project_id",
+      "name",
+      "period_start",
+      "period_end",
+      "target_value",
+      "actual_value",
+      "unit",
+      "measurement_source",
+    ],
+    requiredCreateColumns: ["project_id", "name", "period_start", "period_end", "target_value"],
+    updateColumns: ["name", "period_start", "period_end", "target_value", "actual_value", "unit", "measurement_source"],
+    createdByColumn: "created_by_user_id",
+    dateOrder: ["period_start", "period_end"],
+    children: {},
+  },
+  handover: {
+    columns: {
+      project_id: identifierColumn,
+      title: textColumn(1, HANDOVER_TITLE_MAX_LENGTH),
+      title_normalized: textColumn(1, 4 * HANDOVER_TITLE_MAX_LENGTH),
+      sending_team_id: identifierColumn,
+      receiving_team_id: identifierColumn,
+      custody_team_id: identifierColumn,
+      deliverables: textColumn(0, HANDOVER_TEXT_MAX_LENGTH),
+      acceptance_criteria: textColumn(0, HANDOVER_TEXT_MAX_LENGTH),
+      pending_items: textColumn(0, HANDOVER_TEXT_MAX_LENGTH),
+      status: textEnumColumn(HANDOVER_STATUSES),
+      offered_at: utcTimestampColumn,
+      acknowledged_at: utcTimestampColumn,
+    },
+    createColumns: [
+      "project_id",
+      "title",
+      "title_normalized",
+      "sending_team_id",
+      "receiving_team_id",
+      "deliverables",
+      "acceptance_criteria",
+      "pending_items",
+    ],
+    requiredCreateColumns: ["project_id", "title", "title_normalized", "sending_team_id", "receiving_team_id"],
+    // The teams are fixed at create; custody follows the status
+    // (`handover_custody_check`), and `escalated_at` is stamped only by the
+    // scheduled escalation job (TASK-080).
+    updateColumns: [
+      "title",
+      "title_normalized",
+      "deliverables",
+      "acceptance_criteria",
+      "pending_items",
+      "status",
+      "custody_team_id",
+      "offered_at",
+      "acknowledged_at",
+    ],
+    createdByColumn: "created_by_user_id",
+    // A new handover starts in `draft` in the sending team's custody (DEC-022).
+    derivedCreateColumns: { custody_team_id: { sql: "?", params: [{ column: "sending_team_id" }] } },
+    children: {
+      handover_task: {
+        parentColumn: "handover_id",
+        columns: { task_id: identifierColumn },
+        // Only a task of the handover's own project.
+        scopedInsertColumns: {
+          task_id: `(SELECT "scoped_task"."id" FROM "task" AS "scoped_task" WHERE "scoped_task"."id" = ? AND "scoped_task"."project_id" = "root"."project_id")`,
+        },
+      },
+      handover_event: {
+        parentColumn: "handover_id",
+        columns: {
+          kind: textEnumColumn(HANDOVER_EVENT_KINDS.filter((kind) => kind !== "escalated")),
+          reason: nullableReasonColumn,
+        },
+        derivedColumns: { id: NEW_ID, actor_user_id: ACTOR_ID },
+        insertOnly: true,
+      },
+      notification: notificationChild(
+        "handover_id",
+        NOTIFICATION_KINDS_BY_SOURCE.handover,
+        ROOT_PROJECT_ID,
+        VERSIONED_SOURCE_DEDUP_KEY,
+      ),
+    },
+  },
+  comment_assignment: {
+    columns: {
+      comment_id: identifierColumn,
+      assignee_user_id: identifierColumn,
+      status: textEnumColumn(COMMENT_ASSIGNMENT_STATUSES),
+      acknowledged_at: utcTimestampColumn,
+      resolved_at: utcTimestampColumn,
+      resolved_by_user_id: nullableIdentifierColumn,
+      reopen_reason: nullableReasonColumn,
+    },
+    createColumns: ["comment_id", "assignee_user_id"],
+    requiredCreateColumns: ["comment_id", "assignee_user_id"],
+    // The comment and its task never change (`B03-L2-10`).
+    updateColumns: ["status", "acknowledged_at", "resolved_at", "resolved_by_user_id", "reopen_reason"],
+    createdByColumn: "assigned_by_user_id",
+    derivedCreateColumns: {
+      project_id: {
+        sql: `(SELECT "create_comment"."project_id" FROM "comment" AS "create_comment" WHERE "create_comment"."id" = ?)`,
+        params: [{ column: "comment_id" }],
+      },
+    },
+    actorColumns: ["resolved_by_user_id"],
+    children: {
+      // The item points at the assigned comment (`comment_id` from the root).
+      notification: notificationChild(
+        "comment_id",
+        NOTIFICATION_KINDS_BY_SOURCE.comment_assignment,
+        ROOT_PROJECT_ID,
+        VERSIONED_SOURCE_DEDUP_KEY,
+        "comment_id",
+      ),
     },
   },
 } as const satisfies Record<string, GuardedResourceTableSpec>;
@@ -739,6 +1054,8 @@ export function checkGuardedColumnValue(spec: GuardedColumnSpec, value: unknown)
         return "must be an integer";
       }
       return value >= spec.min && value <= spec.max ? null : `must be ${spec.min}-${spec.max}`;
+    case "finite_number":
+      return typeof value === "number" && Number.isFinite(value) ? null : "must be a finite number";
     case "calendar_date":
       return typeof value === "string" && isCalendarDate(value)
         ? null
@@ -937,9 +1254,25 @@ export function validateGuardedChildren(
   }
   // An index loop, not flatMap, so a hole in a sparse array is an error too.
   const errors: GuardedFieldError[] = [];
+  const perKind = new Map<string, number>();
   for (let index = 0; index < children.length; index += 1) {
     const child: unknown = Object.hasOwn(children, index) ? children[index] : undefined;
     errors.push(...validateChildStatement(table, child, `${path}[${index}]`));
+    if (!isPlainRecord(child) || (child.kind !== "insert" && child.kind !== "delete")) {
+      continue;
+    }
+    const limit = guardedChildTableSpec(table, child.table)?.maxStatementsPerKind;
+    if (limit !== undefined) {
+      const key = `${String(child.table)}\u0000${child.kind}`;
+      const count = (perKind.get(key) ?? 0) + 1;
+      perKind.set(key, count);
+      if (count === limit + 1) {
+        errors.push({
+          field: `${path}[${index}]`,
+          message: `must not exceed ${limit} ${child.kind} statements on ${String(child.table)}`,
+        });
+      }
+    }
   }
   return errors;
 }

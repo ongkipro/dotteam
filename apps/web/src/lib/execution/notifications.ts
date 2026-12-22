@@ -5,11 +5,15 @@ import {
 
 // TASK-057 in-app notification children (`domain.notifications`, `B02-L1-01`,
 // `B02-L2-17`): inbox rows written in the same guarded batch as their source
-// write (`task`, `blocker` or `comment`). The caller names the kind and the
-// recipients only; the guard binds the source key from the root row, the
-// root's project and version (`source_version`), the actor, `action_required`
-// from the kind and `dedup_key` `<kind>:<source id>:<source version or comment
-// id>`. Ids only: no title or snippet is stored.
+// write (`task`, `blocker` or `comment`; since TASK-078 `handover` and
+// `comment_assignment`, whose item carries the assigned `comment_id`). The
+// caller names the kind and the recipients only; the guard binds the source
+// key from the root row, the root's project and version (`source_version`),
+// the actor, `action_required` from the kind and `dedup_key` `<kind>:<source
+// id>:<source version or comment id>`. Ids only: no title or snippet is
+// stored; `inbox-read.ts` derives `resolved` from the live source rows. The
+// actorless `handover_escalated` item is written by the scheduled escalation
+// job (TASK-080), never through these children.
 
 export type NotificationKindOf<TSource extends NotificationSourceTable> =
   (typeof NOTIFICATION_KINDS_BY_SOURCE)[TSource][number];

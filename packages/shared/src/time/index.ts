@@ -97,3 +97,44 @@ export function calendarDaysBetween(from: CalendarDate, to: CalendarDate): numbe
 export function addCalendarDays(date: CalendarDate, days: number): CalendarDate {
   return new Date(calendarDateToUtcMidnightMs(date) + days * MS_PER_DAY).toISOString().slice(0, 10);
 }
+
+// Working hours (`B03-L2-09`): Monday–Friday 09:00–17:00 WIB, 8 hours a day,
+// weekends skipped. The handover escalation clock counts only these hours.
+// lazy: public holidays are not excluded yet; add a WIB holiday calendar here
+// when the owner supplies one.
+export const WORKING_DAY_START_HOUR_WIB = 9;
+export const WORKING_DAY_END_HOUR_WIB = 17;
+const WORKING_DAY_MS = (WORKING_DAY_END_HOUR_WIB - WORKING_DAY_START_HOUR_WIB) * MS_PER_HOUR;
+/** 1970-01-01 (WIB day 0) was a Thursday; day `d + 3` is a multiple of 7 exactly on Mondays. */
+const MONDAY_ALIGNMENT_DAYS = 3;
+
+function floorMod(value: number, divisor: number): number {
+  return ((value % divisor) + divisor) % divisor;
+}
+
+/** Monday–Friday days among the Monday-aligned days `[0, alignedDay)`. */
+function workingDaysBeforeAligned(alignedDay: number): number {
+  return Math.floor(alignedDay / 7) * 5 + Math.min(floorMod(alignedDay, 7), 5);
+}
+
+/** Working milliseconds from a fixed origin to `epochMs`, a non-decreasing step function. */
+function workingMsSinceOrigin(epochMs: number): number {
+  const wibMs = epochMs + WIB_OFFSET_MINUTES * MS_PER_MINUTE;
+  const day = Math.floor(wibMs / MS_PER_DAY);
+  const alignedDay = day + MONDAY_ALIGNMENT_DAYS;
+  const isWorkingDay = floorMod(alignedDay, 7) < 5;
+  const timeOfDayMs = wibMs - day * MS_PER_DAY;
+  const workedTodayMs = isWorkingDay
+    ? Math.min(Math.max(timeOfDayMs - WORKING_DAY_START_HOUR_WIB * MS_PER_HOUR, 0), WORKING_DAY_MS)
+    : 0;
+  return workingDaysBeforeAligned(alignedDay) * WORKING_DAY_MS + workedTodayMs;
+}
+
+/**
+ * Working hours (Mon–Fri 09:00–17:00 WIB) elapsed from `from` to `to`,
+ * fractional; negative when `to` is earlier. Fri 16:00 → Mon 09:30 WIB is
+ * 1.5 hours.
+ */
+export function workingHoursBetween(from: Instant, to: Instant): number {
+  return (workingMsSinceOrigin(instantToEpochMs(to)) - workingMsSinceOrigin(instantToEpochMs(from))) / MS_PER_HOUR;
+}

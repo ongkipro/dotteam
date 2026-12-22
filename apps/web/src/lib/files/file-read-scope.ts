@@ -1,3 +1,5 @@
+import { projectVisibleToUserSql } from "../permissions/project-visibility-sql";
+
 // Project-scoped file read (TASK-058, `B02-L2-09`, `security.file-access`).
 //
 // An attachment is readable by an active member who is its creator, the
@@ -7,14 +9,16 @@
 // `404` as an unknown id, so callers put this condition into the one D1
 // statement that also finds the file; it never adds a separate lookup.
 //
-// The project branch duplicates the non-owner arm of `projectVisibility()`
-// (`src/lib/permissions/project-visibility.ts`: the project's accountable
-// owner, or a member of a participating team, read from `team_membership`
-// at query time). That export is a Drizzle fragment over an `ActorScope`
-// resolved in JavaScript beforehand; this one resolves the actor's status and
-// role inside the same SQLite statement, so a suspension, demotion or team
+// The project branch is the non-owner arm of the TASK-050 predicate from
+// `src/lib/permissions/project-visibility-sql.ts` (`B03-L1-02`), correlated on
+// the `scope_member` row this condition resolves inside the same SQLite
+// statement (status and role read now), so a suspension, demotion or team
 // removal applies to the very next request without a second read.
-// `files-read-scope-parity.test.ts` pins the two predicates to the same result.
+// `perm-visibility-parity.test.ts` and `files-read-scope-parity.test.ts` pin
+// it to `projectVisibility()`.
+
+/** The actor's `member` row resolved by `fileReadableByActorSql`. */
+const SCOPE_MEMBER_USER_ID_SQL = `"scope_member"."user_id"`;
 
 /**
  * SQL condition: the active member bound to its single `?` may read the
@@ -38,26 +42,8 @@ export function fileReadableByActorSql(fileAlias: string): string {
           JOIN task evidence_task ON evidence_task.id = evidence.task_id
           JOIN project evidence_project ON evidence_project.id = evidence_task.project_id
           WHERE evidence_revision.file_object_id = ${fileAlias}.id
-            AND ${projectVisibleToScopeMemberSql("evidence_project")}
+            AND ${projectVisibleToUserSql("evidence_project", SCOPE_MEMBER_USER_ID_SQL, "scope")}
         )
       )
-  )`;
-}
-
-/**
- * Non-owner arm of the TASK-050 predicate over the project row aliased
- * `projectAlias`, for the `scope_member` row of `fileReadableByActorSql`.
- * Binds nothing.
- */
-export function projectVisibleToScopeMemberSql(projectAlias: string): string {
-  return `(
-    ${projectAlias}.owner_user_id = scope_member.user_id
-    OR EXISTS (
-      SELECT 1 FROM project_team scope_project_team
-      JOIN team_membership scope_team_membership
-        ON scope_team_membership.team_id = scope_project_team.team_id
-      WHERE scope_project_team.project_id = ${projectAlias}.id
-        AND scope_team_membership.user_id = scope_member.user_id
-    )
   )`;
 }

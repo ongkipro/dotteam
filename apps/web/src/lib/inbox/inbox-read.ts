@@ -6,6 +6,8 @@ import {
   auditEvent,
   blocker,
   comment,
+  commentAssignment,
+  handover,
   notification,
   project,
   projectUpdate,
@@ -71,23 +73,31 @@ const notificationUpdateIdSql = sql`COALESCE(${notification.projectUpdateId}, (S
 export const notificationSourceOpenSql: SQL = sql`NOT EXISTS (SELECT 1 FROM ${draftUpdate.from} WHERE ${draftUpdate.table.id} = ${notificationUpdateIdSql} AND ${draftUpdate.table.status} <> 'posted')`;
 
 /**
- * 1 when the task reached a later audited version whose change set `status`
- * to one of `statuses` (or, with `null`, to any status other than
- * `in_review`). The audit row is written in the same batch as the task's
- * `status_changed` activity and carries the version it produced, so "later"
+ * 1 when the source row reached a later audited version whose change set
+ * `status` to one of `statuses` (`null` on a task: any status other than
+ * `in_review`; `"any"`: any status). The audit row is written in the same
+ * batch as the guarded write and carries the version it produced, so "later"
  * is decided by version, never by a same-second timestamp.
  */
-function laterStatusChangeSql(statuses: readonly string[] | null): SQL {
+function laterStatusChangeSql(
+  source: { resourceType: "task" | "handover"; id: SQL },
+  statuses: readonly string[] | null | "any",
+): SQL {
   const statusExpr = sql`json_extract(${statusAudit.table.payloadJson}, '$.changes.status')`;
   const statusTest =
-    statuses === null
-      ? sql`${statusExpr} <> 'in_review'`
-      : sql`${statusExpr} IN (${sql.join(
-          statuses.map((status) => sql`${status}`),
-          sql`, `,
-        )})`;
-  return sql`EXISTS (SELECT 1 FROM ${statusAudit.from} WHERE ${statusAudit.table.resourceType} = 'task' AND ${statusAudit.table.resourceId} = ${task.id} AND ${statusAudit.table.resourceVersion} > ${notification.sourceVersion} AND ${statusTest})`;
+    statuses === "any"
+      ? sql`${statusExpr} IS NOT NULL`
+      : statuses === null
+        ? sql`${statusExpr} <> 'in_review'`
+        : sql`${statusExpr} IN (${sql.join(
+            statuses.map((status) => sql`${status}`),
+            sql`, `,
+          )})`;
+  return sql`EXISTS (SELECT 1 FROM ${statusAudit.from} WHERE ${statusAudit.table.resourceType} = ${sql.raw(`'${source.resourceType}'`)} AND ${statusAudit.table.resourceId} = ${source.id} AND ${statusAudit.table.resourceVersion} > ${notification.sourceVersion} AND ${statusTest})`;
 }
+
+const TASK_SOURCE = { resourceType: "task", id: sql`${task.id}` } as const;
+const HANDOVER_SOURCE = { resourceType: "handover", id: sql`${handover.id}` } as const;
 
 const RESUBMITTED_STATUSES = ["in_review", "done", "canceled"] as const;
 
@@ -98,14 +108,21 @@ const RESUBMITTED_STATUSES = ["in_review", "done", "canceled"] as const;
  * or a later audited status change, means the obligation no longer stands.
  * A row without `source_version` (never written by the guard) is decided by
  * the current status alone, so an action item never reads `resolved: null`.
- * The 0006 handover and assigned-comment kinds have no guarded writer yet,
- * so they have no branch here.
+ * TASK-078 adds the 0006 action kinds: an offer (or its escalation) stands
+ * while the handover is still `offered` with no later audited status change
+ * (a re-offer writes a new item), a changes request while it is still
+ * `changes_requested` likewise, and an assigned comment while its assignment
+ * is not `resolved` and still names the recipient (a reopen unresolves it).
  */
 export const inboxResolvedSql = sql<number | null>`CASE ${notification.kind}
   WHEN 'task_assigned' THEN (${task.assigneeUserId} IS NOT ${notification.recipientUserId} OR ${task.status} IN ('done', 'canceled'))
-  WHEN 'review_requested' THEN ((${notification.sourceVersion} IS NULL OR ${task.version} > ${notification.sourceVersion}) AND (${task.status} <> 'in_review' OR ${laterStatusChangeSql(null)}))
-  WHEN 'changes_requested' THEN ((${notification.sourceVersion} IS NULL OR ${task.version} > ${notification.sourceVersion}) AND (${task.status} IN ('in_review', 'done', 'canceled') OR ${laterStatusChangeSql(RESUBMITTED_STATUSES)}))
+  WHEN 'review_requested' THEN ((${notification.sourceVersion} IS NULL OR ${task.version} > ${notification.sourceVersion}) AND (${task.status} <> 'in_review' OR ${laterStatusChangeSql(TASK_SOURCE, null)}))
+  WHEN 'changes_requested' THEN ((${notification.sourceVersion} IS NULL OR ${task.version} > ${notification.sourceVersion}) AND (${task.status} IN ('in_review', 'done', 'canceled') OR ${laterStatusChangeSql(TASK_SOURCE, RESUBMITTED_STATUSES)}))
   WHEN 'blocker_assigned' THEN (${blocker.status} = 'resolved' OR ${blocker.ownerUserId} IS NOT ${notification.recipientUserId})
+  WHEN 'handover_offered' THEN (${handover.status} <> 'offered' OR (${notification.sourceVersion} IS NOT NULL AND ${handover.version} > ${notification.sourceVersion} AND ${laterStatusChangeSql(HANDOVER_SOURCE, "any")}))
+  WHEN 'handover_escalated' THEN (${handover.status} <> 'offered' OR (${notification.sourceVersion} IS NOT NULL AND ${handover.version} > ${notification.sourceVersion} AND ${laterStatusChangeSql(HANDOVER_SOURCE, "any")}))
+  WHEN 'handover_changes_requested' THEN (${handover.status} <> 'changes_requested' OR (${notification.sourceVersion} IS NOT NULL AND ${handover.version} > ${notification.sourceVersion} AND ${laterStatusChangeSql(HANDOVER_SOURCE, "any")}))
+  WHEN 'comment_assigned' THEN (${commentAssignment.status} = 'resolved' OR ${commentAssignment.assigneeUserId} IS NOT ${notification.recipientUserId})
   ELSE NULL END`;
 
 /** The source task: the notification's task, a blocker's task, or a commented task. */
@@ -180,6 +197,8 @@ export function inboxRowsQuery(
     .leftJoin(comment, eq(comment.id, notification.commentId))
     .leftJoin(task, eq(task.id, sourceTaskIdSql))
     .leftJoin(projectUpdate, eq(projectUpdate.id, sourceUpdateIdSql))
+    .leftJoin(handover, eq(handover.id, notification.handoverId))
+    .leftJoin(commentAssignment, eq(commentAssignment.commentId, notification.commentId))
     .where(and(...conditions))
     .orderBy(desc(notification.createdAt), desc(notification.id))
     .limit(page.fetchLimit);

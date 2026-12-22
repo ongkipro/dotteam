@@ -21,8 +21,11 @@ import {
 } from "./files";
 import { blockersApi } from "./blockers";
 import { commentsApi } from "./comments";
+import { coordinationApi } from "./coordination";
+import { handoversApi } from "./handovers";
 import { API_HEALTH_PATH, createHealthPayload } from "./health";
 import { inboxApi } from "./inbox";
+import { jobsApi } from "./jobs";
 import {
   API_MEMBER_OWNED_PROJECTS_PATH,
   API_MEMBER_REINSTATE_PATH,
@@ -52,6 +55,9 @@ import {
   handleListProjects,
   handleProjectSummary,
 } from "./projects";
+import { projectPlanApi } from "./project-plan";
+import { runScheduled } from "./scheduled";
+import { searchApi } from "./search";
 import { tasksApi } from "./tasks";
 import {
   API_TEAM_MEMBER_PATH,
@@ -146,6 +152,12 @@ app.route(API_V1_BASE_PATH, blockersApi);
 app.route(API_V1_BASE_PATH, commentsApi);
 app.route(API_V1_BASE_PATH, updatesApi);
 app.route(API_V1_BASE_PATH, inboxApi);
+// Batch 03 module sub-apps (TASK-078, `B03-L1-06`), mounted the same way.
+app.route(API_V1_BASE_PATH, projectPlanApi);
+app.route(API_V1_BASE_PATH, handoversApi);
+app.route(API_V1_BASE_PATH, searchApi);
+app.route(API_V1_BASE_PATH, coordinationApi);
+app.route(API_V1_BASE_PATH, jobsApi);
 
 app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 
@@ -189,5 +201,9 @@ app.onError((error, c) => {
 export default {
   fetch(request, env, ctx) {
     return app.fetch(request, env, ctx);
+  },
+  // Cron entry (`B03-L1-04`): the job bodies live in `worker/scheduled.ts`.
+  scheduled(controller, env, ctx) {
+    return runScheduled(controller, env, ctx);
   },
 } satisfies ExportedHandler<Env>;
