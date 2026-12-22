@@ -365,3 +365,22 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `src/components/ui/**` unchanged.
 - Checks: timeline e2e (8), UI gate (42 snapshots), `project-check`, full e2e
   `PASS`; 5 probes killed; 28 evidence PNGs in `docs/evidence/task-089/`.
+
+## 2026-12-22 — TASK-088 Team Workspace and Calendar screens (Wave 3.5)
+
+- `RUN-20261222T214044Z-fde24a0c` (R2, `UI-07`) `PASS`.
+- `/app/teams` (the reader's visible teams with member and open-project
+  counts) and `/app/teams/$teamId` (Projects, Open handovers with custody and
+  escalation, Members and workload in API name order with `Capacity: Unknown`,
+  Latest updates; a hidden or unknown team renders the neutral not-found
+  without a header title). `/app/calendar`: read-only WIB month/week grid from
+  768 px and a dated agenda below, team/project filters in the URL, task and
+  milestone deep links; WIB today holds in a Los Angeles browser.
+- Shared specs: `shell-navigation.spec.ts` Batch 03 entries take an optional
+  header title (`expectBatch03Title`); `app-boot.spec.ts` marks Teams, the team
+  not-found and Calendar as screens.
+- First full e2e run failed: the escalated-handover mock stamped only the first
+  row while `TASK-090`'s spec had escalated a seeded offer. The mock now pins
+  the other rows unescalated (order-independent).
+- Checks: both e2e specs (9), both UI gates, `project-check`, full e2e `PASS`;
+  7 probes killed; 24 evidence PNGs in `docs/evidence/task-088/`.

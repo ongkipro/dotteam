@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ShellNotAvailableYet } from "../features/shell/shell-pages";
+import { TeamWorkspacesPage } from "../features/team-workspace/team-workspaces-page";
 
-/** `/app/teams`: the visible Team Workspaces (UI-07); placeholder until TASK-088. */
+/** `/app/teams`: the Team Workspaces the reader may open (UI-07, TASK-088, `B03-L2-01`). */
 export const Route = createFileRoute("/app/teams/")({
-  component: ShellNotAvailableYet,
+  component: TeamWorkspacesPage,
 });

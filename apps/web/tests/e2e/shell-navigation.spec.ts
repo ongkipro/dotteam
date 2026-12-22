@@ -57,10 +57,35 @@ type ScreenReady = (main: Locator) => Promise<void>;
  * Batch 03 routes (TASK-077) and the header title each shows. A route whose screen
  * landed (TASK-088–090) carries its `ready` check; the others still show the placeholder.
  */
-const BATCH_03_PLACEHOLDERS: readonly { path: string; routeId: string; title: string; nav: string; ready?: ScreenReady }[] = [
-  { path: "/app/calendar", routeId: "/app/calendar", title: "Calendar", nav: "Calendar" },
-  { path: "/app/teams", routeId: "/app/teams/", title: "Teams", nav: "Teams" },
-  { path: "/app/teams/synthetic-team-1", routeId: "/app/teams/$teamId", title: "Teams", nav: "Teams" },
+const BATCH_03_PLACEHOLDERS: readonly {
+  path: string;
+  routeId: string;
+  /** Header title; `null` above a neutral not-found, which drops it (TASK-088). */
+  title: string | null;
+  nav: string;
+  ready?: ScreenReady;
+}[] = [
+  {
+    path: "/app/calendar",
+    routeId: "/app/calendar",
+    title: "Calendar",
+    nav: "Calendar",
+    ready: (main) => expect(main).toHaveAttribute("data-calendar-state", /^(ready|empty)$/),
+  },
+  {
+    path: "/app/teams",
+    routeId: "/app/teams/",
+    title: "Teams",
+    nav: "Teams",
+    ready: (main) => expect(main).toHaveAttribute("data-teams-state", /^(ready|empty)$/),
+  },
+  {
+    path: "/app/teams/synthetic-team-1",
+    routeId: "/app/teams/$teamId",
+    title: null,
+    nav: "Teams",
+    ready: (main) => expect(main).toHaveAttribute("data-team-workspace-state", "not-found"),
+  },
   {
     path: "/app/search",
     routeId: "/app/search",
@@ -74,6 +99,12 @@ const PROJECT_TAB_SCREENS: Partial<Record<"timeline" | "handovers", ScreenReady>
   timeline: (main) => expect(main).toHaveAttribute("data-timeline-state", /^(empty|ready)$/),
   handovers: (main) => expect(main).toHaveAttribute("data-handovers-state", /^(empty|ready)$/),
 };
+
+/** The header title of a Batch 03 page; none above a not-found. */
+async function expectBatch03Title(page: Page, title: string | null, label?: string): Promise<void> {
+  if (title === null) await expect(shellTitle(page), label).toHaveCount(0);
+  else await expect(shellTitle(page), label).toHaveText(title);
+}
 
 /** A Batch 03 route shows its screen's ready state, or the placeholder until its screen lands. */
 async function expectBatch03Route(main: Locator, ready: ScreenReady | undefined, label?: string): Promise<void> {
@@ -526,7 +557,7 @@ test("390 px: five labelled 44 px bottom tabs above the safe area; More holds Se
     await expectBatch03Route(page.locator(`main[data-route-id='${placeholder.routeId}']`), placeholder.ready);
     await expect(tabBar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
     await expect(tabBar.locator("[aria-current]")).toHaveCount(1);
-    await expect(shellTitle(page)).toHaveText(placeholder.title);
+    await expectBatch03Title(page, placeholder.title);
   }
 
   await page.goto("/app/more");
@@ -754,7 +785,7 @@ test("Batch 03 placeholder routes sit behind the session boundary; Calendar, Tea
     await expectBatch03Route(main, placeholder.ready, placeholder.path);
     await expect(page.locator("main"), placeholder.path).toHaveCount(1);
     await expect(main.locator("header"), placeholder.path).toHaveCount(0);
-    await expect(shellTitle(page), placeholder.path).toHaveText(placeholder.title);
+    await expectBatch03Title(page, placeholder.title, placeholder.path);
     await expect(primaryNav(page).getByRole("link", { name: placeholder.nav, exact: true }), placeholder.path).toHaveAttribute(
       "aria-current",
       "page",

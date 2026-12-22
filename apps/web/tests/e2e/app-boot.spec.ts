@@ -230,10 +230,25 @@ const APP_ROUTES: readonly AppRoute[] = [
     hasScreen: true,
     ready: (main) => expect(main.getByRole("table").first()).toBeVisible(),
   },
-  // Batch 03 placeholders (TASK-077); their screens land in TASK-088.
-  { path: "/app/teams", routeId: "/app/teams/" },
-  { path: "/app/teams/synthetic-team-1", routeId: "/app/teams/$teamId" },
-  { path: "/app/calendar", routeId: "/app/calendar" },
+  // Batch 03 screens (TASK-088, TASK-090); an unknown team shows the neutral not-found from an expected API 404.
+  {
+    path: "/app/teams",
+    routeId: "/app/teams/",
+    hasScreen: true,
+    ready: (main) => expect(main).toHaveAttribute("data-teams-state", /^(ready|empty)$/),
+  },
+  {
+    path: "/app/teams/synthetic-team-1",
+    routeId: "/app/teams/$teamId",
+    hasScreen: true,
+    ready: (main) => expect(main).toHaveAttribute("data-team-workspace-state", "not-found"),
+  },
+  {
+    path: "/app/calendar",
+    routeId: "/app/calendar",
+    hasScreen: true,
+    ready: (main) => expect(main).toHaveAttribute("data-calendar-state", /^(ready|empty)$/),
+  },
   {
     path: "/app/search",
     routeId: "/app/search",
