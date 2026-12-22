@@ -198,3 +198,16 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks: `handover-api`, `comment-assignment`, `comment-api`, `inbox-api`,
   `perm`, `d1-mutation`, `project-api`, `jobs` integration, typecheck, lint,
   codemap `PASS`; probes 10/10 killed. `OBSERVABILITY.md` unchanged.
+
+## 2026-12-22 — Wave 3.2 end gate; Tranche B1 promoted
+
+- `ci-local` `PASS` on `489c3dd` (`TASK-080`, `TASK-081`, `TASK-082`);
+  `delivery-ledger verify` `VERIFIED`, no active run. Batch 02 entries moved to
+  `docs/archive/BUILD-LOG-2026-12-21-to-2026-12-22-batch-02b.md`.
+- Tranche A (`TASK-076`–`082`) archived in `docs/archive/TASKS-2026-12-22-b.md`;
+  Tranche B1 (`TASK-083`–`090`) promoted verbatim from the staged research
+  file. Lane 1: the code/test review Lows of Waves 3.0–3.2 (`TASK-076`
+  CHECK negatives, `TASK-079` lint wrapper and exact refusal codes, `TASK-080`
+  JSDoc) become `REPAIR-B03-LOWS` (R2) in Wave 3.3 on disjoint paths, because
+  `TASK-087` may not edit production code or lint rules; the lifecycle
+  `deliverables_accepted` CHECK stays deferred to the next migration.

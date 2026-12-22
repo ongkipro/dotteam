@@ -11,21 +11,17 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 (daily execution) closed locally (`27348c4`, `TASK-074` gate
-`PASS`, visual verdict 94/94; evidence
-[`docs/evidence/batch-02/summary.md`](docs/evidence/batch-02/summary.md)).
-Batch 03 (team coordination) contracts `TASK-076`–`095` are queued: Tranche A
-(`TASK-076`–`082`, Waves 3.0–3.2) in `TASKS.md`; Tranches B1 (`083`–`090`) and
-B2 (`091`–`095`) staged in
+Batch 02 (daily execution) closed locally (`27348c4`, `TASK-074` gate `PASS`;
+evidence [`docs/evidence/batch-02/summary.md`](docs/evidence/batch-02/summary.md)).
+Batch 03 (team coordination, `TASK-076`–`095`): Waves 3.0–3.2 done
+(`TASK-076`–`082` `PASS`, archived in
+[`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md));
+Wave 3.2 end gate `PASS` (`ci-local` on `489c3dd`). Tranche B1 (`TASK-083`–`090`)
+and `REPAIR-B03-LOWS` are in `TASKS.md`; Tranche B2 (`091`–`095`) stays staged in
 [`docs/research/2026-12-22-batch-03-tranche-b.md`](docs/research/2026-12-22-batch-03-tranche-b.md).
-Cold review `antigravity/gemini-4-neon` `high`: `REQUEST_CHANGES` (20
-findings, all resolved), delta `APPROVE_WITH_EDITS` (applied). Lane decisions
-`B03-L1-01`–`10`, `B03-L2-01`–`14` summarized in `docs/spec/09`. Wave 3.0 `TASK-076`
-(migration `0006`, R3, Neon `APPROVE`) `PASS`. Wave 3.1: `TASK-078`
-and `TASK-079`
-`PASS`, `TASK-077` `PASS`; Wave 3.1 end gate `PASS`. Wave 3.2: `TASK-080`
-`PASS`, `TASK-081` `PASS`, `TASK-082` `PASS`; next the Wave 3.2 end gate, then
-Tranche B1 (`TASK-083`–`090`). Delivery continues nonstop through Batch 08
+Lane decisions `B03-L1-01`–`10`, `B03-L2-01`–`14` (plus `B03-L2-02a`, `09a`
+in `BUILD-LOG.md`) are summarized in `docs/spec/09`. Next: Wave 3.3 `TASK-083`
+‖ `TASK-084` ‖ `REPAIR-B03-LOWS`. Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
 OpenAI/ChatGPT models; local commits only, no push.
