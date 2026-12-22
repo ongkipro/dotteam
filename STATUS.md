@@ -11,19 +11,21 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 (daily execution) closed locally: `TASK-074` gate `PASS` on
-`8b57bd7` (`RUN-20261222T064531Z-34be063d`): `daily-loop` exit scenario 7/7,
-Playwright 164/164, UI gate 658/658, `ci-local` PASS, and the cross-family
-visual verdict (`antigravity/gemini-4-neon` `high`) accepted 94/94 screens
-after `TASK-075` fixed the 11 rejected in attempt 1. Evidence:
-[`docs/evidence/batch-02/summary.md`](docs/evidence/batch-02/summary.md);
-spec 12 has the Batch 02 scenario status. Next: Batch 03 contracts (team
-coordination, handover, first D1 outbox dispatcher consumer, search,
-milestones and progress) and the carries listed in the summary. Delivery
-continues nonstop through Batch 08 (`DEC-031` (8)). R3/R4 reviews:
-`antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
-`9router-fantastico/cc/claude-fable-5-2` (tertiary). No OpenAI/ChatGPT models;
-local commits only, no push.
+Batch 02 (daily execution) closed locally (`27348c4`, `TASK-074` gate
+`PASS`, visual verdict 94/94; evidence
+[`docs/evidence/batch-02/summary.md`](docs/evidence/batch-02/summary.md)).
+Batch 03 (team coordination) contracts `TASK-076`–`095` are queued: Tranche A
+(`TASK-076`–`082`, Waves 3.0–3.2) in `TASKS.md`; Tranches B1 (`083`–`090`) and
+B2 (`091`–`095`) staged in
+[`docs/research/2026-12-22-batch-03-tranche-b.md`](docs/research/2026-12-22-batch-03-tranche-b.md).
+Cold review `antigravity/gemini-4-neon` `high`: `REQUEST_CHANGES` (20
+findings, all resolved), delta `APPROVE_WITH_EDITS` (applied). Lane decisions
+`B03-L1-01`–`10`, `B03-L2-01`–`14` summarized in `docs/spec/09`. Next: Wave
+3.0 `TASK-076` (migration `0006`, R3) alone, then Wave 3.1
+`TASK-077` ‖ `078` ‖ `079`. Delivery continues nonstop through Batch 08
+(`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
+`gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
+OpenAI/ChatGPT models; local commits only, no push.
 
 ## Next
 

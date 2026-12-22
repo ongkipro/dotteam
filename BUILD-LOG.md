@@ -499,3 +499,23 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Lesson: e2e that reshapes an API response must remove the route with the
   same predicate and handler objects; a fresh arrow function leaves the
   override active for later captures.
+
+## 2026-12-22 — Batch 03 contracts queued (team coordination)
+
+- `p1` briefed a planning worker (`9router-fantastico/cc/claude-opus-5-5`
+  `high`) for 20 contracts `TASK-076`–`095` (Waves 3.0–3.8) from spec 09's
+  Batch 03 row, the spec 12 rows deferred to Batch 03 and the Batch 02 carries.
+- Cold review `antigravity/gemini-4-neon` `high`: `REQUEST_CHANGES`, 20
+  findings (6 Critical) — inbox/activity kind parity breaking typecheck, D1's
+  50-byte `LIKE` pattern limit (search now uses `instr()` over normalized
+  columns), no `summary_normalized` writer, `/updates/:updateId` shadowing
+  (weekly summary moved to `/api/v1/weekly-summary`), reopen invalidation
+  over the 50-step composite limit (cap now 20 successors, ≤ 42 steps), and
+  the `TASKS.md` size limit. All resolved; delta recheck
+  `APPROVE_WITH_EDITS` (guard registrations, composite-step root conditions,
+  two test paths, `raiseBlocker` gate) applied by `p1`.
+- `TASKS.md` holds Tranche A (`TASK-076`–`082`, 40.8 KB total); B1 and B2 are
+  staged in `docs/research/2026-12-22-batch-03-tranche-b.md` and promote one
+  at a time after the previous tranche is archived. `TASK-074`/`075`
+  archived in `docs/archive/TASKS-2026-12-22.md`. Lane decisions summarized
+  in the spec 09 "Batch 03 coordination rules" row.
