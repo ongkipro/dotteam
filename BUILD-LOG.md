@@ -348,3 +348,20 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   marks Handovers and Search as screens.
 - Checks: both e2e specs (9), both UI gates, `project-check`, full e2e `PASS`;
   5 probes killed; 30 evidence PNGs in `docs/evidence/task-090/`.
+
+## 2026-12-22 — TASK-089 project Timeline screen (Wave 3.5)
+
+- `RUN-20261222T211243Z-a784c6c5` (R2, `UI-08`) `PASS`.
+- `/app/projects/$projectId/timeline`: progress, next milestone, accountable
+  owner and WIB timestamp; stage map (vertical at 390 px, clamped horizontal
+  bars from `lg`) and milestone list share one order and selection; read-only
+  baseline history (`v1`, `v2`+), leader create/revise with required reason and
+  the `requiresOwnerApproval` refusal; milestone verify with inline `422`
+  unfinished required tasks; task linking; dependencies with inline cycle
+  refusal; retainer KPI table with `Unknown` (never `0`) and no `%` bar; Staff
+  read-only; one Idempotency-Key per dialog with `409` reload.
+- Lane 1: timeline dialogs hide the kit's 16 px corner close (Cancel/Escape
+  remain) and use 24 px checkboxes to meet the touch-target floor;
+  `src/components/ui/**` unchanged.
+- Checks: timeline e2e (8), UI gate (42 snapshots), `project-check`, full e2e
+  `PASS`; 5 probes killed; 28 evidence PNGs in `docs/evidence/task-089/`.

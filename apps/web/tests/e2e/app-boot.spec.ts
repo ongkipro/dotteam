@@ -191,11 +191,15 @@ const APP_ROUTES: readonly AppRoute[] = [
       await expect(main).toHaveAttribute("data-updates-state", /^(empty|ready)$/);
     },
   },
-  // Batch 03 placeholders (TASK-077) inside the project layout.
+  // Batch 03 project tabs (TASK-089, TASK-090).
   {
     path: "/app/projects/{projectId}/timeline",
     routeId: "/app/projects/$projectId/timeline",
-    ready: projectTabsReady,
+    hasScreen: true,
+    ready: async (main) => {
+      await projectTabsReady(main);
+      await expect(main).toHaveAttribute("data-timeline-state", /^(empty|ready)$/);
+    },
   },
   {
     path: "/app/projects/{projectId}/handovers",

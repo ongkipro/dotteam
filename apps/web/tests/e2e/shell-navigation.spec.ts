@@ -71,6 +71,7 @@ const BATCH_03_PLACEHOLDERS: readonly { path: string; routeId: string; title: st
 ];
 /** Batch 03 project tabs whose screen landed, with their ready check (TASK-089/090). */
 const PROJECT_TAB_SCREENS: Partial<Record<"timeline" | "handovers", ScreenReady>> = {
+  timeline: (main) => expect(main).toHaveAttribute("data-timeline-state", /^(empty|ready)$/),
   handovers: (main) => expect(main).toHaveAttribute("data-handovers-state", /^(empty|ready)$/),
 };
 

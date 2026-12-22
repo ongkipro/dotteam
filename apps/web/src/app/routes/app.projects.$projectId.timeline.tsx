@@ -1,7 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ShellNotAvailableYet } from "../features/shell/shell-pages";
+import { ProjectTimelinePage } from "../features/project-timeline/project-timeline-page";
 
-/** `/app/projects/$projectId/timeline`: the UI-08 Timeline tab (B03-L2-14); placeholder until TASK-089. */
+/** `/app/projects/$projectId/timeline`: the UI-08 Timeline tab (TASK-089, B03-L2-14). */
 export const Route = createFileRoute("/app/projects/$projectId/timeline")({
-  component: ShellNotAvailableYet,
+  component: ProjectTimelineRoute,
 });
+
+function ProjectTimelineRoute() {
+  const { projectId } = Route.useParams();
+  return <ProjectTimelinePage projectId={projectId} />;
+}
