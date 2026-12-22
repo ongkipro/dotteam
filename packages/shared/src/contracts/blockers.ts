@@ -1,6 +1,7 @@
 // Shared blocker contract (`api.blockers`, TASK-061, FR-03): the raise, edit
-// and resolve requests, the blocker row allowlist, the project list query and
-// the follow-up date rule. Used by the Worker routes and the web client
+// and resolve requests, the blocker row allowlist with its server-computed
+// `allowedActions` (TASK-079), the project list query and the follow-up date
+// rule. Used by the Worker routes and the web client
 // (docs/spec/02 Blocker row, docs/spec/07 §Shared service and data contract,
 // DEC-013, `B02-L2-10`).
 import { z } from "zod";
@@ -151,6 +152,21 @@ const utcInstantSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z
 /** A person on a blocker: user id and display name, never the email. */
 const personRefSchema = z.strictObject({ id: z.string().min(1), name: z.string() });
 
+/**
+ * What the caller may do on this blocker now, computed by the server from
+ * `blocker-authority.ts` (`B02-L2-10`, TASK-079): the blocker's owner, its
+ * raiser or a leader, on a `draft`, `active` or `on_hold` project. `edit`
+ * and `resolve` need an unresolved blocker; `mitigate` (`open` →
+ * `mitigating`) an `open` one. All `false` once `resolved`. The server
+ * decides again on every write.
+ */
+export const blockerAllowedActionsSchema = z.strictObject({
+  edit: z.boolean(),
+  mitigate: z.boolean(),
+  resolve: z.boolean(),
+});
+export type BlockerAllowedActions = z.infer<typeof blockerAllowedActionsSchema>;
+
 /** Field allowlist of one blocker. */
 export const blockerSchema = z.strictObject({
   id: z.string().min(1),
@@ -170,6 +186,7 @@ export const blockerSchema = z.strictObject({
   createdAt: utcInstantSchema,
   updatedAt: utcInstantSchema,
   version: z.number().int().min(1),
+  allowedActions: blockerAllowedActionsSchema,
 });
 export type Blocker = z.infer<typeof blockerSchema>;
 

@@ -8,7 +8,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 // under src/ or worker/.
 const APP_DIR = fileURLToPath(new URL("../../", import.meta.url));
 
-type GuardRule = "no-restricted-imports" | "no-restricted-syntax";
+type GuardRule = "no-restricted-imports" | "no-restricted-syntax" | "dotteam-guards/batch-select-alias";
 
 interface FailingSnippet {
   name: string;
@@ -29,6 +29,16 @@ const LIB_FILE = "src/lib/guard-probe.ts";
 const WORKER_FILE = "worker/guard-probe.ts";
 const SESSION_READER_FILE = "worker/auth.ts";
 const SCRIPT_FILE = "src/lib/auth/guard-probe.mjs";
+
+// TASK-079 (`B03-L1-10`): Drizzle tables and the `sql` tag for the
+// `db.batch()` column-name aliasing guard.
+const BATCH_DECLARATION =
+  "interface Query { from: (table: unknown) => Query; where: (condition: unknown) => Query; orderBy: (column: unknown) => Query; limit: (count: number) => Query }\n" +
+  "declare const db: { batch: (queries: Query[]) => Promise<unknown[]>; select: (fields?: unknown) => Query };\n" +
+  "declare const task: { id: string; title: string; projectId: string };\n" +
+  "declare const blocker: { id: string; taskId: string; projectId: string };\n";
+const SQL_DECLARATION =
+  "declare const sql: (strings: TemplateStringsArray, ...values: unknown[]) => { as: (alias: string) => unknown };\n";
 
 const AUTH_DECLARATION =
   "declare const auth: { api: Record<string, (input: unknown) => Promise<unknown>>; handler: (request: Request) => Promise<Response> };\n";
@@ -339,6 +349,28 @@ const FAILING: FailingSnippet[] = [
       tag: "[guard:external-db]",
     }),
   ),
+  // TASK-079 (`B03-L1-10`): D1 batch rows are keyed by column name.
+  {
+    name: "db.batch() select reading id from two tables",
+    filePath: LIB_FILE,
+    code: `${BATCH_DECLARATION}export const read = () =>\n  db.batch([\n    db.select({ id: blocker.id, taskId: task.id }).from(blocker).limit(1),\n  ]);\n`,
+    rule: "dotteam-guards/batch-select-alias",
+    tag: "[guard:batch-select-alias]",
+  },
+  {
+    name: "db.batch() second query reading projectId twice through a nested field object",
+    filePath: WORKER_FILE,
+    code: `${BATCH_DECLARATION}export const read = () =>\n  db.batch([\n    db.select({ id: task.id }).from(task),\n    db\n      .select({ projectId: blocker.projectId, task: { title: task.title, projectId: task.projectId } })\n      .from(blocker)\n      .orderBy(blocker.id),\n  ]);\n`,
+    rule: "dotteam-guards/batch-select-alias",
+    tag: "[guard:batch-select-alias]",
+  },
+  {
+    name: "db.batch() select with a computed string column key",
+    filePath: LIB_FILE,
+    code: `${BATCH_DECLARATION}export const read = () => db.batch([db.select({ id: blocker["id"], other: task.id } as const).from(blocker)]);\n`,
+    rule: "dotteam-guards/batch-select-alias",
+    tag: "[guard:batch-select-alias]",
+  },
 ];
 
 const PASSING: PassingSnippet[] = [
@@ -393,6 +425,19 @@ const PASSING: PassingSnippet[] = [
     code: 'import { drizzle } from "drizzle-orm/d1";\nimport format from "pg-format";\nimport { helper } from "./pg";\nexport const parts = [drizzle, format, helper];\n',
   },
   {
+    name: "db.batch() select aliasing the duplicate column with sql`...`.as(...)",
+    filePath: LIB_FILE,
+    code: `${BATCH_DECLARATION}${SQL_DECLARATION}export const read = () =>\n  db.batch([\n    db.select({ id: blocker.id, taskId: sql\`\${task.id}\`.as("blocker_task_id") }).from(blocker),\n  ]);\n`,
+  },
+  {
+    name: "duplicate column names outside db.batch(), across batch queries, in a subquery, or from a spread map",
+    filePath: LIB_FILE,
+    code:
+      `${BATCH_DECLARATION}declare const columns: Record<string, unknown>;\n` +
+      "export const single = () => db.select({ id: blocker.id, taskId: task.id }).from(blocker);\n" +
+      "export const read = () =>\n  db.batch([\n    db.select({ id: blocker.id }).from(blocker),\n    db.select({ id: task.id }).from(task).where(db.select({ id: blocker.id, other: task.id }).from(blocker)),\n    db.select({ ...columns, id: task.id }).from(task),\n  ]);\n",
+  },
+  {
     name: "test files are outside the guarded source",
     filePath: "tests/unit/guard-probe.test.ts",
     code: "export const legacy = \"datetime('now')\";\n",
@@ -435,6 +480,7 @@ describe("eslint.config.js static guards (TASK-034)", () => {
       };
       expect(config.rules["no-restricted-imports"]).toBeDefined();
       expect(config.rules["no-restricted-syntax"]).toBeDefined();
+      expect(config.rules["dotteam-guards/batch-select-alias"]).toBeDefined();
     }
   });
 });

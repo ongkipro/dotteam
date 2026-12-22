@@ -6,6 +6,7 @@ import {
   projectUpdateDetailResponseSchema,
   projectUpdateListResponseSchema,
   updateCommandResponseSchema,
+  updateSuggestedBlockerSchema,
   updateSuggestionsResponseSchema,
   type UpdateCommandResponse,
 } from "@dotteam/shared/contracts/updates";
@@ -458,5 +459,65 @@ describe("GET /api/v1/projects/:projectId/updates/suggestions", () => {
       404,
       "NOT_FOUND",
     );
+  });
+
+  it("orders same-second done entries by rowid, never by their random ids (B03-L1-08)", async () => {
+    // All in 2026-12-19 10:00 WIB, inserted as other done, review done, work
+    // done, other reopened, other done again. Each id runs against insertion
+    // order, so an id tie-break in either the "last done entry" check or the
+    // list order would pick other's first done entry or list review before work.
+    const entries: [string, string][] = [
+      [await seedStatusChange(UPDATE_USERS.teammate, UPDATE_TASKS.other, "done"), "update-activity-9"],
+      [await seedStatusChange(UPDATE_USERS.staff, UPDATE_TASKS.review, "done"), "update-activity-3"],
+      [await seedStatusChange(UPDATE_USERS.staff, UPDATE_TASKS.work, "done"), "update-activity-2"],
+      [await seedStatusChange(UPDATE_USERS.teammate, UPDATE_TASKS.other, "in_progress"), "update-activity-8"],
+      [await seedStatusChange(UPDATE_USERS.teammate, UPDATE_TASKS.other, "done"), "update-activity-1"],
+    ];
+    await env.DB.batch(
+      entries.map(([id, newId]) =>
+        env.DB.prepare("UPDATE task_activity SET id = ?, created_at = '2026-12-19T03:00:00Z' WHERE id = ?").bind(newId, id),
+      ),
+    );
+
+    const response = await updateApi(
+      fixture.director,
+      "GET",
+      `${projectUpdatesPath(UPDATE_PROJECTS.p)}/suggestions?periodStart=2026-12-14&periodEnd=2026-12-20`,
+    );
+    expect(response.status).toBe(200);
+    const body = updateSuggestionsResponseSchema.parse(await response.json());
+    expect(body.completedTasks.map(({ task }) => task.id)).toEqual([
+      UPDATE_TASKS.other,
+      UPDATE_TASKS.work,
+      UPDATE_TASKS.review,
+    ]);
+    expect(body.completedTasks.every(({ doneAt }) => doneAt === "2026-12-19T03:00:00Z")).toBe(true);
+  });
+});
+
+describe("update person contract (TASK-079)", () => {
+  const blockerSuggestion = {
+    id: "update-blocker-open",
+    task: { id: UPDATE_TASKS.other, title: "Synthetic task" },
+    status: "open",
+    impact: "Synthetic impact",
+    nextAction: "Synthetic action",
+    followUpDate: "2026-12-22",
+    required: false,
+    critical: false,
+  };
+
+  it("rejects an empty or blank person name and accepts a display name", () => {
+    for (const name of ["", "   "]) {
+      expect(
+        updateSuggestedBlockerSchema.safeParse({ ...blockerSuggestion, owner: { id: UPDATE_USERS.director, name } }).success,
+      ).toBe(false);
+    }
+    expect(
+      updateSuggestedBlockerSchema.safeParse({
+        ...blockerSuggestion,
+        owner: { id: UPDATE_USERS.director, name: `Synthetic ${UPDATE_USERS.director}` },
+      }).success,
+    ).toBe(true);
   });
 });

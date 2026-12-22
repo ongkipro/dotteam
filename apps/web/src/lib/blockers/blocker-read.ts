@@ -1,3 +1,4 @@
+import type { ProjectLifecycle } from "@dotteam/shared";
 import type { Blocker, BlockerListQuery, BlockerStatus } from "@dotteam/shared/contracts/blockers";
 import { and, asc, eq, gt, or, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -6,13 +7,15 @@ import { blocker, project, task, user } from "../../db/schema";
 import type { CursorPosition } from "../api/cursor";
 import type { ActorScope } from "../permissions/actor-scope";
 import { projectVisibility } from "../permissions/project-visibility";
+import { blockerAllowedActions } from "./blocker-authority";
 
 // Blocker reads (TASK-061, `domain.blockers`). Every query joins the
 // unaliased `project` table and filters it through the single TASK-050
 // `projectVisibility(scope)` predicate, so a blocker is visible exactly when
 // its project is, and a hidden blocker or project reads like an absent one.
 // Response rows are built from an explicit field allowlist; people carry an
-// id and a display name, never an email.
+// id and a display name, never an email. `allowedActions` is computed for the
+// reading scope from the row and its project lifecycle (TASK-079).
 
 /** Cursor binding of the project blocker list (`api.pagination`). */
 export const BLOCKER_LIST_RESOURCE = "project-blockers";
@@ -44,6 +47,7 @@ const blockerColumns = {
   createdAt: blocker.createdAt,
   updatedAt: blocker.updatedAt,
   version: blocker.version,
+  projectLifecycle: project.lifecycle,
 };
 
 interface BlockerRow {
@@ -68,9 +72,10 @@ interface BlockerRow {
   createdAt: string;
   updatedAt: string;
   version: number;
+  projectLifecycle: ProjectLifecycle;
 }
 
-function toBlocker(row: BlockerRow): Blocker {
+function toBlocker(scope: ActorScope, row: BlockerRow): Blocker {
   return {
     id: row.id,
     task: { id: row.taskId, title: row.taskTitle },
@@ -90,6 +95,12 @@ function toBlocker(row: BlockerRow): Blocker {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     version: row.version,
+    allowedActions: blockerAllowedActions(scope, {
+      status: row.status,
+      ownerUserId: row.ownerUserId,
+      raisedByUserId: row.raisedByUserId,
+      projectLifecycle: row.projectLifecycle,
+    }),
   };
 }
 
@@ -149,7 +160,7 @@ export async function loadVisibleBlocker(
 /** One visible blocker in the response allowlist, or `null` for a hidden and an absent id alike. */
 export async function findBlocker(db: DotteamDb, scope: ActorScope, blockerId: string): Promise<Blocker | null> {
   const [row] = await selectVisibleBlockers(db, scope, [eq(blocker.id, blockerId)]).limit(1);
-  return row === undefined ? null : toBlocker(row);
+  return row === undefined ? null : toBlocker(scope, row);
 }
 
 /** Whether the scope sees `projectId`; a hidden and an absent project are both `false`. */
@@ -194,5 +205,5 @@ export async function listProjectBlockers(
   const rows = await selectVisibleBlockers(db, scope, conditions)
     .orderBy(asc(blocker.followUpDate), asc(blocker.id))
     .limit(page.fetchLimit);
-  return rows.map(toBlocker);
+  return rows.map((row) => toBlocker(scope, row));
 }

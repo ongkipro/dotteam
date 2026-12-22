@@ -3,8 +3,9 @@ import { defineConfig } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 // `delivery.static-guards` (TASK-034): core-rule guards over app and Worker
-// source for DEC-002, DEC-029 and DEC-032 (5). Each message starts with a
-// stable tag that tests/unit/guard-lint-rules.test.ts asserts.
+// source for DEC-002, DEC-029 and DEC-032 (5), plus the local
+// `dotteam-guards/batch-select-alias` rule (TASK-079). Each message starts
+// with a stable tag that tests/unit/guard-lint-rules.test.ts asserts.
 const GUARDED_SOURCE = ["src/**", "worker/**"];
 const BETTER_AUTH_SESSION_READER = "worker/auth.ts";
 
@@ -100,6 +101,103 @@ const GET_SESSION_CALL =
 const API_CALL_MESSAGE =
   "[guard:auth-api] Better Auth flows go through auth.handler(request) on /api/auth/*; the only direct server API call is auth.api.getSession in worker/auth.ts (DEC-029 (5)).";
 
+// `[guard:batch-select-alias]` (B03-L1-10, TASK-079): D1 `batch()` returns
+// rows keyed by SQL column name, so two fields of one query reading the same
+// column name (`task.id`, `blocker.id`) collide and shift every later field.
+// Flags the second of two literal `table.column` properties reading one
+// column name inside the literal `select({ ... })` that starts a query chain
+// written inline in `<x>.batch([ ... ])`; nested field objects count, and a
+// ``sql`...`.as("...")`` field is aliased, so it is skipped. Spread or
+// imported column maps and queries passed by name are out of reach (covered
+// by integration tests).
+const BATCH_SELECT_ALIAS_MESSAGE =
+  "[guard:batch-select-alias] Fields {{first}} and {{second}} read column \"{{column}}\" in one db.batch() query; D1 batch rows are keyed by column name, so alias one with sql`${...}`.as(\"...\") (B03-L1-10).";
+
+const TS_WRAPPERS = new Set(["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression", "TSTypeAssertion"]);
+
+function unwrapTypeWrappers(node) {
+  let current = node;
+  while (current && TS_WRAPPERS.has(current.type)) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function propertyName(node, computed) {
+  if (!computed && node.type === "Identifier") return node.name;
+  if (node.type === "Literal" && typeof node.value === "string") return node.value;
+  return null;
+}
+
+/** The literal field map of the `select({ ... })` that starts the query chain `node`, or `null`. */
+function chainSelectFields(node) {
+  let current = unwrapTypeWrappers(node);
+  while (current?.type === "CallExpression" && current.callee.type === "MemberExpression") {
+    const method = propertyName(current.callee.property, current.callee.computed);
+    if (method === "select" || method === "selectDistinct") {
+      const fields = current.arguments[0] && unwrapTypeWrappers(current.arguments[0]);
+      return fields?.type === "ObjectExpression" ? fields : null;
+    }
+    current = unwrapTypeWrappers(current.callee.object);
+  }
+  return null;
+}
+
+/** Each literal `table.column` field (nested field objects included) as `{ key, column, node }`. */
+function columnFields(fields, prefix, found) {
+  for (const property of fields.properties) {
+    if (property.type !== "Property") continue;
+    const key = `${prefix}${propertyName(property.key, property.computed) ?? "?"}`;
+    const value = unwrapTypeWrappers(property.value);
+    if (value.type === "ObjectExpression") {
+      columnFields(value, `${key}.`, found);
+    } else if (value.type === "MemberExpression") {
+      const column = propertyName(value.property, value.computed);
+      if (column !== null) found.push({ key, column, node: property });
+    }
+  }
+  return found;
+}
+
+const batchSelectAliasRule = {
+  meta: {
+    type: "problem",
+    docs: { description: "Alias duplicate column names in a query inside db.batch() (B03-L1-10)." },
+    schema: [],
+    messages: { duplicateColumn: BATCH_SELECT_ALIAS_MESSAGE },
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        if (node.callee.type !== "MemberExpression") return;
+        if (propertyName(node.callee.property, node.callee.computed) !== "batch") return;
+        const [queries] = node.arguments;
+        if (queries?.type !== "ArrayExpression") return;
+        for (const query of queries.elements) {
+          if (query === null || query.type === "SpreadElement") continue;
+          const fields = chainSelectFields(query);
+          if (fields === null) continue;
+          const firstByColumn = new Map();
+          for (const field of columnFields(fields, "", [])) {
+            const first = firstByColumn.get(field.column);
+            if (first === undefined) {
+              firstByColumn.set(field.column, field);
+              continue;
+            }
+            context.report({
+              node: field.node,
+              messageId: "duplicateColumn",
+              data: { first: first.key, second: field.key, column: field.column },
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
+const dotteamGuards = { rules: { "batch-select-alias": batchSelectAliasRule } };
+
 function restrictedSyntax(apiCallSelector) {
   return [
     "error",
@@ -128,9 +226,11 @@ export default defineConfig(
   ...tseslint.configs.recommended,
   {
     files: GUARDED_SOURCE,
+    plugins: { "dotteam-guards": dotteamGuards },
     rules: {
       "no-restricted-imports": restrictedImports,
       "no-restricted-syntax": restrictedSyntax(API_METHOD_CALL),
+      "dotteam-guards/batch-select-alias": "error",
     },
   },
   {

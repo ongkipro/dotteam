@@ -70,8 +70,14 @@ function withRawProtoKey(body: Record<string, unknown>): string {
  */
 async function expectUnknownFieldNamed(response: Response, field: string): Promise<void> {
   expect(response.status).toBe(422);
-  const body = (await response.json()) as { error: string; requestId: string; fieldErrors: Record<string, string[]> };
+  const body = (await response.json()) as {
+    ok: boolean;
+    error: string;
+    requestId: string;
+    fieldErrors: Record<string, string[]>;
+  };
   expect(Object.keys(body).sort()).toEqual(["error", "fieldErrors", "message", "ok", "requestId"]);
+  expect(body.ok).toBe(false);
   expect(body.error).toBe("VALIDATION_FAILED");
   expect(response.headers.get("x-request-id")).toBe(body.requestId);
   expect(Object.keys(body.fieldErrors)).toEqual([field]);

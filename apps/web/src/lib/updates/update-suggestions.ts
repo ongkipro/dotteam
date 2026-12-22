@@ -23,6 +23,13 @@ import { projectVisibility } from "../permissions/project-visibility";
 const assignee = alias(user, "suggested_assignee");
 const blockerOwner = alias(user, "suggested_blocker_owner");
 const laterDone = alias(taskActivity, "later_done");
+// `created_at` has whole seconds and `task_activity.id` is a random UUID, so two
+// entries in one second are ordered by SQLite's `rowid`: `task_activity` is
+// insert-only, so `rowid` follows insertion (commit) order (`B03-L1-08`, as in
+// `checkin-read.ts` and `task-read.ts`).
+// lazy: implicit rowid order; upgrade = an explicit monotonic sequence column.
+const activityRowid = sql`"task_activity"."rowid"`;
+const laterDoneRowid = sql`"later_done"."rowid"`;
 
 /** UTC bounds `[start, end)` of WIB calendar dates `periodStart`..`periodEnd` (DEC-013). */
 export function wibPeriodBounds(periodStart: CalendarDate, periodEnd: CalendarDate): { start: string; end: string } {
@@ -39,7 +46,8 @@ export interface UpdateSuggestions {
 /**
  * Suggestions for `projectId` over the WIB period. Both lists come from one
  * `batch()` (one SQLite snapshot). `task_activity` has no sub-second order,
- * so the last `done` entry of a task is the greatest (`created_at`, `id`).
+ * so the last `done` entry of a task is the greatest (`created_at`, `rowid`),
+ * and tasks done in one second list the latest insertion first.
  */
 export async function loadUpdateSuggestions(
   db: DotteamDb,
@@ -85,14 +93,14 @@ export async function loadUpdateSuggestions(
                   doneInPeriod(laterDone),
                   or(
                     gt(laterDone.createdAt, taskActivity.createdAt),
-                    and(eq(laterDone.createdAt, taskActivity.createdAt), gt(laterDone.id, taskActivity.id)),
+                    and(eq(laterDone.createdAt, taskActivity.createdAt), sql`${laterDoneRowid} > ${activityRowid}`),
                   ),
                 ),
               ),
           ),
         ),
       )
-      .orderBy(desc(taskActivity.createdAt), desc(taskActivity.id))
+      .orderBy(desc(taskActivity.createdAt), desc(activityRowid))
       .limit(UPDATE_SUGGESTIONS_MAX + 1),
     db
       .select({

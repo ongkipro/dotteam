@@ -566,3 +566,23 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `activeMemberSeesProjectSql` fragment validation, missing guard tests;
   Low: `milestone_tasks_done` true on an absent row, the 409 baseline-race
   wording), fixed in the same run; delta `APPROVE`.
+
+## 2026-12-22 — TASK-079 Batch 02 backend carries (Batch 03 Wave 3.1)
+
+- `RUN-20261222T123615Z-c0b3ca8e` (R3, `FR-03`) `PASS`: blocker responses carry
+  server-computed `allowedActions` (`edit`, `mitigate`, `resolve` from role,
+  owner/raiser, project lifecycle and status; each flag matched against the
+  real write for 5 roles × 4 states); `update-suggestions.ts` breaks
+  same-second activity ties by `rowid`; person names are non-blank; the inline
+  ESLint rule `dotteam-guards/batch-select-alias` rejects two unaliased
+  fields reading one column in a `db.batch()` select (flags nothing in the
+  current code, including `TASK-078`); proto-key tests assert `ok === false`;
+  `OBSERVABILITY.md` lists the `worker/files.ts` size-mismatch line.
+- Checks: `blocker-api`, `update-api`, `member-admin`, `project-api`,
+  `task-api`, `teams-api`, `guard` unit, typecheck, lint, codemap `PASS`;
+  probes 12/12.
+- R3 review `antigravity/gemini-4-neon` `high`: `APPROVE`. Lows carried to
+  `TASK-087` (security suite): the lint rule does not unwrap a type wrapper
+  around the `batch([...])` argument or a template-literal property key; the
+  disallowed `allowedActions` cells assert `status !== 200` instead of the exact
+  `403`/`422`.

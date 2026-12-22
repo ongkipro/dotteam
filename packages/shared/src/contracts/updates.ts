@@ -238,8 +238,8 @@ const utcInstantSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z
 const versionSchema = z.number().int().min(1);
 const taskStatusSchema = z.enum(UPDATE_TASK_STATUSES);
 
-/** A person: user id and display name, never the email. */
-const personSchema = z.strictObject({ id: z.string().min(1), name: z.string() });
+/** A person: user id and a non-blank display name, never the email. */
+const personSchema = z.strictObject({ id: z.string().min(1), name: z.string().trim().min(1) });
 const projectRefSchema = z.strictObject({ id: z.string().min(1), name: z.string().min(1) });
 const taskRefSchema = z.strictObject({ id: z.string().min(1), title: z.string().min(1) });
 
