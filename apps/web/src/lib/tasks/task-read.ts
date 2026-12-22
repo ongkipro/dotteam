@@ -44,7 +44,7 @@ export const TASK_LIST_RESOURCE = "tasks";
 /** Priority (P0 first), due date with undated tasks last, then `id`. */
 export const TASK_LIST_SORT = "priority:asc,due_date:asc:nulls_last,id:asc";
 export const TASK_ACTIVITY_RESOURCE = "task-activity";
-export const TASK_ACTIVITY_SORT = "created_at:desc,id:desc";
+export const TASK_ACTIVITY_SORT = "created_at:desc,rowid:desc";
 export const PROJECT_PEOPLE_RESOURCE = "project-people";
 export const PROJECT_PEOPLE_SORT = "name:asc,id:asc";
 
@@ -385,11 +385,20 @@ export async function findTaskDetail(
   };
 }
 
-/** Keyset condition for `created_at` desc, `id` desc after the cursor row. */
+// `created_at` has whole seconds and activity ids are random UUIDs: entries of
+// one second follow SQLite's `rowid` (insert-only table, so insertion order).
+// The cursor keeps (`created_at`, `id`) and resolves the cursor row's `rowid`.
+// lazy: implicit rowid order; upgrade = an explicit monotonic sequence column.
+const activityRowid = sql`"task_activity"."rowid"`;
+
+/** Keyset condition for `created_at` desc, `rowid` desc after the cursor row. */
 function activityAfterCondition(after: CursorPosition & { sortValue: string }): SQL {
   return or(
     lt(taskActivity.createdAt, after.sortValue),
-    and(eq(taskActivity.createdAt, after.sortValue), lt(taskActivity.id, after.id)),
+    and(
+      eq(taskActivity.createdAt, after.sortValue),
+      sql`${activityRowid} < (SELECT "cursor_row"."rowid" FROM "task_activity" AS "cursor_row" WHERE "cursor_row"."id" = ${after.id} AND "cursor_row"."task_id" = "task_activity"."task_id")`,
+    ),
   ) as SQL;
 }
 
@@ -431,7 +440,7 @@ export async function listTaskActivity(
       .from(taskActivity)
       .innerJoin(activityActor, eq(activityActor.id, taskActivity.actorUserId))
       .where(and(...conditions))
-      .orderBy(desc(taskActivity.createdAt), desc(taskActivity.id))
+      .orderBy(desc(taskActivity.createdAt), desc(activityRowid))
       .limit(page.fetchLimit),
   ]);
   if (visibleTasks.length === 0) {

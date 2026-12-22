@@ -385,6 +385,37 @@ describe("GET /api/v1/tasks/:taskId/activity", () => {
     expect(second.items.map((item) => item.id)).toEqual(["activity-1"]);
     expect(second.nextCursor).toBeNull();
   });
+
+  it("orders entries of the same second by insertion, not by id, also across a page boundary", async () => {
+    await seedReadFixture();
+    // Inserted z, m, a within one second: the newest is `activity-a`, whose id sorts first.
+    for (const [id, toStatus] of [
+      ["activity-z", "in_progress"],
+      ["activity-m", "in_review"],
+      ["activity-a", "done"],
+    ] as const) {
+      await env.DB.prepare(
+        `INSERT INTO task_activity (id, task_id, project_id, actor_user_id, kind, from_status, to_status, reason, created_at)
+         VALUES (?1, ?2, ?3, ?4, 'status_changed', NULL, ?5, NULL, '2026-12-20T10:00:00Z')`,
+      )
+        .bind(id, T.main, TASK_PROJECTS.x, PROJECT_USERS.staffX, toStatus)
+        .run();
+    }
+    const first = taskActivityResponseSchema.parse(
+      await (await taskApi(fixture.staffX, `/api/v1/tasks/${T.main}/activity?limit=2`)).json(),
+    );
+    expect(first.items.map((item) => item.id)).toEqual(["activity-a", "activity-m"]);
+    const second = taskActivityResponseSchema.parse(
+      await (
+        await taskApi(
+          fixture.staffX,
+          `/api/v1/tasks/${T.main}/activity?limit=2&cursor=${encodeURIComponent(first.nextCursor ?? "")}`,
+        )
+      ).json(),
+    );
+    expect(second.items.map((item) => item.id)).toEqual(["activity-z"]);
+    expect(second.nextCursor).toBeNull();
+  });
 });
 
 async function peopleOf(member: ProjectApiMember, projectId: string): Promise<{ text: string; ids: string[] }> {

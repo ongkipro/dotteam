@@ -116,6 +116,26 @@ describe("GET /api/v1/checkins/today", () => {
   });
 });
 
+describe("GET /api/v1/checkins/today, same-second changes", () => {
+  it("shows the status inserted last when two changes share a second, whatever their ids", async () => {
+    // Resubmit then accept within one second (the TASK-074 daily loop): ids are
+    // random, so the later change gets an id that sorts first here.
+    const resubmit = await seedStatusChange(UPDATE_USERS.staff, UPDATE_TASKS.work, "in_review");
+    const accept = await seedStatusChange(UPDATE_USERS.teammate, UPDATE_TASKS.work, "done");
+    await setActivityTime(resubmit, todayAt(60));
+    await setActivityTime(accept, todayAt(60));
+    await env.DB.batch([
+      env.DB.prepare("UPDATE task_activity SET id = 'activity-zz-resubmit' WHERE id = ?").bind(resubmit),
+      env.DB.prepare("UPDATE task_activity SET id = 'activity-aa-accept' WHERE id = ?").bind(accept),
+    ]);
+
+    const response = await updateApi(fixture.staff, "GET", TODAY_PATH);
+    expect(response.status).toBe(200);
+    const body = checkinTodayResponseSchema.parse(await response.json());
+    expect(body.autoList.map((item) => [item.task.id, item.toStatus])).toEqual([[UPDATE_TASKS.work, "done"]]);
+  });
+});
+
 describe("PUT /api/v1/checkins/today", () => {
   it("stores the auto list with the note, audited and without a notification", async () => {
     await changeStatusToday(UPDATE_USERS.staff, UPDATE_TASKS.work, "in_review", 60);

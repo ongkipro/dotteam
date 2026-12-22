@@ -41,6 +41,12 @@ export const CHECKIN_LIST_SORT = "wib_date:desc,id:desc";
 
 const laterChange = alias(taskActivity, "later_change");
 const ownChange = alias(taskActivity, "own_change");
+// `created_at` has whole seconds and `task_activity.id` is a random UUID, so two
+// changes in one second are ordered by SQLite's `rowid`: `task_activity` is
+// insert-only, so `rowid` follows insertion (commit) order.
+// lazy: implicit rowid order; upgrade = an explicit monotonic sequence column.
+const activityRowid = sql`"task_activity"."rowid"`;
+const laterChangeRowid = sql`"later_change"."rowid"`;
 const checkinUser = alias(user, "checkin_user");
 const targetTeam = alias(teamMembership, "target_team");
 
@@ -64,7 +70,7 @@ export interface CheckinAutoList {
 /**
  * Today's auto list of `scope`'s member for `wibDate`, most recent change
  * first, at most `CHECKIN_AUTO_LIST_MAX`. `task_activity` has no sub-second
- * order, so a task's last change that day is its greatest (`created_at`, `id`).
+ * order, so a task's last change that day is its greatest (`created_at`, `rowid`).
  */
 export async function loadCheckinAutoList(
   db: DotteamDb,
@@ -113,14 +119,14 @@ export async function loadCheckinAutoList(
                 changedInDay(laterChange, bounds),
                 or(
                   gt(laterChange.createdAt, taskActivity.createdAt),
-                  and(eq(laterChange.createdAt, taskActivity.createdAt), gt(laterChange.id, taskActivity.id)),
+                  and(eq(laterChange.createdAt, taskActivity.createdAt), sql`${laterChangeRowid} > ${activityRowid}`),
                 ),
               ),
             ),
         ),
       ),
     )
-    .orderBy(desc(taskActivity.createdAt), desc(taskActivity.id))
+    .orderBy(desc(taskActivity.createdAt), desc(activityRowid))
     .limit(CHECKIN_AUTO_LIST_MAX + 1);
   const items: CheckinAutoListItem[] = [];
   for (const row of rows.slice(0, CHECKIN_AUTO_LIST_MAX)) {

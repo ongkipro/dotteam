@@ -417,3 +417,29 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   Playwright 155/155, full UI gate 616 PASS, 0 FAIL. The first Wave 2.6 workflow
   hit its 90-minute limit with all three children mid-check; finishers resumed
   from the progress files (workflow limit for later waves: 3 h).
+
+## 2026-12-22 — REPAIR-ACTIVITY-ORDER: same-second task activity order (Batch 02 Wave 2.7)
+
+- Found by the `TASK-074` daily-loop scenario: `task_activity.created_at` has
+  whole seconds and ids are random UUIDs, so the check-in auto list picked a
+  random "last status" when a resubmit and an accept fell in one second (probe:
+  8 accepted tasks listed as ready/in review/in progress/done at random); the
+  task activity feed had the same tie order. Fixed through
+  `RUN-20261222T032630Z-b29ca6d8` (R3) rather than adding a wait to the gate
+  spec (`TASK-074` Escalation Conditions).
+- `checkin-read.ts` and `task-read.ts` tie-break by SQLite `rowid` (insert-only
+  table, so insertion order; `// lazy:` upgrade = an explicit sequence column);
+  the activity cursor keeps (`created_at`, `id`), resolves the cursor row's
+  `rowid` within the same task, and its signed sort tag is now
+  `created_at:desc,rowid:desc`. Tests in `checkin-api.test.ts` and
+  `task-api-read.test.ts` use ids that sort against insertion order; both fail
+  on the old code.
+- Review `antigravity/gemini-4-neon` `high`: `APPROVE` (Lows: sort tag, cursor
+  lookup scope) and delta `APPROVE`; its `CODEMAP.md` nit was applied after the
+  delta, which staled the required checks (re-run, then the approval re-recorded
+  for the same reviewed code).
+- Carried: `update-suggestions.ts` keeps (`created_at`, `id`) (done-only rows,
+  no wrong result); inbox, draft-update and invitation lists order same-second
+  rows by id (stable paging, display order only).
+- Checks: `checkin-integration`, `task-read-integration`, `integration-all`,
+  `project-check`, `e2e-all`, `codemap-check` `PASS`.
