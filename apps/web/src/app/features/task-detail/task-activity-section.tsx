@@ -20,6 +20,10 @@ const ACTIVITY_TEXT: Readonly<Record<TaskActivityItem["kind"], string>> = {
   blocker_raised: "raised a blocker",
   blocker_updated: "updated a blocker",
   blocker_resolved: "resolved a blocker",
+  dependency_added: "added a dependency",
+  dependency_removed: "removed a dependency",
+  dependency_override: "started the task despite an incomplete dependency",
+  dependency_invalidated: "reopened the task after a predecessor was reopened",
 };
 
 function activityText(item: TaskActivityItem): string {

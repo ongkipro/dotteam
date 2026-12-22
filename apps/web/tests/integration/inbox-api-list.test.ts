@@ -10,6 +10,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { notification } from "../../src/db/schema";
 import { subqueryAlias } from "../../src/lib/inbox/inbox-read";
 import { expectApiError } from "../helpers/api-envelope";
+import { resetCoordinationTables } from "../helpers/db-coordination-reset";
 import {
   INBOX_PROJECTS,
   INBOX_TEAMS,
@@ -107,9 +108,40 @@ describe("inbox tabs and item shape", () => {
       const [renamed] = (await listTab(fixture.staffA, "action")).items;
       expect(renamed?.task?.title).toBe("Renamed synthetic task");
       expect(renamed?.project.name).toBe("Renamed project");
-      expect(renamed?.actor.name).toBe("Renamed director");
+      expect(renamed?.actor?.name).toBe("Renamed director");
     } finally {
       await env.DB.prepare("UPDATE user SET name = ? WHERE id = ?").bind(inboxMemberName(directorX), directorX).run();
+    }
+  });
+
+  it("lists the actorless scheduled handover escalation with a null actor (0006)", async () => {
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO handover
+           (id, project_id, title, title_normalized, sending_team_id, receiving_team_id, custody_team_id, status, created_by_user_id, offered_at, escalated_at)
+         VALUES ('handover-escalated', ?, 'Synthetic handover', 'synthetic handover', ?, ?, ?, 'offered', ?, '2026-12-14T02:00:00Z', '2026-12-18T02:00:00Z')`,
+      ).bind(INBOX_PROJECTS.p, INBOX_TEAMS.x, INBOX_TEAMS.y, INBOX_TEAMS.x, directorX),
+      env.DB.prepare(
+        `INSERT INTO notification
+           (id, recipient_user_id, kind, action_required, project_id, handover_id, actor_user_id, source_version, dedup_key)
+         VALUES ('notification-escalated', ?, 'handover_escalated', 1, ?, 'handover-escalated', NULL, 1, 'handover_escalated:handover-escalated:1')`,
+      ).bind(staffA, INBOX_PROJECTS.p),
+    ]);
+    try {
+      expect((await listTab(fixture.staffA, "action")).items).toEqual([
+        expect.objectContaining({
+          id: "notification-escalated",
+          kind: "handover_escalated",
+          actionRequired: true,
+          actor: null,
+          project: { id: INBOX_PROJECTS.p, name: `Synthetic ${INBOX_PROJECTS.p}` },
+          task: null,
+          update: null,
+        }),
+      ]);
+      expect(await unreadCount(fixture.staffA)).toBe(1);
+    } finally {
+      await resetCoordinationTables();
     }
   });
 

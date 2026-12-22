@@ -12,6 +12,7 @@ import { createDb } from "../../src/db/client";
 import { member, project, team } from "../../src/db/schema";
 import { utcIsoShiftedFromNowSql } from "../../src/db/utc-timestamp";
 import { resetDomainTables } from "../helpers/db-domain-reset";
+import { COORDINATION_TABLES_CHILD_FIRST } from "../helpers/db-coordination-reset";
 import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
 
 // TASK-005/006 mutation ledger tables (0000, actor FK moved to `user` by 0004).
@@ -39,13 +40,20 @@ const DOMAIN_TABLES = ["project", "project_team", "team", "team_membership"];
 // TASK-054 daily-execution tables from 0005_domain_schema_v2.sql.
 const EXECUTION_TABLES = [...EXECUTION_TABLES_CHILD_FIRST];
 
+// TASK-076 coordination tables from 0006_domain_schema_v3.sql (which also
+// rebuilt the 0005 `notification` leaf, listed in both).
+const COORDINATION_TABLES = [...COORDINATION_TABLES_CHILD_FIRST];
+
 const ALL_TABLES = [
-  ...MUTATION_LEDGER_TABLES,
-  ...AUTH_TABLES,
-  ...INVITATION_TABLES,
-  ...FILE_TABLES,
-  ...DOMAIN_TABLES,
-  ...EXECUTION_TABLES,
+  ...new Set([
+    ...MUTATION_LEDGER_TABLES,
+    ...AUTH_TABLES,
+    ...INVITATION_TABLES,
+    ...FILE_TABLES,
+    ...DOMAIN_TABLES,
+    ...EXECUTION_TABLES,
+    ...COORDINATION_TABLES,
+  ]),
 ].sort();
 
 const UTC_ISO_SECOND = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
@@ -137,6 +145,7 @@ describe("D1 schema migrations", () => {
       "0003_files_lifecycle.sql",
       "0004_domain_schema_v1.sql",
       "0005_domain_schema_v2.sql",
+      "0006_domain_schema_v3.sql",
     ]);
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
@@ -152,6 +161,7 @@ describe("D1 schema migrations", () => {
   it("re-applies cleanly from scratch after dropping every table", async () => {
     await env.DB.batch(
       [
+        ...COORDINATION_TABLES_CHILD_FIRST,
         ...EXECUTION_TABLES_CHILD_FIRST,
         "project_team",
         "team_membership",
@@ -234,6 +244,8 @@ describe("TASK-033 domain schema constraints", () => {
       targetDate: null,
       version: 1,
       lastMutationId: null,
+      updateCadenceDays: 7,
+      onHoldReviewDate: null,
     });
     expect(row?.createdAt).toMatch(UTC_ISO_SECOND);
     expect(row?.updatedAt).toMatch(UTC_ISO_SECOND);
@@ -255,6 +267,9 @@ describe("TASK-033 domain schema constraints", () => {
     ["an unknown lifecycle", { lifecycle: "archived" }],
     ["an unknown reporting mode", { reporting_mode: "monthly" }],
     ["a zero publication cadence", { publication_cadence_days: 0 }],
+    ["a zero update cadence", { update_cadence_days: 0 }],
+    ["an overflowing on-hold review date 2026-02-30", { on_hold_review_date: "2026-02-30" }],
+    ["a timestamp as the on-hold review date", { on_hold_review_date: "2026-12-21T00:00:00Z" }],
     ["a needs_owner of 2", { needs_owner: 2 }],
     ["a requires_owner_approval of -1", { requires_owner_approval: -1 }],
     ["a version of 0", { version: 0 }],

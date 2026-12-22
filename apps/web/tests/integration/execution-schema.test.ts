@@ -6,6 +6,9 @@ import { EXECUTION_TABLES_CHILD_FIRST, resetExecutionTables } from "../helpers/d
 // TASK-054 domain schema v2 (0005_domain_schema_v2.sql): the daily-execution
 // tables reject every invalid row through a named CHECK, UNIQUE or FOREIGN KEY
 // constraint, independent of the service and guard layers above them.
+// TASK-076 (0006) rebuilt the `notification` and `task_activity` leaves and
+// added `project_update.summary_normalized`; the coordination tables are
+// covered by coordination-schema.test.ts.
 
 type Row = Record<string, string | number | null>;
 
@@ -197,7 +200,9 @@ describe("0005 execution tables, keys and indexes", () => {
       indexes[table] = await listIndexes(table);
     }
     expect(indexes).toEqual({
+      // 0006 rebuilt the leaf, kept both 0005 indexes and added the list-order index.
       notification: [
+        { name: "notification_recipient_user_id_created_at_id_idx", unique: 0 },
         { name: "notification_recipient_user_id_dedup_key_uq", unique: 1 },
         { name: "notification_recipient_user_id_read_at_created_at_idx", unique: 0 },
       ],
@@ -261,6 +266,7 @@ describe("0005 execution tables, keys and indexes", () => {
         "actor_user_id -> user.id",
         "blocker_id -> blocker.id",
         "comment_id -> comment.id",
+        "handover_id -> handover.id",
         "project_id -> project.id",
         "project_update_id -> project_update.id",
         "recipient_user_id -> user.id",
@@ -358,8 +364,8 @@ describe("0005 execution tables, keys and indexes", () => {
       await readRow("SELECT required, critical, status, resolution_reason, resolved_at FROM blocker"),
     ).toEqual({ required: 0, critical: 0, status: "open", resolution_reason: null, resolved_at: null });
     expect(
-      await readRow("SELECT status, active_work, next_steps, posted_at, amended_at FROM project_update"),
-    ).toEqual({ status: "draft", active_work: "", next_steps: "", posted_at: null, amended_at: null });
+      await readRow("SELECT status, active_work, next_steps, posted_at, amended_at, summary_normalized FROM project_update"),
+    ).toEqual({ status: "draft", active_work: "", next_steps: "", posted_at: null, amended_at: null, summary_normalized: "" });
     expect(await readRow("SELECT label, withdrawn_at FROM task_evidence")).toEqual({
       label: "",
       withdrawn_at: null,
@@ -609,6 +615,13 @@ describe("TASK-054 column checks", () => {
     await insertRow(table);
     await expect(insertRow(table, columns)).rejects.toThrow(/UNIQUE constraint failed/);
     expect(await countRows(table)).toBe(1);
+  });
+
+  it("accepts the 0006 dependency activity kinds", async () => {
+    for (const kind of ["dependency_added", "dependency_removed", "dependency_override", "dependency_invalidated"]) {
+      await insertRow("task_activity", { id: `activity-${kind}`, kind });
+    }
+    expect(await countRows("task_activity")).toBe(4);
   });
 
   it("keeps task_activity insert-only rows with nullable status fields", async () => {

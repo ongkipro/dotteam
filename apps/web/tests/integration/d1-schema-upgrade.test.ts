@@ -1,12 +1,15 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { COORDINATION_TABLES_CHILD_FIRST } from "../helpers/db-coordination-reset";
 import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
 
 // TASK-033: upgrade a database that already holds Batch 00a rows from
 // 0000-0003 to 0004 on the test-only `TEST_MIGRATION_DB` binding, so the
 // migration is proven on real rows rather than only on an empty schema.
 // TASK-054: the same for 0004 -> 0005 over Batch 01 rows.
+// TASK-076: the same for 0005 -> 0006 over Batch 02 rows (leaf rebuilds and
+// parent ADD COLUMNs).
 
 const DB = env.TEST_MIGRATION_DB;
 
@@ -18,12 +21,14 @@ const PRE_DOMAIN_MIGRATION_NAMES = [
 ];
 const DOMAIN_MIGRATION_NAME = "0004_domain_schema_v1.sql";
 const EXECUTION_MIGRATION_NAME = "0005_domain_schema_v2.sql";
+const COORDINATION_MIGRATION_NAME = "0006_domain_schema_v3.sql";
 
 const OWNER = { userId: "user-owner", memberId: "member-owner", name: "Synthetic Owner" };
 const STAFF = { userId: "user-staff", memberId: "member-staff", name: "Synthetic Staff" };
 
 // Children before parents; covers the tables of every schema generation.
 const ALL_TABLES_CHILD_FIRST = [
+  ...COORDINATION_TABLES_CHILD_FIRST,
   ...EXECUTION_TABLES_CHILD_FIRST,
   "project_team",
   "team_membership",
@@ -350,7 +355,7 @@ describe("0005_domain_schema_v2 upgrade", () => {
     expect(rowsBefore.file_revision).toHaveLength(1);
     expect(rowsBefore.audit_event).toHaveLength(1);
 
-    await applyD1Migrations(DB, env.TEST_D1_MIGRATIONS);
+    await applyMigrationsNamed([...BATCH_01_MIGRATION_NAMES, EXECUTION_MIGRATION_NAME]);
 
     expect(await appliedMigrationNames()).toEqual([
       ...BATCH_01_MIGRATION_NAMES,
@@ -379,6 +384,226 @@ describe("0005_domain_schema_v2 upgrade", () => {
     expect(await readRows("SELECT id, status, priority, version FROM task")).toEqual([
       { id: "task-1", status: "backlog", priority: 2, version: 1 },
     ]);
+    expect(await readRows("PRAGMA foreign_key_check")).toEqual([]);
+  });
+});
+
+const BATCH_02_MIGRATION_NAMES = [...BATCH_01_MIGRATION_NAMES, EXECUTION_MIGRATION_NAME];
+
+/** Tables 0006 changes: two leaf rebuilds and two parent ADD COLUMNs. */
+const REBUILT_LEAVES = ["notification", "task_activity"];
+const ALTERED_PARENTS = ["project", "project_update"];
+
+/** The Batch 02 write shape over the Batch 01 rows: tasks, activity, blocker, comments, updates, inbox. */
+function seedBatch02Rows() {
+  return [
+    DB.prepare(
+      `INSERT INTO task (id, project_id, title, title_normalized, status, assignee_user_id, created_by_user_id, version, last_mutation_id)
+       VALUES ('task-1', 'project-1', 'Draft launch copy', 'draft launch copy', 'in_progress', ?, ?, 3, 'mutation-task')`,
+    ).bind(STAFF.userId, OWNER.userId),
+    DB.prepare(
+      "INSERT INTO task (id, project_id, title, title_normalized, created_by_user_id) VALUES ('task-2', 'project-1', 'Review copy', 'review copy', ?)",
+    ).bind(OWNER.userId),
+    // Same-second activity rows: reads break the tie by `rowid`, so the copy must keep it
+    // (`activity-gap` is deleted before the upgrade to leave a rowid gap).
+    ...["activity-c", "activity-gap", "activity-a", "activity-b"].map((id, index) =>
+      DB.prepare(
+        `INSERT INTO task_activity (id, task_id, project_id, actor_user_id, kind, from_status, to_status, created_at)
+         VALUES (?, 'task-1', 'project-1', ?, ?, ?, ?, '2026-12-21T03:00:00Z')`,
+      ).bind(
+        id,
+        OWNER.userId,
+        index === 0 ? "created" : "status_changed",
+        index === 0 ? null : "ready",
+        index === 0 ? null : "in_progress",
+      ),
+    ),
+    DB.prepare(
+      `INSERT INTO blocker (id, task_id, project_id, raised_by_user_id, owner_user_id, impact, next_action, follow_up_date)
+       VALUES ('blocker-1', 'task-1', 'project-1', ?, ?, 'Waiting on access', 'Ask the owner', '2026-12-22')`,
+    ).bind(STAFF.userId, OWNER.userId),
+    DB.prepare(
+      `INSERT INTO project_update (id, project_id, author_user_id, status, period_start, period_end, summary, posted_at)
+       VALUES ('update-1', 'project-1', ?, 'posted', '2026-12-14', '2026-12-20', '  Launch Copy DRAFTED  ', '2026-12-20T09:00:00Z')`,
+    ).bind(STAFF.userId),
+    DB.prepare(
+      `INSERT INTO project_update (id, project_id, author_user_id, period_start, period_end, summary)
+       VALUES ('update-2', 'project-1', ?, '2026-12-21', '2026-12-27', 'Überblick Ready')`,
+    ).bind(STAFF.userId),
+    DB.prepare(
+      `INSERT INTO project_update_revision (id, project_update_id, revision_number, period_start, period_end, summary)
+       VALUES ('revision-u1', 'update-1', 1, '2026-12-14', '2026-12-20', '  Launch Copy DRAFTED  ')`,
+    ),
+    DB.prepare("INSERT INTO project_update_task (project_update_id, task_id) VALUES ('update-1', 'task-1')"),
+    DB.prepare(
+      "INSERT INTO comment (id, project_id, task_id, author_user_id, body) VALUES ('comment-1', 'project-1', 'task-1', ?, 'Ready for review')",
+    ).bind(OWNER.userId),
+    DB.prepare("INSERT INTO comment_mention (comment_id, user_id) VALUES ('comment-1', ?)").bind(STAFF.userId),
+    DB.prepare("INSERT INTO daily_checkin (id, user_id, wib_date) VALUES ('checkin-1', ?, '2026-12-21')").bind(
+      STAFF.userId,
+    ),
+    DB.prepare(
+      "INSERT INTO daily_checkin_task (daily_checkin_id, task_id, to_status) VALUES ('checkin-1', 'task-1', 'in_progress')",
+    ),
+    DB.prepare(
+      `INSERT INTO notification (id, recipient_user_id, kind, action_required, project_id, task_id, actor_user_id, source_version, dedup_key, read_at)
+       VALUES ('notification-b', ?, 'task_assigned', 1, 'project-1', 'task-1', ?, 2, 'task_assigned:task-1:2', '2026-12-21T04:00:00Z')`,
+    ).bind(STAFF.userId, OWNER.userId),
+    DB.prepare(
+      `INSERT INTO notification (id, recipient_user_id, kind, action_required, project_id, task_id, actor_user_id, source_version, dedup_key)
+       VALUES ('notification-gap', ?, 'task_reopened', 0, 'project-1', 'task-1', ?, 3, 'task_reopened:task-1:3')`,
+    ).bind(STAFF.userId, OWNER.userId),
+    DB.prepare(
+      `INSERT INTO notification (id, recipient_user_id, kind, action_required, project_id, comment_id, actor_user_id, dedup_key)
+       VALUES ('notification-a', ?, 'mentioned', 0, 'project-1', 'comment-1', ?, 'mentioned:task-1:comment-1')`,
+    ).bind(STAFF.userId, OWNER.userId),
+  ];
+}
+
+async function columnNames(table: string): Promise<string[]> {
+  return (await readRows(`SELECT name FROM pragma_table_info('${table}') ORDER BY cid`)).map((row) =>
+    String(row.name),
+  );
+}
+
+/** Every row of `table` with `rowid`, restricted to `columns`, in `rowid` order. */
+async function readRowsWithRowid(table: string, columns: readonly string[]): Promise<Record<string, unknown>[]> {
+  return readRows(`SELECT rowid AS "rowid", ${columns.map((name) => `"${name}"`).join(", ")} FROM ${table} ORDER BY rowid`);
+}
+
+async function foreignKeys(table: string): Promise<string[]> {
+  return (
+    await readRows(`SELECT "from", "table", "to" FROM pragma_foreign_key_list('${table}') ORDER BY "from"`)
+  ).map((row) => `${String(row.from)} -> ${String(row.table)}.${String(row.to)}`);
+}
+
+async function indexDefinitions(table: string): Promise<Record<string, unknown>[]> {
+  return readRows(
+    `SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = '${table}' AND name NOT GLOB 'sqlite_*' ORDER BY name`,
+  );
+}
+
+describe("0006_domain_schema_v3 upgrade", () => {
+  beforeEach(async () => {
+    await dropEveryTable();
+    await applyMigrationsNamed(BATCH_02_MIGRATION_NAMES);
+  });
+
+  it("keeps every Batch 02 row, rowid, index and foreign key and only adds columns to project and project_update", async () => {
+    await DB.batch([...seedBatch01Rows(), ...seedBatch02Rows()]);
+    await DB.batch([
+      DB.prepare("DELETE FROM task_activity WHERE id = 'activity-gap'"),
+      DB.prepare("DELETE FROM notification WHERE id = 'notification-gap'"),
+    ]);
+    const batch02Tables = (await tableNames("*")).filter(
+      (name) => name !== "d1_migrations" && !name.startsWith("_cf_") && !name.startsWith("sqlite_"),
+    );
+    expect(batch02Tables).not.toContain("handover");
+    const before: Record<
+      string,
+      { columns: string[]; rows: Record<string, unknown>[]; foreignKeys: string[]; indexes: Record<string, unknown>[] }
+    > = {};
+    for (const table of batch02Tables) {
+      const columns = await columnNames(table);
+      before[table] = {
+        columns,
+        rows: await readRowsWithRowid(table, columns),
+        foreignKeys: await foreignKeys(table),
+        indexes: await indexDefinitions(table),
+      };
+    }
+    const untouchedObjects = (objects: Record<string, unknown>[]) =>
+      objects.filter(
+        (object) =>
+          batch02Tables.includes(String(object.tbl_name)) &&
+          ![...REBUILT_LEAVES, ...ALTERED_PARENTS].includes(String(object.tbl_name)),
+      );
+    const untouchedSchemaBefore = untouchedObjects(await readSchemaObjects());
+    expect(before.task_activity?.rows).toHaveLength(3);
+    expect(before.notification?.rows).toHaveLength(2);
+
+    await applyD1Migrations(DB, env.TEST_D1_MIGRATIONS);
+
+    expect(await appliedMigrationNames()).toEqual([...BATCH_02_MIGRATION_NAMES, COORDINATION_MIGRATION_NAME]);
+    expect(await tableNames("__new_*")).toEqual([]);
+    expect(await readRows("PRAGMA foreign_key_check")).toEqual([]);
+
+    // Every Batch 02 row keeps its values and rowid; untouched tables keep their schema.
+    for (const table of batch02Tables) {
+      const snapshot = before[table];
+      expect(snapshot).toBeDefined();
+      if (!snapshot) continue;
+      expect(await readRowsWithRowid(table, snapshot.columns)).toEqual(snapshot.rows);
+      const expectedForeignKeys =
+        table === "notification"
+          ? [...snapshot.foreignKeys, "handover_id -> handover.id"].sort()
+          : snapshot.foreignKeys;
+      expect(await foreignKeys(table)).toEqual(expectedForeignKeys);
+    }
+    expect(untouchedObjects(await readSchemaObjects())).toEqual(untouchedSchemaBefore);
+    expect(untouchedSchemaBefore.length).toBeGreaterThan(batch02Tables.length);
+
+    // Parents: the same indexes and only appended columns, no rebuild.
+    for (const table of ALTERED_PARENTS) {
+      expect(await indexDefinitions(table)).toEqual(before[table]?.indexes);
+    }
+    expect(await columnNames("project")).toEqual([
+      ...(before.project?.columns ?? []),
+      "update_cadence_days",
+      "on_hold_review_date",
+    ]);
+    expect(await columnNames("project_update")).toEqual([
+      ...(before.project_update?.columns ?? []),
+      "summary_normalized",
+    ]);
+    expect(await readRows("SELECT id, update_cadence_days, on_hold_review_date FROM project")).toEqual([
+      { id: "project-1", update_cadence_days: 7, on_hold_review_date: null },
+    ]);
+    expect(
+      await readRows(
+        "SELECT id, summary_normalized, summary_normalized = lower(trim(summary)) AS backfilled FROM project_update ORDER BY id",
+      ),
+    ).toEqual([
+      { id: "update-1", summary_normalized: "launch copy drafted", backfilled: 1 },
+      // lazy: non-ASCII letters keep their case until the next edit writes normalizeName().
+      { id: "update-2", summary_normalized: expect.stringMatching(/^.berblick ready$/), backfilled: 1 },
+    ]);
+
+    // Leaves: every 0005 index survives the rebuild; notification gains the list-order index.
+    expect(await indexDefinitions("task_activity")).toEqual(before.task_activity?.indexes);
+    const notificationIndexes = (await indexDefinitions("notification")).map((row) => row.name);
+    expect(notificationIndexes).toEqual(
+      [...(before.notification?.indexes ?? []).map((row) => row.name), "notification_recipient_user_id_created_at_id_idx"].sort(),
+    );
+    expect(await readRows("SELECT id, handover_id FROM notification ORDER BY id")).toEqual([
+      { id: "notification-a", handover_id: null },
+      { id: "notification-b", handover_id: null },
+    ]);
+    expect(
+      (await readRows("SELECT id FROM task_activity WHERE task_id = 'task-1' ORDER BY created_at, rowid")).map(
+        (row) => row.id,
+      ),
+    ).toEqual(["activity-c", "activity-a", "activity-b"]);
+
+    for (const table of COORDINATION_TABLES_CHILD_FIRST.filter((name) => name !== "notification")) {
+      expect(await readRows(`SELECT COUNT(*) AS value FROM ${table}`)).toEqual([{ value: 0 }]);
+    }
+
+    // The new constraints hold on the upgraded rows.
+    await expect(
+      DB.prepare("UPDATE project SET on_hold_review_date = '2026-02-30' WHERE id = 'project-1'").run(),
+    ).rejects.toThrow(/CHECK constraint failed: project_on_hold_review_date_check/);
+    await expect(
+      DB.prepare("UPDATE project SET update_cadence_days = 0 WHERE id = 'project-1'").run(),
+    ).rejects.toThrow(/CHECK constraint failed: project_update_cadence_days_check/);
+    await expect(
+      DB.prepare("UPDATE notification SET actor_user_id = NULL WHERE id = 'notification-a'").run(),
+    ).rejects.toThrow(/CHECK constraint failed: notification_actor_check/);
+    await DB.prepare(
+      `INSERT INTO task_activity (id, task_id, project_id, actor_user_id, kind) VALUES ('activity-dependency', 'task-2', 'project-1', ?, 'dependency_added')`,
+    )
+      .bind(OWNER.userId)
+      .run();
     expect(await readRows("PRAGMA foreign_key_check")).toEqual([]);
   });
 });

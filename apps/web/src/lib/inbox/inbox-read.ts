@@ -30,7 +30,7 @@ import { projectVisibility } from "../permissions/project-visibility";
 export const INBOX_LIST_RESOURCE = "inbox";
 export const INBOX_LIST_SORT = "created_at:desc,id:desc";
 
-/** The contract's kinds are exactly the notification CHECK kinds of `0005`. */
+/** The contract's kinds are exactly the notification CHECK kinds of `0006`. */
 type SameKinds<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 const kindsMatch: SameKinds<InboxItemKind, NotificationKind> = true;
 void kindsMatch;
@@ -98,6 +98,8 @@ const RESUBMITTED_STATUSES = ["in_review", "done", "canceled"] as const;
  * or a later audited status change, means the obligation no longer stands.
  * A row without `source_version` (never written by the guard) is decided by
  * the current status alone, so an action item never reads `resolved: null`.
+ * The 0006 handover and assigned-comment kinds have no guarded writer yet,
+ * so they have no branch here.
  */
 export const inboxResolvedSql = sql<number | null>`CASE ${notification.kind}
   WHEN 'task_assigned' THEN (${task.assigneeUserId} IS NOT ${notification.recipientUserId} OR ${task.status} IN ('done', 'canceled'))
@@ -172,7 +174,8 @@ export function inboxRowsQuery(
     })
     .from(notification)
     .innerJoin(project, eq(project.id, notification.projectId))
-    .innerJoin(inboxActor, eq(inboxActor.id, notification.actorUserId))
+    // Left join: the scheduled `handover_escalated` alert has no actor (0006).
+    .leftJoin(inboxActor, eq(inboxActor.id, notification.actorUserId))
     .leftJoin(blocker, eq(blocker.id, notification.blockerId))
     .leftJoin(comment, eq(comment.id, notification.commentId))
     .leftJoin(task, eq(task.id, sourceTaskIdSql))
@@ -191,7 +194,7 @@ function toInboxItem(row: InboxRow): InboxItem {
     actionRequired: row.actionRequired,
     readAt: row.readAt,
     createdAt: row.createdAt,
-    actor: { id: row.actorId, name: row.actorName },
+    actor: row.actorId === null || row.actorName === null ? null : { id: row.actorId, name: row.actorName },
     project: { id: row.projectId, name: row.projectName },
     task: row.taskId === null || row.taskTitle === null ? null : { id: row.taskId, title: row.taskTitle },
     update:

@@ -10,15 +10,22 @@ import { pageSchema } from "./common";
 import { calendarDateSchema } from "./projects";
 import { taskListItemSchema } from "./tasks";
 
-/** "Action needed" kinds (`B02-L2-17`); each item carries a derived `resolved`. */
+/**
+ * "Action needed" kinds (`B02-L2-17`; handover and assigned-comment kinds
+ * since TASK-076, `B03-L2-08`–`10`); each item carries a derived `resolved`.
+ */
 export const INBOX_ACTION_KINDS = [
   "task_assigned",
   "review_requested",
   "changes_requested",
   "blocker_assigned",
+  "handover_offered",
+  "handover_changes_requested",
+  "handover_escalated",
+  "comment_assigned",
 ] as const;
-/** "Updates" kinds (`B02-L2-17`); `resolved` is always `null`. */
-export const INBOX_UPDATE_KINDS = ["mentioned", "task_accepted", "task_reopened"] as const;
+/** "Updates" kinds (`B02-L2-17`; `handover_acknowledged` since TASK-076); `resolved` is always `null`. */
+export const INBOX_UPDATE_KINDS = ["mentioned", "task_accepted", "task_reopened", "handover_acknowledged"] as const;
 export const INBOX_ITEM_KINDS = [...INBOX_ACTION_KINDS, ...INBOX_UPDATE_KINDS] as const;
 export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];
 
@@ -46,8 +53,11 @@ export const inboxItemSchema = z.strictObject({
   /** When the caller marked the item read; read is never resolved. */
   readAt: utcInstantSchema.nullable(),
   createdAt: utcInstantSchema,
-  /** Who caused the event (current name). */
-  actor: inboxPersonSchema,
+  /**
+   * Who caused the event (current name); `null` only for the scheduled
+   * `handover_escalated` alert, which has no acting member (`B03-L2-09`).
+   */
+  actor: inboxPersonSchema.nullable(),
   /** The source's project (current name). */
   project: z.strictObject({ id: z.string().min(1), name: z.string() }),
   /** The source task (current title): the task, a blocker's task or a commented task. */

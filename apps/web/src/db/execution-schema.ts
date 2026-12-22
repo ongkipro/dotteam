@@ -24,6 +24,10 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // `last_mutation_id`, because the guarded create writes both; the append-only
 // `comment` carries them too. Every other table here is an insert-only or
 // recipient-updated child written in the same guarded batch as its root.
+// TASK-076 (0006) adds the dependency activity kinds, the handover and
+// assigned-comment notification kinds and `project_update.summary_normalized`;
+// the `notification` table itself moved to ./coordination-schema with its
+// `handover_id` reference.
 // Text lengths are SQLite `length()` characters; the guard's column specs
 // bound the same fields in UTF-16 code units, which is never looser.
 
@@ -68,6 +72,11 @@ export const TASK_ACTIVITY_KINDS = [
   "blocker_raised",
   "blocker_updated",
   "blocker_resolved",
+  // TASK-076 (0006): finish-to-start dependencies and reopen invalidation (`B03-L2-06`).
+  "dependency_added",
+  "dependency_removed",
+  "dependency_override",
+  "dependency_invalidated",
 ] as const;
 export type TaskActivityKind = (typeof TASK_ACTIVITY_KINDS)[number];
 
@@ -77,19 +86,36 @@ export type BlockerStatus = (typeof BLOCKER_STATUSES)[number];
 export const PROJECT_UPDATE_STATUSES = ["draft", "posted"] as const;
 export type ProjectUpdateStatus = (typeof PROJECT_UPDATE_STATUSES)[number];
 
-/** Inbox "Action needed" kinds (`B02-L2-17`); `action_required` is 1 exactly for these. */
+/**
+ * Inbox "Action needed" kinds (`B02-L2-17`; handover and assigned-comment
+ * kinds from TASK-076, `B03-L2-08`–`10`); `action_required` is 1 exactly for these.
+ */
 export const ACTION_REQUIRED_NOTIFICATION_KINDS = [
   "task_assigned",
   "review_requested",
   "changes_requested",
   "blocker_assigned",
+  "handover_offered",
+  "handover_changes_requested",
+  "handover_escalated",
+  "comment_assigned",
 ] as const;
-/** Inbox "Updates" kinds (`B02-L2-17`). */
+/** Inbox "Updates" kinds (`B02-L2-17`; `handover_acknowledged` from TASK-076). */
 export const INFORMATIONAL_NOTIFICATION_KINDS = [
   "mentioned",
   "task_accepted",
   "task_reopened",
+  "handover_acknowledged",
 ] as const;
+/** Handover kinds: exactly these carry a `handover_id`. */
+export const HANDOVER_NOTIFICATION_KINDS = [
+  "handover_offered",
+  "handover_changes_requested",
+  "handover_escalated",
+  "handover_acknowledged",
+] as const;
+/** The only kind without an actor: the scheduled 24 working-hour escalation (`B03-L2-09`). */
+export const ACTORLESS_NOTIFICATION_KIND = "handover_escalated";
 export const NOTIFICATION_KINDS = [
   ...ACTION_REQUIRED_NOTIFICATION_KINDS,
   ...INFORMATIONAL_NOTIFICATION_KINDS,
@@ -411,6 +437,14 @@ export const projectUpdate = sqliteTable(
     lastMutationId: text("last_mutation_id"),
     createdAt: text("created_at").notNull().default(utcNowIsoSql),
     updatedAt: text("updated_at").notNull().default(utcNowIsoSql),
+    /**
+     * Search key of `summary` (TASK-076, `B03-L1-05`), never indexed: search
+     * matches `instr()` inside the `project_id`-led scope index. 0006 adds it
+     * with `ALTER TABLE ... ADD COLUMN` and backfills `lower(trim(summary))`.
+     */
+    // lazy: SQLite lower() folds ASCII only and applies no NFKC, so a backfilled
+    // non-ASCII summary matches `normalizeName()` queries after its next edit.
+    summaryNormalized: text("summary_normalized").notNull().default(""),
   },
   (table) => [
     index("project_update_project_id_status_posted_at_idx").on(
@@ -619,64 +653,5 @@ export const dailyCheckinTask = sqliteTable(
     primaryKey({ columns: [table.dailyCheckinId, table.taskId] }),
     index("daily_checkin_task_task_id_idx").on(table.taskId),
     check("daily_checkin_task_to_status_check", inList(table.toStatus, TASK_STATUSES)),
-  ],
-);
-
-/**
- * In-app inbox item, a guarded child of its source write (`B02-L1-01`). Ids
- * only: titles and snippets are joined from live rows at read time.
- */
-export const notification = sqliteTable(
-  "notification",
-  {
-    id: text("id").primaryKey(),
-    recipientUserId: text("recipient_user_id")
-      .notNull()
-      .references(() => user.id),
-    kind: text("kind", { enum: NOTIFICATION_KINDS }).notNull(),
-    actionRequired: integer("action_required", { mode: "boolean" }).notNull(),
-    projectId: text("project_id")
-      .notNull()
-      .references(() => project.id),
-    taskId: text("task_id").references(() => task.id),
-    blockerId: text("blocker_id").references(() => blocker.id),
-    commentId: text("comment_id").references(() => comment.id),
-    projectUpdateId: text("project_update_id").references(() => projectUpdate.id),
-    actorUserId: text("actor_user_id")
-      .notNull()
-      .references(() => user.id),
-    /** Version of the source row the event produced; derives `resolved` at read time. */
-    sourceVersion: integer("source_version"),
-    /** `<kind>:<source id>:<source version or comment id>`; one row per recipient. */
-    dedupKey: text("dedup_key").notNull(),
-    readAt: text("read_at"),
-    createdAt: text("created_at").notNull().default(utcNowIsoSql),
-  },
-  (table) => [
-    uniqueIndex("notification_recipient_user_id_dedup_key_uq").on(
-      table.recipientUserId,
-      table.dedupKey,
-    ),
-    index("notification_recipient_user_id_read_at_created_at_idx").on(
-      table.recipientUserId,
-      table.readAt,
-      table.createdAt,
-    ),
-    check("notification_kind_check", inList(table.kind, NOTIFICATION_KINDS)),
-    check(
-      "notification_action_required_check",
-      sql`${column(table.actionRequired)} = (${inList(table.kind, ACTION_REQUIRED_NOTIFICATION_KINDS)})`,
-    ),
-    check(
-      "notification_not_actor_check",
-      sql`${column(table.recipientUserId)} <> ${column(table.actorUserId)}`,
-    ),
-    check(
-      "notification_source_version_check",
-      sql`${column(table.sourceVersion)} IS NULL OR ${column(table.sourceVersion)} >= 1`,
-    ),
-    check("notification_dedup_key_check", sql`length(${column(table.dedupKey)}) >= 1`),
-    utcIsoTimestampCheck("notification_read_at_check", table.readAt),
-    utcIsoTimestampCheck("notification_created_at_check", table.createdAt),
   ],
 );

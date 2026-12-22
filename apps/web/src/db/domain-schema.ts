@@ -17,7 +17,8 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // DEC-020): teams, team membership, projects and the teams participating in a
 // project. One private workspace, so there is no `org_id`; Batch 01 has no
 // team roles. Versioned rows carry `version` and `last_mutation_id` for the
-// guarded D1 mutation (TASK-006).
+// guarded D1 mutation (TASK-006). TASK-076 (0006) adds the project's health
+// update cadence and on-hold review date as columns, never by a rebuild.
 
 export const PROJECT_LIFECYCLES = [
   "draft",
@@ -118,6 +119,13 @@ export const project = sqliteTable(
     lastMutationId: text("last_mutation_id"),
     createdAt: text("created_at").notNull().default(utcNowIsoSql),
     updatedAt: text("updated_at").notNull().default(utcNowIsoSql),
+    /**
+     * Expected internal update cadence in WIB calendar days for health
+     * (`DEC-022`, TASK-076). 0006 adds it with `ALTER TABLE ... ADD COLUMN`.
+     */
+    updateCadenceDays: integer("update_cadence_days").notNull().default(7),
+    /** Next review date while `on_hold` (`B03-L2-03`), a WIB calendar date; added by 0006. */
+    onHoldReviewDate: text("on_hold_review_date"),
   },
   (table) => [
     index("project_name_normalized_idx").on(table.nameNormalized),
@@ -140,6 +148,13 @@ export const project = sqliteTable(
     check("project_version_check", sql`${sql.identifier(table.version.name)} >= 1`),
     utcIsoTimestampCheck("project_created_at_check", table.createdAt),
     utcIsoTimestampCheck("project_updated_at_check", table.updatedAt),
+    // 0006 writes these two inline on the hand-written `ADD COLUMN` (no rebuild
+    // of the referenced `project` table); SQLite names them the same.
+    check(
+      "project_update_cadence_days_check",
+      sql`${sql.identifier(table.updateCadenceDays.name)} >= 1`,
+    ),
+    calendarDateCheck("project_on_hold_review_date_check", table.onHoldReviewDate),
   ],
 );
 

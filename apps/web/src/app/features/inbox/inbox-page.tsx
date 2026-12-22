@@ -17,6 +17,7 @@ import {
   INBOX_EMPTY_STATES,
   INBOX_KIND_LABELS,
   INBOX_TAB_LABELS,
+  inboxActorName,
   inboxItemTarget,
   inboxItemTitle,
 } from "./inbox-definitions";
@@ -115,7 +116,7 @@ function InboxItemRow({ item, onOpen }: { item: InboxItem; onOpen: (item: InboxI
           <p className="text-sm text-text-secondary">
             <span data-slot="inbox-project">{item.project.name}</span>
             {" · "}
-            <span data-slot="inbox-actor">{item.actor.name}</span>
+            <span data-slot="inbox-actor">{inboxActorName(item)}</span>
             {" · "}
             <time dateTime={item.createdAt} className="tabular-nums">
               {formatWibInstant(item.createdAt)}

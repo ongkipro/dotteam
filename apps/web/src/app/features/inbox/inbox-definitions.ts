@@ -33,7 +33,17 @@ export const INBOX_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = {
   mentioned: "Mentioned you",
   task_accepted: "Task accepted",
   task_reopened: "Task reopened",
+  handover_offered: "Handover offered",
+  handover_changes_requested: "Handover changes requested",
+  handover_escalated: "Handover escalated",
+  comment_assigned: "Comment assigned to you",
+  handover_acknowledged: "Handover acknowledged",
 };
+
+/** Who caused the item; the scheduled handover escalation has no actor. */
+export function inboxActorName(item: InboxItem): string {
+  return item.actor === null ? "System" : item.actor.name;
+}
 
 /** `/app/inbox` search: `tab` is `updates` or absent (Action needed). */
 export interface InboxSearch {

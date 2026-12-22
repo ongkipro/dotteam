@@ -519,3 +519,23 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   at a time after the previous tranche is archived. `TASK-074`/`075`
   archived in `docs/archive/TASKS-2026-12-22.md`. Lane decisions summarized
   in the spec 09 "Batch 03 coordination rules" row.
+
+## 2026-12-22 — TASK-076 domain schema v3, migration `0006` (Batch 03 Wave 3.0)
+
+- `RUN-20261222T103416Z-f2a85efd` (R3, `AC-05`) `PASS`: `0006_domain_schema_v3.sql`
+  (generated, then hand-edited because `drizzle-kit` rebuilt `project`) adds 14
+  coordination tables (`milestone`, `project_period_kpi`, `handover`,
+  `comment_assignment` as guarded roots; baselines, lifecycle events, health
+  overrides, dependencies, handover tasks/events, `job_run`,
+  `outbox_dispatch_receipt`), rebuilds only the leaf tables `notification` and
+  `task_activity` (rows and `rowid` kept under `defer_foreign_keys`) and adds
+  `project`/`project_update` columns with inline CHECKs. Inbox and activity
+  contracts gained the new kinds; a missing actor reads `System`.
+- Checks: `d1-schema` 51, `coordination-schema` 97, `execution-schema` 88,
+  `d1-mutation` 382, `inbox-api` 40, `project-api` 118, `inbox-e2e` 3,
+  `guard-column-checks`, `guard-sql-files`, `project-check` `PASS`; probes 10/10.
+- R3 review `antigravity/gemini-4-neon` `high`: `APPROVE`. Lows carried to the
+  Batch 03 test lanes: negative tests for `project_baseline_milestone_weight_check`,
+  `milestone_task_required_check`, `project_period_kpi_period_end_check`; the
+  lifecycle-event CHECK lets `completed` record `deliverables_accepted = 0`
+  (`TASK-081` enforces acceptance in the service; tighten at the next schema touch).
