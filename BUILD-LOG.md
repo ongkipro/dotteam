@@ -275,3 +275,20 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks: `task-dependency` (28), `task-flow` (121), `task-api` (77),
   `milestone-api` (10), `d1-mutation` (431), `blocker-api`, `perm`, typecheck,
   lint, codemap `PASS`; probes per guard condition and the digest fix killed.
+
+## 2026-12-22 — TASK-086 coordination UI kit (Wave 3.4)
+
+- `RUN-20261222T163205Z-9241cb78` (R2, `AC-17`) `PASS`.
+- `src/components/coordination/`: `ProjectHealthBadge` (dot + words + reason;
+  an override shows `Manual override by <Role> (computed: <Base>)` and its WIB
+  expiry), `ProjectProgressDisplay` (finite weighted bar + `Baseline vN`;
+  `Unknown` without a bar for no baseline or a zero denominator; retainer KPI
+  table with `Unknown`, never `0`, and no `%` bar), `HandoverStatusBadge`,
+  `CustodyBadge`, `MilestoneRow`, `AssignedCommentBar` (actions only from
+  `allowedActions`), `WorkloadDisclaimer`. Kit `CommentThread` gains
+  `renderThreadFooter(thread)` under top-level comments only; output without it
+  is byte-identical.
+- Carries: the assign/reopen dialogs are built by `TASK-091`/`093` (move into
+  the kit if both need them); no handover escalation badge yet (`TASK-090`/`093`).
+- Checks: `coordination-kit-unit`, `execution-kit-comment-thread-unit`,
+  typecheck, lint, `project-check` `PASS`; 14 probes killed.

@@ -1,6 +1,6 @@
 import type { Comment, CommentThread as CommentThreadRecord } from "@dotteam/shared/contracts/comments";
 import { Reply } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,9 @@ import { personName } from "./logic/task-labels";
 // under their top-level comment, oldest first. Bodies are plain text with
 // mention chips (`CommentBodyText`); times are WIB. Later pages hold newer
 // threads and are appended below. A reply composer opens under one thread at a
-// time; a reply has no Reply action of its own.
+// time; a reply has no Reply action of its own. `renderThreadFooter` adds
+// content under each top-level comment and its replies, never under a reply
+// (`B03-L1-07`: the coordination kit's `AssignedCommentBar`).
 
 export interface CommentThreadProps {
   parent: CommentParentRef;
@@ -23,10 +25,18 @@ export interface CommentThreadProps {
   projectId: string;
   /** Shows the composers; `false` renders the threads read-only. */
   canComment?: boolean;
+  /** Rendered under each top-level comment, after its replies; absent renders nothing. */
+  renderThreadFooter?: (thread: CommentThreadRecord) => ReactNode;
   className?: string;
 }
 
-export function CommentThread({ parent, projectId, canComment = true, className }: CommentThreadProps) {
+export function CommentThread({
+  parent,
+  projectId,
+  canComment = true,
+  renderThreadFooter,
+  className,
+}: CommentThreadProps) {
   const comments = useComments(parent);
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const replyTriggers = useRef(new Map<string, HTMLButtonElement>());
@@ -70,6 +80,7 @@ export function CommentThread({ parent, projectId, canComment = true, className 
               <li key={thread.id} data-comment-id={thread.id} className="flex flex-col gap-3 py-4 first:pt-0">
                 <CommentEntry comment={thread} />
                 {thread.replies.length > 0 ? <ReplyList replies={thread.replies} /> : null}
+                {renderThreadFooter === undefined ? null : renderThreadFooter(thread)}
                 {canComment ? (
                   replyTo === thread.id ? (
                     <CommentComposer
