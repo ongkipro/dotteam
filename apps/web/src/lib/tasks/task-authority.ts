@@ -1,6 +1,7 @@
 import {
   allowedTaskTransitions,
   isLeader,
+  isTerminalTaskStatus,
   transitionTask,
   type ProjectLifecycle,
   type TaskStatus,
@@ -89,10 +90,27 @@ export function roleTransitionTargets(actor: TaskActor, task: TaskAuthoritySubje
   });
 }
 
-/** `allowedActions` of the task detail; nothing on a `completed` or `canceled` project. */
-export function taskAllowedActions(actor: TaskActor, task: TaskAuthoritySubject): TaskAllowedActions {
+/**
+ * `allowedActions` of the task detail; nothing on a `completed` or `canceled`
+ * project. `raiseBlockerAuthority` is `canRaiseBlocker` from
+ * `blocker-authority.ts` for this actor and task (TASK-083); a blocker is
+ * raised only on a task that is not `done` or `canceled`, as
+ * `blocker-commands.ts` refuses it.
+ */
+export function taskAllowedActions(
+  actor: TaskActor,
+  task: TaskAuthoritySubject,
+  raiseBlockerAuthority: boolean,
+): TaskAllowedActions {
   if (!projectAcceptsTaskWrites(task.projectLifecycle)) {
-    return { edit: [], assign: false, unassign: false, transitions: [] };
+    return {
+      edit: [],
+      assign: false,
+      unassign: false,
+      transitions: [],
+      raiseBlocker: false,
+      manageDependencies: false,
+    };
   }
   const leader = isTaskLeader(actor);
   return {
@@ -100,5 +118,7 @@ export function taskAllowedActions(actor: TaskActor, task: TaskAuthoritySubject)
     assign: leader,
     unassign: leader && task.status === "backlog" && task.assigneeUserId !== null,
     transitions: roleTransitionTargets(actor, task),
+    raiseBlocker: raiseBlockerAuthority && !isTerminalTaskStatus(task.status),
+    manageDependencies: leader,
   };
 }

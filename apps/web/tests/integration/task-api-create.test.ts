@@ -128,11 +128,16 @@ describe("POST /api/v1/projects/:projectId/tasks success", () => {
       checklist: [],
       evidence: [],
       blockers: [],
+      predecessors: [],
+      successors: [],
+      milestone: null,
       allowedActions: {
         edit: ["title", "description", "priority", "startDate", "dueDate", "reviewerUserId"],
         assign: true,
         unassign: true,
         transitions: ["ready", "canceled"],
+        raiseBlocker: true,
+        manageDependencies: true,
       },
     });
     expect(await countTaskLedger()).toEqual({

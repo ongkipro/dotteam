@@ -2,6 +2,7 @@ import { normalizeName } from "@dotteam/shared/contracts/common";
 import { env, exports } from "cloudflare:workers";
 import { expect } from "vitest";
 import { AUTH_ORIGIN } from "./auth-fixtures";
+import { resetCoordinationTables } from "./db-coordination-reset";
 import { resetExecutionTables } from "./db-execution-reset";
 import {
   PROJECT_TEAMS,
@@ -90,8 +91,13 @@ export async function setupTaskApiFixture(): Promise<TaskApiFixture> {
   return { ...fixture, staffX2UserId: TASK_USERS.staffX2 };
 }
 
-/** Clears tasks, their children, synthetic files and the mutation ledger. */
+/**
+ * Clears tasks, their children, synthetic files and the mutation ledger;
+ * coordination rows that point at tasks (dependencies, milestone links,
+ * TASK-083) go first.
+ */
 export async function resetTaskRows(): Promise<void> {
+  await resetCoordinationTables();
   await resetExecutionTables();
   await env.DB.batch(
     ["file_revision", "file_object", "upload_reservation", "audit_event", "mutation_receipt", "outbox_event"].map(

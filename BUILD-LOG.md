@@ -251,3 +251,27 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   subquery; doc wording.
 - Checks: `search-api` (16), `coordination-api` (19), `perm`, `api-envelope`,
   `routing`, typecheck, lint, codemap `PASS`; probes 13/13 killed.
+
+## 2026-12-22 — TASK-083 task dependencies and reopen invalidation (Wave 3.3)
+
+- `RUN-20261222T153945Z-902aa089` (R3, `AC-03`) `PASS`; independent review
+  `antigravity/gemini-4-neon` high `REQUEST_CHANGES` (1 High, 2 Low), all
+  fixed, delta `APPROVE`. Scope expansion (Lane 1): additive guard conditions
+  in `guarded-root-conditions.ts` (+163/−0, no reordering).
+- Finish-to-start dependencies are leader-only, same-project and cycle-free
+  (recursive reachability in JS and in SQL `task_dependency_acyclic`; a
+  concurrent opposite link is `409`). `Start` with an incomplete predecessor
+  needs a leader override reason (`task_predecessors_complete` in SQL;
+  `dependency_override` activity; the reason is part of the idempotency digest).
+- `Reopen` reads up to 20 transitive `done`/`in_review` successors (`> 20` is
+  `422` before any write) and moves them, the target and every `verified`
+  milestone linking one of them as required back in ONE guarded composite
+  (`<= 42` steps); `task_reopen_successors_covered` and
+  `task_reopen_milestones_covered` make a successor completed or a milestone
+  verified after the read `409` with nothing written.
+- Lane 2 `B03-L2-06a`: a `canceled` predecessor counts as complete; reopen
+  resets a verified milestone only through a `required = 1` link (matches
+  `milestone_tasks_done`).
+- Checks: `task-dependency` (28), `task-flow` (121), `task-api` (77),
+  `milestone-api` (10), `d1-mutation` (431), `blocker-api`, `perm`, typecheck,
+  lint, codemap `PASS`; probes per guard condition and the digest fix killed.

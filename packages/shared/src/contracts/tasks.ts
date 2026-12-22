@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { isReadyEvidence, type TaskStatus } from "../task-status/index";
 import { pageSchema } from "./common";
+import { MILESTONE_STATUSES } from "./milestones";
 import { calendarDateSchema, PROJECT_ID_MAX_LENGTH } from "./projects";
 
 export const TASK_STATUSES = [
@@ -240,8 +241,46 @@ export const taskAllowedActionsSchema = z.strictObject({
   assign: z.boolean(),
   unassign: z.boolean(),
   transitions: z.array(taskStatusSchema),
+  /**
+   * The caller may raise a blocker now (TASK-083): blocker authority
+   * (`canRaiseBlocker`: assignee, designated reviewer or leader) on a task
+   * that is not `done` or `canceled`.
+   */
+  raiseBlocker: z.boolean(),
+  /**
+   * The caller may add and remove this task's dependencies and override an
+   * incomplete predecessor on `Start` (leaders, `B03-L2-06`).
+   */
+  manageDependencies: z.boolean(),
 });
 export type TaskAllowedActions = z.infer<typeof taskAllowedActionsSchema>;
+
+/** The task on the other end of a finish-to-start dependency (`B03-L2-06`). */
+export const taskDependencyTaskSchema = z.strictObject({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  status: taskStatusSchema,
+  /** Its version, for a `DELETE` sent on the successor. */
+  version: versionSchema,
+});
+export type TaskDependencyTask = z.infer<typeof taskDependencyTaskSchema>;
+
+/** One dependency seen from a task: its id and the task on the other end. */
+export const taskDependencyLinkSchema = z.strictObject({
+  dependencyId: z.string().min(1),
+  task: taskDependencyTaskSchema,
+});
+export type TaskDependencyLink = z.infer<typeof taskDependencyLinkSchema>;
+
+/** The milestone a task is linked to (at most one, `B03-L2-05`). */
+export const taskMilestoneLinkSchema = z.strictObject({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  status: z.enum(MILESTONE_STATUSES),
+  /** A required link gates the milestone's verification. */
+  required: z.boolean(),
+});
+export type TaskMilestoneLink = z.infer<typeof taskMilestoneLinkSchema>;
 
 /** Field allowlist of the detail: the list row plus text, history fields and child records. */
 export const taskDetailSchema = z.strictObject({
@@ -256,6 +295,11 @@ export const taskDetailSchema = z.strictObject({
   evidence: z.array(taskEvidenceItemSchema),
   /** Oldest first, resolved blockers included. */
   blockers: z.array(taskBlockerSummarySchema),
+  /** Tasks that must finish before this one starts, oldest link first. */
+  predecessors: z.array(taskDependencyLinkSchema),
+  /** Tasks that wait for this one, oldest link first. */
+  successors: z.array(taskDependencyLinkSchema),
+  milestone: taskMilestoneLinkSchema.nullable(),
   allowedActions: taskAllowedActionsSchema,
 });
 export type TaskDetail = z.infer<typeof taskDetailSchema>;
@@ -412,6 +456,11 @@ export const TASK_FLOW_REJECTION_REASONS = {
   taskLocked: "TASK_LOCKED",
   /** The evidence item is already withdrawn. */
   evidenceWithdrawn: "EVIDENCE_WITHDRAWN",
+  /**
+   * `Start` with a predecessor that is not `done` or `canceled`; a leader may
+   * send `dependencyOverrideReason` (`B03-L2-06`).
+   */
+  dependencyIncomplete: "DEPENDENCY_INCOMPLETE",
 } as const;
 export type TaskFlowRejectionReason = (typeof TASK_FLOW_REJECTION_REASONS)[keyof typeof TASK_FLOW_REJECTION_REASONS];
 
@@ -432,6 +481,14 @@ const reasonSchema = z
 export const transitionTaskRequestSchema = z.strictObject({
   to: taskStatusSchema,
   reason: reasonSchema.optional(),
+  /**
+   * `Start` only, leaders only (`B03-L2-06`): starts the task although a
+   * predecessor is incomplete and records a `dependency_override` activity.
+   */
+  dependencyOverrideReason: reasonSchema
+    .trim()
+    .min(1, "Enter a reason for the override.")
+    .optional(),
   expectedVersion: expectedVersionSchema,
 });
 export type TransitionTaskInput = z.input<typeof transitionTaskRequestSchema>;
@@ -549,3 +606,45 @@ export const taskItemCommandResponseSchema = z.strictObject({
   mutationId: z.string().min(1),
 });
 export type TaskItemCommandResponse = z.infer<typeof taskItemCommandResponseSchema>;
+
+// TASK-083 finish-to-start dependencies and reopen invalidation (`api.tasks`,
+// `domain.task-dependencies`, AC-03, `B03-L2-06`).
+
+/**
+ * Upper bound of transitive `done`/`in_review` successors one reopen moves
+ * back to `in_progress` in its single guarded composite; more is `422`
+ * before any write.
+ */
+export const TASK_REOPEN_MAX_SUCCESSORS = 20;
+
+/**
+ * `POST /api/v1/tasks/:taskId/dependencies` body (leaders): `:taskId` is the
+ * successor, `predecessorTaskId` a task of the same project that must finish
+ * first; `expectedVersion` is the successor's version.
+ */
+export const createTaskDependencyRequestSchema = z.strictObject({
+  predecessorTaskId: identifierSchema,
+  expectedVersion: expectedVersionSchema,
+});
+export type CreateTaskDependencyInput = z.input<typeof createTaskDependencyRequestSchema>;
+
+/**
+ * `DELETE /api/v1/tasks/:taskId/dependencies/:dependencyId` body (leaders):
+ * `:taskId` is the successor and `expectedVersion` its version.
+ */
+export const deleteTaskDependencyRequestSchema = z.strictObject({ expectedVersion: expectedVersionSchema });
+export type DeleteTaskDependencyInput = z.input<typeof deleteTaskDependencyRequestSchema>;
+
+/** One dependency of a project's list, with what the caller may do with it. */
+export const projectDependencyItemSchema = z.strictObject({
+  id: z.string().min(1),
+  predecessor: taskDependencyTaskSchema,
+  successor: taskDependencyTaskSchema,
+  createdAt: utcInstantSchema,
+  allowedActions: z.strictObject({ remove: z.boolean() }),
+});
+export type ProjectDependencyItem = z.infer<typeof projectDependencyItemSchema>;
+
+/** `GET /api/v1/projects/:projectId/dependencies`: oldest link first (`created_at`, then id). */
+export const projectDependencyListResponseSchema = pageSchema(projectDependencyItemSchema);
+export type ProjectDependencyListResponse = z.infer<typeof projectDependencyListResponseSchema>;

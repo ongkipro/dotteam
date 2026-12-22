@@ -222,18 +222,24 @@ describe("GET /api/v1/tasks/:taskId", () => {
       assign: true,
       unassign: false,
       transitions: ["in_review", "canceled"],
+      raiseBlocker: true,
+      manageDependencies: true,
     });
     expect((await getDetail(fixture.staffX, T.main)).allowedActions).toEqual({
       edit: ["description"],
       assign: false,
       unassign: false,
       transitions: ["in_review"],
+      raiseBlocker: true,
+      manageDependencies: false,
     });
     expect((await getDetail(fixture.staffX, T.inactive)).allowedActions).toEqual({
       edit: [],
       assign: false,
       unassign: false,
       transitions: [],
+      raiseBlocker: false,
+      manageDependencies: false,
     });
     // The designated Staff reviewer signs off or requests changes, but cannot cancel.
     expect((await getDetail(fixture.staffX, T.review)).allowedActions).toEqual({
@@ -241,17 +247,26 @@ describe("GET /api/v1/tasks/:taskId", () => {
       assign: false,
       unassign: false,
       transitions: ["in_progress", "done"],
+      raiseBlocker: true,
+      manageDependencies: false,
     });
     expect((await getDetail(fixture.directorX, T.review)).allowedActions.transitions).toEqual([
       "in_progress",
       "done",
       "canceled",
     ]);
+    // A done task takes no new blocker (TASK-083 `raiseBlocker`), but a leader still manages its links.
+    expect((await getDetail(fixture.directorX, T.done)).allowedActions).toMatchObject({
+      raiseBlocker: false,
+      manageDependencies: true,
+    });
     expect((await getDetail(fixture.directorX, T.closed)).allowedActions).toEqual({
       edit: [],
       assign: false,
       unassign: false,
       transitions: [],
+      raiseBlocker: false,
+      manageDependencies: false,
     });
   });
 

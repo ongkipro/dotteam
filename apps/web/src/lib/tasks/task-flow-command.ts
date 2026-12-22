@@ -49,6 +49,9 @@ const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 
 export const TASK_FLOW_STORED_DATA_MESSAGE = "This change cannot be saved. Reload and try again.";
 
+/** A dependency that would close a cycle, including a task on itself (TASK-083). */
+export const TASK_DEPENDENCY_CYCLE_MESSAGE = "This link would create a dependency cycle.";
+
 export interface TaskFlowCommandBase {
   actorId: string;
   transport: MutationTransport;
@@ -356,6 +359,13 @@ export async function settleFlow(
             return rejected(TASK_FLOW_REJECTION_REASONS.criteriaNotSatisfied);
           case "task_no_open_required_blocker":
             return rejected(TASK_FLOW_REJECTION_REASONS.requiredBlockerOpen);
+          case "task_actor_eligible":
+            // A leader demoted, or a reviewer replaced, after the checks (TASK-083).
+            return FORBIDDEN;
+          case "task_predecessors_complete":
+            return rejected(TASK_FLOW_REJECTION_REASONS.dependencyIncomplete);
+          case "task_dependency_acyclic":
+            return invalid({ predecessorTaskId: [TASK_DEPENDENCY_CYCLE_MESSAGE] });
           default:
             throw new Error(`task flow command got unexpected root condition ${result.condition}`);
         }

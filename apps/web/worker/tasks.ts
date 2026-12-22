@@ -3,6 +3,7 @@ import {
   TASK_ID_MAX_LENGTH,
   canonicalTaskStatuses,
   taskListFiltersQuerySchema,
+  type ProjectDependencyListResponse,
   type ProjectPeopleResponse,
   type TaskActivityResponse,
   type TaskCommandResponse,
@@ -24,6 +25,12 @@ import {
   updateTask,
   type TaskCommandOutcome,
 } from "../src/lib/tasks/task-commands";
+import { createTaskDependency, deleteTaskDependency } from "../src/lib/tasks/task-dependency-commands";
+import {
+  PROJECT_DEPENDENCY_RESOURCE,
+  PROJECT_DEPENDENCY_SORT,
+  listProjectDependencies,
+} from "../src/lib/tasks/task-dependency-read";
 import { addTaskEvidence, withdrawTaskEvidence } from "../src/lib/tasks/task-evidence";
 import type { TaskFlowOutcome } from "../src/lib/tasks/task-flow-command";
 import {
@@ -47,7 +54,8 @@ import type { WorkerEnv } from "./auth";
 import { readTextKeyedPage, withActorScope } from "./teams";
 
 // Task routes (`api.tasks`): TASK-060 create, edit, assignment and reads;
-// TASK-063 transitions, evidence and checklist.
+// TASK-063 transitions, evidence and checklist; TASK-083 finish-to-start
+// dependencies (project list, leader create and delete).
 // Pre-mounted by TASK-057 so each API lane edits only this file:
 // `worker/index.ts` mounts this sub-app at `/api/v1` after the session and
 // active-member gate, so every route registered here is gated and its path
@@ -69,6 +77,9 @@ export const TASK_EVIDENCE_PATH = "/tasks/:taskId/evidence" as const;
 export const TASK_EVIDENCE_WITHDRAW_PATH = "/tasks/:taskId/evidence/:evidenceId/withdraw" as const;
 export const TASK_CHECKLIST_PATH = "/tasks/:taskId/checklist" as const;
 export const TASK_CHECKLIST_ITEM_PATH = "/tasks/:taskId/checklist/:itemId" as const;
+export const PROJECT_DEPENDENCIES_PATH = "/projects/:projectId/dependencies" as const;
+export const TASK_DEPENDENCIES_PATH = "/tasks/:taskId/dependencies" as const;
+export const TASK_DEPENDENCY_PATH = "/tasks/:taskId/dependencies/:dependencyId" as const;
 
 const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
@@ -364,6 +375,57 @@ tasksApi.delete(TASK_CHECKLIST_ITEM_PATH, async (c) => {
     ...commandBase(c, await c.req.text()),
     taskId: c.req.param("taskId"),
     itemId: c.req.param("itemId"),
+  });
+  return flowResponse(c, outcome, 200);
+});
+
+/** `GET /api/v1/projects/:projectId/dependencies?cursor&limit`: oldest link first. */
+tasksApi.get(
+  PROJECT_DEPENDENCIES_PATH,
+  withActorScope(async (c, db, scope) => {
+    const projectId = pathId(c, "projectId");
+    if (projectId === null) {
+      return apiError(c, "NOT_FOUND");
+    }
+    const page = await readTextKeyedPage(c, {
+      actorId: scope.userId,
+      resource: PROJECT_DEPENDENCY_RESOURCE,
+      filters: { projectId },
+      sort: PROJECT_DEPENDENCY_SORT,
+    });
+    if (!page.ok) {
+      return page.response;
+    }
+    const rows = await listProjectDependencies(db, scope, projectId, {
+      after: page.after,
+      fetchLimit: page.page.fetchLimit,
+    });
+    if (rows === null) {
+      return apiError(c, "NOT_FOUND");
+    }
+    const body: ProjectDependencyListResponse = await page.page.toPage(rows, (row) => ({
+      sortValue: row.createdAt,
+      id: row.id,
+    }));
+    return c.json(body, 200);
+  }),
+);
+
+/** `POST /api/v1/tasks/:taskId/dependencies` with `{ predecessorTaskId, expectedVersion }` (leaders). */
+tasksApi.post(TASK_DEPENDENCIES_PATH, async (c) => {
+  const outcome = await createTaskDependency(c.env.DB, {
+    ...commandBase(c, await c.req.text()),
+    taskId: c.req.param("taskId"),
+  });
+  return flowResponse(c, outcome, 201);
+});
+
+/** `DELETE /api/v1/tasks/:taskId/dependencies/:dependencyId` with the successor's `{ expectedVersion }` (leaders). */
+tasksApi.delete(TASK_DEPENDENCY_PATH, async (c) => {
+  const outcome = await deleteTaskDependency(c.env.DB, {
+    ...commandBase(c, await c.req.text()),
+    taskId: c.req.param("taskId"),
+    dependencyId: c.req.param("dependencyId"),
   });
   return flowResponse(c, outcome, 200);
 });

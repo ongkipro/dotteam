@@ -57,6 +57,19 @@ import {
 // `comment_assignment_actor_eligible` ranks right before `comment_assignable`,
 // so an assignment transition reports visibility (404), then authority (403),
 // then assignability (422).
+//
+// TASK-083 adds the task-dependency kinds (`B03-L2-06`) on task updates and
+// composite task steps: `task_actor_eligible` (an active leader, or, when
+// `allowReviewer`, the written task's designated reviewer who is not its
+// assignee) ranks with the authority kinds, right before
+// `project_accepts_task_writes`; `task_predecessors_complete` (every
+// predecessor `done` or `canceled`) and `task_dependency_acyclic` (the
+// written successor does not reach `predecessorTaskId` through existing
+// links, nor is it that task) rank after the task gates. The reopen
+// coverage kinds (`task_reopen_successors_covered`,
+// `task_reopen_milestones_covered`) rank last: a reopen read its successors
+// and verified milestones before the write, and these refuse it when the
+// write would leave one it did not read (completed or verified since).
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
@@ -90,6 +103,7 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "project_owner_approval_satisfied",
   "handover_receiver_eligible",
   "handover_sender_eligible",
+  "task_actor_eligible",
   "project_accepts_task_writes",
   "task_in_statuses",
   "milestone_in_statuses",
@@ -101,7 +115,11 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "task_has_ready_evidence",
   "task_criteria_satisfied",
   "task_no_open_required_blocker",
+  "task_predecessors_complete",
+  "task_dependency_acyclic",
   "milestone_tasks_done",
+  "task_reopen_successors_covered",
+  "task_reopen_milestones_covered",
 ] as const;
 
 /**
@@ -117,6 +135,12 @@ export type GuardedRootConditionKind = (typeof GUARDED_ROOT_CONDITION_KINDS)[num
 type TaskStatusValue = (typeof TASK_STATUSES)[number];
 type MilestoneStatusValue = (typeof MILESTONE_STATUSES)[number];
 type HandoverStatusValue = (typeof HANDOVER_STATUSES)[number];
+
+/** Roles that lead every task of a project they see: dependencies and the `Start` override (`B03-L2-06`). */
+export const TASK_LEADER_ROLES = ["owner", "director", "cto"] as const;
+
+/** Predecessor statuses that no longer hold a successor's `Start` (`B03-L2-06`). */
+export const TASK_COMPLETE_PREDECESSOR_STATUSES = ["done", "canceled"] as const;
 
 /** Roles that lead every assigned comment of a project they see (`B03-L2-10`). */
 export const COMMENT_ASSIGNMENT_LEADER_ROLES = ["owner", "director", "cto"] as const;
@@ -239,6 +263,39 @@ export type GuardedRootCondition =
    */
   | { kind: "comment_assignment_actor_eligible"; allowAssigner: boolean }
   /**
+   * The acting user is an active member who is a leader
+   * (`TASK_LEADER_ROLES`), or, when `allowReviewer`, the written task's
+   * designated reviewer who is not its assignee (sign-off, `B03-L2-06`).
+   */
+  | { kind: "task_actor_eligible"; allowReviewer: boolean }
+  /**
+   * Every predecessor of the written task is `done` or `canceled`
+   * (`TASK_COMPLETE_PREDECESSOR_STATUSES`).
+   */
+  | { kind: "task_predecessors_complete" }
+  /**
+   * A new link `predecessorTaskId → written task` closes no cycle: the
+   * written task is not `predecessorTaskId` and does not reach it through
+   * existing `task_dependency` links.
+   */
+  | { kind: "task_dependency_acyclic"; predecessorTaskId: string }
+  /**
+   * Every `done`/`in_review` task linked as a successor of the written task
+   * or of a listed `successorIds` task is listed (or is the written task).
+   * Exact for the transitive walk: a path through `done`/`in_review` tasks to
+   * an unlisted one crosses a first link out of the listed set.
+   */
+  | { kind: "task_reopen_successors_covered"; successorIds: readonly string[] }
+  /**
+   * Every `verified` milestone that requires the written task or a listed
+   * `successorIds` task (`milestone_task.required = 1`) is in `milestoneIds`.
+   */
+  | {
+      kind: "task_reopen_milestones_covered";
+      successorIds: readonly string[];
+      milestoneIds: readonly string[];
+    }
+  /**
    * The handover's sending and receiving teams both participate in its
    * project now (a create's teams and project from its values).
    */
@@ -324,6 +381,14 @@ const ROOT_CONDITION_TARGETS: Readonly<
   comment_assignment_actor_eligible: { update: ["comment_assignment"] },
   handover_teams_participate: { create: ["handover"], update: ["handover"] },
   comment_assignable: { create: ["comment_assignment"], update: ["comment_assignment"] },
+  // TASK-083: dependency writes and the `Start` override (updates), the
+  // dependency create and the reopen invalidation (composite steps).
+  task_actor_eligible: { update: ["task"], composite: ["task"] },
+  task_predecessors_complete: { update: ["task"] },
+  task_dependency_acyclic: { composite: ["task"] },
+  // The reopen composite's step 0 (the reopened task).
+  task_reopen_successors_covered: { composite: ["task"] },
+  task_reopen_milestones_covered: { composite: ["task"] },
 };
 
 const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly string[]>> = {
@@ -354,6 +419,11 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   comment_assignment_actor_eligible: ["kind", "allowAssigner"],
   handover_teams_participate: ["kind"],
   comment_assignable: ["kind"],
+  task_actor_eligible: ["kind", "allowReviewer"],
+  task_predecessors_complete: ["kind"],
+  task_dependency_acyclic: ["kind", "predecessorTaskId"],
+  task_reopen_successors_covered: ["kind", "successorIds"],
+  task_reopen_milestones_covered: ["kind", "successorIds", "milestoneIds"],
 };
 
 /** Kinds rendered against a `GuardedConditionSubject` (the written row's project or task). */
@@ -377,6 +447,11 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "comment_assignable",
   "handover_sender_eligible",
   "comment_assignment_actor_eligible",
+  "task_actor_eligible",
+  "task_predecessors_complete",
+  "task_dependency_acyclic",
+  "task_reopen_successors_covered",
+  "task_reopen_milestones_covered",
 ];
 
 /** Kinds rendered against the updated root row's id. */
@@ -496,6 +571,21 @@ export function validateGuardedRootConditions(
     }
     if (keys.includes("allowAssigner") && typeof condition.allowAssigner !== "boolean") {
       errors.push({ field: `${at}.allowAssigner`, message: "must be a boolean" });
+    }
+    if (keys.includes("allowReviewer") && typeof condition.allowReviewer !== "boolean") {
+      errors.push({ field: `${at}.allowReviewer`, message: "must be a boolean" });
+    }
+    if (keys.includes("predecessorTaskId") && !isBoundedIdentifier(condition.predecessorTaskId)) {
+      errors.push({
+        field: `${at}.predecessorTaskId`,
+        message: `must be a non-empty string of at most ${MAX_IDENTIFIER_LENGTH} characters`,
+      });
+    }
+    if (keys.includes("successorIds")) {
+      errors.push(...validateIdList(condition.successorIds, `${at}.successorIds`, 0));
+    }
+    if (keys.includes("milestoneIds")) {
+      errors.push(...validateIdList(condition.milestoneIds, `${at}.milestoneIds`, 0));
     }
   }
   return errors;
@@ -1093,6 +1183,79 @@ export function renderGuardedRootCondition(
                 WHERE "assignable_update"."id" = "assignable_comment"."project_update_id"
                   AND "assignable_update"."status" = 'posted'))))`,
         params: assigned.params,
+      };
+    }
+    case "task_actor_eligible": {
+      const reviewer =
+        condition.allowReviewer === true
+          ? `
+              OR ("gate_task"."reviewer_user_id" = "task_actor"."user_id"
+                AND "gate_task"."assignee_user_id" IS NOT "task_actor"."user_id")`
+          : "";
+      return taskGate(
+        target,
+        `EXISTS (SELECT 1 FROM "member" AS "task_actor"
+          WHERE "task_actor"."user_id" = ? AND "task_actor"."status" = 'active'
+            AND ("task_actor"."role" IN (${TASK_LEADER_ROLES.map((role) => `'${role}'`).join(", ")})${reviewer}))`,
+        [actorId],
+      );
+    }
+    case "task_predecessors_complete":
+      return taskGate(
+        target,
+        `NOT EXISTS (SELECT 1 FROM "task_dependency" AS "open_link"
+          INNER JOIN "task" AS "open_predecessor" ON "open_predecessor"."id" = "open_link"."predecessor_task_id"
+          WHERE "open_link"."successor_task_id" = "gate_task"."id"
+            AND "open_predecessor"."status" NOT IN (${TASK_COMPLETE_PREDECESSOR_STATUSES.map((status) => `'${status}'`).join(", ")}))`,
+      );
+    case "task_dependency_acyclic": {
+      // `UNION` (not `UNION ALL`) keeps each reached task once, so the walk
+      // ends on any graph; it starts at the written task itself, which also
+      // refuses a self link. The seed binds the task anchor, never an outer
+      // column, so the CTE is not correlated.
+      const task = taskAnchor(target);
+      return {
+        sql: `(NOT EXISTS (WITH RECURSIVE "reached"("task_id") AS (
+            SELECT ${task.sql}
+            UNION
+            SELECT "reach_link"."successor_task_id" FROM "task_dependency" AS "reach_link"
+              INNER JOIN "reached" ON "reach_link"."predecessor_task_id" = "reached"."task_id")
+          SELECT 1 FROM "reached" WHERE "reached"."task_id" = ?))`,
+        params: [...task.params, condition.predecessorTaskId],
+      };
+    }
+    case "task_reopen_successors_covered": {
+      // Non-recursive on purpose: every link out of the written task or a
+      // listed successor whose successor is `done`/`in_review` must land on a
+      // listed task. A listed value that is not a JSON string never matches,
+      // so it can never make `NOT IN` unknown and hide an unlisted task.
+      const task = taskAnchor(target);
+      const successorIdsJson = JSON.stringify(condition.successorIds);
+      return {
+        sql: `(NOT EXISTS (SELECT 1 FROM "task_dependency" AS "reopen_link"
+          INNER JOIN "task" AS "reopen_successor" ON "reopen_successor"."id" = "reopen_link"."successor_task_id"
+          WHERE ("reopen_link"."predecessor_task_id" = ${task.sql}
+              OR "reopen_link"."predecessor_task_id" IN (SELECT "covered_pred"."value" FROM json_each(?) AS "covered_pred"
+                WHERE "covered_pred"."type" = 'text'))
+            AND "reopen_successor"."status" IN ('done', 'in_review')
+            AND "reopen_successor"."id" <> ${task.sql}
+            AND "reopen_successor"."id" NOT IN (SELECT "covered_succ"."value" FROM json_each(?) AS "covered_succ"
+              WHERE "covered_succ"."type" = 'text')))`,
+        params: [...task.params, successorIdsJson, ...task.params, successorIdsJson],
+      };
+    }
+    case "task_reopen_milestones_covered": {
+      const task = taskAnchor(target);
+      return {
+        sql: `(NOT EXISTS (SELECT 1 FROM "milestone_task" AS "reopen_mt"
+          INNER JOIN "milestone" AS "reopen_milestone" ON "reopen_milestone"."id" = "reopen_mt"."milestone_id"
+          WHERE "reopen_mt"."required" = 1 AND "reopen_milestone"."status" = 'verified'
+            AND ("reopen_mt"."task_id" = ${task.sql}
+              OR "reopen_mt"."task_id" IN (SELECT "covered_task"."value" FROM json_each(?) AS "covered_task"
+                WHERE "covered_task"."type" = 'text'))
+            AND "reopen_milestone"."id" NOT IN (SELECT "covered_milestone"."value" FROM json_each(?) AS "covered_milestone"
+              WHERE "covered_milestone"."type" = 'text')))`,
+        params: [...task.params, JSON.stringify(condition.successorIds), JSON.stringify(condition.milestoneIds)],
       };
     }
     case "comment_reply_target": {

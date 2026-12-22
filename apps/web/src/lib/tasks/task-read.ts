@@ -27,9 +27,11 @@ import {
   user,
 } from "../../db/schema";
 import type { CursorPosition, CursorSortValue } from "../api/cursor";
+import { canRaiseBlocker } from "../blockers/blocker-authority";
 import type { ActorScope } from "../permissions/actor-scope";
 import { projectVisibility } from "../permissions/project-visibility";
 import { taskAllowedActions } from "./task-authority";
+import { findTaskMilestoneLink, listTaskDependencyLinks } from "./task-dependency-read";
 
 // Task reads (TASK-060, `domain.tasks`, AC-14): the project task list, the
 // task detail, the task activity and the project people picker. Every query
@@ -256,6 +258,7 @@ export async function findTaskDetail(
         statusChangedAt: task.statusChangedAt,
         createdAt: task.createdAt,
         projectLifecycle: project.lifecycle,
+        projectOwnerUserId: project.ownerUserId,
       })
       .from(task)
       .innerJoin(project, eq(project.id, task.projectId))
@@ -267,7 +270,7 @@ export async function findTaskDetail(
   if (row === undefined) {
     return null;
   }
-  const [checklistRows, evidenceRows, blockerRows] = await Promise.all([
+  const [checklistRows, evidenceRows, blockerRows, dependencyLinks, milestoneLink] = await Promise.all([
     db
       .select({
         id: taskChecklistItem.id,
@@ -324,6 +327,8 @@ export async function findTaskDetail(
       .innerJoin(blockerOwner, eq(blockerOwner.id, blocker.ownerUserId))
       .where(eq(blocker.taskId, taskId))
       .orderBy(asc(blocker.createdAt), asc(blocker.id)),
+    listTaskDependencyLinks(db, taskId),
+    findTaskMilestoneLink(db, taskId),
   ]);
   const checklist: TaskChecklistItem[] = checklistRows.map((item) => ({
     id: item.id,
@@ -375,13 +380,31 @@ export async function findTaskDetail(
     checklist,
     evidence,
     blockers,
-    allowedActions: taskAllowedActions(scope, {
-      status: row.status,
-      assigneeUserId: row.assigneeId,
-      reviewerUserId: row.reviewerId,
-      createdByUserId: row.createdById,
-      projectLifecycle: row.projectLifecycle as ProjectLifecycle,
-    }),
+    predecessors: dependencyLinks.predecessors,
+    successors: dependencyLinks.successors,
+    milestone: milestoneLink,
+    allowedActions: taskAllowedActions(
+      scope,
+      {
+        status: row.status,
+        assigneeUserId: row.assigneeId,
+        reviewerUserId: row.reviewerId,
+        createdByUserId: row.createdById,
+        projectLifecycle: row.projectLifecycle as ProjectLifecycle,
+      },
+      canRaiseBlocker(scope, {
+        id: row.id,
+        projectId: row.projectId,
+        status: row.status,
+        priority: row.priority as TaskPriority,
+        assigneeUserId: row.assigneeId,
+        reviewerUserId: row.reviewerId,
+        createdByUserId: row.createdById,
+        version: row.version,
+        projectLifecycle: row.projectLifecycle as ProjectLifecycle,
+        projectOwnerUserId: row.projectOwnerUserId,
+      }),
+    ),
   };
 }
 

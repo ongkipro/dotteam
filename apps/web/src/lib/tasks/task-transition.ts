@@ -12,15 +12,26 @@ import {
   TASK_STATUSES,
   transitionTaskRequestSchema,
 } from "@dotteam/shared/contracts/tasks";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import type { DotteamDb } from "../../db/client";
-import type { GuardedRootCondition } from "../../db/guarded-root-conditions";
-import { blocker, fileObject, fileRevision, taskChecklistItem, taskEvidence } from "../../db/schema";
+import {
+  TASK_COMPLETE_PREDECESSOR_STATUSES,
+  type GuardedRootCondition,
+} from "../../db/guarded-root-conditions";
+import {
+  blocker,
+  fileObject,
+  fileRevision,
+  task as taskTable,
+  taskChecklistItem,
+  taskDependency,
+  taskEvidence,
+} from "../../db/schema";
 import { notificationChildren, type NotificationKindOf } from "../execution/notifications";
 import { taskActivityChild } from "../execution/task-activity";
 import { runGuardedMutation, type GuardedMutationCommand } from "../guarded-mutation";
 import type { VisibleTask } from "../permissions/task-visibility";
-import { projectAcceptsTaskWrites } from "./task-authority";
+import { isTaskLeader, projectAcceptsTaskWrites } from "./task-authority";
 import {
   FORBIDDEN,
   VERSION_CONFLICT,
@@ -40,6 +51,7 @@ import {
   type TaskFlowCommandBase,
   type TaskFlowOutcome,
 } from "./task-flow-command";
+import { prepareReopenComposite } from "./task-reopen";
 
 // Task status transitions (TASK-063, `domain.task-flow`, AC-03, AC-05,
 // AC-INT-04, DEC-020, DEC-022): `POST /api/v1/tasks/:taskId/transitions`
@@ -60,6 +72,16 @@ import {
 // `task_accepted` and `task_reopened` to the assignee; never the actor.
 // `request_changes` keeps assignee and evidence: only `status` and
 // `status_changed_at` change.
+//
+// TASK-083 (`B03-L2-06`): `Start` with a predecessor that is not `done` or
+// `canceled` is `422 DEPENDENCY_INCOMPLETE`, re-checked in SQL
+// (`task_predecessors_complete`), unless the request carries
+// `dependencyOverrideReason`. That override is leader-only (a `Staff` override
+// is `403`, re-checked in SQL by `task_actor_eligible`), applies to `Start`
+// only (`422` otherwise) and records a `dependency_override` activity with
+// the reason when a predecessor was incomplete at the version decided over.
+// `Reopen` is one guarded composite that also invalidates dependent
+// completions and verified milestones (`task-reopen.ts`).
 
 export const TASK_TRANSITION_OPERATION = "task.transitioned";
 
@@ -160,6 +182,26 @@ interface CommittedTransition {
   fromStatus: TaskStatus;
   statusChangedAt: string;
   recipientUserIds: string[];
+  /** The reason of a committed `dependency_override` activity, else `null`. */
+  overrideReason: string | null;
+}
+
+export const DEPENDENCY_OVERRIDE_START_ONLY_MESSAGE = "Only Start can override an incomplete dependency.";
+
+/** Whether a predecessor of the task is neither `done` nor `canceled`. */
+async function hasIncompletePredecessor(db: DotteamDb, taskId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: taskDependency.id })
+    .from(taskDependency)
+    .innerJoin(taskTable, eq(taskTable.id, taskDependency.predecessorTaskId))
+    .where(
+      and(
+        eq(taskDependency.successorTaskId, taskId),
+        notInArray(taskTable.status, [...TASK_COMPLETE_PREDECESSOR_STATUSES]),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 function isTaskStatus(value: unknown): value is TaskStatus {
@@ -183,7 +225,23 @@ function committedTransition(payload: Record<string, unknown> | null): Committed
     .filter((child) => ownField(child, "table") === "notification")
     .map((child) => ownField(ownField(child, "values"), "recipient_user_id"))
     .filter((userId): userId is string => typeof userId === "string");
-  return { fromStatus, statusChangedAt, recipientUserIds };
+  const overrideReason = ownField(
+    ownField(
+      children.find(
+        (child) =>
+          ownField(child, "table") === "task_activity" &&
+          ownField(ownField(child, "values"), "kind") === "dependency_override",
+      ),
+      "values",
+    ),
+    "reason",
+  );
+  return {
+    fromStatus,
+    statusChangedAt,
+    recipientUserIds,
+    overrideReason: typeof overrideReason === "string" ? overrideReason : null,
+  };
 }
 
 /** Who a transition notifies (`B02-L2-06`); the builder drops the actor. */
@@ -194,12 +252,26 @@ function transitionRecipient(kind: TaskTransitionKind, task: VisibleTask): strin
   return task.assigneeUserId;
 }
 
-/** The SQL re-check of the shared gates of `kind`, plus the source status. */
-function transitionConditions(kind: TaskTransitionKind | null, fromStatus: TaskStatus): GuardedRootCondition[] {
+/**
+ * The SQL re-check of the shared gates of `kind`, plus the source status. A
+ * `Start` re-checks the predecessors unless it overrides them, and an
+ * override request re-checks the leader.
+ */
+function transitionConditions(
+  kind: TaskTransitionKind | null,
+  fromStatus: TaskStatus,
+  dependencies: { overrideRequested: boolean; overridden: boolean },
+): GuardedRootCondition[] {
   const conditions: GuardedRootCondition[] = [
     ...baseConditions(),
     { kind: "task_in_statuses", statuses: [fromStatus] },
   ];
+  if (dependencies.overrideRequested) {
+    conditions.push({ kind: "task_actor_eligible", allowReviewer: false });
+  }
+  if (kind === "start" && !dependencies.overridden) {
+    conditions.push({ kind: "task_predecessors_complete" });
+  }
   if (kind === "submit_for_review") {
     conditions.push({ kind: "task_has_ready_evidence" });
   }
@@ -294,6 +366,14 @@ export async function prepareTransitionTask(
   if (!decision.ok && decision.error.code === "FORBIDDEN") {
     return decided(FORBIDDEN);
   }
+  const overrideReason = request.dependencyOverrideReason ?? null;
+  if (overrideReason !== null && !isTaskLeader(scope)) {
+    return decided(FORBIDDEN);
+  }
+  if (overrideReason !== null && kind !== "start") {
+    return decided(invalid({ dependencyOverrideReason: [DEPENDENCY_OVERRIDE_START_ONLY_MESSAGE] }));
+  }
+  let incompletePredecessor = false;
   if (pinned) {
     if (!projectAcceptsTaskWrites(task.projectLifecycle)) {
       return decided(rejected(TASK_FLOW_REJECTION_REASONS.projectClosed));
@@ -301,9 +381,37 @@ export async function prepareTransitionTask(
     if (!decision.ok) {
       return decided(refusal(decision.error, kind, gates));
     }
+    if (kind === "start") {
+      incompletePredecessor = await hasIncompletePredecessor(db, task.id);
+      if (incompletePredecessor && overrideReason === null) {
+        return decided(rejected(TASK_FLOW_REJECTION_REASONS.dependencyIncomplete));
+      }
+    }
   }
 
   const reason = decision.ok ? decision.value.reason : (request.reason?.trim() ?? null) || null;
+  const statusChangedAt = committed?.statusChangedAt ?? epochMsToInstant(command.now ?? Date.now());
+  if (kind === "reopen") {
+    return prepareReopenComposite({
+      d1,
+      db,
+      scope,
+      transport: command.transport,
+      idempotencyKey,
+      operation: TASK_TRANSITION_OPERATION,
+      request,
+      task,
+      reason,
+      pinned,
+      statusChangedAt,
+    });
+  }
+  // The override activity is written when a predecessor was incomplete at the
+  // version decided over; a replay rebuilds it only when one was committed.
+  let dependencyOverrideReason: string | null = incompletePredecessor ? overrideReason : null;
+  if (committed !== null) {
+    dependencyOverrideReason = committed.overrideReason === null ? null : overrideReason;
+  }
   const notification = kind === null ? undefined : TRANSITION_NOTIFICATIONS[kind];
   const recipientUserIds = committed?.recipientUserIds ?? (kind === null ? [] : [transitionRecipient(kind, task)]);
   const guardedCommand: GuardedMutationCommand<"task"> = {
@@ -314,10 +422,7 @@ export async function prepareTransitionTask(
     resourceTable: "task",
     resourceId: task.id,
     expectedVersion: request.expectedVersion,
-    changes: {
-      status: request.to,
-      status_changed_at: committed?.statusChangedAt ?? epochMsToInstant(command.now ?? Date.now()),
-    },
+    changes: { status: request.to, status_changed_at: statusChangedAt },
     children: [
       taskActivityChild({
         kind: "status_changed",
@@ -325,11 +430,31 @@ export async function prepareTransitionTask(
         toStatus: request.to,
         ...(reason === null ? {} : { reason }),
       }),
+      ...(dependencyOverrideReason === null
+        ? []
+        : [taskActivityChild({ kind: "dependency_override", reason: dependencyOverrideReason })]),
       ...(notification === undefined
         ? []
         : notificationChildren("task", { actorId: scope.userId, kind: notification, recipientUserIds })),
     ],
-    rootConditions: transitionConditions(kind, fromStatus),
+    rootConditions: transitionConditions(kind, fromStatus, {
+      overrideRequested: overrideReason !== null,
+      overridden: dependencyOverrideReason !== null,
+    }),
+    // An override reason sent with every predecessor already complete writes
+    // no child, so the request itself is digested: another reason, or none,
+    // under the same key is a payload mismatch. Requests without one keep the
+    // write-derived digest.
+    ...(overrideReason === null
+      ? {}
+      : {
+          requestPayload: {
+            to: request.to,
+            reason: request.reason ?? null,
+            dependencyOverrideReason: overrideReason,
+            expectedVersion: request.expectedVersion,
+          },
+        }),
   };
   return {
     status: "ready",

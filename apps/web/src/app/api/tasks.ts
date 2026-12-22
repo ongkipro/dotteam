@@ -1,6 +1,7 @@
 import {
   canonicalTaskStatuses,
   pageQueryString,
+  projectDependencyListResponseSchema,
   projectPeopleResponseSchema,
   taskActivityResponseSchema,
   taskCommandResponseSchema,
@@ -11,8 +12,10 @@ import {
   type AddTaskEvidenceInput,
   type AssignTaskInput,
   type CreateChecklistItemInput,
+  type CreateTaskDependencyInput,
   type CreateTaskInput,
   type DeleteChecklistItemInput,
+  type DeleteTaskDependencyInput,
   type TaskCommandResponse,
   type TaskItemCommandResponse,
   type TaskListFilters,
@@ -28,12 +31,16 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { apiRequest, type ApiError } from "./client";
+import { projectPlanQueryKeys } from "./milestones";
+import { projectQueryKeys } from "./projects";
 
 // Typed TanStack Query hooks over the task API (TASK-060, `api.tasks`): the
 // project task list, task detail, task activity, project people, and the
 // create, edit and assignment commands; TASK-063 adds transitions, evidence
 // and checklist commands (`TRANSITION_REJECTED` carries a `reason` from
-// `TASK_FLOW_REJECTION_REASONS`). Every call goes through `apiRequest`,
+// `TASK_FLOW_REJECTION_REASONS`); TASK-083 adds the project dependency list
+// and the leader dependency create and delete (`TRANSITION_REJECTED`
+// `DEPENDENCY_INCOMPLETE` on `Start`). Every call goes through `apiRequest`,
 // so responses are validated against the shared contract and failures arrive
 // as `ApiError`. No UI here; screens arrive in later Batch 02 tasks.
 
@@ -68,6 +75,7 @@ export const taskQueryKeys = {
   detail: (taskId: string) => [...TASKS_KEY, "detail", taskId] as const,
   activity: (taskId: string) => [...TASKS_KEY, "activity", taskId] as const,
   people: (projectId: string) => [...TASKS_KEY, "people", projectId] as const,
+  dependencies: (projectId: string) => [...TASKS_KEY, "dependencies", projectId] as const,
 };
 
 /** Paged task list of one project; `fetchNextPage` follows `nextCursor`. */
@@ -122,14 +130,41 @@ export function useProjectPeople(projectId: string) {
   });
 }
 
-/** Stores the committed task and refreshes its lists and activity. */
+/** Paged dependencies of one project, oldest link first. */
+export function useProjectDependencies(projectId: string) {
+  return useInfiniteQuery({
+    queryKey: taskQueryKeys.dependencies(projectId),
+    queryFn: ({ pageParam, signal }) =>
+      apiRequest(`${projectPath(projectId)}/dependencies${pageQueryString({ cursor: pageParam })}`, {
+        schema: projectDependencyListResponseSchema,
+        signal,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+  });
+}
+
+/**
+ * Stores the committed task and refreshes its lists, activity and the
+ * project's dependencies; a reopen or a dependency change also moves other
+ * tasks, so every other task detail is refetched too.
+ */
 function useTaskCommandSuccess() {
   const queryClient = useQueryClient();
   return async (response: Pick<TaskCommandResponse, "task">) => {
     queryClient.setQueryData(taskQueryKeys.detail(response.task.id), { ok: true, task: response.task });
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: taskQueryKeys.projectLists(response.task.projectId) }),
-      queryClient.invalidateQueries({ queryKey: taskQueryKeys.activity(response.task.id) }),
+      // Every task's feed: a dependency or reopen also writes the linked tasks' activity.
+      queryClient.invalidateQueries({ queryKey: [...TASKS_KEY, "activity"] }),
+      queryClient.invalidateQueries({ queryKey: taskQueryKeys.dependencies(response.task.projectId) }),
+      queryClient.invalidateQueries({ queryKey: projectPlanQueryKeys.all(response.task.projectId) }),
+      // Project progress and health move when a reopen resets a milestone.
+      queryClient.invalidateQueries({ queryKey: projectQueryKeys.all }),
+      queryClient.invalidateQueries({
+        queryKey: [...TASKS_KEY, "detail"],
+        predicate: (query) => query.queryKey[2] !== response.task.id,
+      }),
     ]);
   };
 }
@@ -310,6 +345,44 @@ export function useDeleteChecklistItem() {
   return useMutation<TaskCommandResponse, ApiError, ChangeChecklistItemVariables<DeleteChecklistItemInput>>({
     mutationFn: ({ taskId, itemId, input, idempotencyKey }) =>
       apiRequest(taskSubPath(taskId, "checklist", itemId), {
+        method: "DELETE",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: taskCommandResponseSchema,
+      }),
+    onSuccess,
+  });
+}
+
+export type CreateTaskDependencyVariables = TaskItemCommandVariables<CreateTaskDependencyInput>;
+
+/** Adds a predecessor to a task (leaders); a cycle, self link or duplicate fails with `VALIDATION_FAILED`. */
+export function useCreateTaskDependency() {
+  const onSuccess = useTaskCommandSuccess();
+  return useMutation<TaskItemCommandResponse, ApiError, CreateTaskDependencyVariables>({
+    mutationFn: ({ taskId, input, idempotencyKey }) =>
+      apiRequest(taskSubPath(taskId, "dependencies"), {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: taskItemCommandResponseSchema,
+      }),
+    onSuccess,
+  });
+}
+
+export interface DeleteTaskDependencyVariables extends TaskItemCommandVariables<DeleteTaskDependencyInput> {
+  /** The successor task; `input.expectedVersion` is its version. */
+  taskId: string;
+  dependencyId: string;
+}
+
+/** Removes a dependency (leaders); `expectedVersion` is the successor's version. */
+export function useDeleteTaskDependency() {
+  const onSuccess = useTaskCommandSuccess();
+  return useMutation<TaskCommandResponse, ApiError, DeleteTaskDependencyVariables>({
+    mutationFn: ({ taskId, dependencyId, input, idempotencyKey }) =>
+      apiRequest(taskSubPath(taskId, "dependencies", dependencyId), {
         method: "DELETE",
         json: input,
         headers: { "Idempotency-Key": idempotencyKey },
