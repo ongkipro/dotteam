@@ -314,3 +314,21 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   Playwright server budget.
 - Checks: `seed` (37), `seed-unit` (34), `milestone-api`, `search-api`,
   typecheck, lint, codemap, `e2e-all` (168) `PASS`; 4 probes killed.
+
+## 2026-12-22 — TASK-087 cross-team isolation and negative RBAC suite (Wave 3.4)
+
+- First run `RUN-20261222T170239Z-272deb6b` closed `BLOCKED`: review
+  `antigravity/gemini-4-neon` high `REQUEST_CHANGES` (3 High, 2 Medium, 1 Low
+  coverage gaps; no production leak). Rework run
+  `RUN-20261222T181454Z-07cbe5b9` (R3, `AC-01`) `PASS`, delta `APPROVE`.
+- Tests only: a 94-route catalogue checked against `worker/index.ts` (`?raw`)
+  and every sub-app, so an unclassified route fails; hidden ≡ absent on every
+  id route (full error envelope); scoped collection reads with owner controls;
+  Director/CTO/Staff `403` incl. `/api/auth` identity endpoints, leader task
+  transitions and create fields; real owner suspend/remove → `401`; team
+  removal hides reads, cursors, My Work and today's check-in on the next
+  request; `worker.scheduled()` records `skipped_unauthorized`.
+- Checks: `cross-team-isolation` (47, order-independent, 2 shuffled orders),
+  `perm` (58), `jobs` (40) `PASS`; 11 probes (single-layer override probe
+  survives on the SQL backstop). Non-blocking: unused
+  `removeIsolationMembership` helper, drop on next touch.
