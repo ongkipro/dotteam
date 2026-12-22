@@ -512,7 +512,11 @@ describe("POST /api/v1/projects retry after a membership change", () => {
     try {
       const replay = await createAs(fixture.owner, validBody(), "create-replay-1");
 
-      expect(await expectCreated(replay)).toEqual(committed);
+      // Live health is computed per request (TASK-081), so only its `computedAt` may differ.
+      expect(await expectCreated(replay)).toEqual({
+        ...committed,
+        project: { ...committed.project, health: { ...committed.project.health, computedAt: expect.any(String) } },
+      });
       expect(await countProjectLedger()).toEqual(ONE_CREATE_LEDGER);
 
       const fresh = await createAs(fixture.owner, validBody(), "create-replay-2");

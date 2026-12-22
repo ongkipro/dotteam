@@ -1,6 +1,12 @@
 import { exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { API_TASK_COMMENTS_PATH, API_UPDATE_COMMENTS_PATH, commentsApi } from "../../worker/comments";
+import {
+  API_COMMENT_ASSIGNMENT_PATHS,
+  API_COMMENT_ASSIGN_PATH,
+  API_TASK_COMMENTS_PATH,
+  API_UPDATE_COMMENTS_PATH,
+  commentsApi,
+} from "../../worker/comments";
 import { expectApiError } from "../helpers/api-envelope";
 import { AUTH_ORIGIN } from "../helpers/auth-fixtures";
 import {
@@ -30,7 +36,7 @@ beforeEach(async () => {
 });
 
 describe("comment routes", () => {
-  it("registers exactly the four specific comment routes, no wildcard", () => {
+  it("registers exactly the eight specific comment and assignment routes, no wildcard", () => {
     const routes = commentsApi.routes.map((route) => `${route.method} ${route.path}`).sort();
     expect(routes).toEqual(
       [
@@ -38,10 +44,13 @@ describe("comment routes", () => {
         `GET ${API_UPDATE_COMMENTS_PATH}`,
         `POST ${API_TASK_COMMENTS_PATH}`,
         `POST ${API_UPDATE_COMMENTS_PATH}`,
+        `POST ${API_COMMENT_ASSIGN_PATH}`,
+        ...Object.values(API_COMMENT_ASSIGNMENT_PATHS).map((path) => `POST ${path}`),
       ].sort(),
     );
     expect(API_TASK_COMMENTS_PATH).toBe("/tasks/:taskId/comments");
     expect(API_UPDATE_COMMENTS_PATH).toBe("/updates/:updateId/comments");
+    expect(API_COMMENT_ASSIGN_PATH).toBe("/comments/:commentId/assign");
     expect(commentsApi.routes.some((route) => route.path.includes("*"))).toBe(false);
   });
 

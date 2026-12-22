@@ -47,6 +47,16 @@ import {
 // project (`projectAnchor`), so project-plan writes on `milestone` and
 // `project_period_kpi` re-check leader authority in SQL; on `project` the
 // anchor is the row id itself, as before.
+// TASK-082 adds the two remaining actor-authority kinds, so a demotion, a
+// team removal or a lost assignment between the request's checks and its
+// write refuses the write in SQL: `handover_sender_eligible` (a sending
+// leader, or the creator while the handover is in `creatorStatuses`) and
+// `comment_assignment_actor_eligible` (a leader, the assignee, or the
+// assigner when `allowAssigner`). `handover_sender_eligible` ranks with the
+// authority kinds, after `handover_receiver_eligible`;
+// `comment_assignment_actor_eligible` ranks right before `comment_assignable`,
+// so an assignment transition reports visibility (404), then authority (403),
+// then assignability (422).
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
@@ -75,9 +85,11 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "actor_sees_project",
   "actor_sees_handover",
   "comment_parent_open",
+  "comment_assignment_actor_eligible",
   "comment_assignable",
   "project_owner_approval_satisfied",
   "handover_receiver_eligible",
+  "handover_sender_eligible",
   "project_accepts_task_writes",
   "task_in_statuses",
   "milestone_in_statuses",
@@ -105,6 +117,9 @@ export type GuardedRootConditionKind = (typeof GUARDED_ROOT_CONDITION_KINDS)[num
 type TaskStatusValue = (typeof TASK_STATUSES)[number];
 type MilestoneStatusValue = (typeof MILESTONE_STATUSES)[number];
 type HandoverStatusValue = (typeof HANDOVER_STATUSES)[number];
+
+/** Roles that lead every assigned comment of a project they see (`B03-L2-10`). */
+export const COMMENT_ASSIGNMENT_LEADER_ROLES = ["owner", "director", "cto"] as const;
 
 /** Project lifecycles that accept task writes (`B02-L2-05`); `completed` and `canceled` refuse them. */
 export const TASK_WRITABLE_PROJECT_LIFECYCLES = ["draft", "active", "on_hold"] as const;
@@ -211,6 +226,19 @@ export type GuardedRootCondition =
    */
   | { kind: "handover_receiver_eligible" }
   /**
+   * The acting user is an active member who leads the written handover's
+   * sending team (the `owner`, or a Director/CTO who belongs to that team),
+   * or created the handover while its status is one of `creatorStatuses`
+   * (may be empty: leaders only) (`B03-L2-08`).
+   */
+  | { kind: "handover_sender_eligible"; creatorStatuses: readonly HandoverStatusValue[] }
+  /**
+   * The acting user is an active member who is a leader
+   * (`COMMENT_ASSIGNMENT_LEADER_ROLES`), the written assignment's assignee,
+   * or, when `allowAssigner`, its assigner (`B03-L2-10`).
+   */
+  | { kind: "comment_assignment_actor_eligible"; allowAssigner: boolean }
+  /**
    * The handover's sending and receiving teams both participate in its
    * project now (a create's teams and project from its values).
    */
@@ -292,6 +320,8 @@ const ROOT_CONDITION_TARGETS: Readonly<
   milestone_in_statuses: { update: ["milestone"], composite: ["milestone"] },
   handover_in_statuses: { update: ["handover"], composite: ["handover"] },
   handover_receiver_eligible: { update: ["handover"] },
+  handover_sender_eligible: { update: ["handover"], composite: ["handover"] },
+  comment_assignment_actor_eligible: { update: ["comment_assignment"] },
   handover_teams_participate: { create: ["handover"], update: ["handover"] },
   comment_assignable: { create: ["comment_assignment"], update: ["comment_assignment"] },
 };
@@ -320,6 +350,8 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   milestone_in_statuses: ["kind", "statuses"],
   handover_in_statuses: ["kind", "statuses"],
   handover_receiver_eligible: ["kind"],
+  handover_sender_eligible: ["kind", "creatorStatuses"],
+  comment_assignment_actor_eligible: ["kind", "allowAssigner"],
   handover_teams_participate: ["kind"],
   comment_assignable: ["kind"],
 };
@@ -343,6 +375,8 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "handover_receiver_eligible",
   "handover_teams_participate",
   "comment_assignable",
+  "handover_sender_eligible",
+  "comment_assignment_actor_eligible",
 ];
 
 /** Kinds rendered against the updated root row's id. */
@@ -457,6 +491,12 @@ export function validateGuardedRootConditions(
     if (keys.includes("statuses")) {
       errors.push(...validateStatuses(condition.statuses, `${at}.statuses`, STATUSES_BY_KIND[kind] ?? TASK_STATUSES));
     }
+    if (keys.includes("creatorStatuses")) {
+      errors.push(...validateCreatorStatuses(condition.creatorStatuses, `${at}.creatorStatuses`));
+    }
+    if (keys.includes("allowAssigner") && typeof condition.allowAssigner !== "boolean") {
+      errors.push({ field: `${at}.allowAssigner`, message: "must be a boolean" });
+    }
   }
   return errors;
 }
@@ -479,6 +519,14 @@ function validateStatuses(value: unknown, field: string, allowed: readonly strin
     }
   }
   return new Set(value).size === value.length ? [] : invalid;
+}
+
+/** `handover_sender_eligible.creatorStatuses`: distinct handover statuses, possibly none. */
+function validateCreatorStatuses(value: unknown, field: string): GuardedFieldError[] {
+  if (Array.isArray(value) && value.length === 0) {
+    return [];
+  }
+  return validateStatuses(value, field, HANDOVER_STATUSES);
 }
 
 /**
@@ -978,6 +1026,39 @@ export function renderGuardedRootCondition(
                     AND "receiving_membership"."user_id" = "receiving_leader"."user_id"))))`,
         [actorId],
       );
+    case "handover_sender_eligible":
+      return storedRowGate(
+        target,
+        "handover",
+        `EXISTS (SELECT 1 FROM "member" AS "sending_actor"
+          WHERE "sending_actor"."user_id" = ? AND "sending_actor"."status" = 'active'
+            AND ("sending_actor"."role" = 'owner'
+              OR ("sending_actor"."role" IN ('director', 'cto')
+                AND EXISTS (SELECT 1 FROM "team_membership" AS "sending_membership"
+                  WHERE "sending_membership"."team_id" = "gate_row"."sending_team_id"
+                    AND "sending_membership"."user_id" = "sending_actor"."user_id"))
+              OR ("gate_row"."created_by_user_id" = "sending_actor"."user_id"
+                AND ${GATE_ROW_STATUS_IN_JSON})))`,
+        [actorId, JSON.stringify(condition.creatorStatuses)],
+      );
+    case "comment_assignment_actor_eligible": {
+      if (target?.table !== "comment_assignment" || !("rowId" in target)) {
+        throw new TypeError("comment_assignment_actor_eligible needs an updated comment_assignment row");
+      }
+      const assigner =
+        condition.allowAssigner === true
+          ? `
+              OR "gate_assignment"."assigned_by_user_id" = "assignment_actor"."user_id"`
+          : "";
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "comment_assignment" AS "gate_assignment"
+          INNER JOIN "member" AS "assignment_actor" ON "assignment_actor"."user_id" = ?
+          WHERE "gate_assignment"."id" = ? AND "assignment_actor"."status" = 'active'
+            AND ("assignment_actor"."role" IN (${COMMENT_ASSIGNMENT_LEADER_ROLES.map((role) => `'${role}'`).join(", ")})
+              OR "gate_assignment"."assignee_user_id" = "assignment_actor"."user_id"${assigner})))`,
+        params: [actorId, target.rowId],
+      };
+    }
     case "handover_teams_participate": {
       if (target !== undefined && "createValues" in target) {
         const values = target.createValues;

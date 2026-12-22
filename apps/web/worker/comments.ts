@@ -1,7 +1,17 @@
-import type { CommentListResponse, CreateCommentResponse } from "@dotteam/shared/contracts/comments";
+import type {
+  CommentAssignmentCommandResponse,
+  CommentListResponse,
+  CreateCommentResponse,
+} from "@dotteam/shared/contracts/comments";
 import { Hono, type Context } from "hono";
 import { createDb } from "../src/db/client";
 import { readPageRequest } from "../src/lib/api/page-request";
+import {
+  assignComment,
+  transitionCommentAssignment,
+  type CommentAssignmentAction,
+  type CommentAssignmentOutcome,
+} from "../src/lib/comments/comment-assignment";
 import { createComment } from "../src/lib/comments/comment-create";
 import {
   commentParentId,
@@ -32,11 +42,20 @@ import type { WorkerEnv } from "./auth";
 // or get shadowed by the `worker/tasks.ts` and `worker/updates.ts` routes.
 // Each request re-reads the actor scope and the parent through the TASK-050
 // predicate, on every page; a hidden, absent or draft parent is the same 404.
+// TASK-082 adds the assigned-comment commands (`B03-L2-10`) under
+// `/comments/:commentId/...`, and each listed thread carries its assignment
+// and the caller's assignment `allowedActions`.
 export const commentsApi = new Hono<WorkerEnv>();
 
 /** Relative to `/api/v1`. */
 export const API_TASK_COMMENTS_PATH = "/tasks/:taskId/comments" as const;
 export const API_UPDATE_COMMENTS_PATH = "/updates/:updateId/comments" as const;
+export const API_COMMENT_ASSIGN_PATH = "/comments/:commentId/assign" as const;
+export const API_COMMENT_ASSIGNMENT_PATHS = {
+  acknowledge: "/comments/:commentId/assignment/acknowledge",
+  resolve: "/comments/:commentId/assignment/resolve",
+  reopen: "/comments/:commentId/assignment/reopen",
+} as const satisfies Record<CommentAssignmentAction, string>;
 
 const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
@@ -81,7 +100,7 @@ async function listComments(c: Context<WorkerEnv>, parent: CommentParent | null)
   if (after !== null && typeof after.sortValue !== "string") {
     throw new Error("comment list cursor without a text sort value");
   }
-  const threads = await listCommentThreads(db, parent, {
+  const threads = await listCommentThreads(db, scope, parent, {
     after: after === null ? null : { sortValue: after.sortValue as string, id: after.id },
     fetchLimit,
   });
@@ -121,7 +140,63 @@ async function postComment(c: Context<WorkerEnv>, parent: CommentParent | null):
   return c.json(body, 201);
 }
 
+function commentAssignmentResponse(
+  c: Context<WorkerEnv>,
+  outcome: CommentAssignmentOutcome,
+  status: 200 | 201,
+): Response {
+  if (!outcome.ok) {
+    switch (outcome.code) {
+      case "VALIDATION_FAILED":
+        return apiError(c, outcome.code, { fieldErrors: outcome.fieldErrors });
+      case "TRANSITION_REJECTED":
+      case "IDEMPOTENCY_CONFLICT":
+        return apiError(c, outcome.code, { reason: outcome.reason });
+      default:
+        return apiError(c, outcome.code);
+    }
+  }
+  const body: CommentAssignmentCommandResponse = {
+    ok: true,
+    assignment: outcome.assignment,
+    allowedActions: outcome.allowedActions,
+    version: outcome.version,
+    mutationId: outcome.mutationId,
+  };
+  // A replay answers exactly like the original command.
+  return c.json(body, status);
+}
+
+async function assignmentCommandBase(c: Context<WorkerEnv>) {
+  return {
+    actorId: c.get("principal").user.id,
+    transport: "web" as const,
+    commentId: c.req.param("commentId") ?? "",
+    idempotencyKey: c.req.header(IDEMPOTENCY_KEY_HEADER),
+    bodyText: await c.req.text(),
+  };
+}
+
+/** `POST /api/v1/comments/:commentId/assign` with `{ assigneeUserId }` and an `Idempotency-Key` header. */
+async function postAssignComment(c: Context<WorkerEnv>): Promise<Response> {
+  return commentAssignmentResponse(c, await assignComment(c.env.DB, await assignmentCommandBase(c)), 201);
+}
+
+/** `POST /api/v1/comments/:commentId/assignment/<action>` with `expectedVersion` (and a reopen `reason`). */
+function postAssignmentTransition(action: CommentAssignmentAction) {
+  return async (c: Context<WorkerEnv>): Promise<Response> =>
+    commentAssignmentResponse(
+      c,
+      await transitionCommentAssignment(c.env.DB, { ...(await assignmentCommandBase(c)), action }),
+      200,
+    );
+}
+
 commentsApi.get(API_TASK_COMMENTS_PATH, (c) => listComments(c, taskParent(c)));
 commentsApi.post(API_TASK_COMMENTS_PATH, (c) => postComment(c, taskParent(c)));
 commentsApi.get(API_UPDATE_COMMENTS_PATH, (c) => listComments(c, updateParent(c)));
 commentsApi.post(API_UPDATE_COMMENTS_PATH, (c) => postComment(c, updateParent(c)));
+commentsApi.post(API_COMMENT_ASSIGN_PATH, postAssignComment);
+for (const [action, path] of Object.entries(API_COMMENT_ASSIGNMENT_PATHS) as [CommentAssignmentAction, string][]) {
+  commentsApi.post(path, postAssignmentTransition(action));
+}

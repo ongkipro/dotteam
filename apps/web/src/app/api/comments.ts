@@ -1,8 +1,13 @@
 import {
+  commentAssignmentCommandResponseSchema,
   commentListResponseSchema,
   createCommentResponseSchema,
+  type AssignCommentInput,
+  type CommentAssignmentCommandResponse,
+  type CommentAssignmentTransitionInput,
   type CreateCommentInput,
   type CreateCommentResponse,
+  type ReopenCommentAssignmentInput,
 } from "@dotteam/shared/contracts/comments";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, type ApiError } from "./client";
@@ -10,7 +15,8 @@ import { apiRequest, type ApiError } from "./client";
 // Typed TanStack Query hooks over the comment API (TASK-062, `api.comments`).
 // Every call goes through `apiRequest`, so responses are validated against the
 // shared contract and failures arrive as `ApiError`. A comment body is plain
-// text: render it as a text node, never as HTML or Markdown.
+// text: render it as a text node, never as HTML or Markdown. Assigned-comment
+// buttons (TASK-082) follow each thread's `allowedActions`.
 
 /** What the comments are on: a task, or a posted project update. */
 export type CommentParentRef = { kind: "task"; taskId: string } | { kind: "update"; updateId: string };
@@ -68,6 +74,59 @@ export function useCreateComment(parent: CommentParentRef) {
         json: input,
         headers: { "Idempotency-Key": idempotencyKey },
         schema: createCommentResponseSchema,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: commentQueryKeys.list(parent) });
+    },
+  });
+}
+
+export interface AssignCommentVariables {
+  commentId: string;
+  input: AssignCommentInput;
+  /** One key per assign dialog, reused on every retry of it. */
+  idempotencyKey: string;
+}
+
+export type CommentAssignmentTransitionVariables = {
+  commentId: string;
+  idempotencyKey: string;
+} & (
+  | { action: "acknowledge" | "resolve"; input: CommentAssignmentTransitionInput }
+  | { action: "reopen"; input: ReopenCommentAssignmentInput }
+);
+
+function commentPath(commentId: string): string {
+  return `/api/v1/comments/${encodeURIComponent(commentId)}`;
+}
+
+/** Assigns a top-level comment on `parent`; refreshes that parent's threads on success. */
+export function useAssignComment(parent: CommentParentRef) {
+  const queryClient = useQueryClient();
+  return useMutation<CommentAssignmentCommandResponse, ApiError, AssignCommentVariables>({
+    mutationFn: ({ commentId, input, idempotencyKey }) =>
+      apiRequest(`${commentPath(commentId)}/assign`, {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: commentAssignmentCommandResponseSchema,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: commentQueryKeys.list(parent) });
+    },
+  });
+}
+
+/** Acknowledges, resolves or reopens (with a reason) a comment's assignment. */
+export function useCommentAssignmentTransition(parent: CommentParentRef) {
+  const queryClient = useQueryClient();
+  return useMutation<CommentAssignmentCommandResponse, ApiError, CommentAssignmentTransitionVariables>({
+    mutationFn: ({ commentId, action, input, idempotencyKey }) =>
+      apiRequest(`${commentPath(commentId)}/assignment/${action}`, {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: commentAssignmentCommandResponseSchema,
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: commentQueryKeys.list(parent) });

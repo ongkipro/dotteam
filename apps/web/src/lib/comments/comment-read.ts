@@ -2,10 +2,17 @@ import type { Comment, CommentThread } from "@dotteam/shared/contracts/comments"
 import { and, asc, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias, type AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { DotteamDb } from "../../db/client";
-import { comment, commentMention, project, projectUpdate, user } from "../../db/schema";
+import { comment, commentAssignment, commentMention, project, projectUpdate, task, user } from "../../db/schema";
 import type { CursorPosition } from "../api/cursor";
 import type { ActorScope } from "../permissions/actor-scope";
 import { projectVisibility } from "../permissions/project-visibility";
+import {
+  assignmentPeople,
+  commentAssignmentAllowedActions,
+  commentAssignmentColumns,
+  toCommentAssignment,
+  type CommentAssignmentRow,
+} from "./comment-assignment";
 import type { CommentParent } from "./comment-parent";
 
 // Comment reads (`domain.comments`, TASK-062). A list pages over the
@@ -14,7 +21,9 @@ import type { CommentParent } from "./comment-parent";
 // oldest first. The caller checks the parent through the TASK-050 predicate
 // on every page (`loadCommentableParent`); a cursor only says where the
 // previous page ended. Rows are built from an explicit field allowlist; the
-// body is returned verbatim.
+// body is returned verbatim. TASK-082 adds to each top-level comment its
+// assignment (`comment_assignment`, or `null`) and the reader's assignment
+// `allowedActions` (`comment-assignment.ts`), read in the same snapshot.
 
 /** Cursor binding of the task and update comment lists (`api.pagination`). */
 export const TASK_COMMENT_LIST_RESOURCE = "task_comments";
@@ -89,14 +98,34 @@ export interface CommentThreadPageRequest {
   fetchLimit: number;
 }
 
+/** The lifecycle of the parent's project (one row: the caller checked the parent). */
+function parentProjectLifecycle(db: DotteamDb, parent: CommentParent) {
+  return parent.kind === "task"
+    ? db
+        .select({ lifecycle: project.lifecycle })
+        .from(task)
+        .innerJoin(project, eq(project.id, task.projectId))
+        .where(eq(task.id, parent.taskId))
+        .limit(1)
+    : db
+        .select({ lifecycle: project.lifecycle })
+        .from(projectUpdate)
+        .innerJoin(project, eq(project.id, projectUpdate.projectId))
+        .where(eq(projectUpdate.id, parent.updateId))
+        .limit(1);
+}
+
 /**
  * Up to `fetchLimit` top-level comments on `parent` after the cursor, each
- * with all of its replies. Threads and replies are read in one `batch()` (one
- * SQLite snapshot), so a reply never appears without its thread. The caller
- * has already checked the parent under the actor's current scope.
+ * with all of its replies and its assignment. Threads, replies, assignments
+ * and the project lifecycle are read in one `batch()` (one SQLite snapshot),
+ * so a reply never appears without its thread. The caller has already
+ * checked the parent under `scope`, whose assignment `allowedActions` each
+ * thread carries.
  */
 export async function listCommentThreads(
   db: DotteamDb,
+  scope: ActorScope,
   parent: CommentParent,
   page: CommentThreadPageRequest,
 ): Promise<CommentThread[]> {
@@ -115,7 +144,8 @@ export async function listCommentThreads(
     .orderBy(asc(thread.createdAt), asc(thread.id))
     .limit(page.fetchLimit);
 
-  const [threadRows, replyRows] = await db.batch([
+  const { assigneeUser, assignerUser, resolverUser } = assignmentPeople;
+  const [threadRows, replyRows, assignmentRows, lifecycleRows] = await db.batch([
     db
       .select(commentColumns)
       .from(comment)
@@ -129,18 +159,41 @@ export async function listCommentThreads(
       .innerJoin(author, eq(author.id, comment.authorUserId))
       .where(and(onParent(comment, parent), inArray(comment.replyToCommentId, threadPage)))
       .orderBy(asc(comment.createdAt), asc(comment.id)),
+    db
+      .select(commentAssignmentColumns)
+      .from(commentAssignment)
+      .innerJoin(assigneeUser, eq(assigneeUser.id, commentAssignment.assigneeUserId))
+      .innerJoin(assignerUser, eq(assignerUser.id, commentAssignment.assignedByUserId))
+      .leftJoin(resolverUser, eq(resolverUser.id, commentAssignment.resolvedByUserId))
+      .where(inArray(commentAssignment.commentId, threadPage)),
+    parentProjectLifecycle(db, parent),
   ]);
+  const [parentProject] = lifecycleRows;
+  if (parentProject === undefined) {
+    return [];
+  }
+  const assignmentsByComment = new Map<string, CommentAssignmentRow>(
+    assignmentRows.map((row) => [row.assignmentCommentId, row]),
+  );
 
   const repliesByThread = new Map<string, Comment[]>();
   for (const row of replyRows) {
     const threadId = row.replyToCommentId ?? "";
     repliesByThread.set(threadId, [...(repliesByThread.get(threadId) ?? []), toComment(row)]);
   }
-  return threadRows.map((row) => ({
-    ...toComment(row),
-    replyToCommentId: null,
-    replies: repliesByThread.get(row.id) ?? [],
-  }));
+  return threadRows.map((row) => {
+    const assignment = assignmentsByComment.get(row.id) ?? null;
+    return {
+      ...toComment(row),
+      replyToCommentId: null,
+      replies: repliesByThread.get(row.id) ?? [],
+      assignment: assignment === null ? null : toCommentAssignment(assignment),
+      allowedActions: commentAssignmentAllowedActions(scope, {
+        projectLifecycle: parentProject.lifecycle,
+        assignment: assignment === null ? null : { ...assignment, status: assignment.assignmentStatus },
+      }),
+    };
+  });
 }
 
 /** Cursor position of a thread: its top-level comment's `created_at` and `id`. */

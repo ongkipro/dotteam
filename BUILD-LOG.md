@@ -663,3 +663,32 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `d1-mutation` (431), `member-admin` (55), typecheck, lint, codemap `PASS`;
   probes 7/7 killed. `OBSERVABILITY.md` unchanged (routes use the existing
   request-ID triage).
+
+## 2026-12-22 — TASK-082 cross-team handovers and assigned comments (Wave 3.2)
+
+- `RUN-20261222T141049Z-3c3410be` (R3, `AC-04`) `PASS`; independent review
+  `antigravity/gemini-4-neon` high `REQUEST_CHANGES` (1 Medium, 4 Low), all
+  fixed, delta `APPROVE`.
+- Handover API (`B03-L2-08`): list/create per project, detail/edit, `offer`,
+  `request-changes`, `acknowledge`, `close`, `cancel`; custody stays with the
+  sending team until `acknowledge`; every offer and re-offer writes a fresh
+  `offered_at` (`B03-L2-09a`, used by the `TASK-080` escalation job);
+  notifications only to active members who still see the project, never the
+  actor (≤ 40 recipients, ≤ 20 linked tasks). Assigned comments (`B03-L2-10`):
+  `assign`, `acknowledge`, `resolve`, `reopen` write only `comment_assignment`
+  and one `comment_assigned` inbox item; top-level threads carry `assignment`
+  and `allowedActions`.
+- Lane 1 (scope expansion): new guard conditions `handover_sender_eligible`
+  (edit/offer/cancel: sending leader, or the creator in allowed statuses) and
+  `comment_assignment_actor_eligible` (leader or assignee; the assigner only on
+  resolve/reopen), ranked authority (`403`) before state (`422`), so sender and
+  assignment authority are re-checked inside the guarded write. The guard file
+  was merged three-way with `TASK-081`'s change (additive only).
+- Review fixes: authority ranks before `comment_assignable`; lost visibility
+  during an offer answers `404`; the creator cancel exception applies only to
+  `draft`/`canceled`; only assign maps to `ALREADY_ASSIGNED`. Also fixed the
+  `TASK-081` replay-test `health.computedAt` flake and the comment routing test
+  (eight routes).
+- Checks: `handover-api`, `comment-assignment`, `comment-api`, `inbox-api`,
+  `perm`, `d1-mutation`, `project-api`, `jobs` integration, typecheck, lint,
+  codemap `PASS`; probes 10/10 killed. `OBSERVABILITY.md` unchanged.
