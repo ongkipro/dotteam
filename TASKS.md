@@ -79,7 +79,7 @@ tasks that replace a placeholder get a `p1` `app-boot.spec.ts` `hasScreen` patch
 | 3.7 | `TASK-094` | 094 | benchmark only |
 | 3.8 | `TASK-095` | 095 | written by `p1` |
 
-Tranche A (`TASK-076`–`082`, Waves 3.0–3.2) is done and archived in [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md). Tranche B1 (`TASK-083`–`090`, Waves 3.3–3.5) is listed below, with `REPAIR-B03-LOWS` (Wave 3.3, review Lows of Waves 3.0–3.2, disjoint paths). Tranche B2 (`TASK-091`–`095`, Waves 3.6–3.8) waits in the staged [`docs/research/2026-12-22-batch-03-tranche-b.md`](docs/research/2026-12-22-batch-03-tranche-b.md) with the kept-deferred carries and moves verbatim when Tranche B1 is archived (`DEC-031` (6)).
+Tranche A (`TASK-076`–`082`, Waves 3.0–3.2) and Tranche B1 (`TASK-083`–`090` with `REPAIR-B03-LOWS`, Waves 3.3–3.5) are done and archived in [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) and [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md). Tranche B2 (`TASK-091`–`095`, Waves 3.6–3.8) is listed below, promoted verbatim from the staged [`docs/research/2026-12-22-batch-03-tranche-b.md`](docs/research/2026-12-22-batch-03-tranche-b.md), which keeps the kept-deferred carries (`DEC-031` (6)).
 
 Verification shorthand, expanded literally by `p1` into one `delivery-ledger
 record --check <name> --command '<cmd>'` per token: `int:<f>` → check
@@ -96,185 +96,103 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-### TASK-083: Task finish-to-start dependencies and reopen dependent-completion/milestone invalidation API
-- **Requirement:** AC-03 (constraints: AC-05, AC-INT-03, AC-INT-04, DEC-020, DEC-022)
-- **Risk Level:** R3 (atomic multi-record invalidation and task-flow authority)
-- **Job:** implementation
-- **Capability:** `application-security`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/lib/tasks/**`, `apps/web/worker/tasks.ts`, `packages/shared/src/contracts/tasks.ts`, `apps/web/src/app/api/tasks.ts`, `apps/web/tests/integration/task-dependency-*`, `apps/web/tests/integration/task-flow-*`, `apps/web/tests/integration/task-api-*`, `apps/web/tests/helpers/task-*`, `ARCHITECTURE.md`, `CODEMAP.md`
-- **Protected Paths:** `apps/web/src/lib/tasks/**`, `apps/web/worker/tasks.ts`
-- **Canonical Contract Owners:** `domain.task-dependencies`, `domain.task-flow`, `api.tasks`
-- **Accepted Invariants:** Dependencies (`B03-L2-06`): `GET /api/v1/projects/:projectId/dependencies`, `POST /api/v1/tasks/:taskId/dependencies`, `DELETE /api/v1/tasks/:taskId/dependencies/:dependencyId` (leader-only, `Staff` `403`; same project; self, duplicate or cycle `422` via `wouldCreateDependencyCycle`; guarded). Task detail adds `predecessors`, `successors`, `milestone`, and `allowedActions.raiseBlocker` (`canRaiseBlocker` from `blocker-authority.ts` gated on a writable project and non-terminal task status `backlog|ready|in_progress|in_review`, matching `blocker-commands.ts`, so a task with no blockers still knows Raise). `Start` with an incomplete predecessor is `422 TRANSITION_REJECTED` (`DEPENDENCY_INCOMPLETE`) unless a leader sends `dependencyOverrideReason` (`dependency_override` activity); a `Staff` override is `403`. `Reopen` (`done → in_progress`, reason) collects transitive `done`/`in_review` successors with a bounded recursive CTE (`LIMIT 21`); over `20` is `422 VALIDATION_FAILED` before any write (`// lazy:` upgrade = chunked saga). One guarded composite (within `MAX_COMPOSITE_STEPS` and the composite-wide `MAX_CHILD_STATEMENTS`, both `50`) reopens the target, moves each successor to `in_progress` keeping evidence (`dependency_invalidated` activity + existing informational `task_reopened` to its assignee, never the actor) and moves each linked verified milestone `verified → active`; every step carries its read `expectedVersion`.
-- **Depends On:** TASK-078, TASK-081
-- **Regression Checks:** `task-dependency-tests`, `task-flow-tests`, `task-api-tests`, `milestone-api-tests`, `d1-mutation-tests`
-- **Done when:** 2- and 3-node cycles are `422`; a cross-project link fails; the `Start` override needs a leader and reason; reopening `A` in `A → B (done) → C (in_review)` (`B` required on verified `M1`) atomically moves `B`/`C` to `in_progress` with evidence kept and `M1` to `active` with recomputed progress; `21` successors are `422` with no write; a concurrent successor edit gives `409` and no partial write; `raiseBlocker` matches blocker write authority.
-- **Verification:** `int:task-dependency`, `int:task-flow`, `int:task-api`, `int:milestone-api`, `int:d1-mutation`
-- **Reopen Conditions:** A cycle commits, a reopen leaves a dependent `done` task or verified milestone intact, or a `409` leaves partial writes.
-- **Rollback/Migration State:** Local only
-- **Non-Scope:** Cross-project/lag dependencies, Gantt drag edits, blocker endpoints (`TASK-079`)
-- **Escalation Conditions:** A step statement exceeds 100 bound parameters; lower the successor cap with a clear `422`, never split the composite (Lane 1).
-
-### TASK-084: Authorized global search, Team Workspace workload, Calendar, Weekly summary and Missing check-ins API
-- **Requirement:** AC-14 (constraints: AC-01, AC-15, AC-INT-02, AC-INT-12, DEC-013, DEC-020, DEC-032 (6))
-- **Risk Level:** R3 (cross-team search, workload and check-in visibility isolation)
-- **Job:** implementation
-- **Capability:** `application-security`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/lib/search/**`, `apps/web/src/lib/coordination/**`, `apps/web/worker/search.ts`, `apps/web/worker/coordination.ts`, `packages/shared/src/contracts/search.ts`, `packages/shared/src/contracts/coordination.ts`, `apps/web/src/app/api/search.ts`, `apps/web/src/app/api/coordination.ts`, `apps/web/tests/integration/search-api-*`, `apps/web/tests/integration/coordination-api-*`, `apps/web/tests/helpers/search-*`, `apps/web/tests/helpers/coordination-*`, `ARCHITECTURE.md`, `CODEMAP.md`
-- **Protected Paths:** `apps/web/src/lib/search/**`, `apps/web/src/lib/coordination/**`
-- **Canonical Contract Owners:** `domain.search`, `api.search`, `domain.team-workspace`, `domain.calendar`, `domain.weekly-summary`
-- **Accepted Invariants:** Uses `project-visibility-sql.ts` (`B03-L1-02`) and `private, no-store`. Search (`B03-L1-05`, `B03-L2-12`): `GET /api/v1/search?q=&type=all|project|task|milestone|update|handover&projectId=&teamId=&includeClosed=false&cursor=&limit=25` applies `normalizeName(q)` (`2..120`) and `instr(<normalized column>, ?) > 0` inside `project_id`-led scope indexes (no `LIKE`, no FTS5, posted updates only), omits closed unless `includeClosed=true`, returns scoped items, counts and a signed actor/query cursor; hidden `projectId`/`teamId` yields zero items/counts. Team Workspace (`B03-L2-01`): `GET /api/v1/team-workspaces` (`owner` all, others own); `GET /api/v1/team-workspaces/:teamId` (`404` non-members except `owner`, members, team projects + health/progress, workload strictly over viewer-visible projects with `capacity: "unknown"` + non-performance basis, handovers, updates). Calendar (`B03-L2-13`): `GET /api/v1/calendar?from=&to=&projectId=&teamId=` (`<= 93` d) derives WIB items from tasks/milestones. Summaries (`B03-L2-11`): `GET /api/v1/weekly-summary?weekStart=` (Mon–Sun WIB + `computedAt`; not under `/updates/`, where `GET /updates/:updateId` would capture it); `GET /api/v1/checkins/missing?date=` (`Staff` `403`, scoped active members missing a workday check-in + non-performance disclaimer).
-- **Depends On:** TASK-078, TASK-081, TASK-082
-- **Regression Checks:** `search-api-tests`, `coordination-api-tests`, `perm-tests`, `api-envelope-tests`
-- **Done when:** Ops Staff searching Delivery records gets zero hits/counts; `%`, `_` and a 120-character query match literally without a D1 pattern error; `includeClosed` works; a draft update never matches; cursor fails after team removal; `GET /api/v1/weekly-summary` and `/checkins/missing` reach `coordinationApi`; Team A gets `404` on Team B workspace; shared member workload excludes private projects; calendar matches WIB dates; Weekly summary/Missing check-ins enforce scope (`Staff` `403`).
-- **Verification:** `int:search-api`, `int:coordination-api`, `int:perm`, `int:api-envelope`
-- **Reopen Conditions:** Search, workload, calendar, or summaries leak hidden records.
-- **Rollback/Migration State:** Local only
-- **Non-Scope:** Saved views, exports (Batches 05–07), UI (`TASK-088`, `TASK-090`, `TASK-093`)
-- **Escalation Conditions:** Search misses local p95 in `TASK-094`; add per-entity indexed limits (Lane 1) before escalating an ADR (`DEC-032` (6)).
-
-### TASK-085: Synthetic seed v3 for team coordination (milestones, baselines, health, handovers, dependencies, KPIs)
-- **Requirement:** AC-05 (constraints: AC-01, AC-03, AC-04, AC-14, DEC-006, DEC-030)
-- **Risk Level:** R3 (writes auth-bound domain records across personas)
-- **Job:** implementation
-- **Capability:** `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/lib/dev-seed/**`, `apps/web/tests/e2e/prepare-state.mjs`, `apps/web/tests/e2e/helpers/seed-*`, `apps/web/tests/integration/seed-*`, `apps/web/tests/unit/seed-*`, `apps/web/tests/helpers/seed-*`, `CODEMAP.md`
-- **Protected Paths:** `apps/web/src/lib/dev-seed/**`
-- **Canonical Contract Owners:** `dev.synthetic-seed`
-- **Accepted Invariants:** Extends `seed-synthetic.ts` solely through Batch 01–03 services (`cli` transport, synthetic `example.test` personas), keeping one `draft` project for Batch 01/02 specs and seeding: active shared Delivery+Design project with `v1` `20/30/50` (`50%`) and a second revised to `v2` `+25` (`40%`, reason); strategic `requiresOwnerApproval = true` project; `on_hold` project; `retainer` project with KPIs (one `null`/`Unknown`); projects in `On track`, `At risk`, `Off track` + one 7-day audited override (`Manual override by CTO (computed: At risk)`); dependencies (`done → done` linked to verified milestone + incomplete predecessor); `offered`, `changes_requested`, `acknowledged`, and `> 24` WIB working-hour handovers; assigned comments (`open`, `acknowledged`, `resolved`); missing workday check-in. Idempotent; refuses non-synthetic DBs.
-- **Depends On:** TASK-080, TASK-081, TASK-082, TASK-083, TASK-084
-- **Regression Checks:** `seed-tests`, `seed-unit`, `milestone-api-tests`, `search-api-tests`
-- **Done when:** Seeding twice gives equal counts across `0000`–`0006`; Ops Staff sees zero Delivery/Design records across APIs; `prepare-state.mjs` seeds cleanly.
-- **Verification:** `int:seed`, `unit:seed`, `int:milestone-api`, `int:search-api`
-- **Reopen Conditions:** A UI task needs a state the seed cannot produce through services.
-- **Rollback/Migration State:** Local only; delete persist dir.
-- **Non-Scope:** Real data, volume benchmark (`TASK-094`), screens
-- **Escalation Conditions:** Project activation breaks an older `draft` e2e; keep one dedicated `draft` project (Lane 1).
-
-### TASK-086: Coordination UI kit (health badge, progress/retainer display, handover card, milestone row, assigned comment bar)
-- **Requirement:** AC-17 (constraints: AC-04, AC-05, AC-15, DEC-009, DEC-022, DEC-024, DEC-029)
+### TASK-091: UI-06 Task Detail upgrade (API blocker `allowedActions`, dependencies, milestone link, assigned comments, sheet polish)
+- **Requirement:** UI-06 (constraints: AC-03, AC-04, AC-17, DEC-022, DEC-029)
 - **Risk Level:** R2
 - **Job:** implementation
-- **Capability:** `shadcn-ui`, `admin-dashboard`
+- **Capability:** `admin-product-ux`, `shadcn-ui`, `ui-validation`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/components/coordination/**`, `apps/web/src/components/execution/comment-thread.tsx`, `apps/web/tests/unit/coordination-kit-*`, `apps/web/tests/unit/execution-kit-comment-thread*`, `CODEMAP.md`
-- **Canonical Contract Owners:** `ui.coordination-kit`
-- **Accepted Invariants:** Pure white A1a components using `src/app/api/`, `format.ts`, `packages/shared`: `ProjectHealthBadge` (text + dot + reason + `Manual override by <Role> (computed: <Base>)` + WIB expiry), `ProjectProgressDisplay` (finite weighted bar + `vN`, retainer KPI table with `"Unknown"` never `0` and no `%` bar, `"Unknown"` on zero denominator), `HandoverStatusBadge`, `CustodyBadge`, `MilestoneRow`, `AssignedCommentBar` (`B03-L1-07`, `allowedActions`-driven), `WorkloadDisclaimer` (`Capacity: Unknown`, non-performance copy). Kit `CommentThread` gains an optional `renderThreadFooter(thread)` slot under each top-level comment (absent = today's output), so `TASK-091` and `TASK-093` attach the bar without editing the thread. Functional `lucide-react` icons only; zero `Sparkles`, `opacity-`, `<header>`.
-- **Depends On:** TASK-077, TASK-081, TASK-082
-- **Regression Checks:** `coordination-kit-unit`, `execution-kit-comment-thread-unit`, `typecheck`, `lint`, `project-check`
-- **Visual Contract:** White A1a cards/rows, text+dot badges, visible computed base health under overrides, zero `%` bar on retainers. Rejected if color-only status, `Sparkles`, hidden base health, or `0%` for unknown denominator appears.
-- **Done when:** Unit tests verify override attribution, finite/retainer/unknown progress, custody wording, `AssignedCommentBar` gating, the footer slot rendering only on top-level comments, zero banned icons; `typecheck`, `lint`, `project-check` pass.
-- **Verification:** `unit:coordination-kit`, `unit:execution-kit-comment-thread`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** A Batch 03 screen re-implements kit primitives locally.
+- **Allowed Paths:** `apps/web/src/app/features/task-detail/**`, `apps/web/tests/unit/task-detail-model-*`, `apps/web/tests/e2e/task-detail-*`, `apps/web/tests/e2e/task-collab-*`, `docs/evidence/task-091/**`, `CODEMAP.md`
+- **Canonical Contract Owners:** `ui.task-detail`
+- **Accepted Invariants:** Deletes `blockerRights` from `task-detail-model.ts`: Raise follows `task.allowedActions.raiseBlocker` (`TASK-083`), mitigate/resolve/edit follow `blocker.allowedActions` (`TASK-079`). Adds Dependencies section (predecessors/successors, leader add/remove + cycle error, leader Start override dialog, Reopen notice for successor/milestone invalidation), Milestone chip, and `AssignedCommentBar` through `CommentThread`'s `renderThreadFooter` slot (`B03-L1-07`). Consolidates wide `TaskDetailSheet` to `<= 8` sections (`TASK-073`) and frames `task-detail/sheet` capture over the Tasks list. Adds `task-detail-model.ts` unit tests (`TASK-068`).
+- **Depends On:** TASK-079, TASK-083, TASK-085, TASK-086
+- **Regression Checks:** `task-detail-model-unit`, `task-detail-e2e`, `task-collab-e2e`, `task-detail-ui-gate`, `task-collab-ui-gate`, `project-check`
+- **Visual Contract:** White `UI-06` page and sheet (`<= 8` sections) with dependencies, milestone chip, assigned comments, server-driven blocker actions; `task-detail/sheet` framed over Tasks list. Rejected if `blockerRights` remains, sheet exceeds 8 sections, or Staff sees dependency add/override.
+- **Done when:** Unit tests pass and grep confirms `blockerRights` deleted; Playwright proves API blocker controls, dependency cycle/override, reopen notice, assigned comment leaving task unchanged, and passing UI gates at 390/1366/1536 px with zero `section-count` warning.
+- **Verification:** `unit:task-detail-model`, `e2e:task-detail`, `e2e:task-collab`, `gate:task-detail`, `gate:task-collab`, `project-check`
+- **Reopen Conditions:** Client re-implements blocker authorization, or sheet exceeds 8 sections.
 - **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Routed screens (`TASK-088`–`093`), charts outside Overview/Reports
-- **Escalation Conditions:** Timeline needs a charting dep; use native CSS grid/SVG bars (Lane 1).
+- **Non-Scope:** Blocker API (`TASK-079`), dependency API (`TASK-083`), bulk edits
+- **Escalation Conditions:** Dependencies add narrow scroll friction; group rows inside task metadata (Lane 2).
 
-### TASK-087: Cross-team isolation, negative RBAC and async-revocation security verification suite
-- **Requirement:** AC-01 (constraints: AC-02, AC-03, AC-04, AC-05, AC-14, AC-INT-02, AC-INT-12, DEC-020, DEC-022)
-- **Risk Level:** R3 (cross-team authorization and revocation verification)
+### TASK-092: UI-01 Overview, UI-02 Directory and UI-03 Project Overview upgrades (portfolio health, progress, lifecycle, teams)
+- **Requirement:** UI-03 (constraints: UI-01, UI-02, AC-01, AC-05, AC-15, AC-17, DEC-020, DEC-022, DEC-024, DEC-029)
+- **Risk Level:** R2
+- **Job:** implementation
+- **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `ui-validation`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/app/features/workspace-overview/**`, `apps/web/src/app/features/project-directory/**`, `apps/web/src/app/features/project-overview/**`, `apps/web/tests/e2e/workspace-overview-*`, `apps/web/tests/e2e/project-directory-*`, `apps/web/tests/e2e/project-overview-*`, `docs/evidence/task-092/**`, `CODEMAP.md`
+- **Canonical Contract Owners:** `ui.workspace-overview`, `ui.project-directory`, `ui.project-overview`
+- **Accepted Invariants:** Upgrades Batch 01 screens via `components/coordination/`: `UI-01` adds Portfolio health distribution (`On track`, `At risk`, `Off track`, `Unknown`, WIB `computedAt`, Directory drill-down) and Pending handovers keeping counts consistent (`AC-15`); `UI-02` restores Health (`ProjectHealthBadge`) and Next milestone columns + Health filter; `UI-03` adds live `ProjectHealthBadge` + leader 7-day override dialog (mandatory reason, base health always shown, hidden for `Staff`), `ProjectProgressDisplay`, leader Lifecycle dialogs (`Start`, `On hold` + reason/WIB date, `Resume`, `Complete`, `Cancel`), and leader Participating Teams dialog (`PUT .../teams`; a `Director`/`CTO` can toggle only their own teams, inline `422` if stranding the owner).
+- **Depends On:** TASK-085, TASK-086
+- **Regression Checks:** `workspace-overview-e2e`, `project-directory-e2e`, `project-overview-e2e`, `workspace-overview-ui-gate`, `project-directory-ui-gate`, `project-overview-ui-gate`, `project-check`
+- **Visual Contract:** White `UI-01`/`02`/`03` showing deterministic health, override attribution (`Manual override by <Role> (computed: <Base>)`), weighted progress/retainer KPIs, and next milestone without cell overlap at 390/1366/1536 px. Rejected if override hides base health, Staff sees leader controls, retainer shows `%`, or Overview disagrees with Directory.
+- **Done when:** Playwright proves `UI-01` counts match filtered `UI-02`, `UI-02` renders Health/Next milestone cleanly, `UI-03` executes 7-day override (denied Staff), activates a draft project, shares with a second team, renders retainer KPIs; all three UI gates pass.
+- **Verification:** `e2e:workspace-overview`, `e2e:project-directory`, `e2e:project-overview`, `gate:workspace-overview`, `gate:project-directory`, `gate:project-overview`, `project-check`
+- **Reopen Conditions:** Overview diverges from Directory, or override hides base health.
+- **Rollback/Migration State:** Not applicable
+- **Non-Scope:** Client share controls (Batch 04), finance KPIs (Batch 07)
+- **Escalation Conditions:** Health/Next milestone crowd `UI-02` at 1366 px; compact date + truncated name (Lane 2).
+
+### TASK-093: UI-04 Updates roll-up upgrade (Weekly summary, Missing check-ins, assigned comments) and Inbox Batch 03 items
+- **Requirement:** UI-04 (constraints: AC-04, AC-14, AC-15, AC-17, DEC-009, DEC-013, DEC-022, DEC-029)
+- **Risk Level:** R2
+- **Job:** implementation
+- **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `ui-validation`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/app/features/project-updates/**`, `apps/web/src/app/features/inbox/**`, `apps/web/tests/e2e/project-updates-*`, `apps/web/tests/e2e/inbox-*`, `docs/evidence/task-093/**`, `CODEMAP.md`
+- **Canonical Contract Owners:** `ui.project-updates`, `ui.inbox`
+- **Accepted Invariants:** `/app/updates` adds `Project updates` and `Weekly summary` tabs (`B03-L2-14`): Weekly summary shows WIB week picker, aggregated tasks/updates/blockers/handovers/milestones/stale projects + `computedAt`/basis (never invented `0`), plus leader-only Missing check-ins (workday picker, scoped members, `"Coordination check only — not an employee performance metric"`; hidden for `Staff`, `B03-L2-11`). `/app/projects/$projectId/updates` passes `AssignedCommentBar` through `CommentThread`'s `renderThreadFooter` slot and links to Handovers. `/app/inbox` renders the 5 new Batch 03 kinds with live titles, escalation badge, derived `resolved`, and deep links.
+- **Depends On:** TASK-085, TASK-086
+- **Regression Checks:** `project-updates-e2e`, `inbox-e2e`, `project-updates-ui-gate`, `inbox-ui-gate`, `project-check`
+- **Visual Contract:** White `UI-04` roll-up with Weekly summary + leader-only Missing check-ins, update assigned-comment bar, and Inbox handover/escalation/assigned-comment items at 390/1366/1536 px. Rejected if Staff sees Missing check-ins, copy implies performance scoring, or Inbox links fail.
+- **Done when:** Playwright proves Weekly summary scoping, Missing check-ins visibility vs Staff omission, update assigned-comment lifecycle, Inbox deep links/`resolved`, and passing UI gates at 390/1366/1536 px.
+- **Verification:** `e2e:project-updates`, `e2e:inbox`, `gate:project-updates`, `gate:inbox`, `project-check`
+- **Reopen Conditions:** Weekly summary leaks hidden projects, or Missing check-ins shows for Staff.
+- **Rollback/Migration State:** Not applicable
+- **Non-Scope:** PDF/CSV export (Batch 08), email digests
+- **Escalation Conditions:** Weekly summary exceeds 8 sections; group stats into one band (Lane 2).
+
+### TASK-094: Local synthetic-volume validation envelope benchmark (`DEC-032` (8))
+- **Requirement:** AC-19 (constraints: AC-01, AC-14, AC-INT-02, DEC-030, DEC-032 (6), DEC-032 (8))
+- **Risk Level:** R2
 - **Job:** verification
-- **Capability:** `application-security`, `testing-engineering`
+- **Capability:** `cloudflare` (D1), `testing-engineering`, `web-perf`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/tests/integration/cross-team-isolation-*`, `apps/web/tests/helpers/isolation-*`, `CODEMAP.md`
-- **Protected Paths:** `apps/web/tests/integration/cross-team-isolation-*`
-- **Canonical Contract Owners:** `security.cross-team-verification`
-- **Accepted Invariants:** Standalone negative-security suite covering all Batch 01–03 endpoints and `worker.scheduled()` across `owner`, Delivery Director, Design CTO, Delivery/Design Staff, Ops Staff: shared Delivery+Design project works for both teams while Ops Staff gets `404` on detail routes and zero hits/counts/snippets in search, calendar, weekly summary, inbox; Delivery cannot discover Design's private projects, `/api/v1/team-workspaces/:designId` (`404`), or dual-team private workload; `Director`/`CTO` gets `403` on strategic `requiresOwnerApproval` baseline revision, other-team handover acknowledge, removing a team they are not in from a shared project, `/api/v1/jobs*`; `Staff` gets `403` on all leader actions; a member who is neither assignee, assigner nor leader gets `403` on assigned-comment transitions; suspension/team removal denies next-request reads, cursor replays, downloads, and causes `worker.scheduled()` to record `skipped_unauthorized` with zero effect.
-- **Depends On:** TASK-080, TASK-081, TASK-082, TASK-083, TASK-084
-- **Regression Checks:** `cross-team-isolation-tests`, `perm-tests`, `jobs-tests`
-- **Done when:** Every isolation, negative-RBAC, cursor-revocation, and async-job-revocation test passes in `workerd` with zero skips and zero stray FK logs.
-- **Verification:** `int:cross-team-isolation`, `int:perm`, `int:jobs`
-- **Reopen Conditions:** Any security defect reopens the owning API task rather than weakening a test.
-- **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Editing production code, browser E2E (`TASK-095`)
-- **Escalation Conditions:** Leakage or `403`/`404` mismatch found; report exact endpoint and persona to `p1` (Lane 1 repair).
+- **Allowed Paths:** `apps/web/scripts/benchmark-envelope.mjs`, `apps/web/tests/integration/envelope-smoke*`, `docs/evidence/batch-03/validation-envelope.md`, `ARCHITECTURE.md`, `CODEMAP.md`
+- **Canonical Contract Owners:** `quality.validation-envelope`
+- **Accepted Invariants:** Runs locally against an isolated `workerd` + D1 persist dir (`B03-L1-09`) populated to the `docs/spec/12` envelope (`1` org, `10` teams, `50` users, `100` projects / `25` active, `10,000` tasks, `50,000` comments/updates, `5,000` file metadata rows) with `20` concurrent session loops. Records in `validation-envelope.md`: API p95 read (`<= 750 ms`), API p95 mutation (`<= 1,500 ms`), Playwright First Useful View (`<= 3 s`), `worker.scheduled()` run (`<= 60 s`), immediate revocation under load, and `EXPLAIN QUERY PLAN` for hot queries. `envelope-smoke` tests generator and query plans on a scaled slice in CI.
+- **Depends On:** TASK-088, TASK-089, TASK-090, TASK-091, TASK-092, TASK-093
+- **Regression Checks:** `envelope-smoke-tests`, `envelope-benchmark`, `project-check`, `codemap-check`
+- **Done when:** Full-volume local benchmark finishes, `validation-envelope.md` logs command, counts, p50/p95 timings, revocation check, and query plans, local targets pass (or misses escalate), and `envelope-smoke` passes.
+- **Verification:** `int:envelope-smoke`, `heavy-run --lock dotteam-env -- node apps/web/scripts/benchmark-envelope.mjs --output docs/evidence/batch-03/validation-envelope.md` (`envelope-benchmark`), `project-check`, `codemap-check`
+- **Reopen Conditions:** A later edit introduces an unindexed scan or breaches local p95 targets.
+- **Rollback/Migration State:** Local only; temporary persist dir cleaned.
+- **Non-Scope:** Hosted p95 (Batch 09), client concurrency (Batch 04), FTS5 without ADR
+- **Escalation Conditions:** Search/health p95 > `750 ms` after indexing; escalate an ADR to `p1` (`DEC-032` (6)).
 
-### TASK-088: UI-07 Team Workspace and Calendar views (`/app/teams`, `/app/teams/$teamId`, `/app/calendar`)
-- **Requirement:** UI-07 (constraints: AC-01, AC-15, AC-17, DEC-009, DEC-013, DEC-029)
+### TASK-095: Batch 03 gate and evidence
+- **Requirement:** AC-17 (constraints: AC-01, AC-02, AC-03, AC-04, AC-05, AC-14, AC-15, AC-16, AC-19, AC-INT-02, AC-INT-03, AC-INT-04, AC-INT-12, DEC-031 (5)–(7), DEC-032 (8))
 - **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `ui-validation`
-- **Execution Class:** precision
+- **Job:** review
+- **Capability:** `ui-validation`, `admin-dashboard`
+- **Execution Class:** judgment
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app.teams.index.tsx`, `apps/web/src/app/routes/app.teams.$teamId.tsx`, `apps/web/src/app/routes/app.calendar.tsx`, `apps/web/src/app/features/team-workspace/**`, `apps/web/src/app/features/calendar/**`, `apps/web/tests/e2e/team-workspace-*`, `apps/web/tests/e2e/calendar-*`, `apps/web/tests/e2e/app-boot.spec.ts` (`p1` integration patch: `hasScreen`), `docs/evidence/task-088/**`, `CODEMAP.md`
-- **Canonical Contract Owners:** `ui.team-workspace`, `ui.calendar`
-- **Accepted Invariants:** `/app/teams` lists visible workspaces linking to `/app/teams/$teamId` (`B03-L2-01`). `/app/teams/$teamId` renders switcher, members, projects (`ProjectHealthBadge`, `ProjectProgressDisplay`), per-member workload over visible projects + `WorkloadDisclaimer` (`Capacity: Unknown`, non-performance), handovers, updates; unauthorized `teamId` renders neutral not-found. `/app/calendar` renders read-only WIB month/week agenda derived from task `due_date` and milestone `target_date` (`B03-L2-13`) with team/project filters and deep links; zero `<header>` in content; PNGs behind env vars.
-- **Depends On:** TASK-085, TASK-086
-- **Regression Checks:** `team-workspace-e2e`, `calendar-e2e`, `team-workspace-ui-gate`, `calendar-ui-gate`, `project-check`
-- **Visual Contract:** White Team Workspace and Calendar at 390/1366/1536 px with switcher, workload table + `Capacity: Unknown`, health/progress, WIB agenda; states: populated, empty, loading, error, unauthorized not-found. Rejected if counts imply hours/performance, hidden team leaks, or 390 px overflows.
-- **Done when:** Playwright proves `owner`/Director/Ops Staff scoping (Ops Staff not-found on Delivery team), `Capacity: Unknown`, calendar WIB parity, and passing UI gates at 390/1366/1536 px.
-- **Verification:** `e2e:team-workspace`, `e2e:calendar`, `gate:team-workspace`, `gate:calendar`, `project-check`
-- **Reopen Conditions:** Workload implies hours/utilization, or a non-member views another team.
+- **Allowed Paths:** `apps/web/tests/e2e/coordination-loop-*`, `docs/evidence/**`, `docs/spec/09-delivery-roadmap.md`, `docs/spec/12-acceptance-and-traceability.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `OBSERVABILITY.md`, `CODEMAP.md`
+- **Canonical Contract Owners:** `delivery.batch-gate`
+- **Accepted Invariants:** Runs on final Batch 03 commit. `coordination-loop` E2E proves the exit scenario: cross-team activation, baseline `v1` `20/30/50` (`50%`) → `v2` (`40%`, `v1` immutable) + `requiresOwnerApproval` `403`/pass; reopen of required `Done` predecessor invalidating dependent `Done` successor and verified milestone; WIB health + 7-day override showing base health (`Staff` `403`); Delivery → Design handover (`Offered` → `Changes Requested` sender custody → `> 24` WIB working-hour escalation → `Acknowledge` custody transfer); assigned comment lifecycle leaving task unchanged; Weekly summary & Missing check-ins; Ops Staff `404` and zero search hits/counts; mid-flight revocation yielding `skipped_unauthorized` in `worker.scheduled()`; `24 h` orphan upload cleanup preserving attached files. Every Batch 03 screen passes UI gates (`owner`, Director, Staff at 390/1366/1536 px) + cross-family visual verdict on fresh PNGs. Updates `docs/spec/09` and `docs/spec/12`.
+- **Depends On:** TASK-076, TASK-077, TASK-078, TASK-079, TASK-080, TASK-081, TASK-082, TASK-083, TASK-084, TASK-085, TASK-086, TASK-087, TASK-088, TASK-089, TASK-090, TASK-091, TASK-092, TASK-093, TASK-094
+- **Regression Checks:** `coordination-loop-e2e`, `integration-all`, `project-check`, `codemap-check`, `ci-local`, `e2e-all`, `ui-gate-all`, `md-links`, `ledger-verify`
+- **Done when:** Every check exits 0 on final commit, cross-family verdict accepts every screen, `docs/evidence/batch-03/summary.md` logs all tasks/commits/runs/benchmark/verdict/snapshots, `docs/spec/09` carries Batch 03 rules, and `docs/spec/12` closes every Batch 03 deferral row.
+- **Verification:** `e2e:coordination-loop`, `heavy-run --lock dotteam-env -- pnpm test --project integration` (`integration-all`), `project-check`, `codemap-check`, `ci-local` (run directly, not inside `heavy-run`), `heavy-run --lock dotteam-env -- pnpm --dir apps/web exec playwright test` (`e2e-all`), `heavy-run --lock dotteam-env -- node apps/web/tests/e2e/ui-gate.mjs design/compare/ui-gate` (`ui-gate-all`), `python3 -B scripts/check-md-links.py` (`md-links`), `delivery-ledger --repo . verify` (`ledger-verify`)
+- **Reopen Conditions:** A later batch finds a Batch 03 coordination, isolation, progress, or dispatcher rule failing on the recorded commit.
 - **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Team CRUD (`/app/settings/teams`), editable capacity/time tracking
-- **Escalation Conditions:** Month grid clips at 390 px; render chronological WIB agenda below 768 px (Lane 2).
-
-### TASK-089: UI-08 Workflow & Timeline (`/app/projects/$projectId/timeline` — milestones, baselines, dependencies)
-- **Requirement:** UI-08 (constraints: AC-03, AC-05, AC-15, AC-17, DEC-009, DEC-013, DEC-020, DEC-022, DEC-024, DEC-029)
-- **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `ui-validation`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app.projects.$projectId.timeline.tsx`, `apps/web/src/app/features/project-timeline/**`, `apps/web/tests/e2e/project-timeline-*`, `apps/web/tests/e2e/app-boot.spec.ts` (`p1` integration patch: `hasScreen`), `docs/evidence/task-089/**`, `CODEMAP.md`
-- **Canonical Contract Owners:** `ui.project-timeline`
-- **Accepted Invariants:** `Timeline` tab renders `ProjectProgressDisplay`, synchronized read-only stage map + milestone list (vertical at 390 px, horizontal bars at 1366/1536 px; shared selector; no drag-only actions), immutable baseline history (`v1`/`v2+` reasons), leader baseline revision dialog (`requiresOwnerApproval` enforced), leader Verify milestone (`422` inline) + task-link editor, dependency list + leader add/remove (`422` cycle inline), and retainer KPI table + dialog (no `%` bar, `"Unknown"` for null). `Idempotency-Key` per dialog; `409` reloads; hidden project inherits `ProjectLayout` not-found.
-- **Depends On:** TASK-085, TASK-086
-- **Regression Checks:** `project-timeline-e2e`, `project-timeline-ui-gate`, `project-check`
-- **Visual Contract:** White `UI-08` timeline with synced stage map and milestone list, baseline history, dependencies, retainer KPI table without `%` bar; states: finite `v1`/`v2`, retainer `Unknown`, Staff read-only, `requiresOwnerApproval`, refused verify/cycle, empty, loading, error. Rejected if map/list disagree, Staff sees Verify/Revise, retainer shows `%`, or `<header>` sits in content.
-- **Done when:** Playwright proves `20/30/50` (`50%`) → `v2` (`40%`) with `v1` readable, `requiresOwnerApproval`, verify pass/refusal, cycle rejection, retainer `Unknown` KPI, and passing UI gates at 390/1366/1536 px.
-- **Verification:** `e2e:project-timeline`, `gate:project-timeline`, `project-check`
-- **Reopen Conditions:** Map disagrees with list, or retainer renders a `%` bar.
-- **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Drag-and-drop Gantt, Batch 06 `FR-08` workflow checklists
-- **Escalation Conditions:** Bars overflow 1366 px; clamp tracks inside overflow-safe container (Lane 2).
-
-### TASK-090: Project Handovers (`/app/projects/$projectId/handovers`) and Authorized Global Search (`/app/search`)
-- **Requirement:** AC-04 (constraints: AC-01, AC-14, AC-17, DEC-009, DEC-020, DEC-022, DEC-029)
-- **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `ui-validation`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app.projects.$projectId.handovers.tsx`, `apps/web/src/app/routes/app.search.tsx`, `apps/web/src/app/features/project-handovers/**`, `apps/web/src/app/features/search/**`, `apps/web/tests/e2e/project-handovers-*`, `apps/web/tests/e2e/search-screen-*`, `apps/web/tests/e2e/app-boot.spec.ts` (`p1` integration patch: `hasScreen`), `docs/evidence/task-090/**`, `CODEMAP.md`
-- **Canonical Contract Owners:** `ui.project-handovers`, `ui.search`
-- **Accepted Invariants:** Handovers: list + detail drawer with `HandoverStatusBadge`, `CustodyBadge` (sender through `Offered`/`Changes Requested`, receiver after `Acknowledged`), escalation badge, deliverables/criteria/pending items/linked tasks/`handover_event` log, draft dialog, `allowedActions`-driven Offer, Request changes (reason required), Acknowledge, Close, Cancel (`Idempotency-Key`, `409` reload). Search: query (`>= 2` chars), entity tabs (`All`, `Projects`, `Tasks`, `Milestones`, `Updates`, `Handovers`) + scoped counts, team/project filter, `Include closed` switch (default off, `B03-L2-12`), cursor pagination, deep links; zero `<header>` in content; PNGs behind env vars.
-- **Depends On:** TASK-085, TASK-086
-- **Regression Checks:** `project-handovers-e2e`, `search-screen-e2e`, `project-handovers-ui-gate`, `search-screen-ui-gate`, `project-check`
-- **Visual Contract:** White Handovers list/drawer with custody badge/history and Search with scoped counts and `Include closed`; states: draft/offered/changes-requested/acknowledged/escalated, Staff without Acknowledge, Search initial/results/empty/closed-included/loading/error. Rejected if custody shows receiver before `Acknowledge`, Staff sees Acknowledge, or Search leaks hidden items/counts.
-- **Done when:** Playwright proves create → offer → request changes → re-offer → acknowledge with accurate custody badges, Staff lacking Acknowledge, Ops Staff zero Search hits/counts for Delivery titles, `Include closed`, and passing UI gates at 390/1366/1536 px.
-- **Verification:** `e2e:project-handovers`, `e2e:search-screen`, `gate:project-handovers`, `gate:search-screen`, `project-check`
-- **Reopen Conditions:** Custody misleads before `Acknowledge`, or Search exposes hidden hits/counts.
-- **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Command palette, saved views (Batch 06), client handover links (Batch 04)
-- **Escalation Conditions:** Drawer exceeds 8 sections; group metadata into one definition list (Lane 2).
-
-### REPAIR-B03-LOWS: Wave 3.0–3.2 review Lows (lint wrapper, exact refusals, schema CHECK negatives, jobs JSDoc)
-- **Requirement:** AC-01 (constraints: AC-05, AC-INT-02, DEC-029)
-- **Risk Level:** R2 (lint rule, tests and comments; no runtime behaviour change)
-- **Job:** implementation
-- **Capability:** `testing-engineering`
-- **Execution Class:** standard
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/eslint.config.js`, `apps/web/tests/unit/guard-lint-rules.test.ts`, `apps/web/tests/integration/coordination-schema.test.ts`, `apps/web/tests/integration/blocker-api-allowed-actions.test.ts`, `apps/web/src/lib/jobs/job-run.ts`, `apps/web/worker/scheduled.ts`, `CODEMAP.md`
-- **Protected Paths:** None
-- **Canonical Contract Owners:** None
-- **Accepted Invariants:** `dotteam-guards/batch-select-alias` also unwraps TS wrappers (`as`, `satisfies`, non-null `!`, type assertions) around the `batch([...])` argument and treats zero-expression template property keys like string keys (`TASK-079` review Low); every disallowed `blocker-api-allowed-actions` cell asserts its exact `403` or `422` code, not `status !== 200` (`TASK-079` review Low); `coordination-schema` proves `project_baseline_milestone_weight_check`, `milestone_task_required_check` and `project_period_kpi_period_end_check` refuse invalid rows (`TASK-076` review Low); `job-run.ts` and `worker/scheduled.ts` JSDoc say only `handover_escalation` evaluates at `now`/`scheduledTime` while cleanup jobs use the D1 clock (`TASK-080` review Low). The `project_lifecycle_event_deliverables_accepted_check` biconditional stays deferred to the next migration (`TASK-081` enforces it in the service).
-- **Depends On:** TASK-082
-- **Regression Checks:** `guard-lint-rules-unit`, `coordination-schema-tests`, `blocker-api-allowed-actions-tests`
-- **Done when:** Each new lint case, exact-code assertion and CHECK negative passes, and each fails under a hash-checked mutation probe of the rule or constraint it covers.
-- **Verification:** `unit:guard-lint-rules`, `int:coordination-schema`, `int:blocker-api-allowed-actions`, `int:jobs`, `typecheck`, `lint`, `codemap-check`
-- **Reopen Conditions:** A new assertion exposes a real authorization or schema defect (reopen the owning task).
-- **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Migrations, production behaviour changes
-- **Escalation Conditions:** A disallowed cell returns a code that contradicts `TASK-079`'s matrix.
+- **Non-Scope:** Batch 04 Client Journey (`UI-09`), Batch 05 CLI/MCP, Batch 09 hosted checks and human usability
+- **Escalation Conditions:** Visual verdict rejects a screen; queue a fix task like `TASK-075` and re-run `TASK-095` rather than weakening the gate.
 
 ### TASK-013: Staging environment, deploy workflow and smoke script
 - **Requirement:** AC-19 (constraints: AC-20, DEC-006, DEC-012, DEC-030, `docs/spec/10` §Route and binding plan)
@@ -346,4 +264,4 @@ gates execute in the Deferred Final Post-Development Deployment Phase
 
 ## Done
 
-Finished task contracts are archived without renumbering in [`docs/archive/TASKS-2026-12-16.md`](docs/archive/TASKS-2026-12-16.md) (`TASK-010`), [`docs/archive/TASKS-2026-12-17.md`](docs/archive/TASKS-2026-12-17.md) (`TASK-001`, `TASK-016`, `TASK-017`, `TASK-018`), [`docs/archive/TASKS-2026-12-19.md`](docs/archive/TASKS-2026-12-19.md) (`TASK-020`, `TASK-011` skipped/retired, `TASK-021`–`TASK-030`), [`docs/archive/TASKS-2026-12-19-b.md`](docs/archive/TASKS-2026-12-19-b.md), [`docs/archive/TASKS-2026-12-20.md`](docs/archive/TASKS-2026-12-20.md) (Batch 00a: `TASK-019`, `TASK-002`–`TASK-009`, `TASK-012`), [`docs/archive/TASKS-2026-12-20-b.md`](docs/archive/TASKS-2026-12-20-b.md) (Batch 01 tranche A: `TASK-032`–`TASK-037`, `TASK-039`, `TASK-040`, `TASK-042`, `TASK-049`, `TASK-050`), [`docs/archive/TASKS-2026-12-20-c.md`](docs/archive/TASKS-2026-12-20-c.md) (Batch 01 tranche B: `TASK-038`, `TASK-041`, `TASK-043`–`TASK-048`, `TASK-051`–`TASK-053`), [`docs/archive/TASKS-2026-12-21.md`](docs/archive/TASKS-2026-12-21.md) (Batch 02 tranche A: `TASK-054`–`TASK-062`),, [`docs/archive/TASKS-2026-12-22.md`](docs/archive/TASKS-2026-12-22.md) (Batch 02 tranche B: `TASK-063`–`TASK-075`) and [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) (Batch 03 tranche A: `TASK-076`–`TASK-082`).
+Finished task contracts are archived without renumbering in [`docs/archive/TASKS-2026-12-16.md`](docs/archive/TASKS-2026-12-16.md) (`TASK-010`), [`docs/archive/TASKS-2026-12-17.md`](docs/archive/TASKS-2026-12-17.md) (`TASK-001`, `TASK-016`, `TASK-017`, `TASK-018`), [`docs/archive/TASKS-2026-12-19.md`](docs/archive/TASKS-2026-12-19.md) (`TASK-020`, `TASK-011` skipped/retired, `TASK-021`–`TASK-030`), [`docs/archive/TASKS-2026-12-19-b.md`](docs/archive/TASKS-2026-12-19-b.md), [`docs/archive/TASKS-2026-12-20.md`](docs/archive/TASKS-2026-12-20.md) (Batch 00a: `TASK-019`, `TASK-002`–`TASK-009`, `TASK-012`), [`docs/archive/TASKS-2026-12-20-b.md`](docs/archive/TASKS-2026-12-20-b.md) (Batch 01 tranche A: `TASK-032`–`TASK-037`, `TASK-039`, `TASK-040`, `TASK-042`, `TASK-049`, `TASK-050`), [`docs/archive/TASKS-2026-12-20-c.md`](docs/archive/TASKS-2026-12-20-c.md) (Batch 01 tranche B: `TASK-038`, `TASK-041`, `TASK-043`–`TASK-048`, `TASK-051`–`TASK-053`), [`docs/archive/TASKS-2026-12-21.md`](docs/archive/TASKS-2026-12-21.md) (Batch 02 tranche A: `TASK-054`–`TASK-062`), [`docs/archive/TASKS-2026-12-22.md`](docs/archive/TASKS-2026-12-22.md) (Batch 02 tranche B: `TASK-063`–`TASK-075`), [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) (Batch 03 tranche A: `TASK-076`–`TASK-082`) and [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md) (Batch 03 tranche B1: `TASK-083`–`TASK-090`, `REPAIR-B03-LOWS`).

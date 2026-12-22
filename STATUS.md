@@ -13,17 +13,15 @@ Independent-Review-Head: UNSET
 
 Batch 02 (daily execution) closed locally (`27348c4`, `TASK-074` gate `PASS`;
 evidence [`docs/evidence/batch-02/summary.md`](docs/evidence/batch-02/summary.md)).
-Batch 03 (team coordination, `TASK-076`–`095`): Waves 3.0–3.2 done
-(`TASK-076`–`082` `PASS`, archived in
-[`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md));
-Wave 3.2 end gate `PASS` (`ci-local` on `489c3dd`). Tranche B1 (`TASK-083`–`090`)
-and `REPAIR-B03-LOWS` are in `TASKS.md`; Tranche B2 (`091`–`095`) stays staged in
-[`docs/research/2026-12-22-batch-03-tranche-b.md`](docs/research/2026-12-22-batch-03-tranche-b.md).
-Lane decisions `B03-L1-01`–`10`, `B03-L2-01`–`14` (plus `B03-L2-02a`, `09a`
-in `BUILD-LOG.md`) are summarized in `docs/spec/09`. Wave 3.3: `REPAIR-B03-LOWS`
-`TASK-084` and `TASK-083` `PASS` (gate PASS); Wave 3.4 `TASK-086`, `TASK-085`,
-`TASK-087` `PASS`; next the Wave 3.4 end gate (now incl. full e2e) and
-Wave 3.5 (`TASK-088` ‖ `TASK-089` ‖ `TASK-090`, in progress). Delivery continues nonstop through Batch 08
+Batch 03 (team coordination, `TASK-076`–`095`): Waves 3.0–3.5 done
+(`TASK-076`–`090` and `REPAIR-B03-LOWS` `PASS`, archived in
+[`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) and
+[`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md));
+Wave 3.5 end gate `PASS` (`ci-local` on `7b4d471`, full e2e). Tranche B2
+(`TASK-091`–`095`) is in `TASKS.md`. Lane decisions `B03-L1-01`–`10`,
+`B03-L2-01`–`14` and refinements are summarized in `docs/spec/09`. Next:
+Wave 3.6 (`TASK-091` ‖ `TASK-092` ‖ `TASK-093`), then `TASK-094` and the
+`TASK-095` gate. Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
 OpenAI/ChatGPT models; local commits only, no push.

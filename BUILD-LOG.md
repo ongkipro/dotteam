@@ -384,3 +384,16 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   the other rows unescalated (order-independent).
 - Checks: both e2e specs (9), both UI gates, `project-check`, full e2e `PASS`;
   7 probes killed; 24 evidence PNGs in `docs/evidence/task-088/`.
+
+## 2026-12-22 — Wave 3.5 end gate; Tranche B2 promoted
+
+- `ci-local` `PASS` on `7b4d471` (`TASK-090`, `TASK-089`, `TASK-088`); full
+  Playwright e2e `PASS` on the same tree (`TASK-088` run); `delivery-ledger
+  verify` `VERIFIED`, `ai-policy-lint`, codemap and link checks pass.
+- Tranche B1 (`TASK-083`–`090`, `REPAIR-B03-LOWS`) archived in
+  `docs/archive/TASKS-2026-12-22-c.md`; Tranche B2 (`TASK-091`–`095`) promoted
+  verbatim from the staged research file.
+- Lane 1 for Wave 3.6: specs that write create their own projects through the
+  API (seed state stays stable for the full suite), and every Wave 3.6 task
+  records the full e2e suite. The handover escalation badge exists
+  feature-locally in `TASK-088` and `TASK-090`; `TASK-093` imports `TASK-090`'s.
