@@ -1,7 +1,7 @@
 import type { ProjectUpdate } from "@dotteam/shared/contracts/updates";
 import { Link } from "@tanstack/react-router";
 import { History, MessageSquare, PencilLine } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CommentThread } from "@/components/execution/comment-thread";
 import { personName } from "@/components/execution/logic/task-labels";
 import { TaskStatusLabel } from "@/components/execution/task-labels";
@@ -96,13 +96,27 @@ export function UpdateEntry({
   const [revisionsOpen, setRevisionsOpen] = useState(false);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const amendButton = useRef<HTMLButtonElement>(null);
+  // Focus returns to Amend once it is rendered again (after the composer closed
+  // and the refetched update arrived), not on a fixed frame that can come first.
+  const [focusAmend, setFocusAmend] = useState(false);
   const ids = useId();
   const headingId = `${ids}-heading`;
 
+  useEffect(() => {
+    if (!focusAmend || amending) return;
+    if (!canAmend) {
+      setFocusAmend(false);
+      return;
+    }
+    if (amendButton.current === null) return;
+    amendButton.current.focus();
+    setFocusAmend(false);
+  }, [focusAmend, amending, canAmend, update]);
+
   function closeComposer(outcome: UpdateComposerOutcome) {
     setAmending(false);
+    setFocusAmend(true);
     if (outcome === "amended") onAmended?.();
-    requestAnimationFrame(() => amendButton.current?.focus());
   }
 
   return (

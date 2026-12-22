@@ -190,7 +190,7 @@ test("a member suspended while signed in sees the access-removed screen and can 
   await signInPersona(page.context(), member);
   await page.goto("/app/work");
   await expect(page.getByText(`Signed in as ${member.name}`)).toBeVisible();
-  await expect(page.locator("main[data-route-id='/app/work']")).toHaveText("Not available yet");
+  await expect(page.locator("main[data-route-id='/app/work']")).toHaveAttribute("data-my-work-state", "nothing-assigned");
 
   await setMemberStatus(member, "suspended");
   // The next /api/v1/me answer (403) reaches the boundary without a navigation.
@@ -202,7 +202,7 @@ test("a member suspended while signed in sees the access-removed screen and can 
   await expect(authMain(page)).toHaveAttribute("data-auth-state", "access-removed");
   await expect(page).toHaveURL(`${E2E_ORIGIN}/app/work`);
   await expect(page.getByText(member.name)).toHaveCount(0);
-  await expect(page.getByText("Not available yet")).toHaveCount(0);
+  await expect(page.locator("[data-my-work-state]")).toHaveCount(0);
   await snapshotAtGateWidths(page, testInfo, "app-access-removed");
 
   // A fresh load of any /app path shows the same screen (`beforeLoad` 403).

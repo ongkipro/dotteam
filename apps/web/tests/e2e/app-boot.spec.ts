@@ -130,7 +130,18 @@ const APP_ROUTES: readonly AppRoute[] = [
       await expect(main.locator("[data-section-state=loading]")).toHaveCount(0);
     },
   },
-  { path: "/app/work", routeId: "/app/work" },
+  {
+    path: "/app/work",
+    routeId: "/app/work",
+    hasScreen: true,
+    ready: async (main) => {
+      await expect(main).toHaveAttribute("data-my-work-state", /^(ready|nothing-assigned)$/);
+      await expect(main.locator("[data-slot=daily-checkin]")).toHaveAttribute(
+        "data-checkin-state",
+        /^(open|submitted|amended)$/,
+      );
+    },
+  },
   {
     path: "/app/inbox",
     routeId: "/app/inbox",
@@ -284,10 +295,10 @@ test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ p
   for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
     await page.setViewportSize(viewport);
     const countFinished = unreadCountFinished(page);
-    await page.goto("/app/work");
+    await page.goto(`/app/projects/${encodeURIComponent(projectId)}/tasks`);
     const placeholder = page.locator("main[data-route-id]");
     await expect(placeholder).toHaveText("Not available yet");
-    await expectAppRouteReady(placeholder, countFinished, undefined);
+    await expectAppRouteReady(placeholder, countFinished, projectTabsReady);
     await apiSettled();
     await page.screenshot({ path: testInfo.outputPath(`placeholder-${viewport.width}.png`) });
   }

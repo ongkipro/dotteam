@@ -210,7 +210,10 @@ test("owner sidebar at 1366 px: registry items, Settings current on /app/setting
     if (path === "/app/updates") {
       await expect(page.locator(`main[data-route-id='${path}']`), path).toHaveAttribute("data-rollup-state", /^(empty|ready)$/);
     } else if (path === "/app/work") {
-      await expect(page.locator(`main[data-route-id='${path}']`), path).toHaveText("Not available yet");
+      await expect(page.locator(`main[data-route-id='${path}']`), path).toHaveAttribute(
+        "data-my-work-state",
+        /^(ready|nothing-assigned)$/,
+      );
     } else {
       await expect(page.locator(`main[data-route-id='${path}']`), path).toBeVisible();
     }
@@ -401,7 +404,7 @@ test("390 px: five labelled 44 px bottom tabs above the safe area; More holds Se
   await expect(sidebarContainer(page)).toHaveCount(0);
   await expectShellLandmarks(page);
   await expectNoDisabledModules(page);
-  await expect(page.locator("main")).toHaveText("Not available yet");
+  await expect(page.locator("main")).toHaveAttribute("data-my-work-state", /^(ready|nothing-assigned)$/);
   const tabBar = primaryNav(page);
   const tabs = tabBar.getByRole("link");
   await expect(tabs).toHaveText(["Home", "Work", "Projects", "Inbox", "More"]);

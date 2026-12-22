@@ -327,3 +327,37 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `<header>` inside page content, `p1` alone edits shared specs and the kit,
   workers keep a progress file so a finisher can resume after an upstream
   timeout.
+
+## 2026-12-22 — TASK-071 UI-05 My Work with daily check-in (Batch 02 Wave 2.6)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-071`) was stopped by the
+  90-minute workflow timeout mid-checks (all three Wave 2.6 children); a fresh
+  finisher resumed from its progress file. Integrated by `p1` through
+  `RUN-20261221T235350Z-d02f0136` (effective R3: `session-boundary.spec.ts`).
+  `features/my-work/`: the API's groups in order, empty groups hidden, kit
+  `TaskRow`/`TaskCard`, Start (own Ready task, one Idempotency-Key per task
+  version reused on retry) and Open, `TaskDetailSheet` via `?task=`, refetch
+  after task writes. `features/daily-checkin/`: auto list as read-only links (5
+  then Show all, Lane 2), optional note, Submit/Amend with `expectedVersion`,
+  "Checked in at HH:mm WIB" receipt; no free-text task list.
+- `p1` patches: `app-boot.spec.ts` (`/app/work` `hasScreen` + ready; the
+  placeholder screenshot loop moved to the project Tasks tab until `TASK-072`),
+  `session-boundary.spec.ts` (asserts the real My Work mounted and is absent on
+  the access-removed view), `shell-navigation.spec.ts`. Lane 1 (`expand-scope`
+  `project-updates/update-entry.tsx`): Amend focus returned on a fixed animation
+  frame that could precede the re-rendered button (intermittent
+  `project-updates-screen.spec.ts:316`); focus now waits for the render, the
+  same pattern as the check-in receipt.
+- Review (`antigravity/gemini-4-neon` `high`): round 1 `REQUEST_CHANGES`
+  (Medium: a `FORBIDDEN` Start refusal after reassignment read as a network
+  error and kept the key; Start focus never cleared). Fixed with
+  `START_REFUSED_CODES` (+`FORBIDDEN`, `IDEMPOTENCY_CONFLICT`), a one-shot
+  `onTitleFocused`, the check-in Cancel focus effect and
+  `tests/unit/my-work-start.test.ts` (`expand-scope`; probe caught). Round 2
+  `APPROVE`, no new defects.
+- Carried: check-in `refused()` re-renders the form before the refetch settles
+  (stale `expectedVersion` resubmit window, review Low 1);
+  `project-updates-screen.spec.ts` is not safe under `--repeat-each` (a left
+  draft), so its repeat proof runs separate invocations.
+- Checks on `main`: `my-work-e2e`, `my-work-ui-gate`, `project-updates-e2e`
+  (3 invocations), `project-check`, `e2e-all` (143/143), `codemap-check` `PASS`.
