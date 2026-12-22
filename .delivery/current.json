@@ -1,14 +1,14 @@
 {
   "activeRun": null,
   "lastRun": {
-    "finishedAt": "2026-12-22T04:31:07Z",
-    "result": "PASS",
-    "runId": "RUN-20261222T032630Z-b29ca6d8"
+    "finishedAt": "2026-12-22T05:31:12Z",
+    "result": "FAIL",
+    "runId": "RUN-20261222T043145Z-57cc5f88"
   },
-  "observedHead": "13c1be8619a95a1992483b1bd64fba960d93c09b",
+  "observedHead": "5c928c9415c3a747eeae1acf7e4b05657942db42",
   "observedState": "READY",
   "project": "dotteam",
   "schemaVersion": 1,
   "statusAuthority": "STATUS.md",
-  "updatedAt": "2026-12-22T04:31:07Z"
+  "updatedAt": "2026-12-22T05:31:12Z"
 }

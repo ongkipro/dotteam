@@ -1,6 +1,6 @@
 # Status — dotteam
 
-Updated: 2026-12-21
+Updated: 2026-12-22
 Status: Active
 State: READY
 Review-Risk: R2
@@ -11,15 +11,19 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 Wave 2.6 closed: end gate passed on `794c103` (`TASK-071` My Work
-and check-in `ecf0ac1`, `TASK-072` project tasks `bf4b431`, `TASK-073`
-blockers and comments `794c103`). Wave 2.7 (`TASK-074` Batch 02 gate and
-evidence) runs next: a worker writes the `daily-loop` exit scenario in
-worktree `task-074`; `p1` runs the batch gate, the cross-family visual
-verdict and the spec 12 statuses. Delivery continues nonstop through Batch 08
-(`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
-`gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
-OpenAI/ChatGPT models; local commits only, no push.
+Batch 02 Wave 2.7: the `TASK-074` gate attempt 1 on `5c928c9`
+(`RUN-20261222T043145Z-57cc5f88`, closed `FAIL`, no check recorded) passed
+`daily-loop` 5/5, Playwright 162/162 and the UI gate 658/658, but the
+cross-family visual verdict (`antigravity/gemini-4-neon` `high`, 94 PNGs)
+rejected 11 screens: toasts over the 390 px tab bar, Inbox `All read` while
+loading or failed, a check-in prompt beside a stored check-in (e2e route
+leak), and clipped owner task-table cells. `TASK-075` fixes them; then
+`TASK-074` re-runs on the new final commit with a fresh verdict. Earlier in
+the wave: `REPAIR-ACTIVITY-ORDER` (`5c928c9`, R3, Neon `APPROVE`).
+Delivery continues nonstop through Batch 08 (`DEC-031` (8)). R3/R4 reviews:
+`antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
+`9router-fantastico/cc/claude-fable-5-2` (tertiary). No OpenAI/ChatGPT models;
+local commits only, no push.
 
 ## Next
 

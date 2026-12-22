@@ -443,3 +443,22 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   rows by id (stable paging, display order only).
 - Checks: `checkin-integration`, `task-read-integration`, `integration-all`,
   `project-check`, `e2e-all`, `codemap-check` `PASS`.
+
+## 2026-12-22 — TASK-074 attempt 1 rejected by the visual verdict; TASK-075 queued
+
+- Gate pre-pass on `5c928c9` (`RUN-20261222T043145Z-57cc5f88`, closed `FAIL`
+  with no check recorded): `daily-loop` 5 consecutive runs 7/7, Playwright
+  162/162, UI gate 658/658. 94 PNGs (Batch 02 groups at 390 and 1366 px) went to
+  two `antigravity/gemini-4-neon` `high` reviewers: 43/43 accepted
+  (`project-tasks`, `project-updates`, `task-collab`, `task-detail`), 11 of 51
+  rejected in `daily-loop`, `inbox`, `my-work` and `shell`.
+- Defects, confirmed in source: Sonner keeps its 16 px mobile offset under the
+  56 px tab bar; `inbox-page.tsx` shows `All read` from the count query while
+  the list loads or fails; the My Work e2e `unroute` passes a new function, so
+  its `promptOpen: true` override leaks into later captures (the API never
+  sends `promptOpen` with a check-in); `TableCell` `whitespace-nowrap` defeats
+  the title `line-clamp-2` and lets the due date overlap the next cell.
+- Not weakened (`TASK-074` escalation): `TASK-075` reopens `TASK-070`–`072` and
+  the toaster; the documentation drafts of attempt 1 wait outside the tree.
+  Finished `TASK-063`–`073` archived to `docs/archive/TASKS-2026-12-22.md`
+  (`TASKS.md` budget).
