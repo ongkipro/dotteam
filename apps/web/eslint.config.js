@@ -106,7 +106,9 @@ const API_CALL_MESSAGE =
 // column name (`task.id`, `blocker.id`) collide and shift every later field.
 // Flags the second of two literal `table.column` properties reading one
 // column name inside the literal `select({ ... })` that starts a query chain
-// written inline in `<x>.batch([ ... ])`; nested field objects count, and a
+// written inline in `<x>.batch([ ... ])` (TS `as`, `satisfies`, `!` and
+// `<T>` wrappers are looked through; zero-expression template keys such as
+// ``task[`id`]`` count as string keys); nested field objects count, and a
 // ``sql`...`.as("...")`` field is aliased, so it is skipped. Spread or
 // imported column maps and queries passed by name are out of reach (covered
 // by integration tests).
@@ -126,6 +128,7 @@ function unwrapTypeWrappers(node) {
 function propertyName(node, computed) {
   if (!computed && node.type === "Identifier") return node.name;
   if (node.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node.type === "TemplateLiteral" && node.expressions.length === 0) return node.quasis[0]?.value.cooked ?? null;
   return null;
 }
 
@@ -171,7 +174,7 @@ const batchSelectAliasRule = {
       CallExpression(node) {
         if (node.callee.type !== "MemberExpression") return;
         if (propertyName(node.callee.property, node.callee.computed) !== "batch") return;
-        const [queries] = node.arguments;
+        const queries = node.arguments[0] && unwrapTypeWrappers(node.arguments[0]);
         if (queries?.type !== "ArrayExpression") return;
         for (const query of queries.elements) {
           if (query === null || query.type === "SpreadElement") continue;

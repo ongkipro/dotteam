@@ -371,6 +371,32 @@ const FAILING: FailingSnippet[] = [
     rule: "dotteam-guards/batch-select-alias",
     tag: "[guard:batch-select-alias]",
   },
+  // REPAIR-B03-LOWS (TASK-079 review Low): TS wrappers around the batch
+  // array and zero-expression template keys do not hide a duplicate.
+  ...(
+    [
+      ["as const", "[QUERY] as const"],
+      ["satisfies", "[QUERY] satisfies Query[]"],
+      ["non-null !", "[QUERY]!"],
+      ["<T> type assertion", "<Query[]>[QUERY]"],
+      ["nested wrappers", "(<Query[]>([QUERY] as const)!) satisfies Query[]"],
+    ] as const
+  ).map(
+    ([wrapper, argument]): FailingSnippet => ({
+      name: `db.batch() array argument wrapped in ${wrapper}`,
+      filePath: LIB_FILE,
+      code: `${BATCH_DECLARATION}export const read = () => db.batch(${argument.replace("QUERY", "db.select({ id: blocker.id, taskId: task.id }).from(blocker)")});\n`,
+      rule: "dotteam-guards/batch-select-alias",
+      tag: '[guard:batch-select-alias] Fields id and taskId read column "id"',
+    }),
+  ),
+  {
+    name: "db.batch() select with zero-expression template field and column keys",
+    filePath: LIB_FILE,
+    code: `${BATCH_DECLARATION}export const read = () => db.batch([db.select({ [\`first\`]: blocker[\`id\`], [\`second\`]: task.id }).from(blocker)]);\n`,
+    rule: "dotteam-guards/batch-select-alias",
+    tag: '[guard:batch-select-alias] Fields first and second read column "id"',
+  },
 ];
 
 const PASSING: PassingSnippet[] = [
@@ -436,6 +462,11 @@ const PASSING: PassingSnippet[] = [
       `${BATCH_DECLARATION}declare const columns: Record<string, unknown>;\n` +
       "export const single = () => db.select({ id: blocker.id, taskId: task.id }).from(blocker);\n" +
       "export const read = () =>\n  db.batch([\n    db.select({ id: blocker.id }).from(blocker),\n    db.select({ id: task.id }).from(task).where(db.select({ id: blocker.id, other: task.id }).from(blocker)),\n    db.select({ ...columns, id: task.id }).from(task),\n  ]);\n",
+  },
+  {
+    name: "db.batch() select whose template column key has an expression",
+    filePath: LIB_FILE,
+    code: `${BATCH_DECLARATION}declare const column: "id";\nexport const read = () => db.batch([db.select({ id: blocker.id, other: task[\`\${column}\`] }).from(blocker)] as const);\n`,
   },
   {
     name: "test files are outside the guarded source",

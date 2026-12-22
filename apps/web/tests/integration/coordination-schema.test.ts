@@ -599,6 +599,11 @@ describe("TASK-076 column checks", () => {
     ["project_lifecycle_event", "project_lifecycle_event_deliverables_accepted_check", { from_lifecycle: "active", to_lifecycle: "completed", deliverables_accepted: 2 }],
     ["project_baseline", "project_baseline_baseline_version_check", { baseline_version: 0 }],
     ["project_baseline", "project_baseline_reason_check", { baseline_version: 2, reason: "x".repeat(1001) }],
+    ["project_baseline_milestone", "project_baseline_milestone_weight_check", { weight: 0 }],
+    ["project_baseline_milestone", "project_baseline_milestone_weight_check", { weight: -5 }],
+    ["project_baseline_milestone", "project_baseline_milestone_weight_check", { weight: 1.5 }],
+    ["milestone_task", "milestone_task_required_check", { required: 2 }],
+    ["milestone_task", "milestone_task_required_check", { required: -1 }],
     ["milestone", "milestone_name_check", { name: "" }],
     ["milestone", "milestone_name_check", { name: "x".repeat(121) }],
     ["milestone", "milestone_criteria_check", { criteria: "x".repeat(4001) }],
@@ -611,6 +616,9 @@ describe("TASK-076 column checks", () => {
     ["milestone", "milestone_verified_at_check", { status: "verified", verified_at: "2026-12-21 03:00:00", verified_by_user_id: DIRECTOR }],
     ["project_period_kpi", "project_period_kpi_name_check", { name: "" }],
     ["project_period_kpi", "project_period_kpi_period_start_check", { period_start: "2026-02-30" }],
+    // Later than `period_start`, so only the date-shape CHECK can refuse it.
+    ["project_period_kpi", "project_period_kpi_period_end_check", { period_end: "2026-12-32" }],
+    ["project_period_kpi", "project_period_kpi_period_end_check", { period_end: "2026-12-31T00:00:00Z" }],
     ["project_period_kpi", "project_period_kpi_target_value_check", { target_value: "forty" }],
     ["project_period_kpi", "project_period_kpi_actual_value_check", { actual_value: "unknown" }],
     ["project_period_kpi", "project_period_kpi_unit_check", { unit: "x".repeat(41) }],
@@ -690,6 +698,9 @@ describe("TASK-076 column checks", () => {
       verified_at: "2026-12-21T03:00:00Z",
       verified_by_user_id: DIRECTOR,
     });
+    await insertRow("project_baseline");
+    await insertRow("project_baseline_milestone", { weight: 1 });
+    await insertRow("milestone_task", { required: 0 });
     await insertRow("project_period_kpi", { actual_value: 37.5, target_value: 40.25, unit: "leads" });
     await insertRow("project_period_kpi", { id: "kpi-unknown", actual_value: null });
     await insertRow("project_health_override");
@@ -736,6 +747,8 @@ describe("TASK-076 column checks", () => {
 
     expect(await countRows("project_lifecycle_event")).toBe(3);
     expect(await countRows("milestone")).toBe(2);
+    expect(await readRow("SELECT weight FROM project_baseline_milestone")).toEqual({ weight: 1 });
+    expect(await readRow("SELECT required FROM milestone_task")).toEqual({ required: 0 });
     expect(
       await env.DB.prepare("SELECT id, actual_value FROM project_period_kpi ORDER BY id").all(),
     ).toMatchObject({ results: [{ id: "kpi-1", actual_value: 37.5 }, { id: "kpi-unknown", actual_value: null }] });

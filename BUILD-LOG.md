@@ -211,3 +211,20 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   JSDoc) become `REPAIR-B03-LOWS` (R2) in Wave 3.3 on disjoint paths, because
   `TASK-087` may not edit production code or lint rules; the lifecycle
   `deliverables_accepted` CHECK stays deferred to the next migration.
+
+## 2026-12-22 — REPAIR-B03-LOWS Wave 3.0–3.2 review Lows (Wave 3.3)
+
+- `RUN-20261222T150424Z-33c8043e` (R2, `AC-01`, `diff-risk` R2) `PASS`.
+  `dotteam-guards/batch-select-alias` now looks through `as`/`satisfies`/`!`/
+  `<T>` wrappers around the `batch([...])` argument and reads zero-expression
+  template keys as string keys; every disallowed `blocker-api-allowed-actions`
+  cell asserts its exact `403 FORBIDDEN` or `422 TRANSITION_REJECTED` reason
+  (`BLOCKER_RESOLVED`, `PROJECT_CLOSED`), matching the `TASK-079` matrix;
+  `coordination-schema` proves `project_baseline_milestone_weight_check`,
+  `milestone_task_required_check` and `project_period_kpi_period_end_check`
+  refuse invalid rows; jobs JSDoc says only handover escalation evaluates at
+  `scheduledTime`. Closes the `TASK-076`, `TASK-079` and `TASK-080` review Lows
+  (the lifecycle `deliverables_accepted` CHECK stays deferred).
+- Checks: `guard-lint-rules` unit (81), `coordination-schema` (104),
+  `blocker-api-allowed-actions` (32), `jobs` (40), typecheck, lint, codemap
+  `PASS`; probes 7/7 killed (two would have passed the old `status !== 200`).

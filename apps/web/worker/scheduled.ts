@@ -8,8 +8,9 @@ import { runScheduledJobs } from "../src/lib/jobs/job-registry";
 
 /**
  * Runs the four bounded jobs of TASK-080 for one Cron tick, each writing its
- * own `job_run` row; time-based rules are evaluated at the tick's
- * `scheduledTime`. Awaited, so the tick ends once every job has finished.
+ * own `job_run` row. Only `handover_escalation` evaluates at the tick's
+ * `scheduledTime`; the outbox dispatch and both cleanup jobs use the D1
+ * clock. Awaited, so the tick ends once every job has finished.
  */
 export const runScheduled: ExportedHandlerScheduledHandler<Env> = async (controller, env) => {
   await runScheduledJobs({ d1: env.DB, bucket: env.FILES, now: epochMsToInstant(controller.scheduledTime) });

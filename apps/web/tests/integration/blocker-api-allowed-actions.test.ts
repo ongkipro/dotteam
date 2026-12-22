@@ -60,6 +60,33 @@ function expectedActions(member: MemberName, scenario: Scenario): BlockerAllowed
   }
 }
 
+interface Answer {
+  status: number;
+  error?: string;
+  reason?: string;
+}
+
+/**
+ * The API's answer to a write: `200` when allowed; else `403 FORBIDDEN` for a
+ * member without change authority (authority ranks before state), and
+ * `422 TRANSITION_REJECTED` naming the state that refuses a changer.
+ */
+function expectedAnswer(member: MemberName, scenario: Scenario, allowed: boolean): Answer {
+  if (allowed) return { status: 200 };
+  if (!CHANGERS.includes(member)) return { status: 403, error: "FORBIDDEN" };
+  return {
+    status: 422,
+    error: "TRANSITION_REJECTED",
+    reason: scenario === "closedProject" ? "PROJECT_CLOSED" : "BLOCKER_RESOLVED",
+  };
+}
+
+async function answerOf(response: Response): Promise<Answer> {
+  if (response.status === 200) return { status: 200 };
+  const body = (await response.json()) as { error: string; reason?: string };
+  return { status: response.status, error: body.error, ...(body.reason === undefined ? {} : { reason: body.reason }) };
+}
+
 const SCENARIOS: readonly Scenario[] = ["open", "mitigating", "resolved", "closedProject"];
 const MEMBERS: readonly MemberName[] = ["owner", "director", "assignee", "reviewer", "teammate"];
 
@@ -130,11 +157,11 @@ describe("blocker allowedActions per role and state", () => {
       await resetBlockerRows();
       await seed(scenario);
       const allowed = (await listedActions(fixture[member], scenario))[action];
-      const response = await attempt(fixture[member], action);
-      expect({ member, allowed, accepted: response.status === 200 }).toEqual({
+      const answer = await answerOf(await attempt(fixture[member], action));
+      expect({ member, allowed, answer }).toEqual({
         member,
         allowed,
-        accepted: allowed,
+        answer: expectedAnswer(member, scenario, allowed),
       });
       expect(allowed).toBe(expectedActions(member, scenario)[action]);
     }

@@ -11,8 +11,10 @@ export interface JobContext {
   readonly d1: D1Database;
   readonly bucket: R2Bucket;
   /**
-   * The instant the run evaluates time-based rules at: the Cron tick's
-   * `scheduledTime`, or the request time of a manual run.
+   * The Cron tick's `scheduledTime`, or the request time of a manual run.
+   * Only `handover_escalation` evaluates at it (its working-hour clock); the
+   * outbox dispatch and both cleanup jobs take cutoffs and stamps from the D1
+   * clock (`strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ...)`).
    */
   readonly now: Instant;
 }
