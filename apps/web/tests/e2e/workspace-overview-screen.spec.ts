@@ -328,9 +328,9 @@ test("owner: scope and as-of header, needs attention before the counts, counts e
   }
 
   await expectCounts(page, expected);
-  // The draft-only seed (L2-14): no project is Active or On hold yet; those counts read 0, not blank.
-  expect(expected.counts.active).toBe(0);
-  expect(expected.counts.on_hold).toBe(0);
+  // Seed v3 (TASK-085) adds Active and On hold coordination projects; both counts render as numbers.
+  expect(expected.counts.active).toBeGreaterThan(0);
+  expect(expected.counts.on_hold).toBeGreaterThan(0);
 
   // Recently updated: the five newest of the same visible list, linked to UI-03, then View all.
   const recent = section(page, "recent");

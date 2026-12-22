@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { seedCoordinationPlan } from "../../src/lib/dev-seed/seed-coordination-dataset";
 import { SEED_PERSONAS, SEED_SUSPENDED_PERSONA_KEY } from "../../src/lib/dev-seed/seed-dataset";
 import {
   SEED_CLI,
@@ -12,12 +13,16 @@ import {
   seedCliSummary,
 } from "../helpers/seed-cli";
 
-// TASK-041/TASK-066 `seed-synthetic-cli.mjs` against temporary `--persist-to`
+// TASK-041/TASK-066/TASK-085 `seed-synthetic-cli.mjs` against temporary `--persist-to`
 // directories: idempotent exit 0 twice with equal counts; non-zero and
 // nothing written without the password variable, with a foreign member, or
 // with an Ops Director suspended by an older seed (`NEEDS_FRESH_STATE`).
 
 const CLI_TIMEOUT_MS = 180_000;
+
+function seedCoordinationBaselineCount(): number {
+  return seedCoordinationPlan("2027-01-15").projects.reduce((sum, plan) => sum + plan.baselines.length, 0);
+}
 const persistDirs: string[] = [];
 
 async function newPersistDir(): Promise<string> {
@@ -42,7 +47,7 @@ describe("seed-synthetic-cli.mjs", () => {
 
       const firstSummary = seedCliSummary(first);
       const secondSummary = seedCliSummary(second);
-      expect(firstSummary.counts.member).toBe(7);
+      expect(firstSummary.counts.member).toBe(SEED_PERSONAS.length + 1);
       expect(firstSummary.counts.project).toBeGreaterThanOrEqual(30);
       // TASK-066 daily-execution data through the Batch 02 services.
       expect(firstSummary.counts.task).toBeGreaterThanOrEqual(120);
@@ -51,6 +56,11 @@ describe("seed-synthetic-cli.mjs", () => {
       // Node cannot stream an upload to R2 (no `FixedLengthStream`): URL evidence only.
       expect(firstSummary.counts.file_object).toBe(0);
       expect(firstSummary.counts.task_evidence).toBeGreaterThan(0);
+      // TASK-085 coordination data through the Batch 03 services, also from Node.
+      expect(firstSummary.counts.project_baseline).toBe(seedCoordinationBaselineCount());
+      expect(firstSummary.counts.handover).toBeGreaterThanOrEqual(4);
+      expect(firstSummary.counts.comment_assignment).toBe(3);
+      expect(firstSummary.counts.task_dependency).toBe(2);
       expect(Object.values(secondSummary.created).every((count) => count === 0)).toBe(true);
       expect(secondSummary.counts).toEqual(firstSummary.counts);
       expect(await d1Counts(persistTo)).toEqual(firstSummary.counts);

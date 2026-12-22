@@ -23,6 +23,7 @@ import { cookieHeaderFrom, getApi, signIn } from "../helpers/auth-fixtures";
 import {
   SEED_RUN_TIMEOUT_MS,
   SEED_TEST_PASSWORD,
+  ZERO_SEED_CREATED,
   resetSeedState,
   runSeed,
   seedPersona,
@@ -37,20 +38,7 @@ import {
 // run on their own freshly seeded state, so test order does not matter; a
 // fixed clock at 17:00:00Z puts the whole plan on the next WIB day.
 
-const ZERO_CREATED = {
-  owner: 0,
-  personas: 0,
-  teams: 0,
-  teamMemberships: 0,
-  projects: 0,
-  suspensions: 0,
-  tasks: 0,
-  taskWrites: 0,
-  updateWrites: 0,
-  comments: 0,
-  files: 0,
-  checkins: 0,
-};
+const ZERO_CREATED = ZERO_SEED_CREATED;
 
 async function rows<T>(sql: string, ...binds: unknown[]): Promise<T[]> {
   const { results } = await env.DB.prepare(sql)
@@ -89,9 +77,11 @@ describe("seedSyntheticWorkspace daily-execution data", { timeout: SEED_RUN_TIME
   }, SEED_RUN_TIMEOUT_MS);
 
   it("writes nothing on a second run, also once every receipt is past the 24 h replay window", async () => {
-    // Sign-ins of the HTTP tests add sessions; the seed's own rows are unchanged.
+    // Sign-ins of the HTTP tests add sessions and rate-limit rows; the seed's own rows are unchanged.
     const before = await countSeedTables(env.DB);
-    expect({ ...before, session: firstCounts.session }).toEqual(firstCounts);
+    expect({ ...before, session: firstCounts.session, auth_rate_limit: firstCounts.auth_rate_limit }).toEqual(
+      firstCounts,
+    );
     const second = await runSeed();
     expect(second).toMatchObject({ ok: true, created: ZERO_CREATED, counts: before });
 
@@ -104,14 +94,23 @@ describe("seedSyntheticWorkspace daily-execution data", { timeout: SEED_RUN_TIME
   });
 
   it("creates at least 120 tasks on at least 3 draft projects in every status and priority", async () => {
-    const perProject = await rows<{ project_id: string; lifecycle: string; tasks: number }>(
-      `SELECT task.project_id, project.lifecycle, COUNT(*) AS tasks
+    const perProject = await rows<{ name: string; lifecycle: string; tasks: number }>(
+      `SELECT project.name, project.lifecycle, COUNT(*) AS tasks
        FROM task JOIN project ON project.id = task.project_id GROUP BY task.project_id`,
     );
     const total = perProject.reduce((sum, row) => sum + row.tasks, 0);
     expect(total).toBeGreaterThanOrEqual(120);
     expect(perProject.filter((row) => row.tasks >= SEED_TASKS_PER_BULK_PROJECT)).toHaveLength(3);
-    expect(perProject.every((row) => row.lifecycle === "draft")).toBe(true);
+    // Every project of the TASK-066 plan stays `draft` (the TASK-085 coordination projects move on).
+    const plan = seedExecutionPlan(seededToday);
+    const executionNames = new Set(
+      [...plan.beforeSuspension, ...plan.tasks].map(
+        (taskPlan) => SEED_PROJECTS.find((seedProject) => seedProject.key === taskPlan.projectKey)?.name,
+      ),
+    );
+    const executionProjects = perProject.filter((row) => executionNames.has(row.name));
+    expect(executionProjects).toHaveLength(executionNames.size);
+    expect(executionProjects.every((row) => row.lifecycle === "draft")).toBe(true);
 
     const statuses = await rows<{ status: string }>("SELECT DISTINCT status FROM task ORDER BY status");
     expect(statuses.map((row) => row.status)).toEqual(
@@ -271,7 +270,18 @@ describe("seedSyntheticWorkspace daily-execution data", { timeout: SEED_RUN_TIME
        GROUP BY actor_id`,
     );
     const expected = await Promise.all(
-      (["directorDelivery", "ctoEngineering", "staffDelivery", "staffEngineering", "staffOps"] as const).map(personaId),
+      (
+        [
+          "directorDelivery",
+          "ctoEngineering",
+          "staffDelivery",
+          "staffEngineering",
+          "staffOps",
+          // TASK-085 coordination tasks and comments.
+          "ctoDesign",
+          "staffDesign",
+        ] as const
+      ).map(personaId),
     );
     expect(actors.map((row) => row.actor_id).toSorted()).toEqual([ownerUserId, ...expected].toSorted());
     expect(actors.every((row) => row.transports === "cli")).toBe(true);
@@ -540,5 +550,13 @@ describe("seedSyntheticWorkspace with a fixed clock", { timeout: SEED_RUN_TIMEOU
       seedTaskCreateKey(SEED_NEEDS_REASSIGNMENT_TASK_KEY),
     );
     expect(opsDirectorTask?.due_date).toBe(seedAddDays("2027-03-11", 3));
+    expect(await rows("SELECT on_hold_review_date FROM project WHERE on_hold_review_date IS NOT NULL")).toEqual([
+      { on_hold_review_date: seedAddDays("2027-03-11", 14) },
+    ]);
+    expect(
+      await rows(
+        "SELECT DISTINCT offered_at FROM handover WHERE offered_at IS NOT NULL ORDER BY offered_at ASC",
+      ),
+    ).toEqual([{ offered_at: "2027-03-03T17:00:00Z" }, { offered_at: "2027-03-10T17:00:00Z" }]);
   });
 });

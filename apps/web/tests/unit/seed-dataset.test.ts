@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
   SEED_EMPTY_BRIEF_PROJECT_KEY,
+  SEED_KPI_RETAINER_PROJECT_KEY,
+  SEED_LATEST_DRAFT_PROJECT_KEY,
   SEED_LONG_NAME_PROJECT_KEY,
   SEED_NEEDS_OWNER_PROJECT_KEY,
   SEED_OWNER,
   SEED_OWNER_APPROVAL_PROJECT_KEY,
   SEED_PERSONAS,
   SEED_PROJECTS,
+  SEED_OFF_TRACK_PROJECT_KEY,
+  SEED_ON_HOLD_PROJECT_KEY,
+  SEED_OVERRIDE_PROJECT_KEY,
   SEED_RETAINER_PROJECT_KEY,
+  SEED_SHARED_LAUNCH_PROJECT_KEY,
+  SEED_SHARED_REVISED_PROJECT_KEY,
+  SEED_STRATEGIC_PROJECT_KEY,
   SEED_SUSPENDED_PERSONA_KEY,
   SEED_TEAMS,
   SEED_TWO_TEAM_PROJECT_KEY,
@@ -15,9 +23,21 @@ import {
 } from "../../src/lib/dev-seed/seed-dataset";
 
 // TASK-041 dataset contract (AC-01, DEC-006): synthetic `example.test`
-// identities only and every shape the Batch 01 screens need.
+// identities only and every shape the Batch 01 screens need; TASK-085 adds
+// the Design team and the coordination projects without touching them.
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
+
+const COORDINATION_PROJECT_KEYS = [
+  SEED_SHARED_LAUNCH_PROJECT_KEY,
+  SEED_SHARED_REVISED_PROJECT_KEY,
+  SEED_STRATEGIC_PROJECT_KEY,
+  SEED_OFF_TRACK_PROJECT_KEY,
+  SEED_OVERRIDE_PROJECT_KEY,
+  SEED_ON_HOLD_PROJECT_KEY,
+  SEED_KPI_RETAINER_PROJECT_KEY,
+  SEED_LATEST_DRAFT_PROJECT_KEY,
+];
 
 function projectByKey(key: string): SeedProject {
   const found = SEED_PROJECTS.find((seedProject) => seedProject.key === key);
@@ -39,8 +59,8 @@ describe("seed dataset", () => {
     expect(new Set(SEED_PERSONAS.map((candidate) => candidate.email)).size).toBe(SEED_PERSONAS.length);
   });
 
-  it("has a Delivery Director, an Engineering CTO, Staff in every team and a suspended Ops Director", () => {
-    expect(SEED_TEAMS.map((seedTeam) => seedTeam.name)).toEqual(["Delivery", "Engineering", "Ops"]);
+  it("has a Delivery Director, Engineering and Design CTOs, Staff in every team and a suspended Ops Director", () => {
+    expect(SEED_TEAMS.map((seedTeam) => seedTeam.name)).toEqual(["Delivery", "Engineering", "Ops", "Design"]);
     const summary = SEED_PERSONAS.map(({ role, status, teams }) => `${role}:${status}:${teams.join("+")}`);
     expect(summary.toSorted()).toEqual(
       [
@@ -50,6 +70,8 @@ describe("seed dataset", () => {
         "staff:active:engineering",
         "staff:active:ops",
         "director:suspended:ops",
+        "cto:active:design",
+        "staff:active:design",
       ].toSorted(),
     );
     expect(persona(SEED_SUSPENDED_PERSONA_KEY)?.status).toBe("suspended");
@@ -73,6 +95,22 @@ describe("seed dataset", () => {
     expect(projectByKey(SEED_EMPTY_BRIEF_PROJECT_KEY).brief).toBe("");
     expect(projectByKey(SEED_RETAINER_PROJECT_KEY).reportingMode).toBe("retainer");
     expect(projectByKey(SEED_OWNER_APPROVAL_PROJECT_KEY).requiresOwnerApproval).toBe(true);
+  });
+
+  it("keeps every Batch 01 project and the Engineering and Ops projects off the Design team (TASK-085)", () => {
+    const coordination = new Set(COORDINATION_PROJECT_KEYS);
+    for (const seedProject of SEED_PROJECTS) {
+      const isCoordination = coordination.has(seedProject.key);
+      expect(seedProject.teams.includes("design"), seedProject.key).toBe(isCoordination);
+      if (isCoordination) {
+        expect(seedProject.teams.every((key) => key === "delivery" || key === "design"), seedProject.key).toBe(true);
+      }
+    }
+    // The dedicated `draft` project is the last project the seed creates.
+    expect(SEED_PROJECTS.at(-1)?.key).toBe(SEED_LATEST_DRAFT_PROJECT_KEY);
+    expect(projectByKey(SEED_STRATEGIC_PROJECT_KEY).requiresOwnerApproval).toBe(true);
+    expect(projectByKey(SEED_STRATEGIC_PROJECT_KEY).teams).toEqual(["delivery", "design"]);
+    expect(projectByKey(SEED_KPI_RETAINER_PROJECT_KEY).reportingMode).toBe("retainer");
   });
 
   it("makes the suspended Director accountable for exactly the needs-owner project", () => {

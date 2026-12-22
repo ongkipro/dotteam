@@ -1,12 +1,15 @@
-// Row counts the TASK-041/TASK-066 seed reports and its tests compare: every
-// table the seed or the services it calls write. No imports, so the Worker-typed seed
-// and the Node-side CLI tests share one query.
+// Row counts the TASK-041/TASK-066/TASK-085 seed reports and its tests
+// compare: every table of migrations 0000-0006 (the 0000 spike tables were
+// dropped in 0004), so a second run proves it wrote no row anywhere. No
+// imports, so the Worker-typed seed and the Node-side CLI tests share one query.
 
 export const SEED_COUNTED_TABLES = [
   "user",
   "account",
   "member",
   "session",
+  "verification",
+  "auth_rate_limit",
   "invitation",
   "team",
   "team_membership",
@@ -31,6 +34,20 @@ export const SEED_COUNTED_TABLES = [
   "upload_reservation",
   "file_object",
   "file_revision",
+  "project_lifecycle_event",
+  "project_baseline",
+  "milestone",
+  "project_baseline_milestone",
+  "milestone_task",
+  "project_period_kpi",
+  "project_health_override",
+  "task_dependency",
+  "handover",
+  "handover_task",
+  "handover_event",
+  "comment_assignment",
+  "job_run",
+  "outbox_dispatch_receipt",
 ] as const;
 
 export type SeedTableCounts = Record<(typeof SEED_COUNTED_TABLES)[number], number>;

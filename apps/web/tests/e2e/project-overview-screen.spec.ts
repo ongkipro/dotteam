@@ -193,7 +193,7 @@ test("owner: header values are separate labels, health and progress Unknown (fin
   await expect(notice(page)).toHaveCount(0);
   await expect(main.getByRole("button")).toHaveCount(0);
   await expect(main.getByRole("link")).toHaveCount(0);
-  await expect(projectNav(page).getByRole("link")).toHaveText(["Projects", "Overview", "Tasks", "Updates"]);
+  await expect(projectNav(page).getByRole("link")).toHaveText(["Projects", "Overview", "Tasks", "Updates", "Timeline", "Handovers"]);
   await expect(projectNav(page).getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/app/projects");
   await expect(projectNav(page).getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   await expect(shellTitle(page)).toHaveText("Projects");
@@ -363,10 +363,13 @@ test("project tabs: text tabs with an indigo underline, aria-current, browser Ba
   await openOverview(page, projectId, DESKTOP);
 
   const tabs = projectNav(page).locator("[data-slot=project-tabs]").getByRole("link");
-  await expect(tabs).toHaveText(["Overview", "Tasks", "Updates"]);
+  // Five text tabs since Batch 03 (TASK-077, B03-L2-14).
+  await expect(tabs).toHaveText(["Overview", "Tasks", "Updates", "Timeline", "Handovers"]);
   await expect(tabs.nth(0)).toHaveAttribute("href", overviewPath);
   await expect(tabs.nth(1)).toHaveAttribute("href", `${overviewPath}/tasks`);
   await expect(tabs.nth(2)).toHaveAttribute("href", `${overviewPath}/updates`);
+  await expect(tabs.nth(3)).toHaveAttribute("href", `${overviewPath}/timeline`);
+  await expect(tabs.nth(4)).toHaveAttribute("href", `${overviewPath}/handovers`);
   await expect(projectNav(page).locator("[aria-current]")).toHaveCount(1);
   // Text tabs: no icon, no pill fill; the current one has a 2 px indigo underline.
   await expect(tabs.locator("svg")).toHaveCount(0);

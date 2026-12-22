@@ -12,8 +12,11 @@ import type { Persona } from "./session-personas";
 // Seeded personas for browser suites (TASK-041 `seed-*` helpers).
 // `prepare-state.mjs` seeds the synthetic workspace into the fresh e2e state
 // after bootstrapping the owner (`OWNER_PERSONA`), so these members, the
-// Delivery, Engineering and Ops teams and the `draft` projects exist before
-// the first suite. Sign them in with `signInPersona` or `openPersonaApi`.
+// Delivery, Engineering, Ops and Design teams, the `draft` Batch 01 projects
+// and the TASK-085 Delivery+Design and Design coordination projects (active,
+// on hold, retainer; the dedicated `draft` "Design Intake Backlog" is the
+// newest) exist before the first suite. Sign them in with `signInPersona` or
+// `openPersonaApi`.
 
 export interface SeedE2ePersona extends Persona {
   key: SeedPersonaKey;

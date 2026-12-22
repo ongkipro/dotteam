@@ -9,8 +9,10 @@ import {
   SEED_PERSONAS,
   SEED_PROJECTS,
   SEED_RETAINER_PROJECT_KEY,
+  SEED_TEAMS,
   SEED_TWO_TEAM_PROJECT_KEY,
 } from "../../src/lib/dev-seed/seed-dataset";
+import { SEED_COORDINATION_KEY_PREFIX, seedCoordinationPlan } from "../../src/lib/dev-seed/seed-coordination-dataset";
 import type { SeedTableCounts } from "../../src/lib/dev-seed/seed-counts";
 import { countSeedTables } from "../../src/lib/dev-seed/seed-synthetic";
 import { SEED_EXECUTION_KEY_PREFIX } from "../../src/lib/dev-seed/seed-execution-dataset";
@@ -18,6 +20,8 @@ import { bootstrapTestOwner, cookieHeaderFrom, getApi, signIn } from "../helpers
 import {
   SEED_RUN_TIMEOUT_MS,
   SEED_TEST_PASSWORD,
+  ZERO_SEED_CREATED,
+  expectedCoordinationCreated,
   expectedExecutionCreated,
   expectedVisibleProjectNames,
   projectTeamNames,
@@ -29,11 +33,15 @@ import {
   visibleProjectNames,
 } from "../helpers/seed-fixture";
 
-// TASK-041 synthetic workspace seed on the local test D1: idempotent counts,
+// TASK-041/TASK-085 synthetic workspace seed on the local test D1: idempotent counts,
 // the dataset shape, Batch 01 writes only through the services as the owner
 // over `cli` (TASK-066 execution writes act as each persona, see
 // seed-execution.test.ts), the TASK-050 visibility matrix, and refusals that
-// write nothing.
+// write nothing. The TASK-085 coordination writes act as the project leaders
+// and members (seed-coordination.test.ts); every Batch 01 project stays `draft`.
+
+/** Projects the TASK-085 coordination plan moves on (started, then held or kept active). */
+const COORDINATION_PROJECT_KEYS = new Set(seedCoordinationPlan("2027-01-15").projects.map((plan) => plan.projectKey));
 
 /** Resource types the TASK-066 execution part writes (as the personas). */
 const EXECUTION_RESOURCE_TYPES = [
@@ -70,11 +78,12 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
     expect(first.created).toEqual({
       owner: 1,
       personas: SEED_PERSONAS.length,
-      teams: 3,
-      teamMemberships: 6,
+      teams: SEED_TEAMS.length,
+      teamMemberships: SEED_PERSONAS.reduce((sum, persona) => sum + persona.teams.length, 0),
       projects: SEED_PROJECTS.length,
       suspensions: 1,
       ...expectedExecutionCreated(),
+      ...expectedCoordinationCreated(),
     });
   }, SEED_RUN_TIMEOUT_MS);
 
@@ -84,20 +93,7 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
     if (!second.ok) {
       return;
     }
-    expect(second.created).toEqual({
-      owner: 0,
-      personas: 0,
-      teams: 0,
-      teamMemberships: 0,
-      projects: 0,
-      suspensions: 0,
-      tasks: 0,
-      taskWrites: 0,
-      updateWrites: 0,
-      comments: 0,
-      files: 0,
-      checkins: 0,
-    });
+    expect(second.created).toEqual(ZERO_SEED_CREATED);
     expect(second.counts).toEqual(firstCounts);
     expect(await countSeedTables(env.DB)).toEqual(firstCounts);
   });
@@ -126,13 +122,23 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
 
   it("acts as the owner over `cli` for Batch 01; only the invitees' own acceptance is theirs", async () => {
     const { results: audits } = await env.DB.prepare(
-      "SELECT actor_id, transport, action, resource_type FROM audit_event",
-    ).all<{ actor_id: string; transport: string; action: string; resource_type: string }>();
+      "SELECT actor_id, transport, action, resource_type, mutation_id FROM audit_event",
+    ).all<{ actor_id: string; transport: string; action: string; resource_type: string; mutation_id: string }>();
     const byOthers = audits.filter((row) => row.action === "identity.invitation_accepted");
     expect(byOthers).toHaveLength(SEED_PERSONAS.length);
     expect(byOthers.every((row) => row.actor_id !== ownerUserId)).toBe(true);
+    const coordinationMutations = await env.DB.prepare(
+      "SELECT mutation_id FROM mutation_receipt WHERE idempotency_key LIKE ?",
+    )
+      .bind(`${SEED_COORDINATION_KEY_PREFIX}%`)
+      .all<{ mutation_id: string }>();
+    const coordination = new Set(coordinationMutations.results.map((row) => row.mutation_id));
+    expect(coordination.size).toBeGreaterThan(0);
     const workspace = audits.filter(
-      (row) => row.action !== "identity.invitation_accepted" && !EXECUTION_RESOURCE_TYPES.includes(row.resource_type),
+      (row) =>
+        row.action !== "identity.invitation_accepted" &&
+        !EXECUTION_RESOURCE_TYPES.includes(row.resource_type) &&
+        !coordination.has(row.mutation_id),
     );
     expect(workspace.length).toBeGreaterThan(0);
     expect(workspace.every((row) => row.actor_id === ownerUserId)).toBe(true);
@@ -154,7 +160,7 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
     expect(creators?.value).toBe(0);
   });
 
-  it("creates at least 30 draft projects with the required shapes", async () => {
+  it("creates at least 30 draft Batch 01 projects with the required shapes", async () => {
     const { results } = await env.DB.prepare(
       `SELECT name, brief, lifecycle, reporting_mode, requires_owner_approval, needs_owner, owner_user_id
        FROM project`,
@@ -169,7 +175,12 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
     }>();
     expect(results.length).toBeGreaterThanOrEqual(30);
     expect(results).toHaveLength(SEED_PROJECTS.length);
-    expect(results.every((row) => row.lifecycle === "draft")).toBe(true);
+    const batch01 = SEED_PROJECTS.filter((seedProject) => !COORDINATION_PROJECT_KEYS.has(seedProject.key));
+    expect(batch01.length).toBeGreaterThanOrEqual(30);
+    const lifecycleByName = new Map(results.map((row) => [row.name, row.lifecycle]));
+    for (const seedProject of batch01) {
+      expect(lifecycleByName.get(seedProject.name), seedProject.key).toBe("draft");
+    }
 
     const byName = new Map(results.map((row) => [row.name, row]));
     const teams = await projectTeamNames();

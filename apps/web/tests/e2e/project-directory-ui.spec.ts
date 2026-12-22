@@ -293,7 +293,10 @@ test("owner at 1366 px: the white table, Load more by cursor, a truncated long n
   await chooseFilter(page, "Ownership", "Any ownership");
   await chooseFilter(page, "Lifecycle", "Active");
   expect(searchOf(page).get("lifecycle")).toBe("active");
-  await expect(listState(page)).toHaveAttribute("data-directory-state", "filtered-empty");
+  // Seed v3 (TASK-085) adds Active coordination projects; the filter lists only those.
+  await expect(listState(page)).toHaveAttribute("data-directory-state", "list");
+  await expect(page.locator("[data-slot=data-table] tbody")).toContainText("Active");
+  await expect(page.locator("[data-slot=data-table] tbody")).not.toContainText(/Draft|On hold/);
 
   // A hand-edited invalid filter falls back to "no filter".
   await page.goto("/app/projects?lifecycle=archived&needsOwner=maybe");

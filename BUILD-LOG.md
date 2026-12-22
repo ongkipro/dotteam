@@ -292,3 +292,25 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   the kit if both need them); no handover escalation badge yet (`TASK-090`/`093`).
 - Checks: `coordination-kit-unit`, `execution-kit-comment-thread-unit`,
   typecheck, lint, `project-check` `PASS`; 14 probes killed.
+
+## 2026-12-22 — TASK-085 synthetic seed v3 (Wave 3.4)
+
+- `RUN-20261222T171221Z-c9de7323` (R3, `AC-05`) `PASS`; independent review
+  `antigravity/gemini-4-neon` high `REQUEST_CHANGES` (1 Medium doc, 2 Low),
+  fixed, delta `APPROVE` twice (second for the e2e spec below).
+- Seed adds the `Design` team (`ctoDesign`, `staffDesign`) and 7 coordination
+  projects written only through the guarded Batch 01–03 commands: baselines
+  `v1` 20/30/50 (`50%`) and a `v2` revision (`40%`), strategic
+  `requiresOwnerApproval`, `on_hold`, retainer KPIs with `Unknown`, On track /
+  At risk / Off track plus a 7-day CTO override, dependencies, handovers
+  (offered, changes requested, acknowledged, one > 24 WIB working hours),
+  assigned comments, a missing check-in. `Design Intake Backlog` is created
+  last as the newest `draft`. A second run writes zero rows across all 44
+  tables; Ops Staff sees no Delivery/Design record.
+- e2e: owner Active/On hold expectations updated for seed v3; a pre-existing
+  `TASK-077` miss (five project tabs) fixed in `project-overview-screen.spec.ts`.
+  Lesson: wave end gates now include the full e2e suite (`project-check` does
+  not run e2e). `prepare-state.mjs` takes ~90 s (was ~75 s) of the 180 s
+  Playwright server budget.
+- Checks: `seed` (37), `seed-unit` (34), `milestone-api`, `search-api`,
+  typecheck, lint, codemap, `e2e-all` (168) `PASS`; 4 probes killed.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { seedCoordinationPlan } from "../../src/lib/dev-seed/seed-coordination-dataset";
 import { SEED_PERSONAS, SEED_PROJECTS, SEED_SUSPENDED_PERSONA_KEY } from "../../src/lib/dev-seed/seed-dataset";
 import {
   SEED_LONG_TASK_TITLE,
@@ -162,7 +163,11 @@ describe("seed execution plan", () => {
     expect(steps.filter((step) => step.kind === "fileEvidence")).toHaveLength(1);
     expect(steps.filter((step) => step.kind === "withdrawEvidence")).toHaveLength(1);
     expect(steps.some((step) => step.kind === "comment" && step.replyToRef !== undefined)).toBe(true);
-    const mentioned = new Set(steps.flatMap((step) => (step.kind === "comment" ? step.mentions : [])));
+    // The TASK-085 Design personas are mentioned by the coordination plan's comments.
+    const coordinationSteps = seedCoordinationPlan(TODAY).tasks.flatMap((taskPlan) => taskPlan.steps);
+    const mentioned = new Set(
+      [...steps, ...coordinationSteps].flatMap((step) => (step.kind === "comment" ? step.mentions : [])),
+    );
     for (const persona of SEED_PERSONAS.filter((candidate) => candidate.status === "active")) {
       expect(mentioned.has(persona.key), persona.key).toBe(true);
     }

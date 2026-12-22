@@ -184,7 +184,7 @@ export class SeedExecutionRun {
     return id;
   }
 
-  private async taskVersion(taskId: string): Promise<number> {
+  async taskVersion(taskId: string): Promise<number> {
     const [row] = await this.db.select({ version: task.version }).from(task).where(eq(task.id, taskId)).limit(1);
     if (!row) {
       throw new Error(`seed: task ${taskId} disappeared`);

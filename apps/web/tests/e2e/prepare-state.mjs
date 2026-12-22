@@ -10,7 +10,9 @@
 //   4. bootstraps one synthetic `example.test` owner;
 //   5. seeds the synthetic workspace (TASK-041) and its daily-execution data
 //      (TASK-066: tasks, blockers, evidence, comments, updates, a check-in and
-//      unread inbox items, dated from today in WIB) through
+//      unread inbox items, dated from today in WIB) and its Batch 03
+//      coordination data (TASK-085: lifecycles, baselines, milestones, health,
+//      KPIs, dependencies, handovers, assigned comments) through
 //      `src/lib/dev-seed/seed-synthetic-cli.mjs` as that owner and the
 //      personas, with the synthetic persona password from
 //      `helpers/seed-credentials.ts` passed in `DOTTEAM_SEED_PASSWORD`

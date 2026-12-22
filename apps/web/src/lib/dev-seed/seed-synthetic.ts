@@ -18,10 +18,12 @@ import { findMemberTarget } from "../offboarding/member-admin-read";
 import { suspendMember } from "../offboarding/member-commands";
 import { createProject } from "../projects/project-create";
 import { addTeamMember, createTeam } from "../teams/team-commands";
+import { ensureSeedCoordination, type SeedCoordinationCreated } from "./seed-coordination";
 import { SEED_COUNTS_SQL, type SeedTableCounts } from "./seed-counts";
 import { SeedExecutionRun, type SeedExecutionCreated } from "./seed-execution";
 import { SEED_NEEDS_REASSIGNMENT_TASK_KEY, seedExecutionPlan, seedTaskCreateKey } from "./seed-execution-dataset";
 import {
+  SEED_LATEST_DRAFT_PROJECT_KEY,
   SEED_OWNER,
   SEED_PERSONAS,
   SEED_PROJECTS,
@@ -31,6 +33,7 @@ import {
   type SeedAccountableOwner,
   type SeedPersona,
   type SeedPersonaKey,
+  type SeedProject,
   type SeedTeamKey,
 } from "./seed-dataset";
 
@@ -43,9 +46,14 @@ import {
 // and TASK-051 suspension. Then `seed-execution.ts` writes the
 // `seed-execution-dataset.ts` daily-execution data through the Batch 02
 // services, acting as each persona over `cli`; the task assigned to the Ops
-// Director is written before the suspension, so it needs reassignment. It
-// never INSERTs or UPDATEs a domain or identity row itself; the SELECTs below
-// only decide which service call is still missing.
+// Director is written before the suspension, so it needs reassignment. Then
+// `seed-coordination.ts` writes the TASK-085 Batch 03 coordination plan
+// (lifecycle, baselines, milestones, KPIs, health override, dependencies,
+// handovers, assigned comments) through the TASK-081/082/083 services, and
+// last the dedicated `draft` project is created, so it is the most recently
+// updated project (the Batch 01 directory specs read a `Draft` first row).
+// It never INSERTs or UPDATEs a domain or identity row itself; the SELECTs
+// below only decide which service call is still missing.
 //
 // Idempotent: every step looks up its result first and calls the service only
 // when it is missing, with a deterministic Idempotency-Key, so a second run
@@ -80,7 +88,7 @@ export interface SeedWorkspaceCreated {
   suspensions: number;
 }
 
-export type SeedCreated = SeedWorkspaceCreated & SeedExecutionCreated;
+export type SeedCreated = SeedWorkspaceCreated & SeedExecutionCreated & SeedCoordinationCreated;
 
 export type SeedSyntheticResult =
   | { ok: true; ownerUserId: string; created: SeedCreated; counts: SeedTableCounts }
@@ -323,34 +331,73 @@ class SeedRun {
     }
   }
 
+  /** Every seed project but the dedicated latest `draft` one ({@link ensureLatestDraftProject}). */
   async ensureProjects(): Promise<void> {
     for (const seedProject of SEED_PROJECTS) {
-      const [existing] = await this.db
-        .select({ id: project.id })
-        .from(project)
-        .where(eq(project.name, seedProject.name))
-        .limit(1);
-      if (existing) {
-        continue;
+      if (seedProject.key !== SEED_LATEST_DRAFT_PROJECT_KEY) {
+        await this.ensureProject(seedProject);
       }
-      const outcome = await createProject(
-        this.d1,
-        this.command(`seed.project.${seedProject.key}`, {
-          name: seedProject.name,
-          brief: seedProject.brief,
-          teamIds: seedProject.teams.map((key) => this.teamId(key)),
-          ownerUserId: this.userId(seedProject.owner),
-          startDate: seedProject.startDate,
-          targetDate: seedProject.targetDate,
-          reportingMode: seedProject.reportingMode,
-          requiresOwnerApproval: seedProject.requiresOwnerApproval,
-        }),
-      );
-      if (!outcome.ok) {
-        throw refused(`project ${seedProject.key} create`, outcome);
-      }
-      this.created.projects += 1;
     }
+  }
+
+  /**
+   * The dedicated `draft` project, created after every other write and in a
+   * later second of the D1 clock than the newest project change, so it sorts
+   * first by `updated_at` (second precision) in the project directory.
+   */
+  async ensureLatestDraftProject(): Promise<void> {
+    const seedProject = SEED_PROJECTS.find((candidate) => candidate.key === SEED_LATEST_DRAFT_PROJECT_KEY);
+    if (seedProject === undefined) {
+      throw new Error("seed: the dedicated draft project is missing from the dataset");
+    }
+    const [existing] = await this.db
+      .select({ id: project.id })
+      .from(project)
+      .where(eq(project.name, seedProject.name))
+      .limit(1);
+    if (existing) {
+      return;
+    }
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const clock = await this.d1
+        .prepare(
+          `SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AS "now", (SELECT MAX("updated_at") FROM "project") AS "latest"`,
+        )
+        .first<{ now: string; latest: string | null }>();
+      if (clock === null || clock.latest === null || clock.now > clock.latest) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    await this.ensureProject(seedProject);
+  }
+
+  private async ensureProject(seedProject: SeedProject): Promise<void> {
+    const [existing] = await this.db
+      .select({ id: project.id })
+      .from(project)
+      .where(eq(project.name, seedProject.name))
+      .limit(1);
+    if (existing) {
+      return;
+    }
+    const outcome = await createProject(
+      this.d1,
+      this.command(`seed.project.${seedProject.key}`, {
+        name: seedProject.name,
+        brief: seedProject.brief,
+        teamIds: seedProject.teams.map((key) => this.teamId(key)),
+        ownerUserId: this.userId(seedProject.owner),
+        startDate: seedProject.startDate,
+        targetDate: seedProject.targetDate,
+        reportingMode: seedProject.reportingMode,
+        requiresOwnerApproval: seedProject.requiresOwnerApproval,
+      }),
+    );
+    if (!outcome.ok) {
+      throw refused(`project ${seedProject.key} create`, outcome);
+    }
+    this.created.projects += 1;
   }
 
   /** TASK-051 suspension: flags every open project the persona owns `needs_owner`. */
@@ -443,11 +490,17 @@ export async function seedSyntheticWorkspace(
   await execution.ensureTasks(plan.beforeSuspension);
   await run.ensureSuspension();
   await execution.ensurePlan(plan);
+  const coordination = await ensureSeedCoordination(d1, {
+    now,
+    userId: (actor) => run.userId(actor),
+    execution,
+  });
+  await run.ensureLatestDraftProject();
 
   return {
     ok: true,
     ownerUserId,
-    created: { ...run.created, ...execution.created, owner: ownerCreated },
+    created: { ...run.created, ...execution.created, ...coordination, owner: ownerCreated },
     counts: await countSeedTables(d1),
   };
 }

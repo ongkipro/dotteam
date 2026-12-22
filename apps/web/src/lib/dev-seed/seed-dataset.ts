@@ -5,8 +5,15 @@
 //
 // This module has no imports, so Node can load it directly through type
 // stripping (tests/e2e/prepare-state.mjs) as well as through Vite and Vitest.
+//
+// TASK-085 adds the Design team (a CTO and a Staff member) and the Batch 03
+// coordination projects: Delivery+Design and Design projects only, so the
+// Engineering and Ops projects and every Batch 01/02 project stay `draft`
+// (`seed-coordination-dataset.ts` moves the coordination projects on), and
+// one dedicated `draft` project the seed creates last, so it is the newest
+// row of the directory.
 
-export type SeedTeamKey = "delivery" | "engineering" | "ops";
+export type SeedTeamKey = "delivery" | "engineering" | "ops" | "design";
 
 export type SeedPersonaKey =
   | "directorDelivery"
@@ -14,7 +21,9 @@ export type SeedPersonaKey =
   | "staffDelivery"
   | "staffEngineering"
   | "staffOps"
-  | "directorOps";
+  | "directorOps"
+  | "ctoDesign"
+  | "staffDesign";
 
 /** `owner` is the bootstrapped workspace owner; the others are seed personas. */
 export type SeedAccountableOwner = SeedPersonaKey | "owner";
@@ -57,6 +66,7 @@ export const SEED_TEAMS: readonly SeedTeam[] = Object.freeze([
   { key: "delivery", name: "Delivery" },
   { key: "engineering", name: "Engineering" },
   { key: "ops", name: "Ops" },
+  { key: "design", name: "Design" },
 ]);
 
 export const SEED_PERSONAS: readonly SeedPersona[] = Object.freeze([
@@ -108,6 +118,22 @@ export const SEED_PERSONAS: readonly SeedPersona[] = Object.freeze([
     status: "suspended",
     teams: ["ops"],
   },
+  {
+    key: "ctoDesign",
+    email: "seed.cto.design@example.test",
+    name: "Cleo Design CTO",
+    role: "cto",
+    status: "active",
+    teams: ["design"],
+  },
+  {
+    key: "staffDesign",
+    email: "seed.staff.design@example.test",
+    name: "Sidra Design Staff",
+    role: "staff",
+    status: "active",
+    teams: ["design"],
+  },
 ]);
 
 /** Persona whose suspension flags {@link SEED_NEEDS_OWNER_PROJECT_KEY} `needs_owner`. */
@@ -125,6 +151,17 @@ export const SEED_EMPTY_BRIEF_PROJECT_KEY = "delivery-empty-brief";
 export const SEED_RETAINER_PROJECT_KEY = "delivery-retainer";
 export const SEED_OWNER_APPROVAL_PROJECT_KEY = "engineering-owner-approval";
 export const SEED_NEEDS_OWNER_PROJECT_KEY = "ops-needs-owner";
+
+/** TASK-085 coordination projects (`seed-coordination-dataset.ts` writes their plan). */
+export const SEED_SHARED_LAUNCH_PROJECT_KEY = "coord-shared-launch";
+export const SEED_SHARED_REVISED_PROJECT_KEY = "coord-shared-revised";
+export const SEED_STRATEGIC_PROJECT_KEY = "coord-strategic";
+export const SEED_OFF_TRACK_PROJECT_KEY = "coord-design-off-track";
+export const SEED_OVERRIDE_PROJECT_KEY = "coord-design-override";
+export const SEED_ON_HOLD_PROJECT_KEY = "coord-design-on-hold";
+export const SEED_KPI_RETAINER_PROJECT_KEY = "coord-design-retainer";
+/** The dedicated `draft` project, created after every other seed write (the newest directory row). */
+export const SEED_LATEST_DRAFT_PROJECT_KEY = "coord-design-latest-draft";
 
 function project(
   key: string,
@@ -184,7 +221,11 @@ function slug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
-/** ≥ 30 `draft` projects (Batch 01 has no lifecycle actions). */
+/**
+ * ≥ 30 `draft` Batch 01 projects, then the TASK-085 coordination projects
+ * (created `draft`; their lifecycle moves through the TASK-081 service), and
+ * last the dedicated `draft` project.
+ */
 export const SEED_PROJECTS: readonly SeedProject[] = Object.freeze([
   ...DELIVERY_NAMES.map((name) => project(`delivery-${slug(name)}`, name, ["delivery"], "directorDelivery")),
   project(SEED_LONG_NAME_PROJECT_KEY, SEED_LONG_PROJECT_NAME, ["delivery"], "directorDelivery"),
@@ -206,4 +247,16 @@ export const SEED_PROJECTS: readonly SeedProject[] = Object.freeze([
   }),
   ...OPS_NAMES.map((name) => project(`ops-${slug(name)}`, name, ["ops"], "owner")),
   project(SEED_NEEDS_OWNER_PROJECT_KEY, "Warehouse Safety Review", ["ops"], "directorOps"),
+  project(SEED_SHARED_LAUNCH_PROJECT_KEY, "Shared Brand Launch", ["delivery", "design"], "directorDelivery"),
+  project(SEED_SHARED_REVISED_PROJECT_KEY, "Shared Packaging Redesign", ["delivery", "design"], "directorDelivery"),
+  project(SEED_STRATEGIC_PROJECT_KEY, "Strategic Retail Partnership", ["delivery", "design"], "directorDelivery", {
+    requiresOwnerApproval: true,
+  }),
+  project(SEED_OFF_TRACK_PROJECT_KEY, "Design System Audit", ["design"], "ctoDesign"),
+  project(SEED_OVERRIDE_PROJECT_KEY, "Design Token Migration", ["design"], "ctoDesign"),
+  project(SEED_ON_HOLD_PROJECT_KEY, "Illustration Library Refresh", ["design"], "ctoDesign"),
+  project(SEED_KPI_RETAINER_PROJECT_KEY, "Design Support Retainer", ["design"], "ctoDesign", {
+    reportingMode: "retainer",
+  }),
+  project(SEED_LATEST_DRAFT_PROJECT_KEY, "Design Intake Backlog", ["design"], "ctoDesign"),
 ]);
