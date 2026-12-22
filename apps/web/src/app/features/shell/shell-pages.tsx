@@ -1,9 +1,9 @@
 import { Link, useMatches } from "@tanstack/react-router";
-import { ROLE_LABELS } from "@dotteam/shared";
 import { ChevronRight } from "lucide-react";
 import { useId } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { SignOutButton } from "../session/sign-out-button";
+import { accountRoleLabel } from "./account-menu";
 import { shellNavItemsFor } from "./nav-registry";
 import { useShellNotFound } from "./shell-not-found";
 import { useShellMe } from "./use-shell-me";
@@ -29,8 +29,22 @@ export function ShellNotFound() {
 }
 
 /**
+ * A declared route whose screen lands in a later task: a neutral line inside
+ * the shell, under the section's header title. `data-route-id` names the
+ * matched file route so the app-boot test proves the path mounts its own route.
+ */
+export function ShellNotAvailableYet() {
+  return (
+    <main data-route-id={useRouteId()} className="bg-background px-4 py-6 md:px-6">
+      <p className="text-text-secondary">Not available yet</p>
+    </main>
+  );
+}
+
+/**
  * Mobile More (`/app/more`): the secondary destinations the role may use
- * (Updates for everyone, Settings for `owner`) and the account with Sign out.
+ * (Updates, Calendar, Teams and Search for everyone, Settings for `owner`)
+ * and the account with Sign out.
  */
 export function MorePage() {
   const me = useShellMe();
@@ -67,7 +81,7 @@ export function MorePage() {
         <div className="grid gap-0.5">
           <p className="font-medium text-foreground">{me.user.name}</p>
           <p className="break-all text-text-secondary">{me.user.email}</p>
-          <p className="text-text-secondary">Role: {ROLE_LABELS[me.membership.role]}</p>
+          <p className="text-text-secondary">Role: {accountRoleLabel(me.membership.role)}</p>
         </div>
         <div>
           <SignOutButton />

@@ -1,7 +1,7 @@
 import type { InboxItem, InboxTab } from "@dotteam/shared/contracts/inbox";
 import { Link, useMatches } from "@tanstack/react-router";
 import { CircleCheck } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -229,6 +229,13 @@ export function InboxPage({ tab, onTabChange }: { tab: InboxTab; onTabChange: (t
   const listLoaded = useInbox(tab).data !== undefined;
   const markAll = useMarkAllInboxItemsRead();
   const statusId = useId();
+  const { isError: markAllFailed, reset: resetMarkAll } = markAll;
+
+  // A failed Mark all read stops being news once nothing is unread (another
+  // tab, the poll or opened rows read everything): the error clears with it.
+  useEffect(() => {
+    if (unreadCount === 0 && markAllFailed) resetMarkAll();
+  }, [unreadCount, markAllFailed, resetMarkAll]);
 
   let unreadText: string | null = null;
   if (unreadCount !== undefined && listLoaded) {
@@ -259,7 +266,7 @@ export function InboxPage({ tab, onTabChange }: { tab: InboxTab; onTabChange: (t
           {markAll.isPending ? "Marking…" : "Mark all read"}
         </Button>
       </div>
-      {markAll.isError ? (
+      {markAllFailed && unreadCount !== 0 ? (
         <p role="alert" className="text-sm text-text-secondary">
           The items could not be marked read. Try again.
         </p>
@@ -267,7 +274,7 @@ export function InboxPage({ tab, onTabChange }: { tab: InboxTab; onTabChange: (t
       <Tabs value={tab} onValueChange={(value) => onTabChange(value === "updates" ? "updates" : "action")}>
         <TabsList className="h-11 md:h-9">
           {TAB_ORDER.map((value) => (
-            <TabsTrigger key={value} value={value} className="min-w-11 px-3">
+            <TabsTrigger key={value} value={value} className="min-w-11 px-4 md:px-3">
               {INBOX_TAB_LABELS[value]}
             </TabsTrigger>
           ))}

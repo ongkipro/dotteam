@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { SIDEBAR_EXPANDED_STORAGE_KEY } from "../../src/app/features/shell/sidebar-preference";
 import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
@@ -19,7 +19,11 @@ import { findProject } from "./project-overview-fixture";
 // TASK-038: the responsive three-tier `/app` shell and its navigation
 // registry, as `owner` and as an invited Staff member. TASK-055: the Batch 02
 // destinations (My Work, Inbox, Updates), the header title of a not-found,
-// the neutral tooltip and the focus ring below the sticky header.
+// the neutral tooltip and the focus ring below the sticky header. TASK-077:
+// the Batch 03 destinations (Calendar, Teams, Search in the sidebar and More,
+// the header Search link), their placeholder routes behind the session
+// boundary, the five project tabs (a scrolling strip at 390 px) and the
+// capitalized `Owner` role.
 // `gate:shell` gates the snapshots this suite writes to
 // `design/compare/ui-gate/shell`.
 
@@ -41,8 +45,20 @@ const MIN_TOUCH_PX = 44;
 const FOCUS_RING = "rgb(255, 255, 255) 0px 0px 0px 2px, rgb(79, 70, 229) 0px 0px 0px 4px";
 /** Pixels the focus ring adds outside the element's border box. */
 const FOCUS_RING_EXTENT_PX = 4;
-const OWNER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates", "Settings"];
-const MEMBER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates"];
+/** Keyboard focus ring inset into the element where its strip scrolls (mobile tab bar, project tabs < 768 px). */
+const FOCUS_RING_INSET = "rgb(255, 255, 255) 0px 0px 0px 2px inset, rgb(79, 70, 229) 0px 0px 0px 4px inset";
+const OWNER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates", "Calendar", "Teams", "Search", "Settings"];
+const MEMBER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates", "Calendar", "Teams", "Search"];
+const OWNER_MORE = ["Updates", "Calendar", "Teams", "Search", "Settings"];
+const MEMBER_MORE = ["Updates", "Calendar", "Teams", "Search"];
+const PROJECT_TABS = ["Overview", "Tasks", "Updates", "Timeline", "Handovers"];
+/** Batch 03 placeholder routes (TASK-077) and the header title each shows. */
+const BATCH_03_PLACEHOLDERS = [
+  { path: "/app/calendar", routeId: "/app/calendar", title: "Calendar", nav: "Calendar" },
+  { path: "/app/teams", routeId: "/app/teams/", title: "Teams", nav: "Teams" },
+  { path: "/app/teams/synthetic-team-1", routeId: "/app/teams/$teamId", title: "Teams", nav: "Teams" },
+  { path: "/app/search", routeId: "/app/search", title: "Search", nav: "Search" },
+] as const;
 /** Neutral tooltip: text color (#172033) surface, never the brand (`primary`) token. */
 const TOOLTIP_BACKGROUND = "rgb(23, 32, 51)";
 const BRAND = "rgb(79, 70, 229)";
@@ -100,9 +116,11 @@ async function expectShellLandmarks(page: Page): Promise<void> {
 }
 
 /**
- * DEC-018: no search, notifications or command palette anywhere in the shell.
- * Scoped to the shell chrome (header, sidebar, tab bar): page content such as a
- * directory filter or a project named "Search Index Rebuild" is not a module.
+ * DEC-018: no search field, notifications or command palette anywhere in the
+ * shell. Search is a page since Batch 03 (B03-L2-14): the header and the
+ * sidebar may only link to `/app/search`. Scoped to the shell chrome (header,
+ * sidebar, tab bar): page content such as a directory filter or a project
+ * named "Search Index Rebuild" is not a module.
  */
 async function expectNoDisabledModules(page: Page): Promise<void> {
   const chrome = page.locator('header, [data-slot="sidebar-container"], [data-slot="mobile-tab-bar"]');
@@ -110,8 +128,19 @@ async function expectNoDisabledModules(page: Page): Promise<void> {
   await expect(chrome.getByRole("search")).toHaveCount(0);
   await expect(chrome.getByRole("combobox")).toHaveCount(0);
   await expect(chrome.getByRole("textbox")).toHaveCount(0);
+  await expect(chrome.getByRole("searchbox")).toHaveCount(0);
   await expect(chrome.getByRole("button", { name: /search|notification|command/i })).toHaveCount(0);
-  await expect(chrome.getByRole("link", { name: /search|notification|command/i })).toHaveCount(0);
+  await expect(chrome.getByRole("link", { name: /notification|command/i })).toHaveCount(0);
+  for (const link of await chrome.getByRole("link", { name: /search/i }).all()) {
+    await expect(link).toHaveAccessibleName("Search");
+    await expect(link).toHaveAttribute("href", "/app/search");
+  }
+  // The header link and the mobile More entry: never a Search tab in the five mobile tabs.
+  await expect(page.locator("[data-slot=mobile-tab-bar]").getByRole("link", { name: /search/i })).toHaveCount(0);
+}
+
+function headerSearchLink(page: Page): Locator {
+  return page.getByRole("banner").getByRole("link", { name: "Search" });
 }
 
 /** Waits until no transition runs, so a snapshot and screenshot show the settled layout. */
@@ -157,6 +186,9 @@ test("owner sidebar at 1366 px: registry items, Settings current on /app/setting
     ["My Work", "/app/work"],
     ["Inbox", "/app/inbox"],
     ["Updates", "/app/updates"],
+    ["Calendar", "/app/calendar"],
+    ["Teams", "/app/teams"],
+    ["Search", "/app/search"],
   ] as const) {
     await expect(primaryNav(page).getByRole("link", { name, exact: true }), name).toHaveAttribute("href", href);
   }
@@ -247,6 +279,7 @@ test("keyboard reaches skip link, every nav item, the account menu and the colla
     ...navLinks,
     accountMenuTrigger(page),
     page.getByRole("button", { name: "Collapse sidebar" }),
+    headerSearchLink(page),
   ];
   for (const target of order) {
     await page.keyboard.press("Tab");
@@ -263,7 +296,9 @@ test("keyboard reaches skip link, every nav item, the account menu and the colla
   const accountDialog = page.getByRole("dialog", { name: "Account" });
   await expect(accountDialog).toBeVisible();
   await expect(accountDialog).toContainText(OWNER_PERSONA.email);
-  await expect(accountDialog).toContainText("Role: owner");
+  // The role reads `Owner`, capitalized like the other roles (TASK-077).
+  await expect(accountDialog).toContainText("Role: Owner");
+  await expect(accountMenuTrigger(page)).toContainText("Owner");
   await expect(accountDialog.getByRole("button", { name: "Sign out" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(accountDialog).toHaveCount(0);
@@ -433,7 +468,18 @@ test("390 px: five labelled 44 px bottom tabs above the safe area; More holds Se
   await expect(page).toHaveURL(`${E2E_ORIGIN}/app/more`);
   await expect(tabBar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
   const moreDestinations = page.getByRole("navigation", { name: "More destinations" });
-  await expect(moreDestinations.getByRole("link")).toHaveText(["Updates", "Settings"]);
+  await expect(moreDestinations.getByRole("link")).toHaveText(OWNER_MORE);
+  for (const [name, href] of [
+    ["Calendar", "/app/calendar"],
+    ["Teams", "/app/teams"],
+    ["Search", "/app/search"],
+  ] as const) {
+    await expect(moreDestinations.getByRole("link", { name }), name).toHaveAttribute("href", href);
+  }
+  for (const link of await moreDestinations.getByRole("link").all()) {
+    expect((await link.boundingBox())!.height, await link.innerText()).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  }
+  await expect(page.getByRole("main")).toContainText("Role: Owner");
   await expect(moreDestinations.getByRole("link", { name: "Updates" })).toHaveAttribute("href", "/app/updates");
   const moreSettings = moreDestinations.getByRole("link", { name: "Settings" });
   await expect(moreSettings).toHaveAttribute("href", "/app/settings/members");
@@ -449,6 +495,18 @@ test("390 px: five labelled 44 px bottom tabs above the safe area; More holds Se
   await expect(tabBar.getByRole("link")).toHaveText(["Home", "Work", "Projects", "Inbox", "More"]);
   await expect(tabBar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
   await expect(shellTitle(page)).toHaveText("Updates");
+
+  // Calendar, Teams and Search keep More current; the header names them.
+  for (const placeholder of BATCH_03_PLACEHOLDERS) {
+    await page.goto("/app/more");
+    if (placeholder.path === "/app/teams/synthetic-team-1") continue;
+    await moreDestinations.getByRole("link", { name: placeholder.nav }).click();
+    await expect(page).toHaveURL(`${E2E_ORIGIN}${placeholder.path}`);
+    await expect(page.locator(`main[data-route-id='${placeholder.routeId}']`)).toHaveText("Not available yet");
+    await expect(tabBar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
+    await expect(tabBar.locator("[aria-current]")).toHaveCount(1);
+    await expect(shellTitle(page)).toHaveText(placeholder.title);
+  }
 
   await page.goto("/app/more");
   await moreSettings.click();
@@ -484,7 +542,7 @@ test("an invited Staff member never sees Settings and signs out from the desktop
 
   await page.setViewportSize(TABS);
   await page.goto("/app/more");
-  await expect(page.getByRole("navigation", { name: "More destinations" }).getByRole("link")).toHaveText(["Updates"]);
+  await expect(page.getByRole("navigation", { name: "More destinations" }).getByRole("link")).toHaveText(MEMBER_MORE);
   await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
   await expect(page.getByRole("main")).toContainText("Role: Staff");
   await expect(page.getByRole("main").getByRole("button", { name: "Sign out" })).toBeVisible();
@@ -612,7 +670,8 @@ test("after Tab, the focused control and its 2 px offset ring sit below the stic
         };
       });
       expect(focus.focusVisible, label).toBe(true);
-      expect(focus.boxShadow, label).toContain(FOCUS_RING);
+      // Below 768 px the tab strip scrolls, so the ring is drawn inside the tab (TASK-077).
+      expect(focus.boxShadow, label).toContain(viewport === TABS ? FOCUS_RING_INSET : FOCUS_RING);
       expect(focus.top - FOCUS_RING_EXTENT_PX, `${label}: ring top`).toBeGreaterThanOrEqual(HEADER_PX);
       expect(focus.headerOverRing, `${label}: header over the ring`).toBe(false);
     }
@@ -647,5 +706,180 @@ test("UI gate: /app/updates and a project tab at 390, 1366 and 1536 px", async (
     await page.setViewportSize(viewport);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${viewport.width}`).toBe(0);
   }
+  expect(errors).toEqual([]);
+});
+
+test("Batch 03 placeholder routes sit behind the session boundary; Calendar, Teams and Search are current on their pages; the header links to Search", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  await page.setViewportSize(DESKTOP);
+  for (const path of [
+    ...BATCH_03_PLACEHOLDERS.map((placeholder) => placeholder.path),
+    "/app/projects/synthetic-project-1/timeline",
+    "/app/projects/synthetic-project-1/handovers",
+  ]) {
+    await page.goto(path);
+    await page.waitForURL((url) => url.pathname === "/sign-in");
+    expect(new URL(page.url()).searchParams.get("next"), path).toBe(path);
+  }
+
+  const staff = await createInvitedMember("staff");
+  await openAs(page, staff, "/app/work", DESKTOP);
+  await expect(primaryNav(page).getByRole("link")).toHaveText(MEMBER_SIDEBAR);
+  for (const placeholder of BATCH_03_PLACEHOLDERS) {
+    await page.goto(placeholder.path);
+    const main = page.locator(`main[data-route-id='${placeholder.routeId}']`);
+    await expect(main, placeholder.path).toHaveText("Not available yet");
+    await expect(page.locator("main"), placeholder.path).toHaveCount(1);
+    await expect(main.locator("header"), placeholder.path).toHaveCount(0);
+    await expect(shellTitle(page), placeholder.path).toHaveText(placeholder.title);
+    await expect(primaryNav(page).getByRole("link", { name: placeholder.nav, exact: true }), placeholder.path).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(primaryNav(page).locator("[aria-current]"), placeholder.path).toHaveCount(1);
+    await expectNoDisabledModules(page);
+  }
+
+  // The header link: a 36 px target from 768 px, current on the Search page only.
+  await page.goto("/app/work");
+  const search = headerSearchLink(page);
+  await expect(search).toHaveAttribute("href", "/app/search");
+  await expect(search).not.toHaveAttribute("aria-current", "page");
+  expect((await search.boundingBox())!.height).toBe(36);
+  await search.click();
+  await expect(page).toHaveURL(`${E2E_ORIGIN}/app/search`);
+  await expect(search).toHaveAttribute("aria-current", "page");
+  await expect(primaryNav(page).getByRole("link", { name: "Search", exact: true })).toHaveAttribute("aria-current", "page");
+  await snapshotShell(page, testInfo, "search-placeholder-staff", GATE_VIEWPORTS);
+
+  // 390 px: still five tabs; the header link is a 44 px target beside the title.
+  await page.setViewportSize(TABS);
+  await expect(primaryNav(page).getByRole("link")).toHaveText(["Home", "Work", "Projects", "Inbox", "More"]);
+  await expect(search).toBeVisible();
+  const box = (await search.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  expect(box.width).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  expect(box.x + box.width).toBeLessThanOrEqual(TABS.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("five project tabs: Timeline and Handovers mount, the 390 px strip scrolls inside itself with 44 px tabs, a refetch 404 hides them", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  const projectId = await findProject(owner, SEEDED_PROJECT_NAME)
+    .then((project) => project.id)
+    .finally(() => owner.dispose());
+  const projectPath = `/app/projects/${encodeURIComponent(projectId)}`;
+  const projectTabs = page.getByRole("navigation", { name: "Project" }).locator("[data-slot=project-tabs]");
+  const tabLinks = projectTabs.getByRole("link");
+
+  await openAs(page, OWNER_PERSONA, projectPath, DESKTOP);
+  await expect(page.locator("main[data-project-state=ready]")).toBeVisible();
+  await expect(tabLinks).toHaveText(PROJECT_TABS);
+  for (const [index, suffix] of ["", "/tasks", "/updates", "/timeline", "/handovers"].entries()) {
+    await expect(tabLinks.nth(index)).toHaveAttribute("href", `${projectPath}${suffix}`);
+  }
+  await expect(tabLinks.locator("svg")).toHaveCount(0);
+  for (const [name, suffix] of [
+    ["Timeline", "timeline"],
+    ["Handovers", "handovers"],
+  ] as const) {
+    await projectTabs.getByRole("link", { name }).click();
+    await expect(page).toHaveURL(`${E2E_ORIGIN}${projectPath}/${suffix}`);
+    const main = page.locator(`main[data-route-id='/app/projects/$projectId/${suffix}']`);
+    await expect(main).toHaveText("Not available yet");
+    await expect(projectTabs.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+    await expect(projectTabs.locator("[aria-current]")).toHaveCount(1);
+    await expect(primaryNav(page).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
+    await expect(shellTitle(page)).toHaveText("Projects");
+    // 2 px indigo underline on the current tab only.
+    const underline = await projectTabs.getByRole("link", { name }).evaluate((element) => {
+      const after = getComputedStyle(element, "::after");
+      return { color: after.backgroundColor, height: after.height, opacity: after.opacity };
+    });
+    expect(underline).toEqual({ color: BRAND, height: "2px", opacity: "1" });
+  }
+  // One row at 1366 px: every tab on the same line, nothing scrolls.
+  const strip = await projectTabs.evaluate((element) => ({
+    overflow: element.scrollWidth - element.clientWidth,
+    tops: [...element.querySelectorAll("a")].map((link) => link.getBoundingClientRect().top),
+  }));
+  expect(strip.overflow).toBe(0);
+  expect(new Set(strip.tops).size).toBe(1);
+  await snapshotShell(page, testInfo, "project-handovers-tab-owner", GATE_VIEWPORTS);
+
+  // 390 px: the strip scrolls sideways on its own, the page does not; each
+  // tab is a 44 px target; the current (last) tab is scrolled into view.
+  await page.setViewportSize(TABS);
+  await page.goto(`${projectPath}/handovers`);
+  await expect(projectTabs.getByRole("link", { name: "Handovers" })).toHaveAttribute("aria-current", "page");
+  const narrow = await projectTabs.evaluate((element) => {
+    const stripBox = element.getBoundingClientRect();
+    const current = element.querySelector("[aria-current=page]")!.getBoundingClientRect();
+    return {
+      scrollable: element.scrollWidth > element.clientWidth,
+      overflowX: getComputedStyle(element).overflowX,
+      // Within a pixel: `scrollLeft` is whole, tab edges are not.
+      currentInView: current.left >= stripBox.left - 1 && current.right <= stripBox.right + 1,
+      pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+    };
+  });
+  expect(narrow).toEqual({ scrollable: true, overflowX: "auto", currentInView: true, pageOverflow: 0 });
+  for (const link of await tabLinks.all()) {
+    const box = (await link.boundingBox())!;
+    expect(box.height, await link.innerText()).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+    expect(box.width, await link.innerText()).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  }
+  // Keyboard focus scrolls a hidden tab into the strip's view.
+  await projectTabs.getByRole("link", { name: "Overview" }).focus();
+  expect(
+    await projectTabs.evaluate((element) => {
+      const stripBox = element.getBoundingClientRect();
+      const first = element.querySelector("a")!.getBoundingClientRect();
+      return first.left >= stripBox.left - 1;
+    }),
+  ).toBe(true);
+
+  // The project becomes hidden: a background refetch answering 404 over the
+  // cached data replaces the tab page and every tab with the neutral not-found.
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`${projectPath}/timeline`);
+  await expect(tabLinks).toHaveText(PROJECT_TABS);
+  const detailPath = `/api/v1/projects/${projectId}`;
+  const toHidden = (url: URL) => url.pathname === detailPath;
+  const answerHidden = (route: Route) =>
+    route.continue({ url: new URL("/api/v1/projects/synthetic-hidden-project", route.request().url()).href });
+  await page.route(toHidden, answerHidden);
+  const hidden: number[] = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname.endsWith("/synthetic-hidden-project")) hidden.push(response.status());
+  });
+  await expect
+    .poll(
+      async () => {
+        if (hidden.length === 0) {
+          await page.evaluate(() => {
+            window.dispatchEvent(new Event("visibilitychange"));
+            document.dispatchEvent(new Event("visibilitychange"));
+          });
+        }
+        return hidden.length;
+      },
+      { intervals: [100, 250, 500], timeout: 10_000 },
+    )
+    .toBeGreaterThan(0);
+  expect(hidden[0]).toBe(404);
+  const notFound = page.locator("main[data-project-state=not-found]");
+  await expect(notFound).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Project" })).toHaveCount(0);
+  await expect(projectTabs).toHaveCount(0);
+  await expect(shellTitle(page)).toHaveCount(0);
+  expect(await page.locator("#app-content").evaluate((element) => element.outerHTML)).not.toContain(projectId);
+  await page.unroute(toHidden, answerHidden);
   expect(errors).toEqual([]);
 });

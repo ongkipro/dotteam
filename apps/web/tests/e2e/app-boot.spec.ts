@@ -191,6 +191,17 @@ const APP_ROUTES: readonly AppRoute[] = [
       await expect(main).toHaveAttribute("data-updates-state", /^(empty|ready)$/);
     },
   },
+  // Batch 03 placeholders (TASK-077) inside the project layout.
+  {
+    path: "/app/projects/{projectId}/timeline",
+    routeId: "/app/projects/$projectId/timeline",
+    ready: projectTabsReady,
+  },
+  {
+    path: "/app/projects/{projectId}/handovers",
+    routeId: "/app/projects/$projectId/handovers",
+    ready: projectTabsReady,
+  },
   {
     path: "/app/tasks/synthetic-task-1",
     routeId: "/app/tasks/$taskId",
@@ -211,6 +222,11 @@ const APP_ROUTES: readonly AppRoute[] = [
     hasScreen: true,
     ready: (main) => expect(main.getByRole("table").first()).toBeVisible(),
   },
+  // Batch 03 placeholders (TASK-077); their screens land in TASK-088 and TASK-090.
+  { path: "/app/teams", routeId: "/app/teams/" },
+  { path: "/app/teams/synthetic-team-1", routeId: "/app/teams/$teamId" },
+  { path: "/app/calendar", routeId: "/app/calendar" },
+  { path: "/app/search", routeId: "/app/search" },
 ];
 
 /** The shell's inbox unread count request (TASK-070), fired once per page load inside `/app`. */
@@ -244,6 +260,8 @@ const UNKNOWN_PROJECT_PATHS = [
   "/app/projects/synthetic-project-1",
   "/app/projects/synthetic-project-1/tasks",
   "/app/projects/synthetic-project-1/updates",
+  "/app/projects/synthetic-project-1/timeline",
+  "/app/projects/synthetic-project-1/handovers",
 ] as const;
 
 async function seededProjectId(): Promise<string> {
@@ -255,7 +273,7 @@ async function seededProjectId(): Promise<string> {
   }
 }
 
-test("each declared Batch 01 and Batch 02 path mounts its own route", async ({ page }) => {
+test("each declared Batch 01, Batch 02 and Batch 03 path mounts its own route", async ({ page }) => {
   const routeIds = [...AUTH_ROUTES, ...APP_ROUTES].map((route) => route.routeId);
   expect(new Set(routeIds).size).toBe(routeIds.length);
   const errors = collectPageErrors(page, { allow404: true });
@@ -309,13 +327,19 @@ test("a signed-out visit to a private path lands on /sign-in?next= with that sam
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
-  // The Batch 02 paths sit behind the same session boundary (TASK-055).
+  // The Batch 02 (TASK-055) and Batch 03 (TASK-077) paths sit behind the same session boundary.
   for (const path of [
     "/app/settings/teams",
     "/app/updates",
     "/app/tasks/synthetic-task-1",
     "/app/projects/synthetic-project-1/tasks",
     "/app/projects/synthetic-project-1/updates",
+    "/app/projects/synthetic-project-1/timeline",
+    "/app/projects/synthetic-project-1/handovers",
+    "/app/teams",
+    "/app/teams/synthetic-team-1",
+    "/app/calendar",
+    "/app/search",
   ]) {
     await page.goto(path);
     await page.waitForURL((url) => url.pathname === "/sign-in");

@@ -73,6 +73,10 @@ export type CheckinFailure =
 
 export const CHECKIN_SAVE_FAILED_MESSAGE = "Your check-in could not be saved. Check your connection, then try again.";
 
+/** A refused save whose reload of today's check-in failed too: nothing to carry the note into yet. */
+export const CHECKIN_RELOAD_FAILED_MESSAGE =
+  "Your check-in changed, and the latest version could not be loaded. Check your connection, then try again.";
+
 export function checkinFailure(error: unknown): CheckinFailure {
   if (error instanceof ApiError) {
     const noteError = error.fieldErrors.note?.[0];

@@ -59,7 +59,9 @@ function useTaskTableContext() {
 
 function DueCell({ task }: { task: TaskListItem }) {
   const { today } = useTaskTableContext();
-  return <DueDate dueDate={task.dueDate} status={task.status} today={today} />;
+  // The kit chip never wraps (TASK-077); the table's narrow Due column lets it
+  // wrap again, so a long "Overdue · <date>" stays inside its cell at 768 px.
+  return <DueDate dueDate={task.dueDate} status={task.status} today={today} className="whitespace-normal" />;
 }
 
 function MoveCell({ task }: { task: TaskListItem }) {

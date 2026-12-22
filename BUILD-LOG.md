@@ -586,3 +586,18 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   around the `batch([...])` argument or a template-literal property key; the
   disallowed `allowedActions` cells assert `status !== 200` instead of the exact
   `403`/`422`.
+
+## 2026-12-22 — TASK-077 Batch 03 routes, navigation, project tabs and Batch 02 UI carries (Wave 3.1)
+
+- `RUN-20261222T124434Z-75e578db` (R2, `AC-17`) `PASS`: six placeholder routes
+  (`/app/teams`, `/app/teams/$teamId`, `/app/calendar`, `/app/search`, project
+  `timeline` and `handovers`) behind the session gate; Calendar, Teams and
+  Search in the sidebar and More (5 mobile tabs kept), a header Search link;
+  five text project tabs with a sideways-scrolling strip below 768 px and the
+  refetch-404 not-found kept. Batch 02 visual carries closed: `Owner` label,
+  one-row 1366 px filters, unwrapped My Work due chip, padded 390 px Inbox tab,
+  single rail description, stale Mark all read error cleared, check-in
+  `refused()` waits for the reload.
+- Checks: `shell`/`update-composer` unit, `shell`/`inbox`/`my-work`/
+  `project-tasks`/`app-boot` e2e, `shell` UI gate, `project-check`, codemap
+  `PASS`; probes 11/11 (one test strengthened after a missed probe).

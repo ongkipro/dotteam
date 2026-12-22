@@ -1,6 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { collectUnexpectedPageErrors, holdNextRequest } from "./helpers/session-page-checks";
 import {
@@ -28,10 +28,14 @@ import {
 // `design/compare/ui-gate/inbox`; with `INBOX_EVIDENCE_DIR` set (for example
 // `docs/evidence/task-070`), the narrow and wide PNGs are written there too, so
 // an ordinary run never rewrites tracked evidence.
+// TASK-077: the wide unread Action PNG, the collapsed rail's count described
+// once, no poll while the page is hidden, and a failed Mark all read whose
+// error clears once nothing is unread.
 
 const GATE_GROUP = "inbox";
 const EVIDENCE_DIR = process.env.INBOX_EVIDENCE_DIR;
 const TABS = { width: 390, height: 844 } as const;
+const RAIL = { width: 768, height: 1024 } as const;
 const DESKTOP = { width: 1366, height: 768 } as const;
 const WIDE = { width: 1536, height: 864 } as const;
 /** DEC-031 (7) gate widths. */
@@ -265,7 +269,15 @@ test("removal from the team drops the items and the count on the next refetch (p
   await expectShellCount(page, 3);
   await expect(primaryNav(page).getByRole("link")).toHaveText(["Home", "Work", "Projects", "Inbox", "More"]);
   await expect(rows(page)).toHaveCount(1);
-  await snapshotInbox(page, testInfo, "action-unread", [TABS]);
+  await snapshotInbox(page, testInfo, "action-unread", [TABS, WIDE]);
+  await page.setViewportSize(TABS);
+  // TASK-077 (Batch 02 visual Low): the active `Action needed` tab keeps 16 px
+  // inline padding at 390 px.
+  const actionTab = await tab(page, "Action needed").evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { start: style.paddingInlineStart, end: style.paddingInlineEnd };
+  });
+  expect(actionTab).toEqual({ start: "16px", end: "16px" });
 
   await removeRecipientFromTeam(fixture);
   // Nothing refetched yet: the page still shows what it last loaded.
@@ -291,6 +303,82 @@ test("removal from the team drops the items and the count on the next refetch (p
   await expect(inboxMain(page)).toContainText("No updates for you.");
   await expect(inboxMain(page)).not.toContainText(fixture.project.name);
   await snapshotInbox(page, testInfo, "updates-empty", [TABS, DESKTOP]);
+  expect(errors).toEqual([]);
+});
+
+/** Sets what `document.visibilityState` reports and fires the TanStack Query focus signal. */
+async function setPageVisibility(page: Page, state: "visible" | "hidden"): Promise<void> {
+  await page.evaluate((next) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => next });
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => next === "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+}
+
+test("768 px rail: the count is in the tooltip and described once; no poll while hidden; a failed Mark all read clears at 0", async ({
+  page,
+}) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const fixture = await createInboxFixture();
+  const recipientApi = await openPersonaApi(fixture.recipient);
+  try {
+    await page.clock.install();
+    await openInboxAs(page, fixture.recipient, RAIL);
+    await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "ready");
+    await expectShellCount(page, 3);
+
+    // The rail hides the inline digits; the tooltip shows "Inbox, 3 unread",
+    // and the link's description names the count once (its own "3 unread",
+    // then the tooltip's accessible copy, which is the label alone).
+    await expect(shellCount(page)).toBeHidden();
+    await inboxNavLink(page).focus();
+    const tooltip = page.locator("[data-slot=tooltip-content]");
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText("Inbox, 3 unread");
+    await expect(page.getByRole("tooltip")).toHaveText("Inbox");
+    await expect(inboxNavLink(page)).toHaveAccessibleDescription("3 unread Inbox");
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+    // Hidden page: the 30 s poll does not run (refetchIntervalInBackground
+    // stays off); showing the page again refetches the count once.
+    const countRequests: string[] = [];
+    const onRequest = (request: { url(): string }) => {
+      if (new URL(request.url()).pathname === UNREAD_COUNT_PATH) countRequests.push(request.url());
+    };
+    page.on("request", onRequest);
+    await setPageVisibility(page, "hidden");
+    await page.clock.fastForward(POLL_MS * 2);
+    // A poll would send its request from the timer callback; give it real time to show up.
+    await page.waitForTimeout(500);
+    expect(countRequests).toEqual([]);
+    const refetched = page.waitForResponse((response) => new URL(response.url()).pathname === UNREAD_COUNT_PATH);
+    await setPageVisibility(page, "visible");
+    await refetched;
+    expect(countRequests).toHaveLength(1);
+    page.off("request", onRequest);
+
+    // Mark all read fails: the error shows while items stay unread.
+    const readAll = (url: URL) => url.pathname === "/api/v1/inbox/read-all";
+    const refuseReadAll = (route: Route) =>
+      route.fulfill({ status: 503, contentType: "application/json", body: '{"ok":false,"error":"TEMPORARILY_UNAVAILABLE"}' });
+    await page.route(readAll, refuseReadAll);
+    await inboxMain(page).getByRole("button", { name: "Mark all read" }).click();
+    const markAllError = inboxMain(page).getByRole("alert").filter({ hasText: "The items could not be marked read." });
+    await expect(markAllError).toBeVisible();
+    await page.unroute(readAll, refuseReadAll);
+
+    // Everything is read elsewhere: on the next refetch the count reaches 0 and the stale error goes.
+    const markedElsewhere = await recipientApi.post("/api/v1/inbox/read-all", { headers: { Origin: E2E_ORIGIN } });
+    expect(markedElsewhere.status()).toBe(200);
+    await signalFocus(page);
+    await expect(unreadStatus(page)).toHaveText("All read");
+    await expectShellCount(page, 0);
+    await expect(markAllError).toHaveCount(0);
+    await expect(inboxMain(page).getByRole("alert")).toHaveCount(0);
+  } finally {
+    await recipientApi.dispose();
+  }
   expect(errors).toEqual([]);
 });
 

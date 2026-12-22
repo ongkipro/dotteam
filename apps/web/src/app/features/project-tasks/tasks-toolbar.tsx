@@ -182,7 +182,10 @@ export function TasksToolbar({
   const board = view === "board";
   return (
     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-      <div role="group" aria-label="Filter tasks" className="flex flex-wrap items-center gap-2">
+      {/* The filter group takes the row's free width (`lg:flex-1`): sized to its
+          content instead, the 320 px search field would claim the group's whole
+          width and push `Priority: Any` onto a second row at 1366 px. */}
+      <div role="group" aria-label="Filter tasks" className="flex min-w-0 flex-wrap items-center gap-2 lg:flex-1">
         <SearchField value={search.q} onSearch={(q) => onChange({ q })} />
         {board ? null : (
           <FilterMenu

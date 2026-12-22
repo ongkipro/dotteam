@@ -623,6 +623,28 @@ test("1366 px owner with the expanded sidebar: a long title and the due date sta
   }
   // The clamp ends the title in an ellipsis inside the cell; its full text stays the accessible name.
   await expect(rows.first().getByRole("button", { name: title, exact: true })).toBeVisible();
+
+  // TASK-077 (Batch 02 visual Low): with no filter set (no Reset filters
+  // button widening the group), the search field and the filters share one
+  // row at 1366 px, on the list and on the board.
+  const filters = page.getByRole("group", { name: "Filter tasks" });
+  for (const view of ["", "?view=board"]) {
+    await openTasks(page, view);
+    await expect(filters.getByRole("button", { name: "Reset filters" })).toHaveCount(0);
+    await expect(page.locator('[data-filter-chip="Priority"]'), view).toHaveText(/Priority: Any/);
+    const controls = [
+      filters.getByRole("searchbox", { name: "Search tasks by title" }),
+      ...(view === "" ? [page.locator('[data-filter-chip="Status"]')] : []),
+      page.locator('[data-filter-chip="Assignee"]'),
+      page.locator('[data-filter-chip="Priority"]'),
+    ];
+    const centres: number[] = [];
+    for (const control of controls) {
+      const box = (await control.boundingBox())!;
+      centres.push(Math.round(box.y + box.height / 2));
+    }
+    expect(new Set(centres).size, `${view || "list"}: filter row centres ${centres.join(", ")}`).toBe(1);
+  }
   expect(errors).toEqual([]);
 });
 

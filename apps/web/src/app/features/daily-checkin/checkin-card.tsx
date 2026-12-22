@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { usePutTodayCheckin, useTodayCheckin } from "../../api/updates";
 import { formatCalendarDate } from "../../lib/format";
 import {
+  CHECKIN_RELOAD_FAILED_MESSAGE,
   checkinCardState,
   checkinFailure,
   CheckinKeys,
@@ -124,8 +125,11 @@ function CheckinForm({
   focusOnMount: boolean;
   /** The API confirmed the submit or amend. */
   onDone: () => void;
-  /** The stored check-in moved on (another window, a new WIB day): reload today, keep the note. */
-  onRefused: (draft: CarriedDraft) => void;
+  /**
+   * The stored check-in moved on (another window, a new WIB day): reload
+   * today, keep the note. Settles once the reload did; `false` when it failed.
+   */
+  onRefused: (draft: CarriedDraft) => Promise<boolean>;
   /** Back to the submitted view; `null` while nothing is submitted. */
   onCancel: (() => void) | null;
 }) {
@@ -134,6 +138,9 @@ function CheckinForm({
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const [note, setNote] = useState(initialNote);
   const [failure, setFailure] = useState<CheckinFailure | null>(initialFailure);
+  /** A refused save is reloading today's check-in: nothing may be sent against the stale one. */
+  const [reloading, setReloading] = useState(false);
+  const busy = put.isPending || reloading;
   const noteId = useId();
   const hintId = useId();
   const errorId = useId();
@@ -145,7 +152,7 @@ function CheckinForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (put.isPending) return;
+    if (busy) return;
     const parsed = checkinNoteSchema.safeParse(note);
     if (!parsed.success) {
       setFailure({ kind: "field", message: parsed.error.issues[0]?.message ?? "Check the note." });
@@ -163,9 +170,16 @@ function CheckinForm({
         setFailure(next);
         return;
       }
-      // The stored check-in moved on: this body's key is spent; reload today.
+      // The stored check-in moved on: this body's key is spent. The form
+      // stays disabled until today is reloaded, then the card remounts it
+      // against the fresh check-in with the note carried over.
       keys.current.succeeded();
-      onRefused({ note, failure: next });
+      setReloading(true);
+      const reloaded = await onRefused({ note, failure: next });
+      if (!reloaded) {
+        setReloading(false);
+        setFailure({ kind: "form", message: CHECKIN_RELOAD_FAILED_MESSAGE });
+      }
     }
   }
 
@@ -176,6 +190,7 @@ function CheckinForm({
       onSubmit={(event) => void submit(event)}
       data-slot="checkin-form"
       data-checkin-failure={failure?.kind}
+      data-checkin-reloading={reloading ? "true" : undefined}
       className="flex flex-col gap-2"
     >
       <Label htmlFor={noteId}>Note (optional)</Label>
@@ -185,7 +200,7 @@ function CheckinForm({
         name="note"
         value={note}
         maxLength={CHECKIN_NOTE_MAX_LENGTH}
-        disabled={put.isPending}
+        disabled={busy}
         aria-invalid={fieldFailure ? true : undefined}
         aria-describedby={fieldFailure ? `${hintId} ${errorId}` : hintId}
         onChange={(event) => {
@@ -204,11 +219,11 @@ function CheckinForm({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2 pt-1">
-        <Button type="submit" className={ACTION_BUTTON_CLASS} disabled={put.isPending}>
-          {put.isPending ? "Saving…" : amending ? "Save amendment" : "Submit check-in"}
+        <Button type="submit" className={ACTION_BUTTON_CLASS} disabled={busy}>
+          {reloading ? "Reloading…" : put.isPending ? "Saving…" : amending ? "Save amendment" : "Submit check-in"}
         </Button>
         {onCancel !== null ? (
-          <Button type="button" variant="outline" className={ACTION_BUTTON_CLASS} disabled={put.isPending} onClick={onCancel}>
+          <Button type="button" variant="outline" className={ACTION_BUTTON_CLASS} disabled={busy} onClick={onCancel}>
             Cancel
           </Button>
         ) : null}
@@ -258,13 +273,21 @@ export function CheckinCard() {
     receiptFocusPending.current = true;
   }
 
-  function refused(draft: CarriedDraft) {
+  async function refused(draft: CarriedDraft): Promise<boolean> {
+    // The refusing form stays mounted (and disabled) until today's check-in
+    // is reloaded, so the stale version is never shown or resent in between.
+    // `amending` holds the form branch while the data changes under it: a
+    // reloaded check-in reads `amending`, a reloaded empty day reads `open`;
+    // neither ever passes through the submitted view.
+    setAmending(true);
+    const reload = await query.refetch();
+    if (reload.isError) return false;
     // Another window submitted or amended: keep the note as an amendment of
     // the reloaded check-in. A new WIB day: keep it as today's submit.
     setAmending(draft.failure.kind !== "new-day");
     setCarried(draft);
     setFormSession((session) => session + 1);
-    void query.refetch();
+    return true;
   }
 
   let body;

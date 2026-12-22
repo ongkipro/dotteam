@@ -1,4 +1,4 @@
-import { ROLE_LABELS } from "@dotteam/shared";
+import { ROLE_LABELS, type OrgRole } from "@dotteam/shared";
 import { ChevronsUpDown } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -19,6 +19,17 @@ export function initialsOf(name: string): string {
 }
 
 /**
+ * The role as the account surfaces (this menu, mobile More) show it: the
+ * shared `ROLE_LABELS` spelling with a capital first letter, so the
+ * lowercase owner label reads capitalized like every other role.
+ * `ROLE_LABELS` itself stays unchanged for the sentences that use it.
+ */
+export function accountRoleLabel(role: OrgRole): string {
+  const label = ROLE_LABELS[role];
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/**
  * Sidebar-footer account menu (desktop sidebar and tablet rail): a popover
  * with the signed-in member's name, email and role and the TASK-037
  * `SignOutButton`, which signs out, leaves `/app` and clears the query cache.
@@ -27,7 +38,7 @@ export function initialsOf(name: string): string {
  */
 export function AccountMenu({ me }: { me: MeResponse }) {
   const { name, email } = me.user;
-  const role = ROLE_LABELS[me.membership.role];
+  const role = accountRoleLabel(me.membership.role);
   return (
     <SidebarMenu>
       <SidebarMenuItem>

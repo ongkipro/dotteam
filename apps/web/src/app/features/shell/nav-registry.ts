@@ -1,5 +1,6 @@
 import type { OrgRole } from "@dotteam/shared";
 import {
+  CalendarDays,
   Ellipsis,
   FolderKanban,
   House,
@@ -7,16 +8,19 @@ import {
   LayoutDashboard,
   ListChecks,
   Newspaper,
+  Search,
   Settings,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 
 // Navigation registry of the `/app` shell (`ui.navigation`, TASK-038,
-// TASK-055). Only enabled destinations are listed, in the docs/spec/04 shell
-// order (Overview, My Work, Inbox, Projects, Updates, …, Settings); a disabled
-// module has no entry, so no surface can render it (DEC-018). Role gates are
-// allow-lists: a role not named in `roles` (including an unknown one) never
-// sees the item.
+// TASK-055, TASK-077). Only enabled destinations are listed, in the
+// docs/spec/04 shell order (Overview, My Work, Inbox, Projects, Updates,
+// Calendar, Teams, …, Settings) with Search before Settings (B03-L2-14); a
+// disabled module has no entry, so no surface can render it (DEC-018). Role
+// gates are allow-lists: a role not named in `roles` (including an unknown
+// one) never sees the item.
 
 /** Where a registry item renders: the desktop sidebar / tablet rail, or the mobile More screen. */
 export type ShellNavPlacement = "sidebar" | "more";
@@ -32,9 +36,18 @@ export interface ShellNavMatch {
 }
 
 export interface ShellNavItem {
-  id: "overview" | "work" | "inbox" | "projects" | "updates" | "settings";
+  id: "overview" | "work" | "inbox" | "projects" | "updates" | "calendar" | "teams" | "search" | "settings";
   label: string;
-  to: "/app" | "/app/work" | "/app/inbox" | "/app/projects" | "/app/updates" | "/app/settings/members";
+  to:
+    | "/app"
+    | "/app/work"
+    | "/app/inbox"
+    | "/app/projects"
+    | "/app/updates"
+    | "/app/calendar"
+    | "/app/teams"
+    | "/app/search"
+    | "/app/settings/members";
   icon: LucideIcon;
   roles: readonly OrgRole[];
   placements: readonly ShellNavPlacement[];
@@ -56,6 +69,9 @@ const SETTINGS_SECTION: ShellNavMatch = { kind: "section", path: "/app/settings"
 const WORK_PAGE: ShellNavMatch = { kind: "exact", path: "/app/work" };
 const INBOX_PAGE: ShellNavMatch = { kind: "exact", path: "/app/inbox" };
 const UPDATES_PAGE: ShellNavMatch = { kind: "exact", path: "/app/updates" };
+const CALENDAR_PAGE: ShellNavMatch = { kind: "exact", path: "/app/calendar" };
+const TEAMS_SECTION: ShellNavMatch = { kind: "section", path: "/app/teams" };
+const SEARCH_PAGE: ShellNavMatch = { kind: "exact", path: "/app/search" };
 
 export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
   {
@@ -104,6 +120,33 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     activeOn: [UPDATES_PAGE],
   },
   {
+    id: "calendar",
+    label: "Calendar",
+    to: "/app/calendar",
+    icon: CalendarDays,
+    roles: EVERY_ROLE,
+    placements: ["sidebar", "more"],
+    activeOn: [CALENDAR_PAGE],
+  },
+  {
+    id: "teams",
+    label: "Teams",
+    to: "/app/teams",
+    icon: UsersRound,
+    roles: EVERY_ROLE,
+    placements: ["sidebar", "more"],
+    activeOn: [TEAMS_SECTION],
+  },
+  {
+    id: "search",
+    label: "Search",
+    to: "/app/search",
+    icon: Search,
+    roles: EVERY_ROLE,
+    placements: ["sidebar", "more"],
+    activeOn: [SEARCH_PAGE],
+  },
+  {
     id: "settings",
     label: "Settings",
     to: "/app/settings/members",
@@ -116,8 +159,8 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
 
 /**
  * The five fixed mobile destinations (< 768 px), the same for every role
- * (docs/spec/03, docs/spec/09 Lane 2 row). More also stays current on the
- * Updates and Settings pages it leads to.
+ * (docs/spec/03, docs/spec/09 Lane 2 row, DEC-018). More also stays current
+ * on the Updates, Calendar, Teams, Search and Settings pages it leads to.
  */
 export const SHELL_MOBILE_TABS: readonly ShellTab[] = [
   { id: "home", label: "Home", to: "/app", icon: House, activeOn: [{ kind: "exact", path: "/app" }] },
@@ -135,7 +178,14 @@ export const SHELL_MOBILE_TABS: readonly ShellTab[] = [
     label: "More",
     to: "/app/more",
     icon: Ellipsis,
-    activeOn: [{ kind: "exact", path: "/app/more" }, UPDATES_PAGE, SETTINGS_SECTION],
+    activeOn: [
+      { kind: "exact", path: "/app/more" },
+      UPDATES_PAGE,
+      CALENDAR_PAGE,
+      TEAMS_SECTION,
+      SEARCH_PAGE,
+      SETTINGS_SECTION,
+    ],
   },
 ];
 
@@ -169,6 +219,9 @@ const SECTION_TITLES: readonly { title: string; match: ShellNavMatch }[] = [
   { title: "Inbox", match: INBOX_PAGE },
   { title: "Projects", match: { kind: "section", path: "/app/projects" } },
   { title: "Updates", match: UPDATES_PAGE },
+  { title: "Calendar", match: CALENDAR_PAGE },
+  { title: "Teams", match: TEAMS_SECTION },
+  { title: "Search", match: SEARCH_PAGE },
   { title: "Task", match: { kind: "section", path: "/app/tasks" } },
   { title: "Settings", match: SETTINGS_SECTION },
   { title: "More", match: { kind: "exact", path: "/app/more" } },

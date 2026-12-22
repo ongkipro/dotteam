@@ -25,6 +25,9 @@ const NAV_ROW_CLASS =
  * One registry row. `unreadCount` (the Inbox row only) shows as text at the
  * row's end on the expanded sidebar and joins the tooltip of the collapsed
  * sidebar and rail; it stays outside the link, whose description it is.
+ * The open tooltip also describes the link (Radix adds its id to
+ * `aria-describedby`), so its accessible copy is the label alone: "N unread"
+ * is announced once, from the link's own description (TASK-077).
  */
 function SidebarNavLink({
   item,
@@ -37,7 +40,10 @@ function SidebarNavLink({
 }) {
   const Icon = item.icon;
   const { descriptionId, describedBy } = useUnreadCountDescription(unreadCount);
-  const tooltip = unreadCount > 0 ? `${item.label}, ${unreadCountDescription(unreadCount)}` : item.label;
+  const tooltip =
+    unreadCount > 0
+      ? { children: `${item.label}, ${unreadCountDescription(unreadCount)}`, "aria-label": item.label }
+      : item.label;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={tooltip} className={NAV_ROW_CLASS}>

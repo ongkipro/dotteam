@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
@@ -185,6 +186,25 @@ async function expectNoRejectedPatterns(main: Locator): Promise<void> {
   await expect(main.getByRole("meter")).toHaveCount(0);
 }
 
+/**
+ * TASK-077 (Batch 02 visual Low): every dated due chip keeps its date on one
+ * line; the year never wraps below its month and day.
+ */
+async function expectDueChipsOnOneLine(page: Page): Promise<void> {
+  const chips = workMain(page).locator("[data-slot=task-due-date] time");
+  expect(await chips.count()).toBeGreaterThan(0);
+  const lines = await chips.evaluateAll((times) =>
+    times.map((time) => ({
+      text: time.textContent ?? "",
+      lines: time.getClientRects().length,
+      whiteSpace: getComputedStyle(time).whiteSpace,
+    })),
+  );
+  for (const chip of lines) {
+    expect(chip, chip.text).toEqual({ text: chip.text, lines: 1, whiteSpace: "nowrap" });
+  }
+}
+
 /** `16:42 WIB` of a UTC instant, the same native format the card uses. */
 function wibTime(instant: string): string {
   const time = new Intl.DateTimeFormat("en", {
@@ -249,7 +269,12 @@ test("Delivery Staff: the API's groups in order with empty groups hidden, kit ro
   }
   expect(items.some((entry) => entry.status === "ready")).toBe(true);
   await expectNoRejectedPatterns(workMain(page));
+  await expectDueChipsOnOneLine(page);
   await snapshotWork(page, testInfo, "staff", GATE_VIEWPORTS);
+  for (const viewport of GATE_VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    await expectDueChipsOnOneLine(page);
+  }
   expect(errors).toEqual([]);
 });
 
@@ -463,6 +488,81 @@ test("daily check-in: Delivery Staff submits then amends; the auto list is read-
   await expect(card.getByRole("link", { name: first.task.title, exact: true })).toBeFocused();
   await expectNoRejectedPatterns(workMain(page));
   expect(unexpected(errors, [CHECKIN_PATH])).toEqual([]);
+});
+
+test("a check-in refused because another window checked in keeps the form disabled until today reloads, then carries the note", async ({
+  page,
+}) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const member = await createInvitedMember("staff");
+  const memberApi = await openPersonaApi(member);
+  try {
+    await openWorkAs(page, member, DESKTOP);
+    const card = checkinCard(page);
+    await expect(card).toHaveAttribute("data-checkin-state", "open");
+    const note = `Synthetic note typed before the other window ${Date.now()}.`;
+    await card.getByLabel("Note (optional)").fill(note);
+
+    // Another window checks in first.
+    const elsewhere = await memberApi.put(CHECKIN_PATH, {
+      headers: { Origin: E2E_ORIGIN, "Idempotency-Key": randomUUID() },
+      data: { note: "Synthetic note from the other window." },
+    });
+    expect(elsewhere.status(), await elsewhere.text()).toBe(201);
+
+    // Hold the reload of today's check-in that the refusal starts.
+    let reloadArrived!: () => void;
+    const arrived = new Promise<void>((resolve) => {
+      reloadArrived = resolve;
+    });
+    let releaseReload!: () => void;
+    const released = new Promise<void>((resolve) => {
+      releaseReload = resolve;
+    });
+    const isCheckin = (url: URL) => url.pathname === CHECKIN_PATH;
+    const holdReload = async (route: Route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      reloadArrived();
+      await released;
+      return route.fallback();
+    };
+    const puts: unknown[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "PUT" && new URL(request.url()).pathname === CHECKIN_PATH) puts.push(request.postDataJSON());
+    });
+    await page.route(isCheckin, holdReload);
+
+    await card.getByRole("button", { name: "Submit check-in" }).click();
+    await arrived;
+    // While today reloads, the stale form cannot send anything.
+    const form = card.locator("[data-slot=checkin-form]");
+    await expect(form).toHaveAttribute("data-checkin-reloading", "true");
+    await expect(card.getByRole("button", { name: "Reloading…" })).toBeDisabled();
+    await expect(card.getByLabel("Note (optional)")).toBeDisabled();
+    await expect(card).toHaveAttribute("data-checkin-state", "open");
+    await expect(card.locator("[data-slot=checkin-note]")).toHaveCount(0);
+    expect(puts).toEqual([{ note }]);
+
+    releaseReload();
+    await page.unroute(isCheckin, holdReload);
+    // Reloaded: the note is carried into an amendment of the other window's check-in.
+    await expect(card).toHaveAttribute("data-checkin-state", "amending");
+    await expect(form).not.toHaveAttribute("data-checkin-reloading", "true");
+    await expect(card.getByLabel("Note (optional)")).toHaveValue(note);
+    await expect(card.locator("[data-slot=checkin-error]")).toHaveText(
+      "You already checked in today in another window. Your note is kept: save it as an amendment, or cancel.",
+    );
+    const amendBody = page.waitForRequest(
+      (request) => request.method() === "PUT" && new URL(request.url()).pathname === CHECKIN_PATH,
+    );
+    await card.getByRole("button", { name: "Save amendment" }).click();
+    expect((await amendBody).postDataJSON()).toEqual({ note, expectedVersion: 1 });
+    await expect(card).toHaveAttribute("data-checkin-state", "amended");
+    expect((await readTodayCheckin(memberApi)).checkin?.note).toBe(note);
+  } finally {
+    await memberApi.dispose();
+  }
+  expect(errors).toEqual([]);
 });
 
 test("Delivery Director: Needs my review comes first and holds the review queue, with Open and no Start", async ({
