@@ -482,3 +482,20 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   check), restored by hash.
 - Checks: `inbox-e2e`, `my-work-e2e`, `project-tasks-e2e`, `project-check`,
   `e2e-all`, `ui-gate-all`, `codemap-check` `PASS`.
+
+## 2026-12-22 — TASK-074 Batch 02 gate PASS (attempt 2)
+
+- `RUN-20261222T064531Z-34be063d` on `8b57bd7` (R2): the worker's
+  `daily-loop-exit.spec.ts` (7 serial steps; probes 3/3 caught) plus the
+  Batch 02 evidence summary, spec 12 "Batch 02 scenario status" (Verified
+  local or Deferred rows only), `ARCHITECTURE.md` current system and
+  `CODEMAP.md`.
+- Checks: `daily-loop-e2e`, `integration-all`, `project-check`,
+  `codemap-check` (539/539), `ci-local`, `e2e-all` (164), `ui-gate-all`
+  (658/658), `md-links`, `ledger-verify` `PASS`; boundary `PASS`.
+- Visual verdict attempt 2 (two `antigravity/gemini-4-neon` `high` reviewers,
+  94 fresh PNGs): ACCEPT 51/51 and 43/43, each attempt 1 defect confirmed gone.
+  Lows carried into Batch 03 (listed in the summary).
+- Lesson: e2e that reshapes an API response must remove the route with the
+  same predicate and handler objects; a fresh arrow function leaves the
+  override active for later captures.
