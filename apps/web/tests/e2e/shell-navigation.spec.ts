@@ -52,13 +52,33 @@ const MEMBER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates", "
 const OWNER_MORE = ["Updates", "Calendar", "Teams", "Search", "Settings"];
 const MEMBER_MORE = ["Updates", "Calendar", "Teams", "Search"];
 const PROJECT_TABS = ["Overview", "Tasks", "Updates", "Timeline", "Handovers"];
-/** Batch 03 placeholder routes (TASK-077) and the header title each shows. */
-const BATCH_03_PLACEHOLDERS = [
+type ScreenReady = (main: Locator) => Promise<void>;
+/**
+ * Batch 03 routes (TASK-077) and the header title each shows. A route whose screen
+ * landed (TASK-088–090) carries its `ready` check; the others still show the placeholder.
+ */
+const BATCH_03_PLACEHOLDERS: readonly { path: string; routeId: string; title: string; nav: string; ready?: ScreenReady }[] = [
   { path: "/app/calendar", routeId: "/app/calendar", title: "Calendar", nav: "Calendar" },
   { path: "/app/teams", routeId: "/app/teams/", title: "Teams", nav: "Teams" },
   { path: "/app/teams/synthetic-team-1", routeId: "/app/teams/$teamId", title: "Teams", nav: "Teams" },
-  { path: "/app/search", routeId: "/app/search", title: "Search", nav: "Search" },
-] as const;
+  {
+    path: "/app/search",
+    routeId: "/app/search",
+    title: "Search",
+    nav: "Search",
+    ready: (main) => expect(main).toHaveAttribute("data-search-state", "initial"),
+  },
+];
+/** Batch 03 project tabs whose screen landed, with their ready check (TASK-089/090). */
+const PROJECT_TAB_SCREENS: Partial<Record<"timeline" | "handovers", ScreenReady>> = {
+  handovers: (main) => expect(main).toHaveAttribute("data-handovers-state", /^(empty|ready)$/),
+};
+
+/** A Batch 03 route shows its screen's ready state, or the placeholder until its screen lands. */
+async function expectBatch03Route(main: Locator, ready: ScreenReady | undefined, label?: string): Promise<void> {
+  if (ready) await ready(main);
+  else await expect(main, label).toHaveText("Not available yet");
+}
 /** Neutral tooltip: text color (#172033) surface, never the brand (`primary`) token. */
 const TOOLTIP_BACKGROUND = "rgb(23, 32, 51)";
 const BRAND = "rgb(79, 70, 229)";
@@ -502,7 +522,7 @@ test("390 px: five labelled 44 px bottom tabs above the safe area; More holds Se
     if (placeholder.path === "/app/teams/synthetic-team-1") continue;
     await moreDestinations.getByRole("link", { name: placeholder.nav }).click();
     await expect(page).toHaveURL(`${E2E_ORIGIN}${placeholder.path}`);
-    await expect(page.locator(`main[data-route-id='${placeholder.routeId}']`)).toHaveText("Not available yet");
+    await expectBatch03Route(page.locator(`main[data-route-id='${placeholder.routeId}']`), placeholder.ready);
     await expect(tabBar.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
     await expect(tabBar.locator("[aria-current]")).toHaveCount(1);
     await expect(shellTitle(page)).toHaveText(placeholder.title);
@@ -730,7 +750,7 @@ test("Batch 03 placeholder routes sit behind the session boundary; Calendar, Tea
   for (const placeholder of BATCH_03_PLACEHOLDERS) {
     await page.goto(placeholder.path);
     const main = page.locator(`main[data-route-id='${placeholder.routeId}']`);
-    await expect(main, placeholder.path).toHaveText("Not available yet");
+    await expectBatch03Route(main, placeholder.ready, placeholder.path);
     await expect(page.locator("main"), placeholder.path).toHaveCount(1);
     await expect(main.locator("header"), placeholder.path).toHaveCount(0);
     await expect(shellTitle(page), placeholder.path).toHaveText(placeholder.title);
@@ -752,7 +772,7 @@ test("Batch 03 placeholder routes sit behind the session boundary; Calendar, Tea
   await expect(page).toHaveURL(`${E2E_ORIGIN}/app/search`);
   await expect(search).toHaveAttribute("aria-current", "page");
   await expect(primaryNav(page).getByRole("link", { name: "Search", exact: true })).toHaveAttribute("aria-current", "page");
-  await snapshotShell(page, testInfo, "search-placeholder-staff", GATE_VIEWPORTS);
+  await snapshotShell(page, testInfo, "search-staff", GATE_VIEWPORTS);
 
   // 390 px: still five tabs; the header link is a 44 px target beside the title.
   await page.setViewportSize(TABS);
@@ -792,7 +812,7 @@ test("five project tabs: Timeline and Handovers mount, the 390 px strip scrolls 
     await projectTabs.getByRole("link", { name }).click();
     await expect(page).toHaveURL(`${E2E_ORIGIN}${projectPath}/${suffix}`);
     const main = page.locator(`main[data-route-id='/app/projects/$projectId/${suffix}']`);
-    await expect(main).toHaveText("Not available yet");
+    await expectBatch03Route(main, PROJECT_TAB_SCREENS[suffix]);
     await expect(projectTabs.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
     await expect(projectTabs.locator("[aria-current]")).toHaveCount(1);
     await expect(primaryNav(page).getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");

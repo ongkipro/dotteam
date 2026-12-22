@@ -332,3 +332,19 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `perm` (58), `jobs` (40) `PASS`; 11 probes (single-layer override probe
   survives on the SQL backstop). Non-blocking: unused
   `removeIsolationMembership` helper, drop on next touch.
+
+## 2026-12-22 — TASK-090 project Handovers and Search screens (Wave 3.5)
+
+- `RUN-20261222T202303Z-b0b6d16f` (R2, `AC-04`) `PASS`.
+- `/app/projects/$projectId/handovers`: list and `?handover=` drawer with
+  `HandoverStatusBadge`, `CustodyBadge` (sender until Acknowledge), a
+  feature-local escalation badge while `offered`, actions only from
+  `allowedActions`, required reason for Request changes, one Idempotency-Key
+  per dialog and `409` reload. `/app/search`: six entity tabs with
+  server-scoped counts, team/project filters, `Include closed` off by default,
+  cursor paging, deep links; state in the URL.
+- Shared specs: `shell-navigation.spec.ts` checks each Batch 03 route through a
+  ready check once its screen lands (placeholder otherwise); `app-boot.spec.ts`
+  marks Handovers and Search as screens.
+- Checks: both e2e specs (9), both UI gates, `project-check`, full e2e `PASS`;
+  5 probes killed; 30 evidence PNGs in `docs/evidence/task-090/`.

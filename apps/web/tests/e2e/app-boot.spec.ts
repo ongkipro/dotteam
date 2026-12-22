@@ -200,7 +200,11 @@ const APP_ROUTES: readonly AppRoute[] = [
   {
     path: "/app/projects/{projectId}/handovers",
     routeId: "/app/projects/$projectId/handovers",
-    ready: projectTabsReady,
+    hasScreen: true,
+    ready: async (main) => {
+      await projectTabsReady(main);
+      await expect(main).toHaveAttribute("data-handovers-state", /^(empty|ready)$/);
+    },
   },
   {
     path: "/app/tasks/synthetic-task-1",
@@ -222,11 +226,16 @@ const APP_ROUTES: readonly AppRoute[] = [
     hasScreen: true,
     ready: (main) => expect(main.getByRole("table").first()).toBeVisible(),
   },
-  // Batch 03 placeholders (TASK-077); their screens land in TASK-088 and TASK-090.
+  // Batch 03 placeholders (TASK-077); their screens land in TASK-088.
   { path: "/app/teams", routeId: "/app/teams/" },
   { path: "/app/teams/synthetic-team-1", routeId: "/app/teams/$teamId" },
   { path: "/app/calendar", routeId: "/app/calendar" },
-  { path: "/app/search", routeId: "/app/search" },
+  {
+    path: "/app/search",
+    routeId: "/app/search",
+    hasScreen: true,
+    ready: (main) => expect(main).toHaveAttribute("data-search-state", "initial"),
+  },
 ];
 
 /** The shell's inbox unread count request (TASK-070), fired once per page load inside `/app`. */
