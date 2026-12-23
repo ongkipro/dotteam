@@ -11,7 +11,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCreateTaskDependency, useDeleteTaskDependency, useProjectDependencies, useProjectTasks } from "../../api/tasks";
 import { newTimelineIdempotencyKey, timelineWriteError, type TimelineWriteError } from "./timeline-logic";
-import { DIALOG_BUTTON, FieldError, focusTriggerOr, TimelineDialog, useDialogSession, WriteErrorAlert } from "./timeline-dialog";
+import {
+  DIALOG_BODY,
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  FieldError,
+  focusTriggerOr,
+  TimelineDialog,
+  useDialogSession,
+  WriteErrorAlert,
+} from "./timeline-dialog";
 
 // Finish-to-start dependencies of the Timeline tab (`ui.project-timeline`,
 // TASK-089, `B03-L2-06`, AC-03): every link of the project, oldest first, as
@@ -224,87 +233,91 @@ function AddDependencyForm({ projectId, onAdded }: { projectId: string; onAdded:
   }
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 text-sm">
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <Label htmlFor={`${ids}-successor`}>Task that waits</Label>
-        <Select
-          value={successorId}
-          disabled={create.isPending}
-          onValueChange={(value) => {
-            setSuccessorId(value);
-            setFieldErrors((current) => ({ ...current, successor: undefined }));
-          }}
-        >
-          <SelectTrigger
-            id={`${ids}-successor`}
-            className="h-11 w-full min-w-0 md:h-9"
-            aria-invalid={fieldErrors.successor ? true : undefined}
-            aria-describedby={fieldErrors.successor ? `${ids}-successor-error` : undefined}
+    <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <Label htmlFor={`${ids}-successor`}>Task that waits</Label>
+          <Select
+            value={successorId}
+            disabled={create.isPending}
+            onValueChange={(value) => {
+              setSuccessorId(value);
+              setFieldErrors((current) => ({ ...current, successor: undefined }));
+            }}
           >
-            <SelectValue placeholder="Choose a task" />
-          </SelectTrigger>
-          <SelectContent>
-            {options.map((task) => (
-              <SelectItem key={task.id} value={task.id}>
-                {task.title}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <FieldError id={`${ids}-successor-error`} message={fieldErrors.successor} />
-      </div>
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <Label htmlFor={`${ids}-predecessor`}>Depends on (must finish first)</Label>
-        <Select
-          value={predecessorId}
-          disabled={create.isPending}
-          onValueChange={(value) => {
-            setPredecessorId(value);
-            setFieldErrors((current) => ({ ...current, predecessorTaskId: undefined }));
-          }}
-        >
-          <SelectTrigger
-            id={`${ids}-predecessor`}
-            className="h-11 w-full min-w-0 md:h-9"
-            aria-invalid={fieldErrors.predecessorTaskId ? true : undefined}
-            aria-describedby={fieldErrors.predecessorTaskId ? `${ids}-predecessor-error` : undefined}
-          >
-            <SelectValue placeholder="Choose a task" />
-          </SelectTrigger>
-          <SelectContent>
-            {options
-              .filter((task) => task.id !== successorId)
-              .map((task) => (
+            <SelectTrigger
+              id={`${ids}-successor`}
+              className="h-11 w-full min-w-0 md:h-9"
+              aria-invalid={fieldErrors.successor ? true : undefined}
+              aria-describedby={fieldErrors.successor ? `${ids}-successor-error` : undefined}
+            >
+              <SelectValue placeholder="Choose a task" />
+            </SelectTrigger>
+            <SelectContent>
+              {options.map((task) => (
                 <SelectItem key={task.id} value={task.id}>
                   {task.title}
                 </SelectItem>
               ))}
-          </SelectContent>
-        </Select>
-        <FieldError id={`${ids}-predecessor-error`} message={fieldErrors.predecessorTaskId} />
-      </div>
-      {tasks.hasNextPage ? (
-        <Button
-          type="button"
-          variant="outline"
-          className={`${DIALOG_BUTTON} self-start`}
-          disabled={tasks.isFetchingNextPage}
-          onClick={() => void tasks.fetchNextPage()}
-        >
-          {tasks.isFetchingNextPage ? "Loading more…" : "Load more tasks"}
-        </Button>
-      ) : null}
-      <WriteErrorAlert error={error} reloaded={reloaded} />
-      <DialogFooter className="gap-2">
-        <DialogClose asChild>
-          <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-            Cancel
+            </SelectContent>
+          </Select>
+          <FieldError id={`${ids}-successor-error`} message={fieldErrors.successor} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <Label htmlFor={`${ids}-predecessor`}>Depends on (must finish first)</Label>
+          <Select
+            value={predecessorId}
+            disabled={create.isPending}
+            onValueChange={(value) => {
+              setPredecessorId(value);
+              setFieldErrors((current) => ({ ...current, predecessorTaskId: undefined }));
+            }}
+          >
+            <SelectTrigger
+              id={`${ids}-predecessor`}
+              className="h-11 w-full min-w-0 md:h-9"
+              aria-invalid={fieldErrors.predecessorTaskId ? true : undefined}
+              aria-describedby={fieldErrors.predecessorTaskId ? `${ids}-predecessor-error` : undefined}
+            >
+              <SelectValue placeholder="Choose a task" />
+            </SelectTrigger>
+            <SelectContent>
+              {options
+                .filter((task) => task.id !== successorId)
+                .map((task) => (
+                  <SelectItem key={task.id} value={task.id}>
+                    {task.title}
+                  </SelectItem>
+                ))}
+            </SelectContent>
+          </Select>
+          <FieldError id={`${ids}-predecessor-error`} message={fieldErrors.predecessorTaskId} />
+        </div>
+        {tasks.hasNextPage ? (
+          <Button
+            type="button"
+            variant="outline"
+            className={`${DIALOG_BUTTON} self-start`}
+            disabled={tasks.isFetchingNextPage}
+            onClick={() => void tasks.fetchNextPage()}
+          >
+            {tasks.isFetchingNextPage ? "Loading more…" : "Load more tasks"}
           </Button>
-        </DialogClose>
-        <Button type="submit" className={DIALOG_BUTTON} disabled={create.isPending}>
-          {create.isPending ? "Adding…" : "Add dependency"}
-        </Button>
-      </DialogFooter>
+        ) : null}
+      </div>
+      <div data-slot="timeline-dialog-pinned" className="flex flex-col gap-4">
+        <WriteErrorAlert error={error} reloaded={reloaded} />
+        <DialogFooter className="gap-2">
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+              Cancel
+            </Button>
+          </DialogClose>
+          <Button type="submit" className={DIALOG_BUTTON} disabled={create.isPending}>
+            {create.isPending ? "Adding…" : "Add dependency"}
+          </Button>
+        </DialogFooter>
+      </div>
     </form>
   );
 }
@@ -351,22 +364,26 @@ function RemoveDependencyForm({
   }
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4 text-sm">
-      <p className="break-words text-foreground [overflow-wrap:anywhere]">
-        <span className="font-medium">{item.successor.title}</span> will no longer wait for{" "}
-        <span className="font-medium">{item.predecessor.title}</span>.
-      </p>
-      <WriteErrorAlert error={error} reloaded={reloaded} />
-      <DialogFooter className="gap-2">
-        <DialogClose asChild>
-          <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-            Cancel
+    <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+        <p className="break-words text-foreground [overflow-wrap:anywhere]">
+          <span className="font-medium">{item.successor.title}</span> will no longer wait for{" "}
+          <span className="font-medium">{item.predecessor.title}</span>.
+        </p>
+      </div>
+      <div data-slot="timeline-dialog-pinned" className="flex flex-col gap-4">
+        <WriteErrorAlert error={error} reloaded={reloaded} />
+        <DialogFooter className="gap-2">
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+              Cancel
+            </Button>
+          </DialogClose>
+          <Button type="submit" variant="destructive" className={DIALOG_BUTTON} disabled={remove.isPending}>
+            {remove.isPending ? "Removing…" : "Remove dependency"}
           </Button>
-        </DialogClose>
-        <Button type="submit" variant="destructive" className={DIALOG_BUTTON} disabled={remove.isPending}>
-          {remove.isPending ? "Removing…" : "Remove dependency"}
-        </Button>
-      </DialogFooter>
+        </DialogFooter>
+      </div>
     </form>
   );
 }

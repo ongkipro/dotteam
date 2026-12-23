@@ -38,6 +38,13 @@ export async function clearSessionSnapshots(prefixes: readonly string[]): Promis
 export async function snapshotAtGateWidths(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   for (const viewport of GATE_VIEWPORTS) {
     await page.setViewportSize(viewport);
+    // The `/app` shell picks its tier from `matchMedia` after the resize; clone
+    // only once the rendered tier matches the width (bottom tabs exactly below
+    // 768 px), or a 1366 px snapshot can still carry the 390 px tab bar.
+    await page.waitForFunction((width) => {
+      if (document.querySelector('[data-slot="sidebar-wrapper"]') === null) return true;
+      return (document.querySelector('[data-slot="mobile-tab-bar"]') !== null) === width < 768;
+    }, viewport.width);
     await page.evaluate(() => document.fonts.ready);
     await saveUiGateSnapshot(page, SESSION_GATE_GROUP, name);
     await page.screenshot({ path: testInfo.outputPath(`${name}-${viewport.width}.png`), fullPage: true });

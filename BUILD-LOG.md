@@ -605,3 +605,29 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   stricter reading is consistent with the teams-dialog fix and is kept.
 - `REPAIR-B03-TIMELINE-DIALOG` pins the footer in the shared `TimelineDialog`
   forms and carries the snapshot fix; attempt 3 follows.
+
+## 2026-12-23 — REPAIR-B03-TIMELINE-DIALOG Timeline dialog pinned footer (Wave 3.8)
+
+- `RUN-20261223T165705Z-757dfa11` (declared R2, effective R3, worker
+  `58f1037e`) `PASS`. `TimelineDialog` no longer scrolls as a whole: the
+  baseline create and revise forms, linked tasks, verify milestone, period KPI
+  and the dependency add and remove forms scroll a bounded body, with the
+  progress preview, form errors and footer pinned below it. Approved behaviour
+  change: a local baseline refusal (`Add or exclude at least one milestone.`)
+  clears once the milestones change; server refusals and `WriteErrorAlert`
+  never clear on edit, and submit validation is unchanged. After a local
+  refusal, `focusFirstInvalid` focuses the first refused field, which may sit
+  below the body's fold. `snapshotAtGateWidths` waits until the `/app` shell
+  tier matches the width before cloning (attempt 2 pre-pass race).
+- `diff-risk` raised the floor to R3 by path name (`session-snapshots.ts`
+  counts as authentication); the change touches no auth logic. Independent
+  review `antigravity/gemini-4-neon` `high`: `APPROVE_WITH_EDITS`. `p1`
+  applied all three findings: dependency forms were missed by the frame change
+  and would lose their scroll on short viewports (Medium); focus the first
+  refused field (Low); more coverage (Low).
+- Revert probes fail as expected: the worker's three (23–49 errors each) and
+  `p1`'s three (revise `Name` and KPI `KPI name` not focused; the dependency
+  body never scrolls at 360 px height).
+- Checks: `project-timeline-screen-e2e`, `session-boundary-e2e`,
+  `session-auth-pages-e2e`, `task-detail-screen-e2e`,
+  `ui-gate-project-timeline`, `ui-gate-session`, `project-check` `PASS`.

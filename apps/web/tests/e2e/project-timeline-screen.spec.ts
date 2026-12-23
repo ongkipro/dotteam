@@ -41,6 +41,11 @@ const STRATEGIC_PROJECT = "Strategic Retail Partnership";
 const RETAINER_PROJECT = "Design Support Retainer";
 const CYCLE_MESSAGE = "This link would create a dependency cycle.";
 const TIMELINE_ROUTE_ID = "/app/projects/$projectId/timeline";
+/** A reason long enough that the revision form's body overflows at 390 and 1366 px (replaced before saving). */
+const LONG_REVISION_REASON = Array.from(
+  { length: 12 },
+  (_, index) => `Synthetic e2e note ${index + 1}: the retailer asked for one more sample check.`,
+).join("\n");
 
 interface ProjectRow {
   id: string;
@@ -238,6 +243,54 @@ async function expectPeriodKpisFit(page: Page, progress: Locator, unknownKpi: st
   await expect(block.getByRole("list", { name: "Period KPIs" })).toHaveCount(0);
 }
 
+/**
+ * A baseline form keeps `Cancel`, the submit, the progress preview and every
+ * `pinned` error inside the dialog box and the viewport at 390 and 1366 px,
+ * scrolled to the top;
+ * with `bodyScrolls` its long milestone editor scrolls inside the bounded body
+ * (REPAIR-B03-TIMELINE-DIALOG).
+ */
+async function expectBaselineFooterPinned(
+  page: Page,
+  dialog: Locator,
+  submit: string,
+  { pinned = [], bodyScrolls }: { pinned?: readonly Locator[]; bodyScrolls: boolean },
+): Promise<void> {
+  for (const viewport of [MOBILE, DESKTOP]) {
+    await page.setViewportSize(viewport);
+    await settle(page);
+    // Measure the form's first view (as the gate snapshot shows it): every scroller at the top.
+    await dialog.evaluate((node) => {
+      for (const element of [node, ...node.querySelectorAll("*")]) element.scrollTop = 0;
+    });
+    if (bodyScrolls) {
+      const body = dialog.locator("[data-slot=timeline-dialog-body]");
+      await expect.soft(body, `${viewport.width}: the form has a bounded body`).toHaveCount(1, { timeout: 1_000 });
+      if ((await body.count()) === 1) {
+        const scroll = await body.evaluate((node) => ({ scrollHeight: node.scrollHeight, clientHeight: node.clientHeight }));
+        expect.soft(scroll.scrollHeight, `${viewport.width}: the milestone editor scrolls in its body`).toBeGreaterThan(scroll.clientHeight);
+      }
+    }
+    const dialogBox = (await dialog.boundingBox())!;
+    const elements: [string, Locator][] = [
+      ["Cancel", dialog.getByRole("button", { name: "Cancel" })],
+      [submit, dialog.getByRole("button", { name: submit })],
+      ["progress preview", dialog.locator("[data-slot=baseline-preview]")],
+      ...pinned.map((error, index): [string, Locator] => [`error ${index + 1}`, error]),
+    ];
+    for (const [name, element] of elements) {
+      await expect(element).toBeVisible();
+      const box = (await element.boundingBox())!;
+      expect.soft(box.y, `${viewport.width}: ${name} top inside the dialog`).toBeGreaterThanOrEqual(dialogBox.y);
+      expect
+        .soft(box.y + box.height, `${viewport.width}: ${name} bottom inside the dialog`)
+        .toBeLessThanOrEqual(dialogBox.y + dialogBox.height + 0.5);
+      expect.soft(box.y + box.height, `${viewport.width}: ${name} bottom inside the viewport`).toBeLessThanOrEqual(viewport.height + 0.5);
+    }
+  }
+  await page.setViewportSize(DESKTOP);
+}
+
 /** Map stages and list rows show the same milestones in the same order. */
 async function expectMapMatchesList(main: Locator): Promise<string[]> {
   const mapIds = await main.locator("[data-stage-id]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-stage-id")));
@@ -401,6 +454,7 @@ test("Director creates v1 20/30/50, verifies two (50%), is refused on an unfinis
     await group.getByLabel("Target date").fill(addDays(today, row.inDays));
   }
   await expect(create.locator("[data-slot=baseline-preview]")).toContainText("0%");
+  await expectBaselineFooterPinned(page, create, "Create baseline", { bodyScrolls: true });
   await snapshot(page, testInfo, "create-baseline-dialog");
   await create.getByRole("button", { name: "Create baseline" }).click();
   await expect(create).toHaveCount(0);
@@ -451,20 +505,38 @@ test("Director creates v1 20/30/50, verifies two (50%), is refused on an unfinis
   await expect(progressValue(main)).toHaveText("50%");
 
   // Revision v2: add a weight-25 milestone with a reason → 50 / 125 = 40 %.
+  // The saved-links toast closes first, so it never covers the dialog capture.
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
   await main.getByRole("button", { name: "Revise baseline" }).click();
   const revise = page.locator("[data-timeline-dialog=revise-baseline]");
   await expect(revise.getByRole("heading", { name: "Revise baseline: v2" })).toBeVisible();
   // Without a reason or a change the dialog refuses locally.
   await revise.getByRole("button", { name: "Save revision" }).click();
   await expect(revise.getByText("A baseline revision requires a reason.")).toBeVisible();
+  // The local refusal clears once the milestones change and returns on the next empty submit;
+  // with a long reason filling the body it stays pinned beside the footer.
+  const nothingChanged = revise.getByText("Add or exclude at least one milestone.");
+  await expect(nothingChanged).toBeVisible();
   await revise.getByRole("button", { name: "Add milestone" }).click();
+  await expect.soft(nothingChanged, "the refusal clears once a milestone is added").toHaveCount(0);
+  await revise.getByRole("button", { name: "Remove new milestone 1" }).click();
+  await revise.getByLabel("Reason for this revision").fill(LONG_REVISION_REASON);
+  await revise.getByRole("button", { name: "Save revision" }).click();
+  await expectBaselineFooterPinned(page, revise, "Save revision", { pinned: [nothingChanged], bodyScrolls: true });
+  await revise.getByRole("button", { name: "Add milestone" }).click();
+  await expect.soft(nothingChanged, "the refusal clears once a milestone is added").toHaveCount(0);
   const added = revise.getByRole("group", { name: "New milestone 1" });
+  // The footer is pinned, so a refused field below the fold takes focus and scrolls into view.
+  await revise.getByRole("button", { name: "Save revision" }).click();
+  await expect(added.getByLabel("Name")).toBeFocused();
+  await expect(added.getByLabel("Name")).toBeInViewport();
   await added.getByLabel("Name").fill("Retail sample check");
   await added.getByLabel("Weight").fill("25");
   await added.getByLabel("Target date").fill(addDays(today, 21));
   const reason = `Synthetic e2e: the retailer asked for a sample check ${randomUUID().slice(0, 6)}.`;
   await revise.getByLabel("Reason for this revision").fill(reason);
   await expect(revise.locator("[data-slot=baseline-preview]")).toContainText("40% (verified weight 50 of 125)");
+  await expectBaselineFooterPinned(page, revise, "Save revision", { bodyScrolls: true });
   await snapshot(page, testInfo, "revise-dialog");
   await revise.getByRole("button", { name: "Save revision" }).click();
   await expect(revise).toHaveCount(0);
@@ -569,6 +641,14 @@ test("dependencies: a Director adds a link, a cycle is refused inline (422), and
   await expect(cycle.locator("[data-slot=field-error]")).toHaveText(CYCLE_MESSAGE);
   await expect(cycle).toBeVisible();
   await snapshot(page, testInfo, "dependency-cycle");
+  // On a short viewport the pickers scroll in the body and the footer stays reachable.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.width, height: 360 });
+  const body = cycle.locator("[data-slot=timeline-dialog-body]");
+  await expect.poll(() => body.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  await expect(cycle.getByRole("button", { name: "Cancel" })).toBeInViewport();
+  await expect(cycle.getByRole("button", { name: "Add dependency" })).toBeInViewport();
+  await page.setViewportSize(viewport);
   await cycle.getByRole("button", { name: "Cancel" }).click();
   expect(await withApi(DIRECTOR, (api) => listDependencies(api, project.id))).toHaveLength(1);
 
@@ -658,6 +738,11 @@ test("retainer: the seeded KPI reads Unknown with no % bar (Staff read-only); a 
   await create.getByLabel("Target").fill("12");
   await create.getByLabel("Unit (optional)").fill("articles");
   await snapshot(page, testInfo, "kpi-dialog");
+  // A refused field takes focus (the footer is pinned, the field may be below the fold).
+  await create.getByLabel("KPI name").fill("");
+  await create.getByRole("button", { name: "Add KPI" }).click();
+  await expect(create.getByLabel("KPI name")).toBeFocused();
+  await create.getByLabel("KPI name").fill("Articles published");
   await create.getByRole("button", { name: "Add KPI" }).click();
   await expect(create).toHaveCount(0);
   const row = main.locator("[data-timeline-section=progress] tr", { hasText: "Articles published" });
