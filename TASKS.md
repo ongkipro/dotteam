@@ -77,7 +77,7 @@ tasks that replace a placeholder get a `p1` `app-boot.spec.ts` `hasScreen` patch
 | 3.5 | `TASK-088` ‖ `TASK-089` ‖ `TASK-090` | 088 → 089 → 090 | one route/feature folder each |
 | 3.6 | `TASK-091` ‖ `TASK-092` ‖ `TASK-093` ‖ `REPAIR-W36-DIALOG-BOX` | 091 → 092 → 093 → repair | one feature folder group each; one spec: repair |
 | 3.7 | `TASK-094` | 094 | benchmark only |
-| 3.8 | `REPAIR-TASK-ASSIGNEE-OVERFLOW` → `TASK-095` (attempt 1 `FAIL`) → `REPAIR-B03-VISUAL` → `TASK-095` (attempt 2) | repair → 095 → repair → 095 | one kit class: repair; four layout fixes: visual repair; written by `p1`: 095 |
+| 3.8 | `REPAIR-TASK-ASSIGNEE-OVERFLOW` → `TASK-095` (attempt 1 `FAIL`) → `REPAIR-B03-VISUAL` → `TASK-095` (attempt 2 `FAIL`) → `REPAIR-B03-TIMELINE-DIALOG` → `TASK-095` (attempt 3) | repair → 095 → repair → 095 → repair → 095 | one kit class: repair; four layout fixes: visual repair; one dialog frame + one test helper: timeline repair; written by `p1`: 095 |
 
 Tranche A (`TASK-076`–`082`, Waves 3.0–3.2) and Tranche B1 (`TASK-083`–`090` with `REPAIR-B03-LOWS`, Waves 3.3–3.5) are done and archived in [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) and [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md). Tranche B2 (`TASK-091`–`095`, Waves 3.6–3.8) is listed below, promoted verbatim from the staged [`docs/research/2026-12-22-batch-03-tranche-b.md`](docs/research/2026-12-22-batch-03-tranche-b.md), which keeps the kept-deferred carries (`DEC-031` (6)).
 
@@ -214,6 +214,24 @@ and browser suites never run together (A7).
 - **Rollback/Migration State:** Not applicable
 - **Non-Scope:** Assignee data, the three callers that already pass `max-w-full`
 - **Escalation Conditions:** None
+
+### REPAIR-B03-TIMELINE-DIALOG: Timeline dialog pinned footer and gate snapshot tier wait
+- **Requirement:** AC-17 (constraints: DEC-029, UI-08, `docs/spec/03` "Detail / composer")
+- **Risk Level:** R2
+- **Job:** implementation
+- **Capability:** `ui-validation`, `shadcn-ui`
+- **Execution Class:** standard
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/app/features/project-timeline/timeline-dialog.tsx`, `apps/web/src/app/features/project-timeline/baseline-dialog.tsx`, `apps/web/src/app/features/project-timeline/period-kpi-dialog.tsx`, `apps/web/src/app/features/project-timeline/milestone-dialogs.tsx`, `apps/web/tests/e2e/project-timeline-screen.spec.ts`, `apps/web/tests/e2e/helpers/session-snapshots.ts`, `TASKS.md`, `CODEMAP.md` (`p1` edit)
+- **Protected Paths:** None
+- **Canonical Contract Owners:** None
+- **Accepted Invariants:** The `TASK-095` attempt 2 verdict (`antigravity/gemini-4-neon`, 286/290; every attempt 1 reject confirmed gone) rejected `project-timeline/create-baseline-dialog-{1366,390}` and `revise-dialog-{1366,390}`: `TimelineDialog` scrolls its whole content, so in the baseline create and revise forms `Cancel`, `Create baseline`/`Save revision`, the progress preview and refusal errors sit off-screen with no close control (the class `REPAIR-B03-VISUAL` fixed for the teams dialog). (1) Every `TimelineDialog` form keeps a bounded scrolling body with its write and field errors and its footer pinned and visible at 390 and 1366 px when its content is longer than the viewport (the `create-project-dialog.tsx` / `OverviewDialog` `pinnedFooter` pattern); short dialogs look unchanged. (2) `snapshotAtGateWidths` clones the page only after the `/app` shell tier matches the new width (attempt 2 pre-pass: `session/app-signed-in-1366` carried the 390 px tab bar and failed target-size). Each product fix has a test that fails without it (footer and visible errors inside the viewport, body scrolls). No behaviour, data or permission change.
+- **Depends On:** REPAIR-B03-VISUAL
+- **Regression Checks:** `project-timeline-screen-e2e`, `session-boundary-e2e`, `session-auth-pages-e2e`, `task-detail-screen-e2e`
+- **Done when:** The listed specs and `project-check` pass, the UI gate passes on `project-timeline` and `session`, and a fresh render of the four rejected screens shows the footer in view (confirmed by the `TASK-095` attempt 3 verdict).
+- **Verification:** `e2e:project-timeline-screen`, `e2e:session-boundary`, `e2e:session-auth-pages`, `e2e:task-detail-screen`, `project-check`
+- **Reopen Conditions:** The attempt 3 verdict rejects a Timeline dialog screen again.
+- **Rollback/Migration State:** Not applicable
 
 ### REPAIR-B03-VISUAL: Batch 03 visual-gate fixes (dialog footer, KPI table, calendar card, due column)
 - **Requirement:** AC-17 (constraints: DEC-029, UI-01, UI-03, UI-08, `docs/spec/03` responsive rules)

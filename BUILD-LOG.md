@@ -585,3 +585,23 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks: `project-overview-screen-e2e`, `project-timeline-screen-e2e`,
   `calendar-screen-e2e`, `workspace-overview-screen-e2e`, `my-work-screen-e2e`,
   `project-tasks-screen-e2e`, `project-check` `PASS`.
+
+## 2026-12-23 — TASK-095 attempt 2 rejected four Timeline dialog screens; REPAIR-B03-TIMELINE-DIALOG queued
+
+- Gate pre-pass on `5eb5b53` (`RUN-20261223T142255Z-4ef8f41c`, closed `FAIL`
+  with no check recorded): Playwright 220/220; UI gate 1 FAIL,
+  `session/app-signed-in-1366` target-size. Cause: `snapshotAtGateWidths`
+  cloned the page before the `/app` shell swapped tier after the resize, so the
+  1366 px snapshot carried the 390 px bottom tab bar (its fixed `Home` tab over
+  a task title). A test-harness race, not a product defect; the fix (wait until
+  the rendered tier matches the width) passed 28 specs and the `session` gate
+  and moves into the repair.
+- Visual verdict (four `antigravity/gemini-4-neon` `high` sets on fresh
+  renders): 286/290. Every attempt 1 reject is confirmed gone (teams dialog,
+  Period KPIs, calendar week card, 14 due labels); sets B, C and D accepted in
+  full. Rejected 4: the Timeline baseline create and revise dialogs at 1366 and
+  390 px scroll their whole content, so the footer, preview and refusal errors
+  sit off-screen with no close control. Attempt 1 had accepted these; the
+  stricter reading is consistent with the teams-dialog fix and is kept.
+- `REPAIR-B03-TIMELINE-DIALOG` pins the footer in the shared `TimelineDialog`
+  forms and carries the snapshot fix; attempt 3 follows.
