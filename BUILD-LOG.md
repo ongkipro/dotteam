@@ -525,3 +525,16 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   failed the smoke test and were restored by hash.
 - Checks: `envelope-smoke-tests` (5), `envelope-benchmark`, `project-check`,
   `codemap-check` `PASS`.
+
+## 2026-12-23 — REPAIR-TASK-ASSIGNEE-OVERFLOW (Wave 3.8)
+
+- `RUN-20261223T103956Z-55705c1c` `PASS` (declared R1, contract R2 for the
+  `diff-risk` `src/` floor; ledger effective R1). Found by the `TASK-095`
+  `coordination-loop` exit scenario, whose fresh personas have 25-character
+  names: Task Detail at 390 px overflowed by 30–33 px because the `inline-flex`
+  `task-assignee` label had no width cap and its `truncate` span never
+  truncated. `TaskAssigneeLabel` now defaults to `max-w-full`; the list, card and
+  row callers already passed it. Fixed in the product instead of shortening the
+  scenario's names (`TASK-095` Escalation Conditions).
+- Checks: `task-detail-screen-e2e`, `project-tasks-screen-e2e`,
+  `my-work-screen-e2e`, `project-check` `PASS`.

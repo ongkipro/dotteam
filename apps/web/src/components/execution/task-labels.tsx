@@ -64,7 +64,7 @@ export function TaskAssigneeLabel({
   const display = taskAssigneeDisplay(task);
   if (display.kind === "assigned") {
     return (
-      <span data-slot="task-assignee" className={cn("inline-flex min-w-0 items-center gap-2 text-foreground", className)}>
+      <span data-slot="task-assignee" className={cn("inline-flex max-w-full min-w-0 items-center gap-2 text-foreground", className)}>
         <Avatar aria-hidden="true" className="size-6">
           <AvatarFallback className="text-xs font-medium text-text-secondary">{personInitials(display.name)}</AvatarFallback>
         </Avatar>

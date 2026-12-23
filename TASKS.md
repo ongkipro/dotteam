@@ -77,7 +77,7 @@ tasks that replace a placeholder get a `p1` `app-boot.spec.ts` `hasScreen` patch
 | 3.5 | `TASK-088` ‖ `TASK-089` ‖ `TASK-090` | 088 → 089 → 090 | one route/feature folder each |
 | 3.6 | `TASK-091` ‖ `TASK-092` ‖ `TASK-093` ‖ `REPAIR-W36-DIALOG-BOX` | 091 → 092 → 093 → repair | one feature folder group each; one spec: repair |
 | 3.7 | `TASK-094` | 094 | benchmark only |
-| 3.8 | `TASK-095` | 095 | written by `p1` |
+| 3.8 | `REPAIR-TASK-ASSIGNEE-OVERFLOW` → `TASK-095` | repair → 095 | one kit class: repair; written by `p1`: 095 |
 
 Tranche A (`TASK-076`–`082`, Waves 3.0–3.2) and Tranche B1 (`TASK-083`–`090` with `REPAIR-B03-LOWS`, Waves 3.3–3.5) are done and archived in [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) and [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md). Tranche B2 (`TASK-091`–`095`, Waves 3.6–3.8) is listed below, promoted verbatim from the staged [`docs/research/2026-12-22-batch-03-tranche-b.md`](docs/research/2026-12-22-batch-03-tranche-b.md), which keeps the kept-deferred carries (`DEC-031` (6)).
 
@@ -194,6 +194,26 @@ and browser suites never run together (A7).
 - **Rollback/Migration State:** Local only; temporary persist dir cleaned.
 - **Non-Scope:** Hosted p95 (Batch 09), client concurrency (Batch 04), FTS5 without ADR
 - **Escalation Conditions:** Search/health p95 > `750 ms` after indexing; escalate an ADR to `p1` (`DEC-032` (6)).
+
+### REPAIR-TASK-ASSIGNEE-OVERFLOW: cap the assignee label at its container width
+- **Requirement:** UI-06 (constraints: DEC-029, AC-17)
+- **Risk Level:** R2 (`diff-risk` floor for `src/`; one CSS class in a shared label, no data or permission change)
+- **Job:** implementation
+- **Capability:** `ui-validation`
+- **Execution Class:** standard
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/components/execution/task-labels.tsx`, `TASKS.md`
+- **Protected Paths:** None
+- **Canonical Contract Owners:** None
+- **Accepted Invariants:** Found by the `TASK-095` exit scenario: on Task Detail at 390 px a 25-character assignee name pushed the page 30–33 px past the viewport because the `inline-flex` `task-assignee` label had no width cap, so its inner `truncate` span never truncated. The label now carries `max-w-full` by default; the list, card and row callers already passed it, so only Task Detail changes. The name keeps its full text in `title`.
+- **Depends On:** TASK-091
+- **Regression Checks:** `task-detail-screen-e2e`, `project-tasks-screen-e2e`, `my-work-screen-e2e`
+- **Done when:** Task Detail at 390 px has no horizontal overflow with a long assignee name (proved by the `TASK-095` `coordination-loop` spec), and the listed specs and `project-check` pass.
+- **Verification:** `e2e:task-detail-screen`, `e2e:project-tasks-screen`, `e2e:my-work-screen`, `project-check`
+- **Reopen Conditions:** A long assignee name overflows any task surface at 390 px.
+- **Rollback/Migration State:** Not applicable
+- **Non-Scope:** Assignee data, the three callers that already pass `max-w-full`
+- **Escalation Conditions:** None
 
 ### TASK-095: Batch 03 gate and evidence
 - **Requirement:** AC-17 (constraints: AC-01, AC-02, AC-03, AC-04, AC-05, AC-14, AC-15, AC-16, AC-19, AC-INT-02, AC-INT-03, AC-INT-04, AC-INT-12, DEC-031 (5)–(7), DEC-032 (8))
