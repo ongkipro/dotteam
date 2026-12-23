@@ -538,3 +538,25 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   scenario's names (`TASK-095` Escalation Conditions).
 - Checks: `task-detail-screen-e2e`, `project-tasks-screen-e2e`,
   `my-work-screen-e2e`, `project-check` `PASS`.
+
+## 2026-12-23 — TASK-095 attempt 1 rejected by the visual verdict; REPAIR-B03-VISUAL queued
+
+- Gate pre-pass on `1e2745e` (`RUN-20261223T113702Z-61008e4d`, closed `FAIL`
+  with no check recorded): `coordination-loop` 10/10 (four more unmutated runs
+  and six caught mutation probes in the worker worktree), Playwright 220/220, UI
+  gate 611/611. 290 fresh PNGs (13 Batch 03 groups at 390 and 1366 px) went to
+  four `antigravity/gemini-4-neon` `high` reviewers (three relaunched once after
+  a harness crash at start, before any review): 271 accepted; `coordination-loop`
+  34/34, `project-updates`, `inbox`, `search-screen`, `project-handovers`,
+  `task-detail`, `team-workspace`, `project-directory`, `task-collab` all
+  accepted.
+- Rejected 19, four defects confirmed in source: the Participating teams dialog
+  scrolls as one block, so with 14+ teams its footer and refusal errors sit
+  off-screen (3); Period KPIs render the desktop table at 390 px, clipping the
+  period and hiding Target/Actual/Source (1); Calendar week cards let
+  `Milestone · Verified` cross the card border at 1366 px (1); the task row's
+  10rem due column is narrower than `Due today · <date>` with its icon, which
+  crosses the Overview `My next work` card at 1366 px (14). The UI gate checks
+  page overflow, not an element crossing its card.
+- Not weakened (`TASK-095` escalation): `REPAIR-B03-VISUAL` fixes the four;
+  the attempt 1 spec, fixture, documentation and PNGs wait outside the tree.

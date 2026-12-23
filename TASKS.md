@@ -77,7 +77,7 @@ tasks that replace a placeholder get a `p1` `app-boot.spec.ts` `hasScreen` patch
 | 3.5 | `TASK-088` ‖ `TASK-089` ‖ `TASK-090` | 088 → 089 → 090 | one route/feature folder each |
 | 3.6 | `TASK-091` ‖ `TASK-092` ‖ `TASK-093` ‖ `REPAIR-W36-DIALOG-BOX` | 091 → 092 → 093 → repair | one feature folder group each; one spec: repair |
 | 3.7 | `TASK-094` | 094 | benchmark only |
-| 3.8 | `REPAIR-TASK-ASSIGNEE-OVERFLOW` → `TASK-095` | repair → 095 | one kit class: repair; written by `p1`: 095 |
+| 3.8 | `REPAIR-TASK-ASSIGNEE-OVERFLOW` → `TASK-095` (attempt 1 `FAIL`) → `REPAIR-B03-VISUAL` → `TASK-095` (attempt 2) | repair → 095 → repair → 095 | one kit class: repair; four layout fixes: visual repair; written by `p1`: 095 |
 
 Tranche A (`TASK-076`–`082`, Waves 3.0–3.2) and Tranche B1 (`TASK-083`–`090` with `REPAIR-B03-LOWS`, Waves 3.3–3.5) are done and archived in [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) and [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md). Tranche B2 (`TASK-091`–`095`, Waves 3.6–3.8) is listed below, promoted verbatim from the staged [`docs/research/2026-12-22-batch-03-tranche-b.md`](docs/research/2026-12-22-batch-03-tranche-b.md), which keeps the kept-deferred carries (`DEC-031` (6)).
 
@@ -214,6 +214,26 @@ and browser suites never run together (A7).
 - **Rollback/Migration State:** Not applicable
 - **Non-Scope:** Assignee data, the three callers that already pass `max-w-full`
 - **Escalation Conditions:** None
+
+### REPAIR-B03-VISUAL: Batch 03 visual-gate fixes (dialog footer, KPI table, calendar card, due column)
+- **Requirement:** AC-17 (constraints: DEC-029, UI-01, UI-03, UI-08, `docs/spec/03` responsive rules)
+- **Risk Level:** R2
+- **Job:** implementation
+- **Capability:** `ui-validation`, `admin-dashboard`, `shadcn-ui`
+- **Execution Class:** standard
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/app/features/project-overview/project-teams-dialog.tsx`, `apps/web/src/app/features/project-overview/overview-dialog.tsx`, `apps/web/src/components/coordination/project-progress-display.tsx`, `apps/web/src/app/features/calendar/calendar-item.tsx`, `apps/web/src/components/execution/task-row.tsx`, `apps/web/src/components/execution/due-date.tsx`, `apps/web/src/app/features/workspace-overview/overview-daily-sections.tsx`, `apps/web/tests/e2e/project-overview-screen.spec.ts`, `apps/web/tests/e2e/project-timeline-screen.spec.ts`, `apps/web/tests/e2e/calendar-screen.spec.ts`, `apps/web/tests/e2e/workspace-overview-screen.spec.ts`, `apps/web/tests/unit/coordination-kit*`, `TASKS.md`
+- **Protected Paths:** None
+- **Canonical Contract Owners:** None
+- **Accepted Invariants:** The `TASK-095` attempt 1 visual verdict (`antigravity/gemini-4-neon`, 271/290 accepted) rejected 19 PNGs for four defects, each confirmed in source. (1) Participating teams dialog: the team list scrolls inside a bounded body and the footer (`Cancel`, `Save teams`) stays pinned and visible at 390 and 1366 px with 14+ teams; the field error and the write error stay visible next to the footer when a save is refused (the `create-project-dialog.tsx` pattern). (2) Period KPIs below 768 px render as a stacked list (KPI, period, target, actual with `Unknown` muted, source) with no clipped text, and the desktop table is unchanged from 768 px. (3) Calendar week cards wrap or truncate the `Milestone · Verified` line inside the card at 1366 px. (4) A task row's due label (`Due today · <date>` with its icon) stays inside its column and the card at 1366 and 1536 px on Overview `My next work`, My Work and project Tasks. Each fix has a test that fails without it (element box inside its container, footer in the viewport). No behaviour, data or permission change.
+- **Depends On:** REPAIR-TASK-ASSIGNEE-OVERFLOW
+- **Regression Checks:** `project-overview-screen-e2e`, `project-timeline-screen-e2e`, `calendar-screen-e2e`, `workspace-overview-screen-e2e`, `my-work-screen-e2e`, `project-tasks-screen-e2e`
+- **Done when:** The listed specs and `project-check` pass, and a fresh render of the 19 rejected screens shows each defect gone (confirmed by the `TASK-095` attempt 2 verdict).
+- **Verification:** `e2e:project-overview-screen`, `e2e:project-timeline-screen`, `e2e:calendar-screen`, `e2e:workspace-overview-screen`, `e2e:my-work-screen`, `e2e:project-tasks-screen`, `project-check`
+- **Reopen Conditions:** The attempt 2 verdict rejects any of the four screens again.
+- **Rollback/Migration State:** Not applicable
+- **Non-Scope:** Advisory Lows of the verdict (tab-strip scroll cue, `owner` role case in the assign dialog, below-the-fold captures)
+- **Escalation Conditions:** A fix needs a shared `components/ui` primitive change; `p1` decides and extends Allowed Paths.
 
 ### TASK-095: Batch 03 gate and evidence
 - **Requirement:** AC-17 (constraints: AC-01, AC-02, AC-03, AC-04, AC-05, AC-14, AC-15, AC-16, AC-19, AC-INT-02, AC-INT-03, AC-INT-04, AC-INT-12, DEC-031 (5)–(7), DEC-032 (8))
