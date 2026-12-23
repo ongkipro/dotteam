@@ -210,6 +210,34 @@ async function snapshot(page: Page, testInfo: TestInfo, name: string): Promise<v
   await page.setViewportSize(DESKTOP);
 }
 
+/**
+ * Period KPIs (REPAIR-B03-VISUAL): below 768 px a stacked list whose every
+ * text stays inside the progress block, unclipped; from 768 px the table.
+ * The inactive variant is hidden, so only one is in the accessibility tree.
+ */
+async function expectPeriodKpisFit(page: Page, progress: Locator, unknownKpi: string): Promise<void> {
+  const block = progress.locator("[data-slot=project-progress]");
+  await page.setViewportSize(MOBILE);
+  await settle(page);
+  const list = block.getByRole("list", { name: "Period KPIs" });
+  await expect(list).toBeVisible();
+  await expect(block.getByRole("table", { name: "Period KPIs" })).toHaveCount(0);
+  const item = list.locator("li", { hasText: unknownKpi });
+  await expect(item.locator("[data-actual]")).toHaveAttribute("data-actual", "unknown");
+  await expect(item.locator("[data-actual]")).toHaveText("Unknown");
+  const overflowing = await block.evaluate((node) => {
+    const right = node.getBoundingClientRect().right + 0.5;
+    return [...node.querySelectorAll("[data-slot=period-kpi-list] li > span, [data-slot=period-kpi-list] dt, [data-slot=period-kpi-list] dd")]
+      .filter((element) => element.getBoundingClientRect().right > right || element.scrollWidth > element.clientWidth)
+      .map((element) => element.textContent);
+  });
+  expect(overflowing, "390 px: no KPI text outside the progress block or clipped").toEqual([]);
+  await page.setViewportSize(DESKTOP);
+  await settle(page);
+  await expect(block.getByRole("table", { name: "Period KPIs" })).toBeVisible();
+  await expect(block.getByRole("list", { name: "Period KPIs" })).toHaveCount(0);
+}
+
 /** Map stages and list rows show the same milestones in the same order. */
 async function expectMapMatchesList(main: Locator): Promise<string[]> {
   const mapIds = await main.locator("[data-stage-id]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-stage-id")));
@@ -612,6 +640,7 @@ test("retainer: the seeded KPI reads Unknown with no % bar (Staff read-only); a 
   await expect(main.locator("[data-timeline-section=stage-map]")).toHaveCount(0);
   await expect(main.locator("[data-timeline-section=baselines]")).toHaveCount(0);
   await expectReadOnly(main);
+  await expectPeriodKpisFit(page, progress, "Median turnaround");
   await snapshot(page, testInfo, "retainer-unknown");
 
   // A fresh retainer: the Director adds a KPI with no actual (Unknown), then records the actual.

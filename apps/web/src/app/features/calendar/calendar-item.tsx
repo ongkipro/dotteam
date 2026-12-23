@@ -80,6 +80,14 @@ export function CalendarItemCompact({ item }: { item: CalendarItem }) {
   );
 }
 
+function StatusSeparator() {
+  return (
+    <span aria-hidden="true" className="w-4 shrink-0 text-center">
+      ·
+    </span>
+  );
+}
+
 /** Week column and agenda entry: kind, title, status, project and the task's assignee. */
 export function CalendarItemFull({ item, className }: { item: CalendarItem; className?: string }) {
   const Icon = KIND_ICONS[item.kind];
@@ -91,11 +99,26 @@ export function CalendarItemFull({ item, className }: { item: CalendarItem; clas
         className,
       )}
     >
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-text-secondary">
-        <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-        <span data-slot="calendar-item-kind">{KIND_LABELS[item.kind]}</span>
-        <span aria-hidden="true">·</span>
-        <span data-slot="calendar-item-status">{calendarItemStatusLabel(item)}</span>
+      {/*
+        Kind and status wrap in a narrow week column. Each part starts with its
+        separator; the row is shifted left by one separator width and clipped,
+        so a separator at the start of a line (the first part's, or the
+        status's after a wrap) is hidden and no line starts with "·".
+      */}
+      <span className="overflow-hidden text-xs font-medium text-text-secondary">
+        <span className="-ms-4 flex flex-wrap items-center">
+          <span className="inline-flex items-center">
+            <StatusSeparator />
+            <Icon aria-hidden="true" className="me-1.5 size-3.5 shrink-0" />
+            <span data-slot="calendar-item-kind">{KIND_LABELS[item.kind]}</span>
+          </span>
+          <span className="inline-flex min-w-0 items-center">
+            <StatusSeparator />
+            <span data-slot="calendar-item-status" className="min-w-0 [overflow-wrap:anywhere]">
+              {calendarItemStatusLabel(item)}
+            </span>
+          </span>
+        </span>
       </span>
       <span data-slot="calendar-item-title" className="font-medium break-words text-foreground [overflow-wrap:anywhere]">
         {item.title}

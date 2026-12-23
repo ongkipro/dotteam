@@ -672,6 +672,35 @@ async function dailyFor(persona: Persona): Promise<{ work: { id: string; group: 
   }
 }
 
+/**
+ * REPAIR-B03-VISUAL: at 1366 and 1536 px every due label of `My next work`
+ * (icon and `Due today · <date>`) sits on one line inside its task row's
+ * content box, so it never crosses the card border.
+ */
+async function expectDueLabelsInside(page: Page, work: Locator): Promise<void> {
+  for (const viewport of [DESKTOP, WIDE]) {
+    await page.setViewportSize(viewport);
+    await settle(page);
+    const outside = await work.locator("[data-slot=task-row]").evaluateAll((rows) =>
+      rows.flatMap((row) => {
+        const box = row.getBoundingClientRect();
+        const right = box.right - Number.parseFloat(getComputedStyle(row).paddingRight) + 0.5;
+        const due = row.querySelector("[data-slot=task-due-date]");
+        if (due === null) return [];
+        // The painted label (icon and text), which may overflow the fixed grid track of its element box.
+        const painted = document.createRange();
+        painted.selectNodeContents(due);
+        // One client rect per line box of the label's text.
+        const text = document.createRange();
+        text.selectNodeContents(due.querySelector("time") ?? due);
+        const lines = new Set([...text.getClientRects()].map((rect) => Math.round(rect.top))).size;
+        return painted.getBoundingClientRect().right > right || lines !== 1 ? [`${due.textContent} (${lines} lines)`] : [];
+      }),
+    );
+    expect(outside, `${viewport.width} px: due labels stay inside their rows`).toEqual([]);
+  }
+}
+
 async function rowIds(list: Locator): Promise<(string | null)[]> {
   return list.locator("li[data-row-id]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-row-id")));
 }
@@ -703,6 +732,7 @@ test("Delivery Staff: My next work and Latest updates equal the persona's API, w
     await expect(work.locator(`[data-slot=${slot}]`)).toHaveCount(daily.work.length);
   }
   await expect(work.locator("[data-slot=overview-view-all]")).toHaveAttribute("href", "/app/work");
+  await expectDueLabelsInside(page, work);
 
   // Latest updates: the five newest posted updates of the projects the member sees.
   const updates = section(page, "latest-updates");

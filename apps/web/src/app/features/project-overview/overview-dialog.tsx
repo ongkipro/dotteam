@@ -2,6 +2,7 @@ import { PROJECT_REJECTION_REASONS, type ProjectDetail } from "@dotteam/shared/c
 import { useState, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 import { ApiError } from "../../api/client";
 import { FULL_SCREEN_BELOW_MD } from "./assign-owner-dialog";
 
@@ -28,6 +29,7 @@ export function OverviewDialog({
   description,
   slot,
   returnFocus,
+  pinnedFooter = false,
   children,
 }: {
   open: boolean;
@@ -38,6 +40,11 @@ export function OverviewDialog({
   slot: string;
   /** Takes focus back when the dialog closes (it opens from state, not a Radix trigger). */
   returnFocus: () => void;
+  /**
+   * The content does not scroll as a whole: the child form scrolls its own
+   * bounded body and keeps its errors and footer pinned below it.
+   */
+  pinnedFooter?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -46,7 +53,7 @@ export function OverviewDialog({
         data-overview-dialog={slot}
         // Cancel and Escape close it; the kit's 16 px corner X is below the 24 px target floor.
         showCloseButton={false}
-        className={FULL_SCREEN_BELOW_MD}
+        className={cn(FULL_SCREEN_BELOW_MD, pinnedFooter && "flex flex-col overflow-hidden")}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocus();

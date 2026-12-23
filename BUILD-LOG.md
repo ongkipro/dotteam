@@ -560,3 +560,28 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   page overflow, not an element crossing its card.
 - Not weakened (`TASK-095` escalation): `REPAIR-B03-VISUAL` fixes the four;
   the attempt 1 spec, fixture, documentation and PNGs wait outside the tree.
+
+## 2026-12-23 — REPAIR-B03-VISUAL Batch 03 visual-gate fixes (Wave 3.8)
+
+- `RUN-20261223T140207Z-b9e7da0a` (R2, worker `a02423ec`) `PASS`, after the
+  `TASK-095` attempt 1 verdict. The Participating teams dialog scrolls its team
+  list in a bounded body with the field and write errors and the
+  `Cancel`/`Save teams` footer pinned below it (`OverviewDialog` opt-in
+  `pinnedFooter`; the other dialogs unchanged); Period KPIs render as a stacked
+  list below 768 px and the table from 768 px; calendar week cards wrap the kind
+  and status inside the card with no line starting with a separator; the
+  `TaskRow` due column is 12.5rem from `xl`.
+- Each fix has an e2e assertion that fails when the fix is reverted
+  (hash-checked probes: footer never in view, KPI list missing, 7 calendar
+  parts outside the card, 5 due labels outside the row); the due-label check
+  measures the painted label with a DOM `Range`, because the element box is
+  clamped to its grid track. The teams-dialog test mocks 14 extra synthetic
+  teams in the owner's team list (never saved). The worker re-rendered the 19
+  rejected screens and found each defect gone.
+- Carry: between `md` and `xl` (768–1279 px, outside the gate widths) the due
+  column stays 10rem, so a `Due today · <date>` chip can still cross it;
+  widening there squeezes the title and wrapping breaks the `TASK-077`
+  unwrapped-chip rule. Revisit with the Batch 04 kit work.
+- Checks: `project-overview-screen-e2e`, `project-timeline-screen-e2e`,
+  `calendar-screen-e2e`, `workspace-overview-screen-e2e`, `my-work-screen-e2e`,
+  `project-tasks-screen-e2e`, `project-check` `PASS`.

@@ -7,8 +7,9 @@ import { BlockedLabel, PriorityLabel, TaskAssigneeLabel, TaskStatusLabel } from 
 // One task as a list row (`ui.execution-kit`): title, Blocked flag, status,
 // priority, assignee (or Unassigned / Needs reassignment) and due date. White
 // row, no colored background; below `md` the fields wrap under the title, from
-// `md` they sit in fixed columns. Put it in a list item; screens never rebuild
-// these fields locally.
+// `md` they sit in fixed columns; from `xl` the due column is 12.5rem, wide
+// enough for the unwrapped `Due today · <date>` chip with its icon. Put it in
+// a list item; screens never rebuild these fields locally.
 
 export type TaskSummary = Pick<
   TaskListItem,
@@ -62,7 +63,7 @@ export function TaskRow<Task extends TaskSummary>({
       data-slot="task-row"
       data-task-id={task.id}
       className={cn(
-        "flex min-h-13 flex-col gap-1 bg-background px-4 py-3 text-base md:grid md:min-h-11 md:grid-cols-[minmax(0,1fr)_8rem_7rem_11rem_10rem] md:items-center md:gap-4 md:py-2 md:text-sm",
+        "flex min-h-13 flex-col gap-1 bg-background px-4 py-3 text-base md:grid md:min-h-11 md:grid-cols-[minmax(0,1fr)_8rem_7rem_11rem_10rem] md:items-center md:gap-4 md:py-2 md:text-sm xl:grid-cols-[minmax(0,1fr)_8rem_7rem_11rem_12.5rem]",
         className,
       )}
     >

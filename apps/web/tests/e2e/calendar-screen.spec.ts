@@ -281,6 +281,17 @@ test("owner: the month grid and the week view match the API in WIB; entries deep
       await expect(entry.locator("[data-slot=calendar-item-title]")).toHaveText(item.title);
       await expect(entry.locator("[data-slot=calendar-item-project]")).toHaveText(item.project.name);
     }
+    // REPAIR-B03-VISUAL: in the narrow 7-column week the kind and status line wraps inside its card.
+    const outsideCard = await main.locator("[data-slot=calendar-item]").evaluateAll((entries) =>
+      entries.flatMap((entry) => {
+        const box = entry.getBoundingClientRect();
+        const right = box.right - Number.parseFloat(getComputedStyle(entry).paddingRight) + 0.5;
+        return [...entry.querySelectorAll("[data-slot^=calendar-item-]")]
+          .filter((part) => part.getBoundingClientRect().right > right)
+          .map((part) => `${entry.getAttribute("data-calendar-item")}: ${part.textContent}`);
+      }),
+    );
+    expect(outsideCard, "week entries keep every line inside the card").toEqual([]);
     await snapshotScreen(page, testInfo, "week");
 
     // Deep links: a task opens its detail, a milestone its project Timeline.

@@ -897,6 +897,53 @@ function dialogNamed(page: Page, name: string): Locator {
   return page.getByRole("dialog", { name });
 }
 
+/** Synthetic non-participating teams the teams-dialog test appends to the owner's team list (never saved). */
+const EXTRA_TEAM_COUNT = 14;
+
+/** Appends `EXTRA_TEAM_COUNT` synthetic teams to the last page of `GET /api/v1/teams`, so the dialog always holds a long list. */
+async function appendSyntheticTeams(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === "/api/v1/teams",
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      const body = (await response.json()) as { items: Record<string, unknown>[]; nextCursor: string | null };
+      if (body.nextCursor === null) {
+        for (let index = 1; index <= EXTRA_TEAM_COUNT; index += 1) {
+          const number = String(index).padStart(2, "0");
+          body.items.push({ id: `synthetic-scroll-team-${number}`, name: `Scroll Fixture ${number}`, memberCount: 0, isMember: false, version: 1 });
+        }
+      }
+      await route.fulfill({ response, json: body });
+    },
+  );
+}
+
+/**
+ * The teams dialog scrolls its long team list inside a bounded body, while
+ * `Cancel`, `Save teams` and any field error stay inside the dialog and the
+ * viewport (REPAIR-B03-VISUAL).
+ */
+async function expectTeamsFooterPinned(page: Page, dialog: Locator, viewports: readonly Viewport[]): Promise<void> {
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await settle(page);
+    const body = dialog.locator("[data-slot=project-teams-body]");
+    const scroll = await body.evaluate((node) => ({ scrollHeight: node.scrollHeight, clientHeight: node.clientHeight }));
+    expect(scroll.scrollHeight, `${viewport.width}: the team list scrolls in its body`).toBeGreaterThan(scroll.clientHeight);
+    const dialogBox = (await dialog.boundingBox())!;
+    const pinned = [dialog.getByRole("button", { name: "Cancel" }), dialog.getByRole("button", { name: "Save teams" })];
+    const fieldError = dialog.locator("[data-slot=field-error]");
+    if ((await fieldError.count()) > 0) pinned.push(fieldError);
+    for (const element of pinned) {
+      const box = (await element.boundingBox())!;
+      expect(box.y, `${viewport.width}: top inside the dialog`).toBeGreaterThanOrEqual(dialogBox.y);
+      expect(box.y + box.height, `${viewport.width}: bottom inside the dialog`).toBeLessThanOrEqual(dialogBox.y + dialogBox.height + 0.5);
+      expect(box.y + box.height, `${viewport.width}: bottom inside the viewport`).toBeLessThanOrEqual(viewport.height + 0.5);
+    }
+  }
+}
+
 /** Records the Idempotency-Key of every request to a path ending in `suffix`. */
 function recordKeys(page: Page, method: string, suffix: string): string[] {
   const keys: string[] = [];
@@ -1216,6 +1263,7 @@ test("participating teams: the owner shares with a second team and gets an inlin
   const { context, page } = await signedInPage(browser, OWNER_PERSONA);
   const errors = collectUnexpectedPageErrors(page);
   const keys = recordKeys(page, "PUT", "/teams");
+  await appendSyntheticTeams(page);
   await openOverview(page, shared.id, DESKTOP);
   const manage = overviewMain(page).getByRole("button", { name: "Manage teams" });
   await manage.click();
@@ -1227,12 +1275,15 @@ test("participating teams: the owner shares with a second team and gets an inlin
   await expect(choice(dialog, "Delivery")).toBeChecked();
   await expect(dialog.getByRole("button", { name: "Save teams" })).toBeDisabled();
   await choice(dialog, "Design").check();
+  await expectTeamsFooterPinned(page, dialog, [TABS, DESKTOP]);
   await snapshot(page, testInfo, "teams-dialog-owner", GATE_VIEWPORTS, true);
   await page.setViewportSize(DESKTOP);
   await dialog.getByRole("button", { name: "Save teams" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(property(page, "teams")).toHaveText("Delivery, Design");
   await expect(manage).toBeFocused();
+  // The saved toast closes before the next state is captured, so it never covers the pinned footer.
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
 
   // Removing the owner's only team is refused inline (the Director owner is in Delivery only).
   await manage.click();
@@ -1243,7 +1294,10 @@ test("participating teams: the owner shares with a second team and gets an inlin
   expect((await refused).status()).toBe(422);
   const group = dialog.getByRole("group", { name: "Teams" });
   await expect(group).toHaveAttribute("aria-invalid", "true");
-  await expect(group).toContainText("The accountable owner must stay in at least one participating team.");
+  const strandedError = dialog.locator("[data-slot=field-error]");
+  await expect(strandedError).toHaveText("The accountable owner must stay in at least one participating team.");
+  await expect(group).toHaveAttribute("aria-describedby", (await strandedError.getAttribute("id"))!);
+  await expectTeamsFooterPinned(page, dialog, [TABS, DESKTOP]);
   await snapshot(page, testInfo, "teams-owner-stranded-owner", [TABS, WIDE], true);
   await page.setViewportSize(DESKTOP);
   await dialog.getByRole("button", { name: "Cancel" }).click();

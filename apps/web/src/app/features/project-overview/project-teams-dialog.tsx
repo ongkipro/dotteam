@@ -27,7 +27,9 @@ import {
 // that would leave the accountable owner outside every team is refused with
 // an inline `422` at the team list. A leader who removes their own last team
 // gets `project: null` (`B03-L2-02a`): the project is now hidden from them,
-// so the screen says so and returns to the directory.
+// so the screen says so and returns to the directory. The team list scrolls in
+// a bounded body; its errors and the footer stay pinned below it, so a long
+// list never pushes `Save teams` or a refusal out of view.
 
 const FORBIDDEN_MESSAGE = "You can add or remove only the teams you belong to.";
 
@@ -89,6 +91,7 @@ export function ProjectTeamsDialog({
       }
       slot="project-teams"
       returnFocus={returnFocus}
+      pinnedFooter
     >
       <ProjectTeamsForm
         project={project}
@@ -246,26 +249,29 @@ function ProjectTeamsForm({
             </span>
           </label>
         ))}
-        <FieldError id={errorId} message={teamsError} />
-        {losesAccess ? (
-          <p id={warningId} data-slot="teams-lose-access" className="text-sm text-warning-text">
-            None of your teams would take part, so this project would be hidden from you after saving.
-          </p>
-        ) : null}
       </fieldset>
     );
   }
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      {choices}
+    <form noValidate onSubmit={(event) => void submit(event)} className="flex min-h-0 flex-1 flex-col gap-4">
+      {/* px-1/py-1 keep the choices' focus ring inside the scroll clip. */}
+      <div data-slot="project-teams-body" className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-1">
+        {choices}
+      </div>
+      <FieldError id={errorId} message={teamsError} />
+      {losesAccess ? (
+        <p id={warningId} data-slot="teams-lose-access" className="text-sm text-warning-text">
+          None of your teams would take part, so this project would be hidden from you after saving.
+        </p>
+      ) : null}
       {stillAllowed ? null : (
         <p role="status" className="text-sm text-text-secondary">
           Team changes are no longer available for this project.
         </p>
       )}
       <WriteErrorAlert error={write.error} reloaded={write.reloaded} shownFields={["teamIds"]} />
-      <DialogFooter className="gap-2">
+      <DialogFooter className="-mx-6 gap-2 border-t border-border px-6 pt-4">
         <DialogClose asChild>
           <Button type="button" variant="outline" className={DIALOG_BUTTON}>
             Cancel

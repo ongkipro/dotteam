@@ -18,6 +18,8 @@ import {
 // `Unknown` with the reason (no baseline, zero denominator) and no bar.
 // Retainer: never a percentage or bar; the milestone read lists period KPIs
 // (`Unknown` for a missing actual), the project list summary counts them.
+// The period KPIs are a table from 768 px and a stacked list below it; the
+// inactive variant is `display: none`, so it is out of the accessibility tree.
 
 export function ProjectProgressDisplay({
   progress,
@@ -112,36 +114,66 @@ function PeriodKpiTable({ kpis }: { kpis: readonly PeriodKpi[] }) {
     return <RetainerSummary periodKpiCount={0} unknownActualCount={0} />;
   }
   return (
-    <Table aria-label="Period KPIs">
-      <TableHeader>
-        <TableRow>
-          <TableHead>KPI</TableHead>
-          <TableHead>Period</TableHead>
-          <TableHead className="text-end">Target</TableHead>
-          <TableHead className="text-end">Actual</TableHead>
-          <TableHead>Source</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
+    <>
+      <div data-slot="period-kpi-table" className="hidden md:block">
+        <Table aria-label="Period KPIs">
+          <TableHeader>
+            <TableRow>
+              <TableHead>KPI</TableHead>
+              <TableHead>Period</TableHead>
+              <TableHead className="text-end">Target</TableHead>
+              <TableHead className="text-end">Actual</TableHead>
+              <TableHead>Source</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {kpis.map((kpi) => (
+              <TableRow key={kpi.id} data-kpi-id={kpi.id}>
+                <TableCell className="font-medium text-foreground">{kpi.name}</TableCell>
+                <TableCell className="tabular-nums">{periodText(kpi)}</TableCell>
+                <TableCell className="text-end tabular-nums">{periodKpiValueText(kpi.target, kpi.unit)}</TableCell>
+                <TableCell
+                  data-actual={kpi.actual === UNKNOWN_VALUE ? "unknown" : "known"}
+                  className={cn("text-end tabular-nums", kpi.actual === UNKNOWN_VALUE && "text-text-muted")}
+                >
+                  {periodKpiValueText(kpi.actual, kpi.unit)}
+                </TableCell>
+                <TableCell className="text-text-secondary">{sourceText(kpi)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      <ul aria-label="Period KPIs" data-slot="period-kpi-list" className="flex flex-col divide-y divide-border md:hidden">
         {kpis.map((kpi) => (
-          <TableRow key={kpi.id} data-kpi-id={kpi.id}>
-            <TableCell className="font-medium text-foreground">{kpi.name}</TableCell>
-            <TableCell className="tabular-nums">
-              {formatCalendarDate(kpi.periodStart)} – {formatCalendarDate(kpi.periodEnd)}
-            </TableCell>
-            <TableCell className="text-end tabular-nums">{periodKpiValueText(kpi.target, kpi.unit)}</TableCell>
-            <TableCell
-              data-actual={kpi.actual === UNKNOWN_VALUE ? "unknown" : "known"}
-              className={cn("text-end tabular-nums", kpi.actual === UNKNOWN_VALUE && "text-text-muted")}
-            >
-              {periodKpiValueText(kpi.actual, kpi.unit)}
-            </TableCell>
-            <TableCell className="text-text-secondary">
-              {kpi.measurementSource.trim() === "" ? "Not set" : kpi.measurementSource}
-            </TableCell>
-          </TableRow>
+          <li key={kpi.id} data-kpi-item={kpi.id} className="flex min-w-0 flex-col gap-1 py-2 first:pt-0 last:pb-0">
+            <span className="font-medium break-words text-foreground [overflow-wrap:anywhere]">{kpi.name}</span>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
+              <dt className="text-text-secondary">Period</dt>
+              <dd className="tabular-nums [overflow-wrap:anywhere]">{periodText(kpi)}</dd>
+              <dt className="text-text-secondary">Target</dt>
+              <dd className="tabular-nums [overflow-wrap:anywhere]">{periodKpiValueText(kpi.target, kpi.unit)}</dd>
+              <dt className="text-text-secondary">Actual</dt>
+              <dd
+                data-actual={kpi.actual === UNKNOWN_VALUE ? "unknown" : "known"}
+                className={cn("tabular-nums [overflow-wrap:anywhere]", kpi.actual === UNKNOWN_VALUE && "text-text-muted")}
+              >
+                {periodKpiValueText(kpi.actual, kpi.unit)}
+              </dd>
+              <dt className="text-text-secondary">Source</dt>
+              <dd className="text-text-secondary [overflow-wrap:anywhere]">{sourceText(kpi)}</dd>
+            </dl>
+          </li>
         ))}
-      </TableBody>
-    </Table>
+      </ul>
+    </>
   );
+}
+
+function periodText(kpi: PeriodKpi): string {
+  return `${formatCalendarDate(kpi.periodStart)} – ${formatCalendarDate(kpi.periodEnd)}`;
+}
+
+function sourceText(kpi: PeriodKpi): string {
+  return kpi.measurementSource.trim() === "" ? "Not set" : kpi.measurementSource;
 }

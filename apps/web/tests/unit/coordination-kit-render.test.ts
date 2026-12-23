@@ -197,6 +197,13 @@ describe("ProjectProgressDisplay", () => {
     expect(text(unknownRow)).not.toMatch(/\b0 leads\b/);
     expect(text(html)).toContain("Jan 1, 2027 – Jan 31, 2027");
     expect(text(html)).toContain("40 leads 32 leads");
+    // Below 768 px the same KPIs read as a stacked list; each variant is hidden at the other width.
+    expect(html).toContain('data-slot="period-kpi-table" class="hidden md:block"');
+    const list = html.slice(html.indexOf('data-slot="period-kpi-list"'));
+    expect(list).toMatch(/^data-slot="period-kpi-list" class="[^"]*\bmd:hidden\b/);
+    expect(text(list.slice(list.indexOf('<li data-kpi-item="kpi-2"')))).toBe(
+      "Qualified leads kpi-2 Period Jan 1, 2027 – Jan 31, 2027 Target 40 leads Actual Unknown Source CRM export",
+    );
   });
 
   it("reads a retainer without KPIs and the list summary as counts or Unknown, never 0 or %", () => {
