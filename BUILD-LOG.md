@@ -631,3 +631,20 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks: `project-timeline-screen-e2e`, `session-boundary-e2e`,
   `session-auth-pages-e2e`, `task-detail-screen-e2e`,
   `ui-gate-project-timeline`, `ui-gate-session`, `project-check` `PASS`.
+
+## 2026-12-23 — TASK-095 Batch 03 gate PASS (attempt 3)
+
+- `RUN-20261223T173748Z-e3da18f2` (R2) `PASS` on `0bfb444`, after attempts 1
+  and 2 closed `FAIL` on the visual verdict. `coordination-loop` exit scenario
+  (10 steps on its own two-team project: activation, baseline `v1` 50 % →
+  `v2` 40 % with owner approval, reopen invalidation, health override,
+  handover escalation and acknowledgment, assigned comment, weekly summary,
+  Ops Staff isolation, revoked-recipient dispatch, orphan cleanup) 10/10.
+- Checks: `coordination-loop-e2e`, `integration-all`, `project-check`,
+  `codemap-check`, `ci-local` (clean clone of `0bfb444`), `e2e-all` (220),
+  `ui-gate-all` (611 snapshots, 0 FAIL), `md-links`, `ledger-verify` `PASS`.
+- Cross-family visual verdict (four `antigravity/gemini-4-neon` `high` sets,
+  290 fresh PNGs at 390 and 1366 px): 290/290 `ACCEPT`; every attempt 1 and 2
+  reject confirmed gone. Low/Info notes and carries are in
+  `docs/evidence/batch-03/summary.md`; 34 exit-scenario PNGs committed, the
+  full render set stays reproducible outside git.

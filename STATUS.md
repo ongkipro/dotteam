@@ -11,17 +11,16 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 02 (daily execution) closed locally (`27348c4`, `TASK-074` gate `PASS`;
-evidence [`docs/evidence/batch-02/summary.md`](docs/evidence/batch-02/summary.md)).
-Batch 03 (team coordination, `TASK-076`–`095`): Waves 3.0–3.6 done
-(`TASK-076`–`093`, `REPAIR-B03-LOWS` and `REPAIR-W36-DIALOG-BOX` `PASS`;
-`TASK-076`–`090` archived in
-[`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) and
-[`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md));
-Wave 3.6 end gate `PASS` (`ci-local` on `1c9118b`, full e2e 210/210).
-Lane decisions `B03-L1-01`–`10`, `B03-L2-01`–`14` and refinements are
-summarized in `docs/spec/09`. Now: Wave 3.7 `TASK-094` (local validation
-envelope benchmark) in its worktree; next the `TASK-095` gate. Delivery continues nonstop through Batch 08
+Batch 03 (team coordination) closed locally: `TASK-095` gate `PASS` on
+`0bfb444` (attempt 3; evidence
+[`docs/evidence/batch-03/summary.md`](docs/evidence/batch-03/summary.md)).
+Exit scenario `coordination-loop` 10/10, Playwright 220/220, UI gate 611
+snapshots with 0 FAIL, `ci-local` `PASS`; cross-family visual verdict 290/290
+after `REPAIR-B03-VISUAL` and `REPAIR-B03-TIMELINE-DIALOG` fixed the 23 PNGs
+rejected in attempts 1 and 2. Batch 02 closed in `27348c4`. Next: archive the
+Batch 03 contracts and queue Batch 04 (Client Project Journey, `TASK-096`–`109`,
+Waves 4.0–4.5, contracts cold-reviewed); Wave 4.0 `TASK-096` (R3 anchor,
+migration `0007`) first. Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
 OpenAI/ChatGPT models; local commits only, no push.
