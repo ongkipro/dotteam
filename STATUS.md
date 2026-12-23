@@ -17,10 +17,11 @@ Batch 03 (team coordination) closed locally: `TASK-095` gate `PASS` on
 Exit scenario `coordination-loop` 10/10, Playwright 220/220, UI gate 611
 snapshots with 0 FAIL, `ci-local` `PASS`; cross-family visual verdict 290/290
 after `REPAIR-B03-VISUAL` and `REPAIR-B03-TIMELINE-DIALOG` fixed the 23 PNGs
-rejected in attempts 1 and 2. Batch 02 closed in `27348c4`. Next: archive the
-Batch 03 contracts and queue Batch 04 (Client Project Journey, `TASK-096`–`109`,
-Waves 4.0–4.5, contracts cold-reviewed); Wave 4.0 `TASK-096` (R3 anchor,
-migration `0007`) first. Delivery continues nonstop through Batch 08
+rejected in attempts 1 and 2. Batch 02 closed in `27348c4`. Batch 03 contracts
+archived; Batch 04 (Client Project Journey, `TASK-096`–`109`, Waves 4.0–4.5)
+queued: Tranche A in `TASKS.md`, Tranche B staged in
+[`docs/research/2026-12-23-batch-04-tranche-b.md`](docs/research/2026-12-23-batch-04-tranche-b.md).
+Now: Wave 4.0 `TASK-096` (R3 anchor, migration `0007`). Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
 OpenAI/ChatGPT models; local commits only, no push.
