@@ -497,3 +497,31 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   latent ordering and timing flakes once more fixture rows existed (Members
   paging, chained cursor pages in `app-boot`, a 390 px dialog box read once
   after a resize), each fixed test-only without weakening an assertion.
+
+## 2026-12-23 — TASK-094 local validation envelope benchmark (Wave 3.7)
+
+- `RUN-20261223T085117Z-ae3aae46` (R2, `AC-19`) `PASS`.
+  `apps/web/scripts/benchmark-envelope.mjs` builds the app, migrates a
+  temporary persist dir (deleted afterwards), writes the deterministic
+  `docs/spec/12` envelope (seed `20261223`; 10,000 tasks, 45,000 comments and
+  5,000 updates, 5,000 files; counts and `PRAGMA foreign_key_check` verified),
+  and runs 20 real-session loops for 180 s through `wrangler dev --local`.
+- Results (worker run committed as evidence / recorded run): API p95 read
+  183 / 172 ms, mutation 172 / 166 ms, worst cold First Useful View 644 /
+  667 ms, `scheduled()` 144 ms, suspension and team removal refused on the
+  next request under load. Search and health p95 at most 221 ms, so
+  `DEC-032` (6) holds without an ADR, and the `TASK-092` Pending handovers
+  ceiling (3 s) is not reached.
+- Lane 1: the benchmark exits non-zero on a budget miss, a new full scan or a
+  leftover persist dir (it always exited 0); the recorded run writes its report
+  outside the tree because a check may not change tracked files.
+- Carries (inside budget at envelope volume; re-measure at the Batch 08
+  envelope): full scans in `search.*` (scoped readers could seek by
+  `project_id`), `team-workspace.detail` (`handover` sending/receiving team),
+  `weekly-summary` (week range columns) and `checkins.today`
+  (`task_activity.created_at`). They are pinned in
+  `ENVELOPE_BASELINE_FULL_SCANS`; `envelope-smoke` fails on any new full scan
+  and on a stale baseline entry. Probes (count corruption, dropped index) both
+  failed the smoke test and were restored by hash.
+- Checks: `envelope-smoke-tests` (5), `envelope-benchmark`, `project-check`,
+  `codemap-check` `PASS`.
