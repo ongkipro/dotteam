@@ -1,10 +1,18 @@
-import { forbidden, ok, validationFailed, type DomainResult } from "@dotteam/shared";
+import {
+  authorizeSnapshotPublication,
+  forbidden,
+  ok,
+  validationFailed,
+  type DomainResult,
+  type ProjectLifecycle,
+} from "@dotteam/shared";
+import type { ClientJourneyAllowedActions } from "@dotteam/shared/contracts/projects";
 import type { MemberRole } from "../../db/schema";
 import type { ActorScope } from "./actor-scope";
 
 // TASK-050 project authority helpers (DEC-020, docs/spec/09 "Batch 01 workflow
-// and screen rules"). Pure checks over a scope loaded by `loadActorScope()` on
-// the same request. Authority refusals are `FORBIDDEN` (403); an ineligible
+// and screen rules"), plus the TASK-096 Client Project Journey rights. Pure
+// checks over a scope loaded by `loadActorScope()` on the same request. Authority refusals are `FORBIDDEN` (403); an ineligible
 // accountable owner is an input error, `VALIDATION_FAILED` (422).
 
 const PROJECT_CREATOR_ROLES: readonly MemberRole[] = ["owner", "director", "cto"];
@@ -81,4 +89,48 @@ export function checkAccountableOwnerEligibility(
     );
   }
   return ok(candidate);
+}
+
+const CLIENT_JOURNEY_LEADER_ROLES: readonly MemberRole[] = ["owner", "director", "cto"];
+const ARCHIVABLE_LIFECYCLES: readonly ProjectLifecycle[] = ["completed", "canceled"];
+
+/** The project state `clientJourneyRights()` reads; the caller already sees the project. */
+export interface ClientJourneyProjectState {
+  readonly lifecycle: ProjectLifecycle;
+  readonly requiresOwnerApproval: boolean;
+  readonly archivedAt: string | null;
+}
+
+/**
+ * Client Project Journey authority (`B04-L2-01`, DEC-020, DEC-024), the one
+ * source of `allowedActions.clientJourney`: a leader (`owner`, Director, CTO)
+ * who sees the project reads the client state, edits the draft and manages
+ * links; publishing is leader-only and `owner`-only on a
+ * `requiresOwnerApproval` project (`authorizeSnapshotPublication`); an
+ * archived project refuses draft edits and publishing, while link
+ * revocation (`manageLinks`) stays open because removing exposure never
+ * waits; archive needs a `completed` or `canceled` project that is not
+ * archived. `Staff` gets every flag `false`. The guarded writes re-check each
+ * rule in SQL; a hidden project never reaches this check (`404` first).
+ */
+export function clientJourneyRights(
+  scope: ActorScope,
+  project: ClientJourneyProjectState,
+): ClientJourneyAllowedActions {
+  const leader = CLIENT_JOURNEY_LEADER_ROLES.includes(scope.role);
+  const archived = project.archivedAt !== null;
+  return {
+    view: leader,
+    editDraft: leader && !archived,
+    publish:
+      leader &&
+      !archived &&
+      authorizeSnapshotPublication(
+        { id: scope.userId, role: scope.role, capabilities: [] },
+        project.requiresOwnerApproval,
+      ).ok,
+    manageLinks: leader,
+    archive: leader && !archived && ARCHIVABLE_LIFECYCLES.includes(project.lifecycle),
+    unarchive: leader && archived,
+  };
 }

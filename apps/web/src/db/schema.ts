@@ -19,13 +19,16 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // ./domain-schema; daily execution (TASK-054) lives in ./execution-schema;
 // team coordination, the inbox `notification` table and the scheduled-job
 // records (TASK-076) live in ./coordination-schema, whose
-// `outbox_dispatch_receipt` references `outbox_event` below lazily.
+// `outbox_dispatch_receipt` references `outbox_event` below lazily; the client
+// journey, publications and share links (TASK-096) live in
+// ./client-journey-schema.
 export * from "./auth-schema";
 export * from "./invitation-schema";
 export * from "./files-schema";
 export * from "./domain-schema";
 export * from "./execution-schema";
 export * from "./coordination-schema";
+export * from "./client-journey-schema";
 
 export const mutationReceipt = sqliteTable(
   "mutation_receipt",

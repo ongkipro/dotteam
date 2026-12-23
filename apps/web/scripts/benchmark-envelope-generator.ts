@@ -224,7 +224,7 @@ export function generateEnvelopeDataset(options: EnvelopeOptions): EnvelopeDatas
   const projectTeamTable = table("project_team", ["project_id", "team_id"]);
   const lifecycleTable = table("project_lifecycle_event", [
     "id", "project_id", "actor_user_id", "from_lifecycle", "to_lifecycle", "reason", "next_review_date",
-    "created_at",
+    "deliverables_accepted", "created_at",
   ]);
 
   type Lifecycle = "draft" | "active" | "on_hold" | "completed" | "canceled";
@@ -267,7 +267,9 @@ export function generateEnvelopeDataset(options: EnvelopeOptions): EnvelopeDatas
     ]);
     for (const teamId of projectTeams) projectTeamTable.rows.push([id, teamId]);
     const event = (from: Lifecycle, to: Lifecycle, reason: string | null, review: string | null, at: number) =>
-      lifecycleTable.rows.push([`envlifecycle_${id}_${to}`, id, projectOwner, from, to, reason, review, instant(at)]);
+      lifecycleTable.rows.push([
+        `envlifecycle_${id}_${to}`, id, projectOwner, from, to, reason, review, to === "completed" ? 1 : 0, instant(at),
+      ]);
     if (lifecycle === "canceled") {
       event("draft", "canceled", "Synthetic envelope cancellation.", null, created + DAY_MS);
     } else if (lifecycle !== "draft") {

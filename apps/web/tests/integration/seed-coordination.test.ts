@@ -47,7 +47,7 @@ import {
 } from "../helpers/seed-fixture";
 
 // TASK-085 Batch 03 coordination seed on the local test D1: a second run
-// writes no row in any table of migrations 0000-0006, and every state the
+// writes no row in any table of migrations 0000-0007, and every state the
 // Batch 03 screens need is read back through the public HTTP routes as the
 // personas who see it (progress v1 50 % and v2 40 %, the strategic project,
 // lifecycles, the three computed health states and the CTO override, the
@@ -141,7 +141,7 @@ describe("seedSyntheticWorkspace Batch 03 coordination data", { timeout: SEED_RU
     }
   }, SEED_RUN_TIMEOUT_MS);
 
-  it("writes nothing on a second run: equal counts across every table of migrations 0000-0006", async () => {
+  it("writes nothing on a second run: equal counts across every table of migrations 0000-0007", async () => {
     const { results } = await env.DB.prepare(
       `SELECT name FROM sqlite_master WHERE type = 'table'
        AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE 'd1\\_%' ESCAPE '\\'`,

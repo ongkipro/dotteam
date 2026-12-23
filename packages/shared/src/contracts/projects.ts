@@ -2,7 +2,8 @@
 // list/detail/summary response shapes with their field allowlists, the list
 // filter query and the UI-02 Project Directory URL search schema. Used by the
 // Worker routes and the web client (docs/spec/07 §Shared service and data
-// contract, AC-INT-03).
+// contract, AC-INT-03). TASK-096 adds the archive stamp `archivedAt`, the
+// `allowedActions.clientJourney` flags and the `archived` list filter.
 import { z } from "zod";
 import type { ProjectHealth } from "../health/index";
 import type { ProjectLifecycle, ProjectLifecycleTransitionKind } from "../project-lifecycle/index";
@@ -176,6 +177,8 @@ const projectListItemShape = {
   health: projectHealthViewSchema,
   progress: projectProgressSummarySchema,
   nextMilestone: nextMilestoneSchema,
+  /** Retention archive time (`B04-L2-09`), separate from the lifecycle; `null` while not archived. */
+  archivedAt: utcInstantSchema.nullable(),
 };
 
 export const projectListItemSchema = z.strictObject(projectListItemShape);
@@ -190,6 +193,25 @@ export const PROJECT_LIFECYCLE_ACTIONS = [
 ] as const satisfies readonly ProjectLifecycleTransitionKind[];
 export type ProjectLifecycleAction = (typeof PROJECT_LIFECYCLE_ACTIONS)[number];
 
+/**
+ * Client Project Journey authority (`B04-L2-01`), from `clientJourneyRights()`
+ * in `project-authority.ts`: leaders who see the project read the client state
+ * (`view`), edit the shared draft and manage links; `publish` is owner-only on
+ * a `requiresOwnerApproval` project; an archived project refuses draft edits
+ * and publishing. `Staff` gets every flag `false`.
+ */
+export const clientJourneyAllowedActionsSchema = z.strictObject({
+  view: z.boolean(),
+  editDraft: z.boolean(),
+  publish: z.boolean(),
+  /** Create, revoke and rotate share links; revocation stays allowed while archived. */
+  manageLinks: z.boolean(),
+  /** Archive a `completed` or `canceled` project that is not archived. */
+  archive: z.boolean(),
+  unarchive: z.boolean(),
+});
+export type ClientJourneyAllowedActions = z.infer<typeof clientJourneyAllowedActionsSchema>;
+
 /** What the caller may do on the project now; Staff and closed projects get nothing. */
 export const projectAllowedActionsSchema = z.strictObject({
   /** Lifecycle actions available from the current lifecycle; their gates are checked when sent. */
@@ -200,6 +222,7 @@ export const projectAllowedActionsSchema = z.strictObject({
   toggleableTeamIds: z.array(z.string().min(1)).nullable(),
   overrideHealth: z.boolean(),
   createBaseline: z.boolean(),
+  clientJourney: clientJourneyAllowedActionsSchema,
 });
 export type ProjectAllowedActions = z.infer<typeof projectAllowedActionsSchema>;
 
@@ -349,6 +372,10 @@ export const projectSummaryResponseSchema = z.strictObject({
 });
 export type ProjectSummaryResponse = z.infer<typeof projectSummaryResponseSchema>;
 
+/** `archived` list filter values: `include` adds archived projects to the list and counts. */
+export const PROJECT_ARCHIVED_FILTERS = ["include"] as const;
+export type ProjectArchivedFilter = (typeof PROJECT_ARCHIVED_FILTERS)[number];
+
 /**
  * `GET /api/v1/projects` filters as they arrive in the URL (`limit` and
  * `cursor` are read by the shared page request). `q` matches when
@@ -367,6 +394,8 @@ export const projectListFiltersQuerySchema = z.object({
     .optional(),
   /** Effective live health; a closed project never matches. */
   health: z.enum(PROJECT_HEALTH_STATES).optional(),
+  /** `include` lists archived projects too; absent, the list leaves them out (`B04-L2-09`). */
+  archived: z.enum(PROJECT_ARCHIVED_FILTERS, "Use include.").optional(),
 });
 export type ProjectListFiltersQuery = z.output<typeof projectListFiltersQuerySchema>;
 
@@ -381,6 +410,7 @@ export const projectDirectorySearchSchema = z.object({
   teamId: identifierSchema.optional().catch(undefined),
   needsOwner: z.boolean().optional().catch(undefined),
   health: z.enum(PROJECT_HEALTH_STATES).optional().catch(undefined),
+  archived: z.enum(PROJECT_ARCHIVED_FILTERS).optional().catch(undefined),
 });
 export type ProjectDirectorySearch = z.infer<typeof projectDirectorySearchSchema>;
 
@@ -409,6 +439,9 @@ export function projectListQueryString(
   }
   if (filters.health) {
     params.push(["health", filters.health]);
+  }
+  if (filters.archived) {
+    params.push(["archived", filters.archived]);
   }
   if (page.limit !== undefined) {
     params.push(["limit", String(page.limit)]);

@@ -12,6 +12,7 @@ import {
 
 // TASK-039 shared project contract: enum parity with the D1 schema, the UI-02
 // URL search schema and the list query string the client hooks send.
+// TASK-096 adds the `archived` (`include`) filter.
 
 describe("project contract", () => {
   it("keeps lifecycle and reporting-mode values equal to the D1 CHECK lists", () => {
@@ -27,8 +28,16 @@ describe("project contract", () => {
         teamId: "team-1",
         needsOwner: true,
         health: "at_risk",
+        archived: "include",
       }),
-    ).toEqual({ q: "launch", lifecycle: "on_hold", teamId: "team-1", needsOwner: true, health: "at_risk" });
+    ).toEqual({
+      q: "launch",
+      lifecycle: "on_hold",
+      teamId: "team-1",
+      needsOwner: true,
+      health: "at_risk",
+      archived: "include",
+    });
   });
 
   it("drops invalid UI-02 search values instead of failing the page", () => {
@@ -39,6 +48,7 @@ describe("project contract", () => {
         teamId: "",
         needsOwner: "yes",
         health: "red",
+        archived: "only",
         unrelated: "kept out",
       }),
     ).toEqual({});
@@ -54,6 +64,9 @@ describe("project contract", () => {
       ),
     ).toBe(
       "?q=Launch%20%26%20co&lifecycle=active&teamId=team-1&needsOwner=false&health=off_track&limit=50&cursor=abc.def",
+    );
+    expect(projectListQueryString({ health: "at_risk", archived: "include" }, { limit: 20 })).toBe(
+      "?health=at_risk&archived=include&limit=20",
     );
   });
 });

@@ -12,6 +12,7 @@ import { createDb } from "../../src/db/client";
 import { member, project, team } from "../../src/db/schema";
 import { utcIsoShiftedFromNowSql } from "../../src/db/utc-timestamp";
 import { resetDomainTables } from "../helpers/db-domain-reset";
+import { CLIENT_JOURNEY_TABLES_CHILD_FIRST } from "../helpers/db-client-journey-reset";
 import { COORDINATION_TABLES_CHILD_FIRST } from "../helpers/db-coordination-reset";
 import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
 
@@ -44,6 +45,10 @@ const EXECUTION_TABLES = [...EXECUTION_TABLES_CHILD_FIRST];
 // rebuilt the 0005 `notification` leaf, listed in both).
 const COORDINATION_TABLES = [...COORDINATION_TABLES_CHILD_FIRST];
 
+// TASK-096 client-journey tables from 0007_domain_schema_v4.sql (which also
+// rebuilt the 0006 `project_lifecycle_event` leaf, listed in coordination).
+const CLIENT_JOURNEY_TABLES = [...CLIENT_JOURNEY_TABLES_CHILD_FIRST];
+
 const ALL_TABLES = [
   ...new Set([
     ...MUTATION_LEDGER_TABLES,
@@ -53,6 +58,7 @@ const ALL_TABLES = [
     ...DOMAIN_TABLES,
     ...EXECUTION_TABLES,
     ...COORDINATION_TABLES,
+    ...CLIENT_JOURNEY_TABLES,
   ]),
 ].sort();
 
@@ -146,6 +152,7 @@ describe("D1 schema migrations", () => {
       "0004_domain_schema_v1.sql",
       "0005_domain_schema_v2.sql",
       "0006_domain_schema_v3.sql",
+      "0007_domain_schema_v4.sql",
     ]);
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
@@ -161,6 +168,7 @@ describe("D1 schema migrations", () => {
   it("re-applies cleanly from scratch after dropping every table", async () => {
     await env.DB.batch(
       [
+        ...CLIENT_JOURNEY_TABLES_CHILD_FIRST,
         ...COORDINATION_TABLES_CHILD_FIRST,
         ...EXECUTION_TABLES_CHILD_FIRST,
         "project_team",

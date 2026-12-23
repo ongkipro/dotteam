@@ -179,7 +179,7 @@ export const projectLifecycleEvent = sqliteTable(
     reason: text("reason"),
     /** The WIB review date of an `On hold` transition, only then. */
     nextReviewDate: text("next_review_date"),
-    /** A completion's deliverable acceptance (derived for finite, explicit for retainer). */
+    /** A completion's deliverable acceptance (derived for finite, explicit for retainer); 1 exactly on `completed`. */
     deliverablesAccepted: integer("deliverables_accepted", { mode: "boolean" }).notNull().default(false),
     createdAt: text("created_at").notNull().default(utcNowIsoSql),
   },
@@ -201,9 +201,10 @@ export const projectLifecycleEvent = sqliteTable(
       "project_lifecycle_event_next_review_check",
       sql`(${column(table.toLifecycle)} = 'on_hold') = (${column(table.nextReviewDate)} IS NOT NULL)`,
     ),
+    // 0007 (TASK-096) rebuilt this leaf so a completion always records accepted deliverables.
     check(
       "project_lifecycle_event_deliverables_accepted_check",
-      sql`${isZeroOrOne(table.deliverablesAccepted)} AND (${column(table.deliverablesAccepted)} = 0 OR ${column(table.toLifecycle)} = 'completed')`,
+      sql`${isZeroOrOne(table.deliverablesAccepted)} AND (${column(table.toLifecycle)} = 'completed') = (${column(table.deliverablesAccepted)} = 1)`,
     ),
     utcIsoTimestampCheck("project_lifecycle_event_created_at_check", table.createdAt),
   ],

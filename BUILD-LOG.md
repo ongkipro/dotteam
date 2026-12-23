@@ -19,3 +19,32 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `docs/research/2026-12-23-batch-04-tranche-b.md` with scope, lane decisions,
   carries and the spec 12 mapping; spec 09 gains the "Batch 04 client journey
   rules" register row.
+
+## 2026-12-23 — TASK-096 domain schema v4, migration `0007` (Batch 04 Wave 4.0)
+
+- Worker child (Claude Opus 5.5 `high`, worktree `task-096`); integrated by `p1`
+  through `RUN-20261223T213910Z-8640a782` (R3), 11/11 checks `PASS`
+  (`project-check` full, `d1-schema`, `coordination-schema`,
+  `client-journey-schema`, `project-api`, `perm`, `envelope-smoke`,
+  `seed-coordination`, two unit suites, `codemap`).
+- `0007_domain_schema_v4.sql` is generated then hand-edited (header comment):
+  seven client-journey tables, `client_journey.current_publication_id`
+  `DEFERRABLE INITIALLY DEFERRED` (`B04-L1-15`, proven by one `workerd`
+  `d1.batch()` that moves the pointer before inserting the publication and by a
+  `sqlite_master` guard; the Drizzle snapshot keeps a plain FK, so any
+  regeneration must restore the clause by hand), the `project` archive stamp by
+  `ADD COLUMN`, and a leaf rebuild of `project_lifecycle_event` so `completed`
+  requires `deliverables_accepted = 1`.
+- Gotcha: the envelope benchmark generator wrote `completed` lifecycle rows
+  with `deliverables_accepted = 0`; it now writes `1`, and the contract was
+  widened before the run (`1974a42`) for that file, two exact-DTO assertions and
+  `SEED_COUNTED_TABLES`.
+- 18 `p1` mutation probes (every critical CHECK/UNIQUE, the deferrable FK,
+  snapshot strictness, the three hash exclusions, Staff and Director rights)
+  all made a test fail.
+- Review `antigravity/gemini-4-neon` `high`: `APPROVE_WITH_EDITS`. Applied by
+  `p1`: link URLs must also parse with the WHATWG `URL` parser and contain no
+  control characters; the hash strip leaves non-plain objects for
+  `canonicalJson()` to refuse; each with a test that fails on revert. Carry to
+  `TASK-100`: deliverable public asset ids must be derived deterministically
+  per journey so preview and publish hashes match.

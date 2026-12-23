@@ -149,12 +149,21 @@ describe("POST /api/v1/projects success", () => {
       updateCadenceDays: 7,
       onHoldReviewDate: null,
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
+      archivedAt: null,
       allowedActions: {
         lifecycle: ["start", "cancel"],
         editTeams: true,
         toggleableTeamIds: null,
         overrideHealth: true,
         createBaseline: true,
+        clientJourney: {
+          view: true,
+          editDraft: true,
+          publish: true,
+          manageLinks: true,
+          archive: false,
+          unarchive: false,
+        },
       },
     });
     expect(await countProjectLedger()).toEqual(ONE_CREATE_LEDGER);

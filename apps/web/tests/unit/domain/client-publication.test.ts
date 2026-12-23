@@ -3,10 +3,15 @@ import {
   AWAITING_UPDATE_LABEL_ID,
   applyArchiveShareLinkDisposition,
   authorizeSnapshotPublication,
+  canonicalJson,
   computePublicationFreshness,
+  contentHash,
+  contentHashInput,
   isShareLinkActive,
+  sha256Hex,
   type ShareLink,
 } from "@dotteam/shared";
+import type { ClientSnapshot } from "@dotteam/shared/contracts/client-journey";
 import { describe, expect, it } from "vitest";
 import { fixtureActors } from "../../helpers/domain-fixture";
 
@@ -116,5 +121,98 @@ describe("post-archive ShareLink disposition (DEC-024)", () => {
     // Revoked and expired links stay inactive whatever happens to the project later.
     expect(isShareLinkActive(links[2]!, NOW)).toBe(false);
     expect(isShareLinkActive(links[3]!, NOW)).toBe(false);
+  });
+});
+
+// TASK-096 canonical JSON and publication content hash (`B04-L1-01`).
+const SNAPSHOT: ClientSnapshot = {
+  schemaVersion: 1,
+  pubVersion: 2,
+  publishedAt: "2026-12-21T03:00:00Z",
+  headline: "Launch site",
+  objective: "Ship the synthetic launch site",
+  lifecycle: "active",
+  schedule: { startDate: "2026-12-01", targetDate: "2027-01-31" },
+  reportingPeriod: { start: "2026-12-14", end: "2026-12-20" },
+  timeZone: "Asia/Jakarta",
+  health: { state: "on_track", riskNote: null, computedAt: "2026-12-21T02:59:00Z" },
+  progress: {
+    reportingMode: "finite",
+    basis: { baselineVersion: 1, milestoneCount: 3 },
+    percent: 33,
+    rounding: "floor_whole_percent",
+    computedAt: "2026-12-21T02:59:00Z",
+  },
+  milestones: [{ title: "Design sign-off", status: "completed", targetDate: "2026-12-15" }],
+  latestUpdate: { summary: "Design approved", details: "" },
+  deliverables: [],
+  nextAction: { owner: "none" },
+  contact: null,
+  releaseLog: [{ version: 1, publishedAt: "2026-12-14T03:00:00Z", headline: "Kickoff", summary: "Started" }],
+};
+
+describe("client-publication canonical JSON and contentHash (B04-L1-01)", () => {
+  it("sorts keys at every depth, keeps array order and drops undefined members", () => {
+    expect(canonicalJson({ b: 1, a: { d: [3, { z: true, y: null }], c: "x" }, u: undefined })).toBe(
+      '{"a":{"c":"x","d":[3,{"y":null,"z":true}]},"b":1}',
+    );
+    expect(canonicalJson({ é: 1, z: 2, A: 3 })).toBe('{"A":3,"z":2,"é":1}');
+    expect(canonicalJson(-0)).toBe("0");
+  });
+
+  it("refuses values JSON cannot represent faithfully", () => {
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, new Date(0), new Map(), () => 1, [undefined], 10n]) {
+      expect(() => canonicalJson(value)).toThrow(TypeError);
+    }
+    // eslint-disable-next-line no-sparse-arrays
+    expect(() => canonicalJson([1, , 2])).toThrow(TypeError);
+  });
+
+  it("refuses a non-plain object inside a hashed snapshot instead of hashing it as {}", async () => {
+    for (const value of [new Date(0), new Map([["a", 1]])]) {
+      const tampered = { ...SNAPSHOT, nextAction: value } as unknown as ClientSnapshot;
+      await expect(contentHash(tampered)).rejects.toThrow(TypeError);
+    }
+  });
+
+  it("hashes UTF-8 bytes as lowercase SHA-256 hex", async () => {
+    expect(await sha256Hex("")).toBe("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    expect(await sha256Hex("abc")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+
+  it("ignores publishedAt, pubVersion and every computedAt", async () => {
+    const hash = await contentHash(SNAPSHOT);
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    const republished: ClientSnapshot = {
+      ...SNAPSHOT,
+      pubVersion: 7,
+      publishedAt: "2027-01-05T08:00:00Z",
+      health: { state: "on_track", riskNote: null, computedAt: "2027-01-05T07:59:00Z" },
+      progress: { ...SNAPSHOT.progress, computedAt: "2027-01-05T07:59:00Z" },
+    };
+    expect(await contentHash(republished)).toBe(hash);
+    const input = contentHashInput(SNAPSHOT) as Record<string, unknown>;
+    expect(Object.keys(input)).not.toContain("publishedAt");
+    expect(Object.keys(input)).not.toContain("pubVersion");
+    expect(canonicalJson(input)).not.toContain("computedAt");
+    // A release-log entry keeps its own publishedAt.
+    expect(canonicalJson(input)).toContain('"publishedAt":"2026-12-14T03:00:00Z"');
+    expect(SNAPSHOT.publishedAt).toBe("2026-12-21T03:00:00Z");
+  });
+
+  it("changes when any client-visible value changes", async () => {
+    const hash = await contentHash(SNAPSHOT);
+    const variants: ClientSnapshot[] = [
+      { ...SNAPSHOT, headline: "Launch site v2" },
+      { ...SNAPSHOT, progress: { ...SNAPSHOT.progress, percent: 34 } as ClientSnapshot["progress"] },
+      { ...SNAPSHOT, nextAction: { owner: "client", text: "Approve copy", dueDate: null } },
+      {
+        ...SNAPSHOT,
+        releaseLog: [{ version: 1, publishedAt: "2026-12-14T03:00:01Z", headline: "Kickoff", summary: "Started" }],
+      },
+    ];
+    for (const variant of variants) {
+      expect(await contentHash(variant)).not.toBe(hash);
+    }
   });
 });

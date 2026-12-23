@@ -18,7 +18,8 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // project. One private workspace, so there is no `org_id`; Batch 01 has no
 // team roles. Versioned rows carry `version` and `last_mutation_id` for the
 // guarded D1 mutation (TASK-006). TASK-076 (0006) adds the project's health
-// update cadence and on-hold review date as columns, never by a rebuild.
+// update cadence and on-hold review date as columns, never by a rebuild;
+// TASK-096 (0007) adds the archive stamp the same way.
 
 export const PROJECT_LIFECYCLES = [
   "draft",
@@ -126,6 +127,13 @@ export const project = sqliteTable(
     updateCadenceDays: integer("update_cadence_days").notNull().default(7),
     /** Next review date while `on_hold` (`B03-L2-03`), a WIB calendar date; added by 0006. */
     onHoldReviewDate: text("on_hold_review_date"),
+    /**
+     * Retention archive stamp (`B04-L2-09`), separate from the lifecycle:
+     * set together with `archived_by_user_id`, cleared together on unarchive.
+     * 0007 adds both with `ALTER TABLE ... ADD COLUMN`.
+     */
+    archivedAt: text("archived_at"),
+    archivedByUserId: text("archived_by_user_id").references(() => user.id),
   },
   (table) => [
     index("project_name_normalized_idx").on(table.nameNormalized),
@@ -155,6 +163,12 @@ export const project = sqliteTable(
       sql`${sql.identifier(table.updateCadenceDays.name)} >= 1`,
     ),
     calendarDateCheck("project_on_hold_review_date_check", table.onHoldReviewDate),
+    // 0007 writes these two inline on its hand-written `ADD COLUMN`s too.
+    utcIsoTimestampCheck("project_archived_at_check", table.archivedAt),
+    check(
+      "project_archive_stamp_check",
+      sql`(${sql.identifier(table.archivedAt.name)} IS NULL) = (${sql.identifier(table.archivedByUserId.name)} IS NULL)`,
+    ),
   ],
 );
 

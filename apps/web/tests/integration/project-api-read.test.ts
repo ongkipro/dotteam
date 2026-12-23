@@ -5,6 +5,7 @@ import {
   projectSummaryResponseSchema,
   type ProjectListResponse,
 } from "@dotteam/shared/contracts/projects";
+import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { expectApiError } from "../helpers/api-envelope";
 import { getApi } from "../helpers/auth-fixtures";
@@ -21,7 +22,9 @@ import {
 } from "../helpers/project-fixture";
 
 // TASK-039 project reads: list, detail and summary through the TASK-050
-// predicate, for the owner and for non-owners on every read path.
+// predicate, for the owner and for non-owners on every read path. TASK-096:
+// every row carries `archivedAt` and the detail `allowedActions.clientJourney`
+// comes from `clientJourneyRights()`.
 
 const PROJECTS_PATH = "/api/v1/projects";
 const SUMMARY_PATH = "/api/v1/projects/summary";
@@ -129,6 +132,7 @@ describe("GET /api/v1/projects/:projectId", () => {
         "health",
         "progress",
         "nextMilestone",
+        "archivedAt",
         "allowedActions",
       ].sort(),
     );
@@ -211,6 +215,7 @@ describe("GET /api/v1/projects", () => {
           "health",
           "progress",
           "nextMilestone",
+          "archivedAt",
         ].sort(),
       );
     }
@@ -400,5 +405,108 @@ describe("GET /api/v1/projects paging", () => {
     const second = await listAs("owner", `?q=${encodeURIComponent(" PAGED ")}&limit=5&cursor=${cursor}`);
 
     expect(second.items.map((item) => item.id)).toEqual(NEWEST_FIRST.slice(5, 10));
+  });
+});
+
+const ARCHIVED_AT = "2026-12-21T03:00:00Z";
+
+async function archiveProject(projectId: string, archivedByUserId: string): Promise<void> {
+  await env.DB.prepare("UPDATE project SET archived_at = ?, archived_by_user_id = ? WHERE id = ?")
+    .bind(ARCHIVED_AT, archivedByUserId, projectId)
+    .run();
+}
+
+async function requireOwnerApproval(projectId: string): Promise<void> {
+  await env.DB.prepare("UPDATE project SET requires_owner_approval = 1 WHERE id = ?").bind(projectId).run();
+}
+
+async function clientJourneyActionsAs(persona: Persona, projectId: string) {
+  const response = await projectApi(fixture[persona], `${PROJECTS_PATH}/${projectId}`);
+  expect(response.status).toBe(200);
+  return projectDetailResponseSchema.parse(await response.json()).project.allowedActions.clientJourney;
+}
+
+const NO_CLIENT_JOURNEY_ACTIONS = {
+  view: false,
+  editDraft: false,
+  publish: false,
+  manageLinks: false,
+  archive: false,
+  unarchive: false,
+};
+
+describe("TASK-096 archivedAt and allowedActions.clientJourney", () => {
+  it("carries archivedAt on list rows and the detail, null until archived", async () => {
+    await archiveProject("project-p4", PROJECT_USERS.directorX);
+
+    const page = await listAs("owner");
+    expect(Object.fromEntries(page.items.map((item) => [item.id, item.archivedAt]))).toEqual({
+      "project-p1": null,
+      "project-p2": null,
+      "project-p3": null,
+      "project-p4": ARCHIVED_AT,
+      "project-p5": null,
+    });
+    const detail = await projectApi(fixture.staffX, `${PROJECTS_PATH}/project-p4`);
+    expect(projectDetailResponseSchema.parse(await detail.json()).project.archivedAt).toBe(ARCHIVED_AT);
+    const open = await projectApi(fixture.staffX, `${PROJECTS_PATH}/project-p1`);
+    expect(projectDetailResponseSchema.parse(await open.json()).project.archivedAt).toBeNull();
+  });
+
+  it("gives Staff every clientJourney action false, archived or not", async () => {
+    expect(await clientJourneyActionsAs("staffX", "project-p1")).toEqual(NO_CLIENT_JOURNEY_ACTIONS);
+    expect(await clientJourneyActionsAs("staffX", "project-p4")).toEqual(NO_CLIENT_JOURNEY_ACTIONS);
+    await archiveProject("project-p4", PROJECT_USERS.directorX);
+    expect(await clientJourneyActionsAs("staffX", "project-p4")).toEqual(NO_CLIENT_JOURNEY_ACTIONS);
+    expect(await clientJourneyActionsAs("staffZ", "project-p3")).toEqual(NO_CLIENT_JOURNEY_ACTIONS);
+  });
+
+  it("lets a leader edit, publish and manage links on an open project but not archive it", async () => {
+    for (const persona of ["owner", "directorX"] as const) {
+      expect(await clientJourneyActionsAs(persona, "project-p1")).toEqual({
+        view: true,
+        editDraft: true,
+        publish: true,
+        manageLinks: true,
+        archive: false,
+        unarchive: false,
+      });
+    }
+    expect(await clientJourneyActionsAs("ctoY", "project-p2")).toMatchObject({ view: true, publish: true, archive: false });
+  });
+
+  it("keeps publish owner-only on a requiresOwnerApproval project", async () => {
+    await requireOwnerApproval("project-p1");
+
+    expect(await clientJourneyActionsAs("directorX", "project-p1")).toEqual({
+      view: true,
+      editDraft: true,
+      publish: false,
+      manageLinks: true,
+      archive: false,
+      unarchive: false,
+    });
+    expect(await clientJourneyActionsAs("owner", "project-p1")).toMatchObject({ publish: true, editDraft: true });
+  });
+
+  it("offers archive on completed and canceled projects only", async () => {
+    expect(await clientJourneyActionsAs("ctoY", "project-p4")).toMatchObject({ archive: true, unarchive: false });
+    expect(await clientJourneyActionsAs("directorX", "project-p5")).toMatchObject({ archive: true, unarchive: false });
+    expect(await clientJourneyActionsAs("owner", "project-p3")).toMatchObject({ archive: false });
+  });
+
+  it("refuses draft edits and publishing on an archived project and keeps link management and unarchive", async () => {
+    await archiveProject("project-p5", PROJECT_USERS.directorX);
+
+    for (const persona of ["owner", "directorX"] as const) {
+      expect(await clientJourneyActionsAs(persona, "project-p5")).toEqual({
+        view: true,
+        editDraft: false,
+        publish: false,
+        manageLinks: true,
+        archive: false,
+        unarchive: true,
+      });
+    }
   });
 });

@@ -6,6 +6,8 @@ import {
   authorizeRequiresOwnerApproval,
   authorizeTeamAttachment,
   checkAccountableOwnerEligibility,
+  clientJourneyRights,
+  type ClientJourneyProjectState,
 } from "../../src/lib/permissions/project-authority";
 import { resetDomainTables } from "../helpers/db-domain-reset";
 import { PERM_TEAMS, PERM_USERS, permDb, seedPermFixture } from "../helpers/perm-fixture";
@@ -144,5 +146,70 @@ describe("checkAccountableOwnerEligibility", () => {
       ok: false,
       error: { code: "VALIDATION_FAILED" },
     });
+  });
+});
+
+describe("clientJourneyRights (TASK-096, B04-L2-01)", () => {
+  const OPEN: ClientJourneyProjectState = { lifecycle: "active", requiresOwnerApproval: false, archivedAt: null };
+  const STRATEGIC: ClientJourneyProjectState = { ...OPEN, requiresOwnerApproval: true };
+  const COMPLETED: ClientJourneyProjectState = { ...OPEN, lifecycle: "completed" };
+  const ARCHIVED: ClientJourneyProjectState = { ...COMPLETED, archivedAt: "2026-12-21T03:00:00Z" };
+  const NONE = { view: false, editDraft: false, publish: false, manageLinks: false, archive: false, unarchive: false };
+
+  it("gives Staff every flag false on every project state", async () => {
+    for (const userId of [PERM_USERS.s, PERM_USERS.c]) {
+      const scope = await activeScope(userId);
+      for (const state of [OPEN, STRATEGIC, COMPLETED, ARCHIVED]) {
+        expect(clientJourneyRights(scope, state)).toEqual(NONE);
+      }
+    }
+  });
+
+  it("lets owner, Director and CTO view, edit, publish and manage links on an open project", async () => {
+    for (const userId of [PERM_USERS.owner, PERM_USERS.d, PERM_USERS.a]) {
+      expect(clientJourneyRights(await activeScope(userId), OPEN)).toEqual({
+        view: true,
+        editDraft: true,
+        publish: true,
+        manageLinks: true,
+        archive: false,
+        unarchive: false,
+      });
+    }
+  });
+
+  it("keeps publish owner-only on a requiresOwnerApproval project", async () => {
+    for (const userId of [PERM_USERS.d, PERM_USERS.a]) {
+      expect(clientJourneyRights(await activeScope(userId), STRATEGIC)).toMatchObject({
+        view: true,
+        editDraft: true,
+        publish: false,
+        manageLinks: true,
+      });
+    }
+    expect(clientJourneyRights(await activeScope(PERM_USERS.owner), STRATEGIC)).toMatchObject({ publish: true });
+  });
+
+  it("offers archive only on a completed or canceled project that is not archived", async () => {
+    const director = await activeScope(PERM_USERS.d);
+    for (const lifecycle of ["completed", "canceled"] as const) {
+      expect(clientJourneyRights(director, { ...OPEN, lifecycle })).toMatchObject({ archive: true, unarchive: false });
+    }
+    for (const lifecycle of ["draft", "active", "on_hold"] as const) {
+      expect(clientJourneyRights(director, { ...OPEN, lifecycle }).archive).toBe(false);
+    }
+  });
+
+  it("refuses draft edits and publishing on an archived project and keeps link management and unarchive", async () => {
+    for (const userId of [PERM_USERS.owner, PERM_USERS.d]) {
+      expect(clientJourneyRights(await activeScope(userId), ARCHIVED)).toEqual({
+        view: true,
+        editDraft: false,
+        publish: false,
+        manageLinks: true,
+        archive: false,
+        unarchive: true,
+      });
+    }
   });
 });

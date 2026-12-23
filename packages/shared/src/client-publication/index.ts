@@ -12,6 +12,8 @@ import {
 // Client Journey publication rules (DEC-024, docs/spec/05): 7-day WIB
 // freshness, immutable published progress, strategic publish gate and
 // post-archive ShareLink disposition with bounded `Final Handover` expiry.
+// The canonical JSON and `contentHash()` of a snapshot live in ./content-hash.
+export * from "./content-hash";
 
 export const DEFAULT_PUBLICATION_CADENCE_DAYS = 7;
 export const FINAL_HANDOVER_DEFAULT_DAYS = 30;

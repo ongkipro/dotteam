@@ -1,6 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { CLIENT_JOURNEY_TABLES_CHILD_FIRST } from "../helpers/db-client-journey-reset";
 import { COORDINATION_TABLES_CHILD_FIRST } from "../helpers/db-coordination-reset";
 import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
 
@@ -10,6 +11,8 @@ import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
 // TASK-054: the same for 0004 -> 0005 over Batch 01 rows.
 // TASK-076: the same for 0005 -> 0006 over Batch 02 rows (leaf rebuilds and
 // parent ADD COLUMNs).
+// TASK-096: the same for 0006 -> 0007 over Batch 03 rows (the
+// `project_lifecycle_event` leaf rebuild and the `project` archive columns).
 
 const DB = env.TEST_MIGRATION_DB;
 
@@ -22,12 +25,14 @@ const PRE_DOMAIN_MIGRATION_NAMES = [
 const DOMAIN_MIGRATION_NAME = "0004_domain_schema_v1.sql";
 const EXECUTION_MIGRATION_NAME = "0005_domain_schema_v2.sql";
 const COORDINATION_MIGRATION_NAME = "0006_domain_schema_v3.sql";
+const CLIENT_JOURNEY_MIGRATION_NAME = "0007_domain_schema_v4.sql";
 
 const OWNER = { userId: "user-owner", memberId: "member-owner", name: "Synthetic Owner" };
 const STAFF = { userId: "user-staff", memberId: "member-staff", name: "Synthetic Staff" };
 
 // Children before parents; covers the tables of every schema generation.
 const ALL_TABLES_CHILD_FIRST = [
+  ...CLIENT_JOURNEY_TABLES_CHILD_FIRST,
   ...COORDINATION_TABLES_CHILD_FIRST,
   ...EXECUTION_TABLES_CHILD_FIRST,
   "project_team",
@@ -522,9 +527,9 @@ describe("0006_domain_schema_v3 upgrade", () => {
     expect(before.task_activity?.rows).toHaveLength(3);
     expect(before.notification?.rows).toHaveLength(2);
 
-    await applyD1Migrations(DB, env.TEST_D1_MIGRATIONS);
+    await applyMigrationsNamed(BATCH_03_MIGRATION_NAMES);
 
-    expect(await appliedMigrationNames()).toEqual([...BATCH_02_MIGRATION_NAMES, COORDINATION_MIGRATION_NAME]);
+    expect(await appliedMigrationNames()).toEqual(BATCH_03_MIGRATION_NAMES);
     expect(await tableNames("__new_*")).toEqual([]);
     expect(await readRows("PRAGMA foreign_key_check")).toEqual([]);
 
@@ -605,5 +610,168 @@ describe("0006_domain_schema_v3 upgrade", () => {
       .bind(OWNER.userId)
       .run();
     expect(await readRows("PRAGMA foreign_key_check")).toEqual([]);
+  });
+});
+
+const BATCH_03_MIGRATION_NAMES = [...BATCH_02_MIGRATION_NAMES, COORDINATION_MIGRATION_NAME];
+
+/** Lifecycle events with every 0006-valid `deliverables_accepted` shape 0007 keeps, plus a rowid gap. */
+function seedBatch03LifecycleRows() {
+  const event = (id: string, from: string, to: string, extra: { reason?: string; review?: string; accepted?: number }) =>
+    DB.prepare(
+      `INSERT INTO project_lifecycle_event
+         (id, project_id, actor_user_id, from_lifecycle, to_lifecycle, reason, next_review_date, deliverables_accepted, created_at)
+       VALUES (?, 'project-1', ?, ?, ?, ?, ?, ?, '2026-12-21T03:00:00Z')`,
+    ).bind(id, OWNER.userId, from, to, extra.reason ?? null, extra.review ?? null, extra.accepted ?? 0);
+  return [
+    event("lifecycle-c", "draft", "active", {}),
+    event("lifecycle-gap", "active", "on_hold", { reason: "Gap row", review: "2026-12-28" }),
+    event("lifecycle-a", "active", "on_hold", { reason: "Waiting on the client", review: "2026-12-28" }),
+    event("lifecycle-b", "on_hold", "completed", { accepted: 1 }),
+  ];
+}
+
+describe("0007_domain_schema_v4 upgrade", () => {
+  beforeEach(async () => {
+    await dropEveryTable();
+    await applyMigrationsNamed(BATCH_03_MIGRATION_NAMES);
+  });
+
+  it("keeps every Batch 03 row, rowid, index and foreign key and only rebuilds the lifecycle leaf and adds the archive columns", async () => {
+    await DB.batch([...seedBatch01Rows(), ...seedBatch02Rows(), ...seedBatch03LifecycleRows()]);
+    await DB.prepare("DELETE FROM project_lifecycle_event WHERE id = 'lifecycle-gap'").run();
+    const batch03Tables = (await tableNames("*")).filter(
+      (name) => name !== "d1_migrations" && !name.startsWith("_cf_") && !name.startsWith("sqlite_"),
+    );
+    expect(batch03Tables).not.toContain("client_journey");
+    const before: Record<
+      string,
+      { columns: string[]; rows: Record<string, unknown>[]; foreignKeys: string[]; indexes: Record<string, unknown>[] }
+    > = {};
+    for (const table of batch03Tables) {
+      const columns = await columnNames(table);
+      before[table] = {
+        columns,
+        rows: await readRowsWithRowid(table, columns),
+        foreignKeys: await foreignKeys(table),
+        indexes: await indexDefinitions(table),
+      };
+    }
+    const changedTables = ["project_lifecycle_event", "project"];
+    const untouchedObjects = (objects: Record<string, unknown>[]) =>
+      objects.filter(
+        (object) => batch03Tables.includes(String(object.tbl_name)) && !changedTables.includes(String(object.tbl_name)),
+      );
+    const untouchedSchemaBefore = untouchedObjects(await readSchemaObjects());
+    const projectSqlBefore = await readRows("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'project'");
+    expect(before.project_lifecycle_event?.rows.map((row) => row.rowid)).toEqual([1, 3, 4]);
+
+    await applyD1Migrations(DB, env.TEST_D1_MIGRATIONS);
+
+    expect(await appliedMigrationNames()).toEqual([...BATCH_03_MIGRATION_NAMES, CLIENT_JOURNEY_MIGRATION_NAME]);
+    expect(await tableNames("__new_*")).toEqual([]);
+    expect(await readRows("PRAGMA foreign_key_check")).toEqual([]);
+
+    // Every Batch 03 row keeps its values and rowid; untouched tables keep their schema.
+    for (const table of batch03Tables) {
+      const snapshot = before[table];
+      expect(snapshot).toBeDefined();
+      if (!snapshot) continue;
+      expect(await readRowsWithRowid(table, snapshot.columns)).toEqual(snapshot.rows);
+      const expectedForeignKeys =
+        table === "project" ? [...snapshot.foreignKeys, "archived_by_user_id -> user.id"].sort() : snapshot.foreignKeys;
+      expect(await foreignKeys(table)).toEqual(expectedForeignKeys);
+      expect(await indexDefinitions(table)).toEqual(snapshot.indexes);
+    }
+    expect(untouchedObjects(await readSchemaObjects())).toEqual(untouchedSchemaBefore);
+    expect(untouchedSchemaBefore.length).toBeGreaterThan(batch03Tables.length);
+
+    // Parent: appended columns only; without them the stored table SQL is the 0006 text (no rebuild).
+    expect(await columnNames("project")).toEqual([
+      ...(before.project?.columns ?? []),
+      "archived_at",
+      "archived_by_user_id",
+    ]);
+    const [projectSqlAfter] = await readRows("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'project'");
+    const archiveColumnsSql =
+      ', `archived_at` text CONSTRAINT "project_archived_at_check" CHECK("archived_at" IS strftime(\'%Y-%m-%dT%H:%M:%SZ\', "archived_at"))' +
+      ', `archived_by_user_id` text REFERENCES `user`(`id`) ON UPDATE no action ON DELETE no action CONSTRAINT "project_archive_stamp_check" CHECK(("archived_at" IS NULL) = ("archived_by_user_id" IS NULL))';
+    expect(String(projectSqlAfter?.sql)).toContain(archiveColumnsSql);
+    expect(String(projectSqlAfter?.sql).replace(archiveColumnsSql, "")).toEqual(projectSqlBefore[0]?.sql);
+    expect(await readRows("SELECT id, archived_at, archived_by_user_id FROM project")).toEqual([
+      { id: "project-1", archived_at: null, archived_by_user_id: null },
+    ]);
+
+    // Leaf: same columns, rows, rowids and index; the tightened CHECK holds on new rows.
+    expect(await columnNames("project_lifecycle_event")).toEqual(before.project_lifecycle_event?.columns);
+    expect(
+      (await readRows("SELECT id FROM project_lifecycle_event ORDER BY created_at, rowid")).map((row) => row.id),
+    ).toEqual(["lifecycle-c", "lifecycle-a", "lifecycle-b"]);
+    await expect(
+      DB.prepare(
+        `INSERT INTO project_lifecycle_event (id, project_id, actor_user_id, from_lifecycle, to_lifecycle)
+         VALUES ('lifecycle-unaccepted', 'project-1', ?, 'active', 'completed')`,
+      )
+        .bind(OWNER.userId)
+        .run(),
+    ).rejects.toThrow(/CHECK constraint failed: project_lifecycle_event_deliverables_accepted_check/);
+    await expect(
+      DB.prepare("UPDATE project SET archived_at = '2026-12-21T03:00:00Z' WHERE id = 'project-1'").run(),
+    ).rejects.toThrow(/CHECK constraint failed: project_archive_stamp_check/);
+
+    for (const table of CLIENT_JOURNEY_TABLES_CHILD_FIRST) {
+      expect(await readRows(`SELECT COUNT(*) AS value FROM ${table}`)).toEqual([{ value: 0 }]);
+    }
+
+    // The new foreign keys resolve against the Batch 03 project, users and file revision.
+    await DB.batch([
+      DB.prepare(
+        "INSERT INTO client_journey (id, project_id, draft_json, created_by_user_id) VALUES ('journey-1', 'project-1', '{}', ?)",
+      ).bind(OWNER.userId),
+      DB.prepare(
+        `INSERT INTO client_publication
+           (id, project_id, pub_version, payload_json, content_hash, source_versions_json, published_by_user_id, published_at)
+         VALUES ('publication-1', 'project-1', 1, '{}', ?, '{}', ?, '2026-12-21T03:00:00Z')`,
+      ).bind("c".repeat(64), OWNER.userId),
+      DB.prepare(
+        `INSERT INTO client_publication_asset (id, publication_id, project_id, public_id, kind, file_revision_id)
+         VALUES ('asset-1', 'publication-1', 'project-1', 'Brief-pdf-0000001', 'pdf', 'revision-1')`,
+      ),
+      DB.prepare(
+        "UPDATE project SET archived_at = '2026-12-21T03:00:00Z', archived_by_user_id = ? WHERE id = 'project-1'",
+      ).bind(OWNER.userId),
+    ]);
+    expect(await readRows("PRAGMA foreign_key_check")).toEqual([]);
+  });
+
+  it("rolls 0007 back and keeps the 0006 schema when a stored completed event has deliverables_accepted = 0", async () => {
+    await DB.batch(seedBatch01Rows());
+    // 0006 allowed this shape; 0007 makes acceptance part of every `completed` event.
+    await DB.prepare(
+      `INSERT INTO project_lifecycle_event (id, project_id, actor_user_id, from_lifecycle, to_lifecycle, deliverables_accepted)
+       VALUES ('lifecycle-unaccepted', 'project-1', ?, 'active', 'completed', 0)`,
+    )
+      .bind(OWNER.userId)
+      .run();
+    const lifecycleSqlBefore = await readRows(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'project_lifecycle_event'",
+    );
+    const projectColumnsBefore = await columnNames("project");
+
+    await expect(applyD1Migrations(DB, env.TEST_D1_MIGRATIONS)).rejects.toThrow(
+      /CHECK constraint failed: project_lifecycle_event_deliverables_accepted_check/,
+    );
+
+    expect(await appliedMigrationNames()).toEqual(BATCH_03_MIGRATION_NAMES);
+    expect(await tableNames("client_*")).toEqual([]);
+    expect(await tableNames("share_link")).toEqual([]);
+    expect(await tableNames("__new_*")).toEqual([]);
+    expect(await columnNames("project")).toEqual(projectColumnsBefore);
+    expect(
+      await readRows("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'project_lifecycle_event'"),
+    ).toEqual(lifecycleSqlBefore);
+    expect(await readRows("SELECT id, deliverables_accepted FROM project_lifecycle_event")).toEqual([
+      { id: "lifecycle-unaccepted", deliverables_accepted: 0 },
+    ]);
   });
 });

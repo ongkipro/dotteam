@@ -13,6 +13,7 @@ import type { DotteamDb } from "../../db/client";
 import { project, projectTeam, team, user } from "../../db/schema";
 import type { CursorPosition } from "../api/cursor";
 import type { ActorScope } from "../permissions/actor-scope";
+import { clientJourneyRights } from "../permissions/project-authority";
 import { projectVisibility } from "../permissions/project-visibility";
 import {
   canApproveBaselineRevision,
@@ -29,7 +30,8 @@ import { loadProjectSnapshots, snapshotProjectColumns, type ProjectSnapshot } fr
 // allowlist (never a whole-row select). TASK-081 adds live health, progress
 // and next milestone to every row (`project-snapshot.ts`, one batch per page),
 // a `health` list filter, the detail's `allowedActions` and the summary's
-// portfolio health counts.
+// portfolio health counts. TASK-096 adds the archive stamp `archivedAt` to
+// every row and the `clientJourney` actions from `clientJourneyRights()`.
 
 /** Cursor binding of the project list (`api.pagination`). */
 export const PROJECT_LIST_RESOURCE = "projects";
@@ -73,6 +75,7 @@ const listColumns = {
   version: project.version,
   updateCadenceDays: project.updateCadenceDays,
   createdAt: project.createdAt,
+  archivedAt: project.archivedAt,
 };
 
 const detailColumns = {
@@ -98,6 +101,7 @@ interface ListRow {
   version: number;
   updateCadenceDays: number;
   createdAt: string;
+  archivedAt: string | null;
 }
 
 function parseTeams(json: string): ProjectListItem["teams"] {
@@ -133,6 +137,7 @@ function toListItem(row: ListRow, snapshot: ProjectSnapshot | undefined): Projec
     health: snapshot.health,
     progress: snapshot.progress,
     nextMilestone: snapshot.nextMilestone,
+    archivedAt: row.archivedAt,
   };
 }
 
@@ -236,7 +241,12 @@ export async function listProjects(
 /** What `scope` may do on a visible project now (`B03-L2-02`–`07`). */
 export function projectAllowedActions(
   scope: ActorScope,
-  current: { lifecycle: ProjectDetail["lifecycle"]; reportingMode: ProjectDetail["reportingMode"]; requiresOwnerApproval: boolean },
+  current: {
+    lifecycle: ProjectDetail["lifecycle"];
+    reportingMode: ProjectDetail["reportingMode"];
+    requiresOwnerApproval: boolean;
+    archivedAt: string | null;
+  },
   teamIds: readonly string[],
   hasBaseline: boolean,
 ): ProjectAllowedActions {
@@ -251,6 +261,7 @@ export function projectAllowedActions(
       open &&
       current.reportingMode === "finite" &&
       (!hasBaseline || canApproveBaselineRevision(scope, current.requiresOwnerApproval)),
+    clientJourney: clientJourneyRights(scope, current),
   };
 }
 

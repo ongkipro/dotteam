@@ -597,6 +597,8 @@ describe("TASK-076 column checks", () => {
     ["project_lifecycle_event", "project_lifecycle_event_next_review_date_check", { from_lifecycle: "active", to_lifecycle: "on_hold", reason: "Client pause", next_review_date: "2027-02-30" }],
     ["project_lifecycle_event", "project_lifecycle_event_deliverables_accepted_check", { deliverables_accepted: 1 }],
     ["project_lifecycle_event", "project_lifecycle_event_deliverables_accepted_check", { from_lifecycle: "active", to_lifecycle: "completed", deliverables_accepted: 2 }],
+    // TASK-096 (0007): a completed event always records the deliverable acceptance.
+    ["project_lifecycle_event", "project_lifecycle_event_deliverables_accepted_check", { from_lifecycle: "active", to_lifecycle: "completed", deliverables_accepted: 0 }],
     ["project_baseline", "project_baseline_baseline_version_check", { baseline_version: 0 }],
     ["project_baseline", "project_baseline_reason_check", { baseline_version: 2, reason: "x".repeat(1001) }],
     ["project_baseline_milestone", "project_baseline_milestone_weight_check", { weight: 0 }],

@@ -754,6 +754,14 @@ describe("Project list, detail and summary live health, progress and next milest
       toggleableTeamIds: [],
       overrideHealth: false,
       createBaseline: false,
+      clientJourney: {
+        view: false,
+        editDraft: false,
+        publish: false,
+        manageLinks: false,
+        archive: false,
+        unarchive: false,
+      },
     });
   });
 });
