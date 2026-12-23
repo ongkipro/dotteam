@@ -1,13 +1,26 @@
-import { epochMsToInstant, hoursBetween, type ProjectLifecycle, type TaskStatus } from "@dotteam/shared";
-import { BLOCKER_REJECTION_REASONS, type Blocker, type BlockerStatus } from "@dotteam/shared/contracts/blockers";
+import { epochMsToInstant, hoursBetween, type TaskStatus } from "@dotteam/shared";
+import {
+  BLOCKER_REJECTION_REASONS,
+  type Blocker,
+  type BlockerAllowedActions,
+  type BlockerStatus,
+} from "@dotteam/shared/contracts/blockers";
+import type { Milestone } from "@dotteam/shared/contracts/milestones";
 import {
   TASK_EDITABLE_ITEM_STATUSES,
   TASK_FLOW_REJECTION_REASONS,
+  TASK_REOPEN_MAX_SUCCESSORS,
+  type ProjectDependencyItem,
   type TaskBlockerSummary,
+  type TaskDependencyLink,
+  type TaskDependencyTask,
   type TaskDetail,
   type TaskEvidenceItem,
+  type TaskListItem,
+  type TaskMilestoneLink,
 } from "@dotteam/shared/contracts/tasks";
-import { personName, taskPriorityLabel, taskStatusLabel } from "@/components/execution/logic/task-labels";
+import { milestoneStatusLabel } from "../../../components/coordination/logic/milestone";
+import { personName, taskPriorityLabel, taskStatusLabel } from "../../../components/execution/logic/task-labels";
 import type { ApiError } from "../../api/client";
 
 // Display and authority rules of UI-06 task detail (`ui.task-detail`,
@@ -17,7 +30,8 @@ import type { ApiError } from "../../api/client";
 // item-editable statuses, mirroring the TASK-063 rules (the assignee or a
 // leader adds evidence and toggles items; the adder or a leader withdraws;
 // leaders add items). `assign` is `true` only for a leader on a project that
-// accepts task writes, so it doubles as "leader on a writable project". The
+// accepts task writes, so it doubles as "leader on a writable project".
+// Blocker and dependency actions read the API's own flags (TASK-091). The
 // server decides again on every write; a refusal is shown inline.
 
 /** A status change the detail offers, by target status. */
@@ -169,57 +183,6 @@ export function taskItemRights(task: TaskDetail, userId: string): TaskItemRights
   };
 }
 
-// Blocker rights (TASK-073, `B02-L2-10`).
-// lazy: client mirror of blocker-authority.ts; upgrade = blocker allowedActions in the API.
-// The blocker API exposes no allowed actions, so these mirror the server rules
-// from API fields only (never the viewer's role): `allowedActions.assign` is
-// the "leader on a writable project" signal, identities come from the task and
-// blocker rows, and the project lifecycle from the project API. Without a
-// known lifecycle nothing is offered. The server decides again on every write.
-
-/** Project lifecycles that accept blocker writes (`TASK_WRITABLE_PROJECT_LIFECYCLES`, `B02-L2-05`). */
-const BLOCKER_WRITABLE_PROJECT_LIFECYCLES: readonly ProjectLifecycle[] = ["draft", "active", "on_hold"];
-
-/** Task statuses that accept a new blocker (`BLOCKER_OPEN_TASK_STATUSES`): not `done` or `canceled`. */
-const BLOCKER_OPEN_TASK_STATUSES: readonly TaskStatus[] = ["backlog", "ready", "in_progress", "in_review"];
-
-export interface BlockerRights {
-  /** Raise a new blocker on this task. */
-  raise: boolean;
-  /** Move an `open` blocker to `mitigating`. */
-  mitigate: (blocker: Blocker) => boolean;
-  /** Resolve an unresolved blocker with a reason. */
-  resolve: (blocker: Blocker) => boolean;
-}
-
-export const NO_BLOCKER_RIGHTS: BlockerRights = { raise: false, mitigate: () => false, resolve: () => false };
-
-/**
- * Raise: a leader, the task's assignee or its designated reviewer, on a task
- * that is not `done`/`canceled`. Mitigate and resolve: a leader, the
- * blocker's owner or its raiser, on a blocker that is not `resolved`. Both
- * only on a `draft`, `active` or `on_hold` project.
- */
-export function blockerRights(
-  task: TaskDetail,
-  userId: string,
-  projectLifecycle: ProjectLifecycle | undefined,
-): BlockerRights {
-  if (projectLifecycle === undefined || !BLOCKER_WRITABLE_PROJECT_LIFECYCLES.includes(projectLifecycle)) {
-    return NO_BLOCKER_RIGHTS;
-  }
-  const leader = task.allowedActions.assign;
-  const change = (blocker: Blocker) =>
-    blocker.status !== "resolved" && (leader || blocker.owner.id === userId || blocker.raisedBy.id === userId);
-  return {
-    raise:
-      BLOCKER_OPEN_TASK_STATUSES.includes(task.status) &&
-      (leader || task.assignee?.id === userId || task.reviewer?.id === userId),
-    mitigate: (blocker) => blocker.status === "open" && change(blocker),
-    resolve: change,
-  };
-}
-
 /** One blocker of the task: the task's summary row, plus the full row once the project list has it. */
 export interface TaskBlockerView {
   id: string;
@@ -269,6 +232,18 @@ export function taskBlockerViews(task: TaskDetail, projectBlockers: readonly Blo
   );
 }
 
+// Blocker actions (TASK-073, `B02-L2-10`) come from the API only: Raise from
+// the task's `allowedActions.raiseBlocker` (TASK-083), Mark mitigating and
+// Resolve from each blocker's own `allowedActions` (TASK-079). A row whose
+// full blocker has not loaded yet offers nothing.
+
+export const NO_BLOCKER_ACTIONS: BlockerAllowedActions = { edit: false, mitigate: false, resolve: false };
+
+/** What the API allows on this blocker now; nothing until its full row is loaded. */
+export function blockerActionsOf(view: TaskBlockerView): BlockerAllowedActions {
+  return view.detail?.allowedActions ?? NO_BLOCKER_ACTIONS;
+}
+
 export const BLOCKER_STATUS_LABELS: Readonly<Record<BlockerStatus, string>> = {
   open: "Open",
   mitigating: "Mitigating",
@@ -310,6 +285,120 @@ export function acceptanceRefusal(blockers: readonly TaskBlockerSummary[]): stri
     return `Accept was refused: the blocker ${named[0]} is still open. Resolve it before accepting.`;
   }
   return `Accept was refused: ${named.length} blockers are still open: ${named.join("; ")}. Resolve them before accepting.`;
+}
+
+// Finish-to-start dependencies (TASK-083, `B03-L2-06`, `B03-L2-06a`). Adding,
+// removing and the Start override come only from `allowedActions.manageDependencies`
+// (leaders); everyone who sees the task reads the links.
+
+/** A predecessor counts as complete when it is `done` or `canceled` (`B03-L2-06a`). */
+export function isDependencyComplete(task: Pick<TaskDependencyTask, "status">): boolean {
+  return task.status === "done" || task.status === "canceled";
+}
+
+/** Predecessors that keep this task from starting, oldest link first. */
+export function incompletePredecessors(task: TaskDetail): TaskDependencyLink[] {
+  return task.predecessors.filter((link) => !isDependencyComplete(link.task));
+}
+
+/** `Start` (Ready → In progress) is one of the offered transitions. */
+function offersStart(task: TaskDetail): boolean {
+  return task.status === "ready" && task.allowedActions.transitions.includes("in_progress");
+}
+
+/** A leader's Start must carry an override reason: a predecessor is not complete. */
+export function startNeedsOverride(task: TaskDetail): boolean {
+  return offersStart(task) && task.allowedActions.manageDependencies && incompletePredecessors(task).length > 0;
+}
+
+function quotedTitles(links: readonly TaskDependencyLink[]): string {
+  return links.map((link) => `“${link.task.title}”`).join(", ");
+}
+
+/**
+ * Why Start is unavailable to a non-leader: a predecessor is not complete, so
+ * the API would refuse it (`422 DEPENDENCY_INCOMPLETE`); only a leader may
+ * override. `null` when Start is not offered or nothing is waiting.
+ */
+export function startWaitingReason(task: TaskDetail): string | null {
+  if (!offersStart(task) || task.allowedActions.manageDependencies) return null;
+  const waiting = incompletePredecessors(task);
+  if (waiting.length === 0) return null;
+  return `This task waits for ${quotedTitles(waiting)} to finish. A Director, a CTO or the owner can start it early with a reason.`;
+}
+
+/** The override notice in the Start dialog. */
+export function startOverrideNotice(task: TaskDetail): string {
+  const waiting = incompletePredecessors(task);
+  const subject = waiting.length === 1 ? "A predecessor is" : `${waiting.length} predecessors are`;
+  return `${subject} not finished: ${quotedTitles(waiting)}. Starting now overrides the dependency; the reason is recorded in the activity.`;
+}
+
+/** Project tasks this task may newly depend on: not itself, not already a predecessor, not canceled. */
+export function dependencyCandidates(task: TaskDetail, projectTasks: readonly TaskListItem[]): TaskListItem[] {
+  const linked = new Set(task.predecessors.map((link) => link.task.id));
+  return projectTasks.filter(
+    (candidate) => candidate.id !== task.id && !linked.has(candidate.id) && candidate.status !== "canceled",
+  );
+}
+
+/** Task statuses a reopen moves back to In progress (`B03-L2-06`). */
+const INVALIDATED_SUCCESSOR_STATUSES: readonly string[] = ["done", "in_review"];
+
+export interface ReopenInvalidation {
+  /** Transitive `done`/`in_review` successors, in the order they are reached. */
+  successors: TaskDependencyTask[];
+  /** Verified milestones that require this task or one of those successors. */
+  milestones: Pick<Milestone, "id" | "name">[];
+  /** More than `TASK_REOPEN_MAX_SUCCESSORS` successors: the API refuses the reopen. */
+  tooMany: boolean;
+}
+
+/**
+ * What reopening `taskId` would invalidate, read from the project's links and
+ * milestones, mirroring the reopen read: from the task, follow successors that
+ * are `done` or `in_review` (and only through them); then every `verified`
+ * milestone with a required link to the task or one of those successors. The
+ * API decides again when the reopen is sent; this is the notice only.
+ */
+export function reopenInvalidation(
+  taskId: string,
+  links: readonly Pick<ProjectDependencyItem, "predecessor" | "successor">[],
+  milestones: readonly Pick<Milestone, "id" | "name" | "status" | "tasks">[],
+): ReopenInvalidation {
+  const reached = new Map<string, TaskDependencyTask>();
+  const queue = [taskId];
+  while (queue.length > 0 && reached.size <= TASK_REOPEN_MAX_SUCCESSORS) {
+    const current = queue.shift() as string;
+    for (const link of links) {
+      const next = link.successor;
+      if (
+        link.predecessor.id === current &&
+        next.id !== taskId &&
+        !reached.has(next.id) &&
+        INVALIDATED_SUCCESSOR_STATUSES.includes(next.status)
+      ) {
+        reached.set(next.id, next);
+        queue.push(next.id);
+      }
+    }
+  }
+  const covered = new Set([taskId, ...reached.keys()]);
+  return {
+    successors: [...reached.values()].slice(0, TASK_REOPEN_MAX_SUCCESSORS),
+    milestones: milestones
+      .filter(
+        (milestone) =>
+          milestone.status === "verified" && milestone.tasks.some((link) => link.required && covered.has(link.taskId)),
+      )
+      .map(({ id, name }) => ({ id, name })),
+    tooMany: reached.size > TASK_REOPEN_MAX_SUCCESSORS,
+  };
+}
+
+/** `Milestone status · Required` (or `Optional`): the words beside the milestone chip. */
+export function milestoneLinkLabel(milestone: TaskMilestoneLink): string {
+  return `${milestoneStatusLabel(milestone.status)} · ${milestone.required ? "Required for verification" : "Optional link"}`;
 }
 
 /** Why evidence and checklist are read-only, when they are. */
@@ -374,6 +463,8 @@ const REJECTION_MESSAGES: Readonly<Record<string, string>> = {
   [TASK_FLOW_REJECTION_REASONS.evidenceWithdrawn]: "This evidence was already withdrawn.",
   [BLOCKER_REJECTION_REASONS.taskClosed]: "This task is done or canceled, so no new blocker can be raised.",
   [BLOCKER_REJECTION_REASONS.blockerResolved]: "This blocker is already resolved.",
+  [TASK_FLOW_REJECTION_REASONS.dependencyIncomplete]:
+    "A predecessor is not finished yet, so this task cannot start. A Director, a CTO or the owner can start it early with a reason.",
 };
 
 export const UNAVAILABLE_MESSAGE = "This could not be saved. Check your connection, then try again.";
@@ -437,6 +528,8 @@ export function describeTaskChanges(before: TaskDetail, after: TaskDetail): Task
       "Checklist done",
       (task) => `${task.checklist.filter((item) => item.completedAt !== null).length} of ${task.checklist.length}`,
     ],
+    ["Predecessors", (task) => String(task.predecessors.length)],
+    ["Waiting tasks", (task) => String(task.successors.length)],
     ["Description", (task) => (task.description === "" ? "Empty" : "Edited text")],
   ];
   const changes: TaskChange[] = [];

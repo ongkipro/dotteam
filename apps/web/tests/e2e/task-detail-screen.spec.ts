@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { findProject } from "./project-overview-fixture";
+import { addDays, addDependency, addUrlEvidence, createDeliveryProject, transitionTask, wibToday } from "./task-detail-fixture";
 import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
 import {
@@ -17,18 +18,22 @@ import {
 import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 
 // TASK-068: UI-06 task detail with the seeded Delivery personas (TASK-041,
-// seed v2 TASK-066). Each test creates its own tasks in the seeded "Client
-// Portal Refresh" project through the Worker API as the Delivery Director,
-// so no seeded task other suites read is changed. Proves the Staff start →
+// seed v2 TASK-066). The spec creates its own Delivery project (TASK-091
+// fixture, owned by the Delivery Director) and its tasks through the Worker
+// API, so no seeded project or task other suites read is changed. Proves the Staff start →
 // URL evidence → submit flow, submit refused without evidence, a Director
 // requesting changes then accepting, no Accept for the Staff assignee,
 // reopen needing a reason, a failed upload leaving no evidence row, the
 // `409` reload, the neutral not-found, and drawer/full-page parity with
-// focus return at 390, 1366 and 1536 px. `TaskDetailSheet` is hosted by
-// `/app/tasks/$taskId?task=<id>` (the route this task owns); the opener is a
-// visually hidden button the test adds, which changes `?task=` through the
-// History API like a list row link would. `gate:task-detail` gates the
-// snapshots written to `design/compare/ui-gate/task-detail`.
+// focus return at 390, 1366 and 1536 px. TASK-091 adds the Dependencies
+// section (a Director adds a predecessor, a cycle is refused `422` inline,
+// Start needs an override reason; Staff sees no dependency or override
+// control and Start waits with the reason), the Milestone chip and the Reopen
+// notice naming the dependent task and verified milestone it invalidates.
+// `TaskDetailSheet` is captured over the project's Tasks list (a row opens
+// it with `?task=`). `gate:task-detail` gates the snapshots written to
+// `design/compare/ui-gate/task-detail`; the sheet must stay within the UI
+// gate's eight page sections (`section-count`).
 
 const GATE_GROUP = "task-detail";
 /** With `TASK_DETAIL_EVIDENCE_DIR` set (e.g. `docs/evidence/task-068`), the narrow and wide PNGs are written there. */
@@ -37,7 +42,7 @@ const MOBILE = { width: 390, height: 844 } as const;
 const DESKTOP = { width: 1366, height: 768 } as const;
 const WIDE = { width: 1536, height: 864 } as const;
 const GATE_VIEWPORTS = [MOBILE, DESKTOP, WIDE] as const;
-const PROJECT_NAME = "Client Portal Refresh";
+const CYCLE_MESSAGE = "This link would create a dependency cycle.";
 
 const DIRECTOR = SEED_E2E_PERSONAS.directorDelivery;
 const STAFF = SEED_E2E_PERSONAS.staffDelivery;
@@ -45,6 +50,7 @@ const STAFF_OPS = SEED_E2E_PERSONAS.staffOps;
 
 interface TaskRow {
   id: string;
+  title: string;
   version: number;
   status: string;
 }
@@ -68,7 +74,7 @@ test.beforeAll(async () => {
   fixture = {
     director,
     staff,
-    projectId: (await findProject(director, PROJECT_NAME)).id,
+    projectId: (await createDeliveryProject("Task Detail", await userIdOf(director))).id,
     staffId: await userIdOf(staff),
   };
 });
@@ -424,24 +430,11 @@ async function detailSummary(detail: Locator): Promise<{ fields: string[]; actio
   return { fields: fields.map((text) => text.replace(/\s+/g, " ").trim()), actions };
 }
 
-async function addSheetOpener(page: Page, taskId: string): Promise<Locator> {
-  await page.evaluate((id) => {
-    document.getElementById("e2e-open-task-sheet")?.remove();
-    const button = document.createElement("button");
-    button.id = "e2e-open-task-sheet";
-    button.type = "button";
-    button.className = "sr-only";
-    button.textContent = "Open task in sheet";
-    button.addEventListener("click", () => {
-      window.history.pushState(window.history.state, "", `${window.location.pathname}?task=${encodeURIComponent(id)}`);
-      window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
-    });
-    document.body.prepend(button);
-  }, taskId);
-  return page.locator("#e2e-open-task-sheet");
+function tasksListPath(projectId: string): string {
+  return `/app/projects/${encodeURIComponent(projectId)}/tasks`;
 }
 
-test("drawer and full page render the same detail; the sheet returns focus on close at 390, 1366 and 1536 px", async ({
+test("drawer over the Tasks list and full page render the same detail; the sheet returns focus on close at 390, 1366 and 1536 px", async ({
   page,
 }) => {
   const errors = collectUnexpectedPageErrors(page);
@@ -470,12 +463,16 @@ test("drawer and full page render the same detail; the sheet returns focus on cl
     await saveUiGateSnapshot(page, GATE_GROUP, "page");
     if (EVIDENCE_DIR) await page.screenshot({ path: path.join(EVIDENCE_DIR, `task-detail-page-${viewport.width}.png`), fullPage: true });
 
-    const opener = await addSheetOpener(page, task.id);
+    // The sheet opens from the project's Tasks list, which stays behind it.
+    await page.goto(tasksListPath(fixture.projectId));
+    const list = page.locator("main[data-route-id='/app/projects/$projectId/tasks'] [data-tasks-content]");
+    await expect(list).toHaveAttribute("data-tasks-state", "ready");
+    const opener = list.getByRole("button", { name: task.title, exact: true }).first();
     await opener.focus();
     await page.keyboard.press("Enter");
     const sheet = page.locator("[data-task-detail-sheet]");
     await expect(sheet).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`\\?task=${task.id}$`));
+    await expect(page).toHaveURL(new RegExp(`[?&]task=${task.id}(&|$)`));
     const sheetDetail = sheet.locator("[data-task-detail='sheet']");
     await expect(sheetDetail).toHaveAttribute("data-task-state", "ready");
     await expect(sheetDetail.locator("[data-activity-list]")).toBeVisible();
@@ -504,5 +501,183 @@ test("drawer and full page render the same detail; the sheet returns focus on cl
     await expect(page).not.toHaveURL(/[?&]task=/);
     await expect(opener).toBeFocused();
   }
+  expect(errors).toEqual([]);
+});
+
+/** Gate snapshot `<name>-<width>.html` at 390, 1366 and 1536 px (narrow and wide PNGs with `TASK_DETAIL_EVIDENCE_DIR`), back at 1366 px. */
+async function snapshotAtGateWidths(page: Page, name: string): Promise<void> {
+  for (const viewport of GATE_VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(300); // let layout and any dialog animation settle
+    await saveUiGateSnapshot(page, GATE_GROUP, name);
+    if (EVIDENCE_DIR && viewport !== DESKTOP) {
+      await page.screenshot({ path: path.join(EVIDENCE_DIR, `task-detail-${name}-${viewport.width}.png`), fullPage: true });
+    }
+  }
+  await page.setViewportSize(DESKTOP);
+}
+
+function dependencies(detail: Locator): Locator {
+  return detail.locator("[data-task-section='dependencies']");
+}
+
+test("dependencies: a Director adds a predecessor, a cycle is refused inline (422), Start needs an override reason; Staff sees no dependency control and Start waits", async ({
+  page,
+}) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const first = await createTask("Draft the dieline", "in_progress");
+  const second = await createTask("Print the dieline", "ready");
+
+  // The Director adds the first task as a predecessor of the second.
+  let detail = await openTask(page, DIRECTOR, second.id);
+  await expect(dependencies(detail).locator("[data-dependencies-empty]")).toHaveText("No dependencies.");
+  await dependencies(detail).getByRole("button", { name: "Add predecessor" }).click();
+  const add = taskDialog(page, "add-dependency");
+  await add.getByRole("combobox", { name: "Must finish first" }).click();
+  await page.getByRole("option", { name: first.title }).click();
+  await add.getByRole("button", { name: "Add predecessor" }).click();
+  await expect(add).toBeHidden();
+  await expect(dependencies(detail).getByRole("button", { name: "Add predecessor" })).toBeFocused();
+  const predecessor = dependencies(detail).locator(`[data-dependency-list='predecessors'] [data-dependency-task='${first.id}']`);
+  await expect(predecessor).toContainText(first.title);
+  await expect(predecessor.locator("[data-dependency-finished]")).toHaveText("Not finished");
+  await expect(predecessor.locator("[data-slot=task-status]")).toHaveText("In progress");
+  await snapshotAtGateWidths(page, "dependencies");
+
+  // The reverse link closes a cycle: 422 inline at the chosen task, nothing added.
+  detail = await openTask(page, DIRECTOR, first.id);
+  await expect(dependencies(detail).locator(`[data-dependency-list='successors'] [data-dependency-task='${second.id}']`)).toBeVisible();
+  await dependencies(detail).getByRole("button", { name: "Add predecessor" }).click();
+  await add.getByRole("combobox", { name: "Must finish first" }).click();
+  await page.getByRole("option", { name: second.title }).click();
+  await add.getByRole("button", { name: "Add predecessor" }).click();
+  await expect(add.locator("[data-dependency-error]")).toHaveText(CYCLE_MESSAGE);
+  await expect(add.getByRole("combobox", { name: "Must finish first" })).toHaveAttribute("aria-invalid", "true");
+  await snapshotAtGateWidths(page, "dependency-cycle");
+  await page.keyboard.press("Escape");
+  await expect(add).toBeHidden();
+  const listed = await fixture.director.get(`/api/v1/projects/${fixture.projectId}/dependencies?limit=100`);
+  const links = ((await listed.json()) as { items: { predecessor: { id: string }; successor: { id: string } }[] }).items;
+  expect(links.filter((item) => [first.id, second.id].includes(item.successor.id))).toHaveLength(1);
+
+  // Staff reads the links but has no add, remove or override; Start waits with the reason.
+  await page.context().clearCookies();
+  detail = await openTask(page, STAFF, second.id);
+  await expect(dependencies(detail).locator(`[data-dependency-task='${first.id}']`)).toBeVisible();
+  await expect(dependencies(detail).locator("[data-dependency-action]")).toHaveCount(0);
+  await expect(dependencies(detail).getByRole("button")).toHaveCount(0);
+  await expect(action(detail, "Start")).toBeDisabled();
+  await expect(detail.locator("[data-task-start-reason]")).toHaveText(
+    `This task waits for “${first.title}” to finish. A Director, a CTO or the owner can start it early with a reason.`,
+  );
+  await snapshotAtGateWidths(page, "dependency-staff");
+
+  // The Director starts it anyway: the override reason is mandatory and recorded.
+  await page.context().clearCookies();
+  detail = await openTask(page, DIRECTOR, second.id);
+  await action(detail, "Start").click();
+  const start = taskDialog(page, "transition-in_progress");
+  await expect(start.locator("[data-start-override-notice]")).toContainText(`“${first.title}”`);
+  let transitionRequests = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/transitions")) transitionRequests += 1;
+  });
+  await start.getByRole("button", { name: "Start" }).click();
+  await expect(start.getByText("Enter why this task starts before its predecessors finish.")).toBeVisible();
+  expect(transitionRequests).toBe(0);
+  await start.getByLabel("Override reason").fill("The printer slot is booked for today.");
+  await start.getByRole("button", { name: "Start" }).click();
+  await expect(start).toBeHidden();
+  expect(transitionRequests).toBe(1);
+  await expect(field(detail, "Status")).toHaveText("In progress");
+  await expect(detail.locator("[data-activity-list]")).toContainText("started the task despite an incomplete dependency");
+  await expect(detail.locator("[data-activity-list]")).toContainText("Reason: The printer slot is booked for today.");
+
+  // The Director removes the link.
+  await dependencies(detail).locator(`[data-dependency-task='${first.id}']`).getByRole("button", { name: /^Remove/ }).click();
+  const remove = taskDialog(page, "remove-dependency");
+  await remove.getByRole("button", { name: "Remove dependency" }).click();
+  await expect(remove).toBeHidden();
+  await expect(dependencies(detail).locator("[data-dependencies-empty]")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+/** Moves a started task through evidence, review and the Director's sign-off. */
+async function completeTask(taskId: string): Promise<void> {
+  await addUrlEvidence(fixture.staff, taskId, "Delivered file");
+  await transitionTask(fixture.staff, taskId, "in_review");
+  await transitionTask(fixture.director, taskId, "done");
+}
+
+test("reopen names the dependent task and verified milestone it invalidates; the milestone chip shows the link", async ({
+  page,
+}) => {
+  const errors = collectUnexpectedPageErrors(page);
+  // A baseline with one milestone on this spec's own project (finite, Director-owned).
+  const project = (await (await fixture.director.get(`/api/v1/projects/${fixture.projectId}`)).json()) as {
+    project: { version: number };
+  };
+  const milestoneName = `Print run approved ${randomUUID().slice(0, 4)}`;
+  const baseline = await fixture.director.post(`/api/v1/projects/${fixture.projectId}/baselines`, {
+    headers: commandHeaders(),
+    data: {
+      expectedVersion: project.project.version,
+      addMilestones: [{ name: milestoneName, weight: 100, targetDate: addDays(wibToday(), 14) }],
+    },
+  });
+  expect(baseline.status(), `baseline: ${await baseline.text()}`).toBe(201);
+
+  const upstream = await createTask("Approve the proof", "in_progress");
+  const downstream = await createTask("Run the print job", "ready");
+  await addDependency(fixture.director, downstream.id, upstream.id);
+  await completeTask(upstream.id);
+  await transitionTask(fixture.staff, downstream.id, "in_progress");
+  await completeTask(downstream.id);
+
+  const milestones = (await (await fixture.director.get(`/api/v1/projects/${fixture.projectId}/milestones`)).json()) as {
+    milestones: { id: string; name: string; version: number }[];
+  };
+  const milestone = milestones.milestones.find((item) => item.name === milestoneName);
+  expect(milestone, "the fixture milestone").toBeDefined();
+  const linked = await fixture.director.put(`/api/v1/projects/${fixture.projectId}/milestones/${milestone?.id}/tasks`, {
+    headers: commandHeaders(),
+    data: { expectedVersion: milestone?.version, add: [{ taskId: downstream.id, required: true }] },
+  });
+  expect(linked.status(), `milestone link: ${await linked.text()}`).toBe(200);
+  const linkedVersion = ((await linked.json()) as { milestone: { version: number } }).milestone.version;
+  const verified = await fixture.director.post(`/api/v1/projects/${fixture.projectId}/milestones/${milestone?.id}/verify`, {
+    headers: commandHeaders(),
+    data: { expectedVersion: linkedVersion },
+  });
+  expect(verified.status(), `milestone verify: ${await verified.text()}`).toBe(200);
+
+  // The linked task shows the milestone chip with its status and link kind.
+  let detail = await openTask(page, DIRECTOR, downstream.id);
+  await expect(field(detail, "Milestone").locator("[data-task-milestone-chip]")).toHaveText(milestoneName);
+  await expect(field(detail, "Milestone").locator("[data-task-milestone-status]")).toHaveText(
+    "Verified · Required for verification",
+  );
+  await snapshotAtGateWidths(page, "milestone");
+
+  // Reopening the upstream task names what moves back.
+  detail = await openTask(page, DIRECTOR, upstream.id);
+  await expect(field(detail, "Milestone")).toHaveText("No milestone");
+  await action(detail, "Reopen").click();
+  const reopen = taskDialog(page, "transition-in_progress");
+  const notice = reopen.locator("[data-reopen-notice='impact']");
+  await expect(notice.locator(`[data-reopen-successor='${downstream.id}']`)).toHaveText(downstream.title);
+  await expect(notice.locator(`[data-reopen-milestone='${milestone?.id}']`)).toHaveText(milestoneName);
+  await snapshotAtGateWidths(page, "reopen-notice");
+  await reopen.getByLabel("Reason").fill("The proof had the wrong bleed.");
+  await reopen.getByRole("button", { name: "Reopen" }).click();
+  await expect(reopen).toBeHidden();
+  await expect(field(detail, "Status")).toHaveText("In progress");
+
+  // The API moved the successor back and returned the milestone to Active.
+  const after = (await (await fixture.director.get(`/api/v1/tasks/${downstream.id}`)).json()) as {
+    task: { status: string; milestone: { status: string } | null };
+  };
+  expect(after.task.status).toBe("in_progress");
+  expect(after.task.milestone?.status).toBe("active");
   expect(errors).toEqual([]);
 });

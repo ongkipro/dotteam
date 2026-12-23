@@ -18,7 +18,8 @@ import { commandFailureOf, describeTaskChanges, type TaskItemRights } from "./ta
 // UI-06 checklist (`ui.task-detail`, `B02-L2-07`): required items are the
 // acceptance criteria. The assignee or a leader ticks an item; the box
 // changes only after the API confirmed (no optimistic tick). Leaders add
-// items through a dialog.
+// items through a dialog. Its `h3` sits under the Description `h2`: both are
+// the task's scope (TASK-091 groups the detail into at most eight blocks).
 
 export function TaskChecklistSection({
   task,
@@ -70,14 +71,14 @@ export function TaskChecklistSection({
   return (
     <section aria-labelledby={`${task.id}-checklist`} data-task-section="checklist" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={`${task.id}-checklist`} className="text-base font-semibold text-foreground">
+        <h3 id={`${task.id}-checklist`} className="text-base font-semibold text-foreground">
           Checklist{" "}
           {task.checklist.length > 0 ? (
             <span className="text-sm font-normal text-text-secondary">
               {completed} of {task.checklist.length} done
             </span>
           ) : null}
-        </h2>
+        </h3>
         {rights.addChecklistItem ? (
           <Button ref={addButton} type="button" variant="outline" className={TOUCH_BUTTON} onClick={() => setAdding(true)}>
             Add item
@@ -141,7 +142,8 @@ function ChecklistRow({
           disabled={disabled}
           aria-busy={pending || undefined}
           onCheckedChange={(next) => onToggle(next === true)}
-          className="mt-0.5 size-5 md:size-4"
+          // 24 px below 768 px: the WCAG 2.5.8 target floor next to the 44 px row controls.
+          className="size-6 md:mt-0.5 md:size-4"
         />
       ) : (
         <span aria-hidden="true" className="mt-1 text-sm text-text-muted">
@@ -249,7 +251,7 @@ function AddChecklistItemDialog({
                 checked={required}
                 disabled={pending}
                 onCheckedChange={(next) => setRequired(next === true)}
-                className="size-5 md:size-4"
+                className="size-6 md:size-4"
               />
               <Label htmlFor={requiredId}>Required (acceptance criterion)</Label>
             </div>

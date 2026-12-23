@@ -77,6 +77,8 @@ export function TaskCommandDialog(props: TaskCommandDialogProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-task-dialog={name}
+        // The footer Close and Escape close it; the kit's 16 px corner X is below the 24 px target floor.
+        showCloseButton={false}
         className={FULL_SCREEN_BELOW_MD}
         onCloseAutoFocus={(event) => {
           event.preventDefault();

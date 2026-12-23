@@ -2,7 +2,6 @@ import type { TaskDetail as TaskDetailData } from "@dotteam/shared/contracts/tas
 import { Link } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
-import { CommentThread } from "@/components/execution/comment-thread";
 import { DueDate } from "@/components/execution/due-date";
 import { wibToday } from "@/components/execution/logic/due-date";
 import { personName } from "@/components/execution/logic/task-labels";
@@ -19,10 +18,14 @@ import { TaskAssignDialog } from "./task-assign-dialog";
 import { TaskBlockersSection } from "./task-blockers-section";
 import { TaskChecklistSection } from "./task-checklist-section";
 import { TOUCH_BUTTON } from "./task-command-dialog";
+import { TaskCommentsSection } from "./task-comments-section";
+import { TaskDependenciesSection } from "./task-dependencies-section";
 import {
+  milestoneLinkLabel,
   NO_READY_EVIDENCE_REASON,
   offeredTransitions,
   readyEvidence,
+  startWaitingReason,
   taskItemRights,
   type TransitionAction,
 } from "./task-detail-model";
@@ -32,13 +35,17 @@ import { TaskTransitionDialog } from "./task-transition-dialog";
 
 // UI-06 Task detail (`ui.task-detail`, TASK-068): the one component behind
 // both `/app/tasks/$taskId` and `TaskDetailSheet`. Order (docs/spec/04
-// UI-06): title, status, priority, Blocked → assignee, reviewer, dates →
-// actions → description → checklist → blockers → evidence → activity →
-// comments (TASK-073; kit `CommentThread`, append-only). Status, priority
-// and Blocked are separate labelled values (no progress bar, no colored
-// status fill). Actions come only from the API's `allowedActions`; the
-// detail changes only after the API confirmed a write. A hidden or absent
-// id shows the neutral not-found (never the id).
+// UI-06): title, status, priority, Blocked → assignee, reviewer, dates,
+// milestone → actions → description and checklist → blockers and
+// dependencies → evidence → activity and comments (TASK-073, TASK-091; kit
+// `CommentThread` with the kit `AssignedCommentBar`). The detail renders as
+// five blocks (`data-task-group`), each with one `h2` and `h3` sub-sections,
+// so the sheet over a list stays within eight page sections (TASK-091, the
+// UI gate's `section-count`). Status, priority and Blocked are separate
+// labelled values (no progress bar, no colored status fill). Actions come
+// only from the API's `allowedActions`; the detail changes only after the
+// API confirmed a write. A hidden or absent id shows the neutral not-found
+// (never the id).
 
 export type TaskDetailPresentation = "page" | "sheet";
 export type TaskDetailState = "loading" | "not-found" | "error" | "ready";
@@ -183,6 +190,8 @@ function TaskDetailReady({
   const hasReadyEvidence = readyEvidence(task).length > 0;
   const canEdit = task.allowedActions.edit.length > 0;
   const submitReasonId = `${task.id}-submit-reason`;
+  const startReasonId = `${task.id}-start-reason`;
+  const startWaiting = startWaitingReason(task);
 
   function focusStatus() {
     statusRef.current?.focus();
@@ -206,139 +215,170 @@ function TaskDetailReady({
 
   return (
     <>
-      <div data-task-heading="" className="flex flex-col gap-3">
-        {renderTitle(task.title, { visuallyHidden: false })}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <Link
-            to="/app/projects/$projectId"
-            params={{ projectId: task.projectId }}
-            className="inline-flex min-h-11 items-center rounded-md text-text-secondary underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-8"
-          >
-            Open project
-          </Link>
-          {presentation === "sheet" ? (
+      <div data-task-group="summary" className="flex flex-col gap-6">
+        <div data-task-heading="" className="flex flex-col gap-3">
+          {renderTitle(task.title, { visuallyHidden: false })}
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <Link
-              to="/app/tasks/$taskId"
-              params={{ taskId: task.id }}
-              data-task-full-page=""
+              to="/app/projects/$projectId"
+              params={{ projectId: task.projectId }}
               className="inline-flex min-h-11 items-center rounded-md text-text-secondary underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-8"
             >
-              Open full page
+              Open project
             </Link>
-          ) : null}
-        </div>
-      </div>
-
-      <dl data-task-fields="" className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
-        <Property label="Status">
-          <span ref={statusRef} tabIndex={-1} data-task-status-value="" className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <TaskStatusLabel status={task.status} />
-          </span>
-        </Property>
-        <Property label="Priority">
-          <PriorityLabel priority={task.priority} />
-        </Property>
-        <Property label="Blocked">
-          {task.blocked ? <BlockedLabel /> : <span className="text-text-secondary">Not blocked</span>}
-        </Property>
-        <Property label="Assignee">
-          <TaskAssigneeLabel task={task} />
-        </Property>
-        <Property label="Reviewer">
-          {task.reviewer === null ? (
-            <span className="text-text-muted">No designated reviewer</span>
-          ) : (
-            personName(task.reviewer.name)
-          )}
-        </Property>
-        <Property label="Start date">
-          <CalendarDay value={task.startDate} />
-        </Property>
-        <Property label="Due date">
-          <DueDate dueDate={task.dueDate} status={task.status} today={today} />
-        </Property>
-      </dl>
-
-      {task.needsReassignment ? (
-        <div role="note" data-task-needs-reassignment="" className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
-          <p className="font-medium text-warning-text">Needs reassignment</p>
-          <p className="text-text-secondary">
-            The assignee is no longer an active member, so nobody is accountable for this task.
-            {task.allowedActions.assign ? " Choose a new assignee." : " A Director, CTO or the owner must reassign it."}
-          </p>
-        </div>
-      ) : null}
-
-      {transitions.length > 0 || task.allowedActions.assign || canEdit ? (
-        <div role="group" aria-label="Task actions" data-task-actions="" className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-2">
-            {transitions.map((action) => {
-              const submitWithoutEvidence = action.to === "in_review" && !hasReadyEvidence;
-              return (
-                <Button
-                  key={action.to}
-                  type="button"
-                  variant={action.reason === "none" ? "default" : "outline"}
-                  className={TOUCH_BUTTON}
-                  data-task-action={action.to}
-                  disabled={submitWithoutEvidence}
-                  aria-describedby={submitWithoutEvidence ? submitReasonId : undefined}
-                  onClick={(event) => open({ kind: "transition", action }, event.currentTarget)}
-                >
-                  {action.label}
-                </Button>
-              );
-            })}
-            {task.allowedActions.assign ? (
-              <Button
-                type="button"
-                variant="outline"
-                className={TOUCH_BUTTON}
-                data-task-action="assign"
-                onClick={(event) => open({ kind: "assign" }, event.currentTarget)}
+            {presentation === "sheet" ? (
+              <Link
+                to="/app/tasks/$taskId"
+                params={{ taskId: task.id }}
+                data-task-full-page=""
+                className="inline-flex min-h-11 items-center rounded-md text-text-secondary underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-8"
               >
-                {task.assignee === null || task.needsReassignment ? "Assign" : "Reassign"}
-              </Button>
-            ) : null}
-            {canEdit ? (
-              <Button
-                type="button"
-                variant="outline"
-                className={TOUCH_BUTTON}
-                data-task-action="edit"
-                onClick={(event) => open({ kind: "edit" }, event.currentTarget)}
-              >
-                Edit
-              </Button>
+                Open full page
+              </Link>
             ) : null}
           </div>
-          {transitions.some((action) => action.to === "in_review") && !hasReadyEvidence ? (
-            <p id={submitReasonId} data-task-submit-reason="" className="text-sm text-text-secondary">
-              {NO_READY_EVIDENCE_REASON}
-            </p>
-          ) : null}
         </div>
-      ) : null}
 
-      <section aria-labelledby={`${task.id}-description`} className="flex flex-col gap-2">
-        <h2 id={`${task.id}-description`} className="text-base font-semibold text-foreground">
-          Description
-        </h2>
-        {task.description.trim() === "" ? (
-          <p className="text-sm text-text-secondary">No description.</p>
-        ) : (
-          <p className="text-sm whitespace-pre-line text-foreground [overflow-wrap:anywhere]">{task.description}</p>
-        )}
-      </section>
+        <dl data-task-fields="" className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
+          <Property label="Status">
+            <span ref={statusRef} tabIndex={-1} data-task-status-value="" className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <TaskStatusLabel status={task.status} />
+            </span>
+          </Property>
+          <Property label="Priority">
+            <PriorityLabel priority={task.priority} />
+          </Property>
+          <Property label="Blocked">
+            {task.blocked ? <BlockedLabel /> : <span className="text-text-secondary">Not blocked</span>}
+          </Property>
+          <Property label="Assignee">
+            <TaskAssigneeLabel task={task} />
+          </Property>
+          <Property label="Reviewer">
+            {task.reviewer === null ? (
+              <span className="text-text-muted">No designated reviewer</span>
+            ) : (
+              personName(task.reviewer.name)
+            )}
+          </Property>
+          <Property label="Start date">
+            <CalendarDay value={task.startDate} />
+          </Property>
+          <Property label="Due date">
+            <DueDate dueDate={task.dueDate} status={task.status} today={today} />
+          </Property>
+          <Property label="Milestone">
+            {task.milestone === null ? (
+              <span className="text-text-muted">No milestone</span>
+            ) : (
+              <span data-task-milestone={task.milestone.id} className="flex min-w-0 flex-col items-start gap-0.5">
+                <Link
+                  to="/app/projects/$projectId/timeline"
+                  params={{ projectId: task.projectId }}
+                  data-task-milestone-chip=""
+                  className="inline-flex min-h-11 max-w-full min-w-0 items-center rounded-md border border-border px-2 text-sm font-medium break-words text-foreground underline-offset-4 outline-none [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-7"
+                >
+                  {task.milestone.name}
+                </Link>
+                <span data-task-milestone-status={task.milestone.status} className="text-xs text-text-secondary">
+                  {milestoneLinkLabel(task.milestone)}
+                </span>
+              </span>
+            )}
+          </Property>
+        </dl>
 
-      <TaskChecklistSection task={task} rights={rights} focusFallback={focusStatus} />
-      <TaskBlockersSection task={task} userId={me.user.id} focusFallback={focusStatus} />
+        {task.needsReassignment ? (
+          <div role="note" data-task-needs-reassignment="" className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
+            <p className="font-medium text-warning-text">Needs reassignment</p>
+            <p className="text-text-secondary">
+              The assignee is no longer an active member, so nobody is accountable for this task.
+              {task.allowedActions.assign ? " Choose a new assignee." : " A Director, CTO or the owner must reassign it."}
+            </p>
+          </div>
+        ) : null}
+
+        {transitions.length > 0 || task.allowedActions.assign || canEdit ? (
+          <div role="group" aria-label="Task actions" data-task-actions="" className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+              {transitions.map((action) => {
+                const submitWithoutEvidence = action.to === "in_review" && !hasReadyEvidence;
+                const startWhileWaiting = task.status === "ready" && action.to === "in_progress" && startWaiting !== null;
+                return (
+                  <Button
+                    key={action.to}
+                    type="button"
+                    variant={action.reason === "none" ? "default" : "outline"}
+                    className={TOUCH_BUTTON}
+                    data-task-action={action.to}
+                    disabled={submitWithoutEvidence || startWhileWaiting}
+                    aria-describedby={
+                      submitWithoutEvidence ? submitReasonId : startWhileWaiting ? startReasonId : undefined
+                    }
+                    onClick={(event) => open({ kind: "transition", action }, event.currentTarget)}
+                  >
+                    {action.label}
+                  </Button>
+                );
+              })}
+              {task.allowedActions.assign ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={TOUCH_BUTTON}
+                  data-task-action="assign"
+                  onClick={(event) => open({ kind: "assign" }, event.currentTarget)}
+                >
+                  {task.assignee === null || task.needsReassignment ? "Assign" : "Reassign"}
+                </Button>
+              ) : null}
+              {canEdit ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={TOUCH_BUTTON}
+                  data-task-action="edit"
+                  onClick={(event) => open({ kind: "edit" }, event.currentTarget)}
+                >
+                  Edit
+                </Button>
+              ) : null}
+            </div>
+            {transitions.some((action) => action.to === "in_review") && !hasReadyEvidence ? (
+              <p id={submitReasonId} data-task-submit-reason="" className="text-sm text-text-secondary">
+                {NO_READY_EVIDENCE_REASON}
+              </p>
+            ) : null}
+            {startWaiting !== null && transitions.some((action) => action.to === "in_progress") ? (
+              <p id={startReasonId} data-task-start-reason="" className="text-sm text-text-secondary [overflow-wrap:anywhere]">
+                {startWaiting}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      <div data-task-group="scope" className="flex flex-col gap-6">
+        <section aria-labelledby={`${task.id}-description`} className="flex flex-col gap-2">
+          <h2 id={`${task.id}-description`} className="text-base font-semibold text-foreground">
+            Description
+          </h2>
+          {task.description.trim() === "" ? (
+            <p className="text-sm text-text-secondary">No description.</p>
+          ) : (
+            <p className="text-sm whitespace-pre-line text-foreground [overflow-wrap:anywhere]">{task.description}</p>
+          )}
+        </section>
+        <TaskChecklistSection task={task} rights={rights} focusFallback={focusStatus} />
+      </div>
+      <div data-task-group="blockers" className="flex flex-col gap-6">
+        <TaskBlockersSection task={task} focusFallback={focusStatus} />
+        <TaskDependenciesSection task={task} focusFallback={focusStatus} />
+      </div>
       <TaskEvidenceSection task={task} rights={rights} focusFallback={focusStatus} />
-      <TaskActivitySection taskId={task.id} />
-      <div data-task-section="comments" className="flex flex-col gap-3">
-        <h2 className="text-base font-semibold text-foreground">Comments</h2>
-        {/* Every member who sees the task may comment (TASK-062); comments have no edit or delete. */}
-        <CommentThread parent={{ kind: "task", taskId: task.id }} projectId={task.projectId} />
+      <div data-task-group="history" className="flex flex-col gap-6">
+        <TaskActivitySection taskId={task.id} />
+        <TaskCommentsSection task={task} />
       </div>
 
       {lastTransition !== null ? (

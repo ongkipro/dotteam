@@ -28,19 +28,10 @@ import {
   useUpdateBlocker,
 } from "../../api/blockers";
 import { ApiError } from "../../api/client";
-import { useProject } from "../../api/projects";
 import { taskQueryKeys } from "../../api/tasks";
 import { formatCalendarDate, formatWibInstant } from "../../lib/format";
 import { HandledCommandError, TaskCommandDialog, TOUCH_BUTTON, type CommandSession } from "./task-command-dialog";
-import {
-  BLOCKER_STATUS_LABELS,
-  blockerOpenAge,
-  blockerRights,
-  NO_BLOCKER_RIGHTS,
-  taskBlockerViews,
-  type BlockerRights,
-  type TaskBlockerView,
-} from "./task-detail-model";
+import { BLOCKER_STATUS_LABELS, blockerActionsOf, blockerOpenAge, taskBlockerViews, type TaskBlockerView } from "./task-detail-model";
 
 // UI-06 blockers panel (`ui.task-detail`, TASK-073, FR-03, `B02-L2-10`):
 // between checklist and evidence. Unresolved blockers (open, mitigating)
@@ -48,7 +39,9 @@ import {
 // (danger text, never a fill), owner, impact, next action, follow-up date
 // and open age; resolved blockers collapsed below with their reason. Raise
 // (owner through the kit `PersonPicker`), Mark mitigating and Resolve
-// (reason) appear only when `blockerRights` allows them. Every write goes
+// (reason) appear only when the API allows them: Raise from the task's
+// `allowedActions.raiseBlocker`, the row actions from the blocker's own
+// `allowedActions` (TASK-079, TASK-083). Every write goes
 // through `TaskCommandDialog` (one idempotency key per opening, no
 // optimistic change); a refusal shows inline and refreshes the task and the
 // blocker list. Task status stays the task's own value: a blocker never
@@ -83,22 +76,18 @@ type OpenBlockerDialog = { kind: "raise" } | BlockerChange | null;
 
 export function TaskBlockersSection({
   task,
-  userId,
   focusFallback,
 }: {
   task: TaskDetail;
-  userId: string;
   /** Takes focus when the control that opened a dialog is gone. */
   focusFallback: () => void;
 }) {
-  const project = useProject(task.projectId);
   const projectBlockers = useAllProjectBlockers(task.projectId);
   const rows = projectBlockers.data?.pages.flatMap((page) => page.items);
   const views = taskBlockerViews(task, rows);
   const active = views.filter((view) => view.status !== "resolved");
   const resolved = views.filter((view) => view.status === "resolved");
-  // No actions while the project lifecycle is unknown (pending or failed).
-  const rights = project.data === undefined ? NO_BLOCKER_RIGHTS : blockerRights(task, userId, project.data.lifecycle);
+  const canRaise = task.allowedActions.raiseBlocker;
   const [dialog, setDialog] = useState<OpenBlockerDialog>(null);
   /** The last change dialog opened; kept mounted while it closes. */
   const [lastChange, setLastChange] = useState<BlockerChange | null>(null);
@@ -140,7 +129,7 @@ export function TaskBlockersSection({
             </span>
           ) : null}
         </h2>
-        {rights.raise ? (
+        {canRaise ? (
           <Button
             type="button"
             variant="outline"
@@ -177,7 +166,7 @@ export function TaskBlockersSection({
       {active.length > 0 ? (
         <ul data-blocker-list="unresolved" aria-label="Unresolved blockers" className="flex flex-col gap-2">
           {active.map((view) => (
-            <BlockerRow key={view.id} view={view} rights={rights} detailsMissing={detailsMissing} onOpen={open} />
+            <BlockerRow key={view.id} view={view} detailsMissing={detailsMissing} onOpen={open} />
           ))}
         </ul>
       ) : views.length > 0 ? (
@@ -197,7 +186,7 @@ export function TaskBlockersSection({
         </details>
       ) : null}
 
-      {rights.raise ? (
+      {canRaise ? (
         <RaiseBlockerDialog
           key={`raise-${dialogSession}`}
           task={task}
@@ -212,7 +201,6 @@ export function TaskBlockersSection({
             key={`mitigate-${dialogSession}`}
             task={task}
             blocker={changeTarget}
-            rights={rights}
             open={dialog?.kind === "mitigate"}
             onOpenChange={closeDialog}
             returnFocus={returnFocus}
@@ -222,7 +210,6 @@ export function TaskBlockersSection({
             key={`resolve-${dialogSession}`}
             task={task}
             blocker={changeTarget}
-            rights={rights}
             open={dialog?.kind === "resolve"}
             onOpenChange={closeDialog}
             returnFocus={returnFocus}
@@ -263,20 +250,19 @@ function BlockerField({ label, children }: { label: string; children: ReactNode 
 
 function BlockerRow({
   view,
-  rights,
   detailsMissing,
   onOpen,
 }: {
   view: TaskBlockerView;
-  rights: BlockerRights;
   detailsMissing: boolean;
   onOpen: (next: BlockerChange, trigger: HTMLElement) => void;
 }) {
   const { summary, detail } = view;
   const today = wibToday();
   const followUpDue = summary.followUpDate < today;
-  const canMitigate = detail !== null && rights.mitigate(detail);
-  const canResolve = detail !== null && rights.resolve(detail);
+  const allowed = blockerActionsOf(view);
+  const canMitigate = allowed.mitigate;
+  const canResolve = allowed.resolve;
   return (
     <li
       data-blocker-id={view.id}
@@ -608,15 +594,11 @@ function useLoadedBlocker(blocker: Blocker, conflict: boolean): Blocker {
   return loaded;
 }
 
-function blockerNoLongerChangeable(
-  blocker: Blocker,
-  rights: BlockerRights,
-  kind: "mitigate" | "resolve",
-): string | null {
+/** Why the reloaded blocker no longer takes this change; the reasons read the API's `allowedActions`. */
+function blockerNoLongerChangeable(blocker: Blocker, kind: "mitigate" | "resolve"): string | null {
   if (blocker.status === "resolved") return "This blocker is already resolved.";
   if (kind === "mitigate" && blocker.status !== "open") return "This blocker is already mitigating.";
-  const allowed = kind === "mitigate" ? rights.mitigate(blocker) : rights.resolve(blocker);
-  return allowed ? null : "You can no longer change this blocker.";
+  return blocker.allowedActions[kind] ? null : "You can no longer change this blocker.";
 }
 
 function BlockerQuote({ blocker }: { blocker: Blocker }) {
@@ -633,14 +615,12 @@ function BlockerQuote({ blocker }: { blocker: Blocker }) {
 function MitigateBlockerDialog({
   task,
   blocker,
-  rights,
   open,
   onOpenChange,
   returnFocus,
 }: {
   task: TaskDetail;
   blocker: Blocker;
-  rights: BlockerRights;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   returnFocus: () => void;
@@ -660,7 +640,7 @@ function MitigateBlockerDialog({
       submitLabel="Mark mitigating"
       pendingLabel="Saving…"
       returnFocus={returnFocus}
-      blockedReason={() => blockerNoLongerChangeable(loaded, rights, "mitigate")}
+      blockedReason={() => blockerNoLongerChangeable(loaded, "mitigate")}
       run={(session) => {
         setConflict(false);
         return runBlockerCommand(
@@ -694,14 +674,12 @@ function MitigateBlockerDialog({
 function ResolveBlockerDialog({
   task,
   blocker,
-  rights,
   open,
   onOpenChange,
   returnFocus,
 }: {
   task: TaskDetail;
   blocker: Blocker;
-  rights: BlockerRights;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   returnFocus: () => void;
@@ -726,7 +704,7 @@ function ResolveBlockerDialog({
       pendingLabel="Resolving…"
       returnFocus={returnFocus}
       fieldNames={["resolutionReason"]}
-      blockedReason={() => blockerNoLongerChangeable(loaded, rights, "resolve")}
+      blockedReason={() => blockerNoLongerChangeable(loaded, "resolve")}
       validate={() => {
         if (reason.trim() === "") {
           setReasonError("Enter why the blocker is resolved.");

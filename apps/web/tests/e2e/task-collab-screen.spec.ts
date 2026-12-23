@@ -4,22 +4,27 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { wibTodayDate } from "./inbox-fixture";
-import { findProject } from "./project-overview-fixture";
+import { createDeliveryProject } from "./task-detail-fixture";
 import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
 import { openPersonaApi, signInPersona, useSyntheticClientIp, userIdOf, type Persona } from "./helpers/session-personas";
 import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 
 // TASK-073: the UI-06 blockers panel and comment thread inside task detail,
-// with the seeded Delivery personas (seed v2, TASK-066). Each test creates
-// its own tasks in the seeded "Client Portal Refresh" project through the
-// Worker API, so no seeded record other suites read is changed. Proves a
+// with the seeded Delivery personas (seed v2, TASK-066). The spec creates its
+// own Delivery project (TASK-091 fixture, owned by the Delivery Director) and
+// its tasks through the Worker API, so no seeded record other suites read is
+// changed. Proves a
 // Staff-raised required blocker showing Blocked and refusing the Director's
 // Accept with the blocker named, resolution with a reason then acceptance,
 // blocker actions offered only to the actors the API allows (Staff: none on
 // another person's blocker; the leader: Mark mitigating and Resolve), a
 // mention creating exactly one inbox item for the mentioned persona, a reply,
-// and no comment edit or delete control. `gate:task-collab` gates the
+// and no comment edit or delete control. TASK-091: blocker controls follow
+// the API's `allowedActions` only (a mocked answer flips them for both
+// personas), and an assigned comment moves Open → Acknowledged → Resolved →
+// Open (reopen with a reason, `409` reload) through the kit
+// `AssignedCommentBar` without changing the task. `gate:task-collab` gates the
 // snapshots written to `design/compare/ui-gate/task-collab` (no blockers;
 // open, mitigating and resolved with comments; the Accept refusal; at 390,
 // 1366 and 1536 px); with `TASK_COLLAB_EVIDENCE_DIR` set (e.g. `docs/evidence/task-073`)
@@ -31,7 +36,6 @@ const MOBILE = { width: 390, height: 844 } as const;
 const DESKTOP = { width: 1366, height: 768 } as const;
 const WIDE = { width: 1536, height: 864 } as const;
 const GATE_VIEWPORTS = [MOBILE, DESKTOP, WIDE] as const;
-const PROJECT_NAME = "Client Portal Refresh";
 
 const DIRECTOR = SEED_E2E_PERSONAS.directorDelivery;
 const STAFF = SEED_E2E_PERSONAS.staffDelivery;
@@ -62,7 +66,7 @@ test.beforeAll(async () => {
   fixture = {
     director,
     staff,
-    projectId: (await findProject(director, PROJECT_NAME)).id,
+    projectId: (await createDeliveryProject("Task Collab", await userIdOf(director))).id,
     staffId: await userIdOf(staff),
     directorId: await userIdOf(director),
   };
@@ -181,7 +185,7 @@ test("a Staff required blocker shows Blocked and refuses the Director's Accept w
   const impact = `Client brand assets are missing ${randomUUID().slice(0, 4)}`;
 
   const staffDetail = await openTask(page, STAFF, task.id);
-  expect(await sectionOrder(staffDetail)).toEqual(["checklist", "blockers", "evidence", "activity", "comments"]);
+  expect(await sectionOrder(staffDetail)).toEqual(["checklist", "blockers", "dependencies", "evidence", "activity", "comments"]);
   await expect(blockers(staffDetail).locator("[data-blockers-empty]")).toHaveText("No blockers.");
   await expect(field(staffDetail, "Blocked")).toHaveText("Not blocked");
 
@@ -457,5 +461,181 @@ test("UI gate: no blockers, then open, mitigating and resolved blockers with com
     await page.keyboard.press("Escape");
     await expect(accept).toBeHidden();
   }
+  expect(errors).toEqual([]);
+});
+
+test("blocker controls follow the API's allowedActions only: a mocked answer flips them for Staff and the Director", async ({
+  page,
+}) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const task = await createStartedTask("Check the portal sitemap");
+  const raised = await raiseBlocker(fixture.director, task.id, {
+    impact: "The sitemap generator fails on the new routes",
+    nextAction: "Patch the generator",
+    ownerUserId: fixture.directorId,
+  });
+  /** Pins this blocker's `allowedActions` and the task's `raiseBlocker` in the API answers the screen reads. */
+  async function pin(blockerActions: { edit: boolean; mitigate: boolean; resolve: boolean }, raiseBlocker: boolean) {
+    await page.unrouteAll({ behavior: "wait" });
+    await page.route(
+      (url) => url.pathname === `/api/v1/projects/${fixture.projectId}/blockers`,
+      async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { items: { id: string; allowedActions: unknown }[] };
+        for (const item of body.items) if (item.id === raised.id) item.allowedActions = blockerActions;
+        await route.fulfill({ response, json: body });
+      },
+    );
+    await page.route(
+      (url) => url.pathname === `/api/v1/tasks/${task.id}`,
+      async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const response = await route.fetch();
+        const body = (await response.json()) as { task: { allowedActions: { raiseBlocker: boolean } } };
+        body.task.allowedActions.raiseBlocker = raiseBlocker;
+        await route.fulfill({ response, json: body });
+      },
+    );
+  }
+
+  // Staff, the assignee, neither owns nor raised it: the real API offers no row action.
+  let detail = await openTask(page, STAFF, task.id);
+  await expect(blockerRow(detail, raised.id).locator("[data-blocker-next-action]")).toHaveText("Patch the generator");
+  await expect(blockerRow(detail, raised.id).getByRole("button")).toHaveCount(0);
+  await expect(blockers(detail).getByRole("button", { name: "Raise blocker" })).toBeVisible();
+  // A mocked answer that allows both row actions and refuses Raise is rendered as is.
+  await pin({ edit: true, mitigate: true, resolve: true }, false);
+  await page.reload();
+  await expect(detail).toHaveAttribute("data-task-state", "ready");
+  await expect(blockerRow(detail, raised.id).getByRole("button", { name: "Mark mitigating" })).toBeVisible();
+  await expect(blockerRow(detail, raised.id).getByRole("button", { name: "Resolve" })).toBeVisible();
+  await expect(blockers(detail).getByRole("button", { name: "Raise blocker" })).toHaveCount(0);
+
+  // The Director, a leader: a mocked answer that allows nothing hides every control.
+  await page.unrouteAll({ behavior: "wait" });
+  await page.context().clearCookies();
+  await pin({ edit: false, mitigate: false, resolve: false }, false);
+  detail = await openTask(page, DIRECTOR, task.id);
+  await expect(blockerRow(detail, raised.id).locator("[data-blocker-next-action]")).toHaveText("Patch the generator");
+  await expect(blockerRow(detail, raised.id).getByRole("button")).toHaveCount(0);
+  await expect(blockers(detail).getByRole("button", { name: "Raise blocker" })).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
+  expect(errors).toEqual([]);
+});
+
+interface ThreadRow {
+  id: string;
+  assignment: { status: string; version: number } | null;
+}
+
+async function readThread(api: APIRequestContext, taskId: string, commentId: string): Promise<ThreadRow> {
+  const response = await api.get(`/api/v1/tasks/${encodeURIComponent(taskId)}/comments`);
+  expect(response.status()).toBe(200);
+  const thread = ((await response.json()) as { items: ThreadRow[] }).items.find((item) => item.id === commentId);
+  expect(thread, "the fixture comment thread").toBeDefined();
+  return thread as ThreadRow;
+}
+
+async function assignmentCommand(api: APIRequestContext, commentId: string, action: "resolve" | "reopen", data: object) {
+  const response = await api.post(`/api/v1/comments/${encodeURIComponent(commentId)}/assignment/${action}`, {
+    headers: commandHeaders(),
+    data,
+  });
+  expect(response.status(), `assignment ${action}: ${await response.text()}`).toBe(200);
+}
+
+test("an assigned comment moves Open → Acknowledged → Resolved → Open (reason, 409 reload) and never changes the task", async ({
+  page,
+}) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const task = await createStartedTask("Answer the portal FAQ question");
+  const posted = await fixture.staff.post(`/api/v1/tasks/${task.id}/comments`, {
+    headers: commandHeaders(),
+    data: { body: "Which FAQ entries move to the new portal?", mentionUserIds: [] },
+  });
+  expect(posted.status()).toBe(201);
+  const commentId = ((await posted.json()) as { comment: { id: string } }).comment.id;
+  const before = await readTask(fixture.director, task.id);
+  const keys: { action: string; key: string }[] = [];
+  page.on("request", (request) => {
+    const match = /\/api\/v1\/comments\/[^/]+\/(assign|assignment\/[a-z]+)$/.exec(new URL(request.url()).pathname);
+    if (request.method() === "POST" && match) keys.push({ action: match[1] ?? "", key: request.headers()["idempotency-key"] ?? "" });
+  });
+  const barOf = (detail: Locator) => detail.locator(`[data-slot=assigned-comment-bar][data-comment-id='${commentId}']`);
+
+  // The Director assigns it to the Staff through the feature's assignee dialog.
+  let detail = await openTask(page, DIRECTOR, task.id);
+  let bar = barOf(detail);
+  await expect(bar).toHaveAttribute("data-assignment", "none");
+  await expect(bar).toContainText("Not assigned");
+  await bar.getByRole("button", { name: "Assign" }).click();
+  const assign = taskDialog(page, "assign-comment");
+  await assign.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(assign.getByText("Choose who should answer this comment.")).toBeVisible();
+  expect(keys).toHaveLength(0);
+  const picker = assign.getByRole("combobox", { name: "Assignee" });
+  await picker.fill(STAFF.name.slice(0, 5));
+  await picker.press("ArrowDown");
+  await picker.press("Enter");
+  await expect(assign.locator("[data-comment-assignee-choice]")).toHaveText(`Chosen: ${STAFF.name}`);
+  await assign.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(assign).toBeHidden();
+  await expect(bar).toHaveAttribute("data-assignment", "open");
+  await expect(bar).toContainText(`Assigned to ${STAFF.name} by ${DIRECTOR.name}`);
+  await expect(bar.getByRole("button", { name: "Resolve" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Acknowledge" })).toBeVisible();
+  for (const viewport of GATE_VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(200);
+    await saveUiGateSnapshot(page, GATE_GROUP, "assigned-comment");
+    if (EVIDENCE_DIR && viewport !== DESKTOP) {
+      await page.screenshot({ path: path.join(EVIDENCE_DIR, `task-collab-assigned-comment-${viewport.width}.png`), fullPage: true });
+    }
+  }
+  await page.setViewportSize(DESKTOP);
+
+  // The Staff assignee acknowledges, then resolves.
+  await page.context().clearCookies();
+  detail = await openTask(page, STAFF, task.id);
+  bar = barOf(detail);
+  await bar.getByRole("button", { name: "Acknowledge" }).click();
+  await expect(bar).toHaveAttribute("data-assignment", "acknowledged");
+  await bar.getByRole("button", { name: "Resolve" }).click();
+  await expect(bar).toHaveAttribute("data-assignment", "resolved");
+  await expect(bar).toContainText(`Resolved by ${STAFF.name}`);
+  // Resolving a comment never completes or changes the task.
+  const afterResolve = await readTask(fixture.director, task.id);
+  expect({ status: afterResolve.status, version: afterResolve.version }).toEqual({ status: before.status, version: before.version });
+  await expect(field(detail, "Status")).toHaveText("In progress");
+
+  // The Director reopens with a reason; a concurrent change answers 409 and reloads.
+  await page.context().clearCookies();
+  detail = await openTask(page, DIRECTOR, task.id);
+  bar = barOf(detail);
+  await bar.getByRole("button", { name: "Reopen" }).click();
+  const reopen = taskDialog(page, "reopen-comment");
+  await reopen.getByRole("button", { name: "Reopen" }).click();
+  await expect(reopen.getByText("Enter why the comment needs an answer again.")).toBeVisible();
+  await reopen.getByLabel("Reason").fill("The legal FAQ entries are still missing.");
+  const stale = await readThread(fixture.staff, task.id, commentId);
+  await assignmentCommand(fixture.staff, commentId, "reopen", {
+    expectedVersion: stale.assignment?.version,
+    reason: "Reopened elsewhere for the check.",
+  });
+  const reopened = await readThread(fixture.staff, task.id, commentId);
+  await assignmentCommand(fixture.staff, commentId, "resolve", { expectedVersion: reopened.assignment?.version });
+  await reopen.getByRole("button", { name: "Reopen" }).click();
+  await expect(reopen.locator("[data-comment-assignment-error]")).toContainText("This assignment changed after you opened it.");
+  await expect(reopen).toBeVisible();
+  await reopen.getByRole("button", { name: "Reopen" }).click();
+  await expect(reopen).toBeHidden();
+  await expect(bar).toHaveAttribute("data-assignment", "open");
+  await expect(bar).toContainText("Reopened: The legal FAQ entries are still missing.");
+  // One key per dialog opening, reused on its retry.
+  const reopenKeys = keys.filter((entry) => entry.action === "assignment/reopen").map((entry) => entry.key);
+  expect(reopenKeys).toHaveLength(2);
+  expect(new Set(reopenKeys).size).toBe(1);
+  const after = await readTask(fixture.director, task.id);
+  expect({ status: after.status, version: after.version }).toEqual({ status: before.status, version: before.version });
   expect(errors).toEqual([]);
 });

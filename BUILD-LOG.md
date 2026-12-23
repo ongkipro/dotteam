@@ -397,3 +397,22 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   API (seed state stays stable for the full suite), and every Wave 3.6 task
   records the full e2e suite. The handover escalation badge exists
   feature-locally in `TASK-088` and `TASK-090`; `TASK-093` imports `TASK-090`'s.
+
+## 2026-12-23 — TASK-091 Task Detail upgrade (Wave 3.6)
+
+- `RUN-20261223T004714Z-0ba5090a` (R2, `UI-06`) `PASS`; the first worker
+  session hit the 30-minute subagent default and a finisher completed it.
+- `blockerRights` deleted: Raise follows `task.allowedActions.raiseBlocker`,
+  row actions follow `blocker.allowedActions`. Dependencies section
+  (predecessors/successors, leader add/remove, inline cycle `422`, leader Start
+  override reason; Staff read-only with the waiting reason), Reopen impact
+  notice, Milestone chip, assigned comments through `renderThreadFooter` with
+  feature-local dialogs. Page and sheet grouped into five blocks (sheet: 7
+  sections, was 10), framed over the Tasks list.
+- Lane 1: dialogs hide the kit's 16 px corner close and the checklist checkbox
+  is 24 px below `md` (touch-target floor); the reopen notice is derived in the
+  browser (`// lazy:` upgrade = a reopen preview read in the API; the server
+  still decides).
+- Checks: unit (23), task-detail and task-collab e2e (17), both UI gates (zero
+  `section-count`), `project-check`, full e2e `PASS`; 9 probes killed; 22
+  evidence PNGs in `docs/evidence/task-091/`.
