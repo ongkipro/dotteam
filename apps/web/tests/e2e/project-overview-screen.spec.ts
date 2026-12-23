@@ -661,8 +661,12 @@ test("seeded needs-owner project: Ops Staff sees the notice without an action; o
   await expect(dialog.getByRole("group", { name: "New accountable owner" })).toBeVisible();
 
   // Full screen below 768 px.
-  const box = (await dialog.boundingBox())!;
-  expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, TABS.width, TABS.height]);
+  await expect
+    .poll(async () => {
+      const box = (await dialog.boundingBox())!;
+      return [box.x, box.y, box.width, box.height];
+    })
+    .toEqual([0, 0, TABS.width, TABS.height]);
   for (const name of ["Cancel", "Assign owner"]) {
     expect((await dialog.getByRole("button", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
   }
@@ -1003,7 +1007,8 @@ test("leader 7-day health override on a project of its own: mandatory reason, ba
   await snapshot(cto.page, testInfo, "override-dialog-cto", GATE_VIEWPORTS, true);
   // 390 px: the dialog fills the viewport.
   await cto.page.setViewportSize(TABS);
-  expect(Object.values((await dialog.boundingBox())!)).toEqual([0, 0, TABS.width, TABS.height]);
+  // Polled: right after the resize the box can still read sub-pixel values.
+  await expect.poll(async () => Object.values((await dialog.boundingBox())!)).toEqual([0, 0, TABS.width, TABS.height]);
   await cto.page.setViewportSize(DESKTOP);
   await dialog.getByLabel("Reason").fill(OVERRIDE_REASON);
 

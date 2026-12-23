@@ -75,7 +75,7 @@ tasks that replace a placeholder get a `p1` `app-boot.spec.ts` `hasScreen` patch
 | 3.3 | `TASK-083` ‖ `TASK-084` ‖ `REPAIR-B03-LOWS` | 083 → 084 → repair | `src/lib/tasks/**`: 083; lint rule, review-Low tests: repair |
 | 3.4 | `TASK-085` ‖ `TASK-086` ‖ `TASK-087` | 085 → 086 → 087 | `dev-seed/**`: 085; `components/coordination/**`, `comment-thread.tsx`: 086 |
 | 3.5 | `TASK-088` ‖ `TASK-089` ‖ `TASK-090` | 088 → 089 → 090 | one route/feature folder each |
-| 3.6 | `TASK-091` ‖ `TASK-092` ‖ `TASK-093` | 091 → 092 → 093 | one feature folder group each |
+| 3.6 | `TASK-091` ‖ `TASK-092` ‖ `TASK-093` ‖ `REPAIR-W36-DIALOG-BOX` | 091 → 092 → 093 → repair | one feature folder group each; one spec: repair |
 | 3.7 | `TASK-094` | 094 | benchmark only |
 | 3.8 | `TASK-095` | 095 | written by `p1` |
 
@@ -155,6 +155,26 @@ and browser suites never run together (A7).
 - **Rollback/Migration State:** Not applicable
 - **Non-Scope:** PDF/CSV export (Batch 08), email digests
 - **Escalation Conditions:** Weekly summary exceeds 8 sections; group stats into one band (Lane 2).
+
+### REPAIR-W36-DIALOG-BOX: settle the 390 px dialog box assertions in the Project Overview spec
+- **Requirement:** UI-03 (constraints: DEC-029)
+- **Risk Level:** R1 (one e2e spec; no runtime behaviour change)
+- **Job:** implementation
+- **Capability:** `testing-engineering`
+- **Execution Class:** standard
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/tests/e2e/project-overview-screen.spec.ts`, `TASKS.md`
+- **Protected Paths:** None
+- **Canonical Contract Owners:** None
+- **Accepted Invariants:** The full-screen dialog checks at 390 px (`[0, 0, 390, 844]`) poll the bounding box until it settles instead of reading it once: a single read right after `setViewportSize` caught sub-pixel values (`-0.0047`, `844.00003`) in the `TASK-093` full e2e run. The expected box is unchanged.
+- **Depends On:** TASK-092
+- **Regression Checks:** `project-overview-e2e`
+- **Done when:** Both assertions use `expect.poll` with the exact expected box, and `project-overview-e2e` and `project-check` pass.
+- **Verification:** `e2e:project-overview`, `project-check`
+- **Reopen Conditions:** The dialog box does not settle at the expected values (a real layout defect; reopen `TASK-092`).
+- **Rollback/Migration State:** Not applicable
+- **Non-Scope:** Dialog markup or styles
+- **Escalation Conditions:** None
 
 ### TASK-094: Local synthetic-volume validation envelope benchmark (`DEC-032` (8))
 - **Requirement:** AC-19 (constraints: AC-01, AC-14, AC-INT-02, DEC-030, DEC-032 (6), DEC-032 (8))

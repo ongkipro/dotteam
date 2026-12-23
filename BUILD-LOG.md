@@ -475,3 +475,13 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   PNGs in `docs/evidence/task-093/`. `ARCHITECTURE.md` and `OBSERVABILITY.md`
   unchanged (no new endpoint, threat or probe; the projection reuses the
   authorized read).
+
+## 2026-12-23 — REPAIR-W36-DIALOG-BOX (Wave 3.6)
+
+- `RUN-20261223T073608Z-36c5043b` (R1, `UI-03`) `PASS`. The `TASK-093` full
+  e2e run caught the `TASK-092` health override dialog at sub-pixel values
+  (`-0.0047`, `844.00003`) when its box was read once right after
+  `setViewportSize(390)`. Both full-screen dialog checks in
+  `project-overview-screen.spec.ts` now poll until the box settles; the
+  expected `[0, 0, 390, 844]` is unchanged. Checks: `project-overview-e2e`,
+  `project-check` `PASS`.
