@@ -485,3 +485,15 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `project-overview-screen.spec.ts` now poll until the box settles; the
   expected `[0, 0, 390, 844]` is unchanged. Checks: `project-overview-e2e`,
   `project-check` `PASS`.
+
+## 2026-12-23 — Wave 3.6 end gate
+
+- `ci-local` `PASS` on `1c9118b` (`TASK-091`, `TASK-092`, `TASK-093`,
+  `REPAIR-W36-DIALOG-BOX`); full Playwright e2e 210/210, `project-check`,
+  `delivery-ledger verify` `VERIFIED`, `ai-policy-lint`, codemap, link and
+  contrast checks pass on the same clean tree.
+- Lessons: every edit, comment-only included, makes the run's recorded checks
+  stale, so take review Lows before recording; full-suite runs surfaced
+  latent ordering and timing flakes once more fixture rows existed (Members
+  paging, chained cursor pages in `app-boot`, a 390 px dialog box read once
+  after a resize), each fixed test-only without weakening an assertion.
