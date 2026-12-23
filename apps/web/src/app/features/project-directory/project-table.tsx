@@ -3,14 +3,17 @@ import { createColumnHelper, type VisibilityState } from "@tanstack/react-table"
 import { useRef, useState } from "react";
 import { DataTable } from "@/components/data-table/data-table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatCalendarDate, formatWibInstant } from "../../lib/format";
+import { formatCalendarDate } from "../../lib/format";
 import { lifecycleLabel, NOT_SET, teamNames } from "./project-display";
+import { NextMilestoneText, RowHealth } from "./project-plan-cells";
 
-// UI-02 table (>= 768 px): Name, Lifecycle, Accountable owner, Teams, Target
-// date, Updated (the WIB instant, so its column is the widest after Name).
-// Lifecycle is text, dates are tabular; a long name is
-// truncated and its full text is the button's name and, when cut, a tooltip.
-// The name button is the row's 24 px keyboard target (WCAG 2.5.8).
+// UI-02 table (>= 768 px): Name, Lifecycle, Health, Accountable owner, Teams,
+// Next milestone, Target date (TASK-092). Lifecycle is text, health is the
+// kit badge (never color alone), dates are tabular; a long name is truncated
+// and its full text is the button's name and, when cut, a tooltip. The name
+// button is the row's 24 px keyboard target (WCAG 2.5.8). With Health and
+// Next milestone in the row, the Updated instant lives in the peek, so no
+// cell crowds another at 1366 px (contract escalation, Lane 2).
 
 /** Marks the control a peek returns focus to. */
 export const PEEK_TRIGGER_ATTRIBUTE = "data-peek-trigger";
@@ -55,32 +58,6 @@ function DateText({ value, format }: { value: string | null; format: (value: str
   );
 }
 
-/**
- * The `formatWibInstant` text in the Updated column. It stays on one line
- * where the column is wide enough and wraps only between the date and the
- * time (`Dec 21, 2026,` / `03:19 WIB`) where it is not, such as 1024–1199 px
- * with the sidebar expanded, so the time is never clipped (TASK-059).
- */
-function UpdatedText({ value }: { value: string | null }) {
-  if (value === null) {
-    return <DateText value={null} format={formatWibInstant} />;
-  }
-  const text = formatWibInstant(value);
-  const split = text.lastIndexOf(", ");
-  return (
-    <time dateTime={value} className="whitespace-normal tabular-nums">
-      {split < 0 ? (
-        text
-      ) : (
-        <>
-          <span className="whitespace-nowrap">{text.slice(0, split + 1)}</span>{" "}
-          <span className="whitespace-nowrap">{text.slice(split + 2)}</span>
-        </>
-      )}
-    </time>
-  );
-}
-
 /** Accountable owner, with an explained needs-owner flag (no unexplained dot). */
 export function OwnerText({ project }: { project: ProjectListItem }) {
   return (
@@ -93,47 +70,56 @@ export function OwnerText({ project }: { project: ProjectListItem }) {
   );
 }
 
+/** Multi-line health cells: every cell starts at the row's top edge. */
+const ROW_TOP = "align-top";
+
 const PROJECT_COLUMNS = [
   column.accessor("name", {
     id: "name",
     header: "Name",
     cell: (info) => <ProjectNameButton name={info.getValue()} />,
-    meta: { headClassName: "w-[31%]" },
+    meta: { headClassName: "w-[22%]", cellClassName: ROW_TOP },
   }),
   column.accessor("lifecycle", {
     id: "lifecycle",
     header: "Lifecycle",
     cell: (info) => lifecycleLabel(info.getValue()),
-    meta: { headClassName: "w-[9%]" },
+    meta: { headClassName: "w-[9%]", cellClassName: ROW_TOP },
+  }),
+  column.accessor("health", {
+    id: "health",
+    header: "Health",
+    cell: (info) => <RowHealth health={info.getValue()} />,
+    meta: { headClassName: "w-[20%]", cellClassName: `${ROW_TOP} whitespace-normal` },
   }),
   column.accessor((project) => project.owner.name, {
     id: "owner",
     header: "Accountable owner",
     cell: (info) => <OwnerText project={info.row.original} />,
-    meta: { headClassName: "w-[16%]" },
+    meta: { headClassName: "w-[14%]", cellClassName: ROW_TOP },
   }),
   column.accessor(teamNames, {
     id: "teams",
     header: "Teams",
     cell: (info) => <span className="block truncate">{info.getValue()}</span>,
-    meta: { headClassName: "w-[14%]" },
+    meta: { headClassName: "w-[10%]", cellClassName: ROW_TOP },
+  }),
+  column.accessor("nextMilestone", {
+    id: "nextMilestone",
+    header: "Next milestone",
+    cell: (info) => <NextMilestoneText milestone={info.getValue()} layout="cell" />,
+    meta: { headClassName: "w-[14%]", cellClassName: ROW_TOP },
   }),
   column.accessor("targetDate", {
     id: "targetDate",
     header: "Target date",
     cell: (info) => <DateText value={info.getValue()} format={formatCalendarDate} />,
-    meta: { headClassName: "w-[11%]" },
-  }),
-  column.accessor("updatedAt", {
-    id: "updatedAt",
-    header: "Updated",
-    cell: (info) => <UpdatedText value={info.getValue()} />,
-    meta: { headClassName: "w-[19%]" },
+    meta: { headClassName: "w-[11%]", cellClassName: `${ROW_TOP} whitespace-normal` },
   }),
 ];
 
 /** The rail (768–1023 px) keeps the priority columns only. */
-const RAIL_HIDDEN_COLUMNS: VisibilityState = { teams: false, updatedAt: false };
+const RAIL_HIDDEN_COLUMNS: VisibilityState = { teams: false, targetDate: false };
 
 export function ProjectTable({
   projects,

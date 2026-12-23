@@ -416,3 +416,32 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks: unit (23), task-detail and task-collab e2e (17), both UI gates (zero
   `section-count`), `project-check`, full e2e `PASS`; 9 probes killed; 22
   evidence PNGs in `docs/evidence/task-091/`.
+
+## 2026-12-23 — TASK-092 Overview, Directory and Project Overview upgrades (Wave 3.6)
+
+- `RUN-20261223T022108Z-20f4cfbf` (declared R2, effective R3, `UI-03`) `PASS`.
+  Independent review `antigravity/gemini-4-neon` high: `REQUEST_CHANGES`
+  (Medium: the teams dialog kept stale picks after a `409` reload and rendered
+  locked teams from `selected`; Low: "Reloaded" shown when the reload failed),
+  fixed; delta `REQUEST_CHANGES` (Low: TanStack `refetch()` resolves stale
+  `data` on error), fixed; delta `APPROVE`; a post-approval test-only delta
+  `APPROVE` (`pi-reviewer-6811dd2e`). One reviewer-prescribed test line landed
+  after it (`loadAllMembers` before a Settings-link row assertion).
+- `UI-01` Overview: Pending handovers composed in the browser from the
+  authorized team-workspace reads (`useQueries`, own loading, error and Retry,
+  `at least N` on truncation or partial failure, never blocking the counts;
+  `// lazy:` upgrade = a portfolio handover field on the summary API if
+  `TASK-094` measures First Useful View above 3 s). `UI-02` Directory columns
+  per Lane 2 (Name, Lifecycle, Health, Accountable owner, Teams, Next
+  milestone, Target date; `Updated` in the peek). `UI-03` Project Overview:
+  lifecycle, participating teams and health override dialogs on one
+  `useOverviewWrite` (one Idempotency-Key per dialog session, `409` reload
+  rotates it, a failed refetch reports "not saved"), `stillAllowed` guards
+  when the server withdraws an action.
+- Latent full-suite flakes surfaced by the added fixtures, fixed test-only and
+  scope-expanded: Members paging (`loadAllMembers`), `app-boot` API settle
+  needs a 300 ms quiet window (complete-list readers chain cursor pages),
+  `session-boundary` leaves the app (`about:blank`) before clearing cookies.
+- Checks: three focused e2e suites, three UI gates, `project-check`, full e2e
+  `PASS`; 41 evidence PNGs in `docs/evidence/task-092/`. `ARCHITECTURE.md` and
+  `OBSERVABILITY.md` unchanged (client-only; no API, threat or probe change).

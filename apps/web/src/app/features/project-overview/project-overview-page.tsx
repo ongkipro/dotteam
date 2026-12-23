@@ -1,24 +1,27 @@
+import type { ProjectLifecycleAction } from "@dotteam/shared/contracts/projects";
 import { useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProject } from "../../api/projects";
 import { useShellMe } from "../shell/use-shell-me";
 import { AssignOwnerDialog } from "./assign-owner-dialog";
-import {
-  HealthAndProgress,
-  NeedsOwnerNotice,
-  ProjectBrief,
-  ProjectDetails,
-  ProjectHeader,
-} from "./project-summary";
+import { HealthOverrideDialog } from "./health-override-dialog";
+import { LIFECYCLE_ACTION_LABELS, LifecycleDialog } from "./lifecycle-dialog";
+import { HealthAndProgress } from "./project-health-progress";
+import { NeedsOwnerNotice, ProjectBrief, ProjectDetails, ProjectHeader } from "./project-summary";
+import { ProjectTeamsDialog } from "./project-teams-dialog";
 
-// UI-03 Project Overview, Batch 01 slice (`ui.project-overview`, TASK-046):
-// the index tab of the project layout (TASK-055), reading the TASK-039
-// project detail hook. States: loading, error with a user-initiated retry,
-// and the overview. A hidden or absent id (`404`) never reaches this page:
-// the project layout renders the neutral not-found instead. The only action
-// is the `owner`-only Assign owner on a project that needs an owner; there is
-// no edit or lifecycle action in Batch 01.
+// UI-03 Project Overview (`ui.project-overview`): the index tab of the
+// project layout (TASK-055), reading the TASK-039 project detail hook.
+// States: loading, error with a user-initiated retry, and the overview. A
+// hidden or absent id (`404`) never reaches this page: the project layout
+// renders the neutral not-found instead. Batch 01 (TASK-046) has the
+// `owner`-only Assign owner on a project that needs an owner. Batch 03
+// (TASK-092) adds live health with the leader 7-day override, progress and
+// the next milestone, and the leader lifecycle and participating-teams
+// dialogs. Every action renders only from the server's `allowedActions`, so
+// Staff (and anyone on a closed project) see no leader control.
 
 export type ProjectOverviewState = "loading" | "error" | "ready";
 
@@ -72,13 +75,36 @@ function OverviewSkeleton() {
   );
 }
 
+/** Focuses `trigger` when it is still on the page, else `fallback`. */
+function focusTriggerOr(trigger: HTMLElement | null, fallback: HTMLElement | null): void {
+  (trigger?.isConnected ? trigger : fallback)?.focus();
+}
+
+/** Forward actions read as the primary button; the rest stay outline. */
+const PRIMARY_LIFECYCLE_ACTIONS: ReadonlySet<ProjectLifecycleAction> = new Set(["start", "resume", "complete"]);
+
 export function ProjectOverviewPage({ projectId, routeId }: { projectId: string; routeId: string }) {
   const me = useShellMe();
   const projectQuery = useProject(projectId);
   const [assignOpen, setAssignOpen] = useState(false);
+  const [overrideOpen, setOverrideOpen] = useState(false);
+  const [teamsOpen, setTeamsOpen] = useState(false);
+  const [lifecycle, setLifecycle] = useState<{ action: ProjectLifecycleAction; open: boolean }>({
+    action: "start",
+    open: false,
+  });
   const ownerValueRef = useRef<HTMLElement>(null);
+  const lifecycleValueRef = useRef<HTMLElement>(null);
   const assignButtonRef = useRef<HTMLButtonElement>(null);
+  const overrideButtonRef = useRef<HTMLButtonElement>(null);
+  const teamsButtonRef = useRef<HTMLButtonElement>(null);
+  const lifecycleTrigger = useRef<HTMLButtonElement | null>(null);
   const project = projectQuery.data;
+  // A failed refetch keeps the cached (stale) detail: report it as no reload rather than as fresh data.
+  const reloadProject = async () => {
+    const result = await projectQuery.refetch();
+    return result.isError ? undefined : result.data;
+  };
 
   if (project === undefined) {
     if (projectQuery.isError) {
@@ -108,11 +134,49 @@ export function ProjectOverviewPage({ projectId, routeId }: { projectId: string;
     setAssignOpen(false);
   }
 
+  const allowed = project.allowedActions;
+  const actions =
+    allowed.lifecycle.length > 0 || allowed.editTeams ? (
+      <div role="group" aria-label="Project actions" data-slot="project-actions" className="flex flex-wrap gap-2">
+        {allowed.lifecycle.map((action) => (
+          <Button
+            key={action}
+            type="button"
+            data-lifecycle-action={action}
+            variant={PRIMARY_LIFECYCLE_ACTIONS.has(action) ? "default" : "outline"}
+            aria-haspopup="dialog"
+            className="h-11 md:h-9"
+            onClick={(event) => {
+              lifecycleTrigger.current = event.currentTarget;
+              setLifecycle({ action, open: true });
+            }}
+          >
+            {LIFECYCLE_ACTION_LABELS[action]}
+          </Button>
+        ))}
+        {allowed.editTeams ? (
+          <Button
+            ref={teamsButtonRef}
+            type="button"
+            variant="outline"
+            aria-haspopup="dialog"
+            aria-expanded={teamsOpen}
+            className="h-11 md:h-9"
+            onClick={() => setTeamsOpen(true)}
+          >
+            Manage teams
+          </Button>
+        ) : null}
+      </div>
+    ) : null;
+
   return (
     <PageMain routeId={routeId} state="ready">
       <ProjectHeader
         project={project}
         ownerValueRef={ownerValueRef}
+        lifecycleValueRef={lifecycleValueRef}
+        actions={actions}
         notice={
           project.needsOwner ? (
             <NeedsOwnerNotice
@@ -129,12 +193,44 @@ export function ProjectOverviewPage({ projectId, routeId }: { projectId: string;
           project={project}
           open={assignOpen && project.needsOwner}
           onOpenChange={setAssignOpen}
-          reloadProject={async () => (await projectQuery.refetch()).data?.version}
+          reloadProject={async () => (await reloadProject())?.version}
           triggerRef={assignButtonRef}
           onOwnerResolved={() => ownerValueRef.current?.focus()}
         />
       ) : null}
-      <HealthAndProgress project={project} />
+      <LifecycleDialog
+        project={project}
+        action={lifecycle.action}
+        open={lifecycle.open}
+        onOpenChange={(open) => setLifecycle((current) => ({ ...current, open }))}
+        reloadProject={reloadProject}
+        returnFocus={() => focusTriggerOr(lifecycleTrigger.current, lifecycleValueRef.current)}
+      />
+      {allowed.editTeams || teamsOpen ? (
+        <ProjectTeamsDialog
+          project={project}
+          open={teamsOpen}
+          onOpenChange={setTeamsOpen}
+          reloadProject={reloadProject}
+          returnFocus={() => focusTriggerOr(teamsButtonRef.current, lifecycleValueRef.current)}
+          callerOwnsProject={me.membership.role === "owner" || project.owner.id === me.user.id}
+        />
+      ) : null}
+      <HealthAndProgress
+        project={project}
+        onOverride={allowed.overrideHealth ? () => setOverrideOpen(true) : undefined}
+        overrideOpen={overrideOpen}
+        overrideButtonRef={overrideButtonRef}
+      />
+      {allowed.overrideHealth || overrideOpen ? (
+        <HealthOverrideDialog
+          project={project}
+          open={overrideOpen}
+          onOpenChange={setOverrideOpen}
+          reloadProject={reloadProject}
+          returnFocus={() => focusTriggerOr(overrideButtonRef.current, lifecycleValueRef.current)}
+        />
+      ) : null}
       <ProjectBrief project={project} />
       <ProjectDetails project={project} />
     </PageMain>

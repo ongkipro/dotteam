@@ -4,12 +4,14 @@ import { useMatches } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
+import { coordinationQueryKeys } from "../../api/coordination";
 import { myWorkQueryKeys } from "../../api/inbox";
 import { projectQueryKeys, useProjectList, useProjectSummary } from "../../api/projects";
 import { updateQueryKeys } from "../../api/updates";
 import { formatWibInstant } from "../../lib/format";
 import { useShellMe } from "../shell/use-shell-me";
-import { OverviewCounts, type OverviewCountsState } from "./overview-counts";
+import { OverviewCounts, PortfolioHealth, type OverviewCountsState } from "./overview-counts";
+import { PendingHandoversSection } from "./overview-handovers";
 import { LatestUpdatesSection, MyNextWorkSection } from "./overview-daily-sections";
 import {
   isLeaderRole,
@@ -37,10 +39,16 @@ import { OverviewProjectList, overviewListState, StaleNotice } from "./overview-
 // My Work) and "Latest updates" (the five newest posted updates), in the
 // `docs/spec/04` UI-01 reading order: leaders read attention and their review
 // queue before the counts and updates last; Staff read their next work first,
-// then their projects before the counts. Check-in, workload, health and
+// then their projects before the counts. Check-in, workload and
 // finance widgets stay omitted until their records exist (DEC-018). Each
 // section keeps its own loading, error and stale state, so a partial failure
 // leaves the other sections in place.
+//
+// Batch 03 (TASK-092, DEC-022, AC-15) adds "Portfolio health" (the summary's
+// effective live health counts with their WIB `computedAt`, each drilling
+// down to UI-02 filtered by health) beside the project counts, and "Pending
+// handovers" (awaiting the receiving team's Acknowledge): leaders read it
+// with their attention items, Staff after the counts.
 
 /** `data-overview-state` of the page `main`. */
 export type WorkspaceOverviewState = "ready" | "no-projects";
@@ -158,18 +166,24 @@ export function WorkspaceOverviewPage() {
     void queryClient.refetchQueries({ queryKey: projectQueryKeys.all, type: "active" });
     void queryClient.refetchQueries({ queryKey: myWorkQueryKeys.all, type: "active" });
     void queryClient.refetchQueries({ queryKey: updateQueryKeys.feed(), type: "active" });
+    void queryClient.refetchQueries({ queryKey: coordinationQueryKeys.all, type: "active" });
   }
 
   const state: WorkspaceOverviewState = summary !== undefined && summary.total === 0 ? "no-projects" : "ready";
 
+  const summaryState = {
+    summary,
+    state: countsState,
+    onRetry: () => void summaryQuery.refetch(),
+    retrying: summaryQuery.isFetching,
+  };
   const counts = (
-    <OverviewCounts
-      summary={summary}
-      state={countsState}
-      onRetry={() => void summaryQuery.refetch()}
-      retrying={summaryQuery.isFetching}
-    />
+    <>
+      <PortfolioHealth {...summaryState} />
+      <OverviewCounts {...summaryState} />
+    </>
   );
+  const handovers = <PendingHandoversSection role={me.membership.role} />;
 
   let body;
   if (state === "no-projects") {
@@ -196,6 +210,7 @@ export function WorkspaceOverviewPage() {
     body = (
       <>
         <NeedsAttentionSection summary={summary} />
+        {handovers}
         <MyNextWorkSection />
         {counts}
         <RecentProjectsSection leader summary={summary} />
@@ -208,6 +223,7 @@ export function WorkspaceOverviewPage() {
         <MyNextWorkSection />
         <RecentProjectsSection leader={false} summary={summary} />
         {counts}
+        {handovers}
         <LatestUpdatesSection />
       </>
     );

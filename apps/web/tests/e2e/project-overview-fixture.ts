@@ -174,3 +174,94 @@ export async function createNeedsOwnerFixture(): Promise<NeedsOwnerFixture> {
     await owner.dispose();
   }
 }
+
+// TASK-092: projects of its own for every UI-03 write (lifecycle, team
+// sharing, health override), created through the owner's API in the seeded
+// teams with a seeded leader as accountable owner. The seeded projects, tasks
+// and team memberships are only read.
+
+export interface FixtureProject {
+  id: string;
+  name: string;
+  version: number;
+  lifecycle: string;
+}
+
+/** Seeded team ids by name (`GET /api/v1/teams`, every page). */
+export async function teamIdsByName(api: APIRequestContext): Promise<Map<string, string>> {
+  const ids = new Map<string, string>();
+  let cursor: string | null = null;
+  do {
+    const query: string = cursor ? `?limit=100&cursor=${encodeURIComponent(cursor)}` : "?limit=100";
+    const response = await api.get(`/api/v1/teams${query}`);
+    expect(response.status(), "team list").toBe(200);
+    const body = (await response.json()) as { items: { id: string; name: string }[]; nextCursor: string | null };
+    for (const item of body.items) ids.set(item.name, item.id);
+    cursor = body.nextCursor;
+  } while (cursor);
+  return ids;
+}
+
+/** A fresh `draft` project created by `owner` (the workspace owner sees and may create in every team). */
+export async function createFixtureProject(
+  owner: APIRequestContext,
+  input: {
+    name: string;
+    teamIds: string[];
+    ownerUserId: string;
+    brief?: string;
+    reportingMode?: "finite" | "retainer";
+  },
+): Promise<FixtureProject> {
+  const response = await owner.post("/api/v1/projects", {
+    headers: commandHeaders(),
+    data: {
+      name: input.name,
+      brief: input.brief ?? `Synthetic TASK-092 fixture project ${input.name}.`,
+      teamIds: input.teamIds,
+      ownerUserId: input.ownerUserId,
+      reportingMode: input.reportingMode ?? "finite",
+    },
+  });
+  expect(response.status(), `project create ${input.name}`).toBe(201);
+  return ((await response.json()) as { project: FixtureProject }).project;
+}
+
+/** `POST .../lifecycle` at the project's current version. */
+export async function changeLifecycle(
+  api: APIRequestContext,
+  projectId: string,
+  body: { action: string; reason?: string; nextReviewDate?: string; deliverablesAccepted?: boolean },
+): Promise<number> {
+  const project = await readProject(api, projectId);
+  const response = await api.post(`/api/v1/projects/${encodeURIComponent(projectId)}/lifecycle`, {
+    headers: commandHeaders(),
+    data: { ...body, expectedVersion: project.version },
+  });
+  return response.status();
+}
+
+/** `PUT .../teams` at the project's current version; returns the status. */
+export async function changeTeams(api: APIRequestContext, projectId: string, teamIds: string[]): Promise<number> {
+  const project = await readProject(api, projectId);
+  const response = await api.put(`/api/v1/projects/${encodeURIComponent(projectId)}/teams`, {
+    headers: commandHeaders(),
+    data: { teamIds, expectedVersion: project.version },
+  });
+  return response.status();
+}
+
+/** `POST .../health/override` at the project's current version; returns the status. */
+export async function overrideHealth(
+  api: APIRequestContext,
+  projectId: string,
+  health: "on_track" | "at_risk" | "off_track",
+  reason: string,
+): Promise<number> {
+  const project = await readProject(api, projectId);
+  const response = await api.post(`/api/v1/projects/${encodeURIComponent(projectId)}/health/override`, {
+    headers: commandHeaders(),
+    data: { health, reason, expectedVersion: project.version },
+  });
+  return response.status();
+}

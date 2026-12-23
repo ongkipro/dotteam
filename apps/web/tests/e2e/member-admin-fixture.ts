@@ -194,7 +194,22 @@ export async function openMembersPage(page: Page, viewport: Viewport = DESKTOP):
   await page.setViewportSize(viewport);
   await page.goto(MEMBERS_PAGE);
   await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
+  await loadAllMembers(page);
+}
+
+/**
+ * A full suite run fills the name-sorted directory past its first page, and a fresh
+ * fixture member's random suffix may sort onto a later page: load every page.
+ */
+export async function loadAllMembers(page: Page): Promise<void> {
+  // The heading renders before the members and teams queries settle; the table (and its button) after.
   await expect(membersTable(page)).toBeVisible();
+  const loadMore = page.getByRole("button", { name: "Load more members" });
+  while (await loadMore.isVisible()) {
+    const before = await membersTable(page).getByRole("row").count();
+    await loadMore.click();
+    await expect.poll(() => membersTable(page).getByRole("row").count()).toBeGreaterThan(before);
+  }
 }
 
 export function membersTable(page: Page): Locator {

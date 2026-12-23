@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import {
   expect,
@@ -9,6 +9,7 @@ import {
   type Page,
   type TestInfo,
 } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { SEED_LONG_PROJECT_NAME } from "../../src/lib/dev-seed/seed-dataset";
 import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
 import { collectUnexpectedPageErrors, holdNextRequest } from "./helpers/session-page-checks";
@@ -16,15 +17,22 @@ import {
   OWNER_PERSONA,
   openPersonaApi,
   signInPersona,
+  userIdOf,
   useSyntheticClientIp,
   type Persona,
 } from "./helpers/session-personas";
 import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 import {
+  changeLifecycle,
+  createFixtureProject,
   createNeedsOwnerFixture,
   findProject,
+  overrideHealth,
+  changeTeams,
   reassignProjectOwner,
   suspendMember,
+  teamIdsByName,
+  type FixtureProject,
 } from "./project-overview-fixture";
 
 // TASK-046: UI-03 Project Overview (Batch 01 slice) with the seeded personas
@@ -34,6 +42,8 @@ import {
 // to `design/compare/ui-gate/project-overview`.
 
 const GATE_GROUP = "project-overview";
+/** With `PROJECT_OVERVIEW_EVIDENCE_DIR` set (e.g. `docs/evidence/task-092`), TASK-092 states also write narrow and wide PNGs there. */
+const EVIDENCE_DIR = process.env.PROJECT_OVERVIEW_EVIDENCE_DIR;
 const TABS = { width: 390, height: 844 } as const;
 const DESKTOP = { width: 1366, height: 768 } as const;
 const WIDE = { width: 1536, height: 864 } as const;
@@ -62,6 +72,7 @@ const projectIds = new Map<keyof typeof SEEDED, string>();
 test.beforeAll(async () => {
   // Only this run's snapshots may reach the gate.
   await rm(path.join(UI_GATE_DIR, GATE_GROUP), { recursive: true, force: true });
+  if (EVIDENCE_DIR) await mkdir(EVIDENCE_DIR, { recursive: true });
   const owner = await openPersonaApi(OWNER_PERSONA);
   try {
     for (const [key, name] of Object.entries(SEEDED) as [keyof typeof SEEDED, string][]) {
@@ -131,13 +142,26 @@ async function settle(page: Page): Promise<void> {
   });
 }
 
-/** Saves `<name>-<width>.html` gate snapshots and screenshots of the current page at each viewport. */
-async function snapshot(page: Page, testInfo: TestInfo, name: string, viewports: readonly Viewport[]): Promise<void> {
+/**
+ * Saves `<name>-<width>.html` gate snapshots and screenshots of the current
+ * page at each viewport; `evidence` states also write their narrow and wide
+ * PNGs to `PROJECT_OVERVIEW_EVIDENCE_DIR` when it is set.
+ */
+async function snapshot(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  viewports: readonly Viewport[],
+  evidence = false,
+): Promise<void> {
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     await settle(page);
     await saveUiGateSnapshot(page, GATE_GROUP, name);
     await page.screenshot({ path: testInfo.outputPath(`${name}-${viewport.width}.png`) });
+    if (evidence && EVIDENCE_DIR && viewport.width !== DESKTOP.width) {
+      await page.screenshot({ path: path.join(EVIDENCE_DIR, `project-overview-${name}-${viewport.width}.png`), fullPage: true });
+    }
   }
 }
 
@@ -147,22 +171,58 @@ async function expectPageFits(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
 }
 
-/** Health and progress are `Unknown` with one basis line, never a percentage, bar or color. */
-async function expectUnknownHealthAndProgress(page: Page, basis: string): Promise<void> {
-  for (const name of ["health", "progress"]) {
-    const value = property(page, name);
-    await expect(value).toHaveText(`Unknown${basis}`);
-    expect(await value.evaluate((element) => getComputedStyle(element).color)).toBe(TEXT_COLOR);
-    expect(await value.locator("span").evaluate((element) => getComputedStyle(element).color)).toBe(
-      TEXT_SECONDARY_COLOR,
-    );
+interface DetailView {
+  version: number;
+  lifecycle: string;
+  reportingMode: string;
+  health: { label: string | null; computed: { label: string; reason: string } | null; override: unknown };
+  progress: { reportingMode: string; progress?: { kind: string; reason?: string } };
+  nextMilestone: { name: string; targetDate: string } | null;
+  allowedActions: { lifecycle: string[]; editTeams: boolean; overrideHealth: boolean };
+}
+
+/** The project detail as `persona` reads it now (the screen must agree with it). */
+async function detailAs(persona: Persona, projectId: string): Promise<DetailView> {
+  const api = await openPersonaApi(persona);
+  try {
+    const response = await api.get(`/api/v1/projects/${encodeURIComponent(projectId)}`);
+    expect(response.status(), "project detail").toBe(200);
+    return ((await response.json()) as { project: DetailView }).project;
+  } finally {
+    await api.dispose();
   }
+}
+
+function healthBlock(page: Page): Locator {
+  return overviewMain(page).locator("[data-property=health] [data-slot=project-health]");
+}
+
+/**
+ * The live health block shows the API's computed health and reason (no
+ * override here), and an `Unknown` finite progress has its reason and no
+ * bar, meter or percentage.
+ */
+async function expectHealthAndUnknownProgress(page: Page, detail: DetailView, progressReason: string): Promise<void> {
+  expect(detail.health.override).toBeNull();
+  await expect(healthBlock(page).locator("span").first()).toHaveText(detail.health.computed!.label);
+  await expect(healthBlock(page).locator("[data-slot=health-reason]")).toHaveText(detail.health.computed!.reason);
+  await expect(overviewMain(page).locator("[data-slot=health-computed-at]")).toHaveText(
+    /^Computed [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} WIB$/,
+  );
+  const progress = overviewMain(page).locator("[data-property=progress] [data-slot=project-progress]");
+  await expect(progress.locator("[data-slot=progress-value]")).toHaveText("Unknown");
+  await expect(progress.locator("[data-slot=progress-unknown-reason]")).toHaveText(progressReason);
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(page.getByRole("meter")).toHaveCount(0);
   expect(await overviewMain(page).innerText()).not.toMatch(/\d\s?%/);
 }
 
-test("owner: header values are separate labels, health and progress Unknown (finite), brief, details, no action", async ({
+/** Names of the buttons in `<main>`, in order. */
+async function mainButtons(page: Page): Promise<string[]> {
+  return (await overviewMain(page).getByRole("button").allInnerTexts()).map((text) => text.trim());
+}
+
+test("owner: header values are separate labels, live health and Unknown progress (finite), brief, details, leader actions from allowedActions", async ({
   browser,
 }, testInfo) => {
   const { context, page } = await signedInPage(browser, OWNER_PERSONA);
@@ -179,7 +239,9 @@ test("owner: header values are separate labels, health and progress Unknown (fin
   await expect(property(page, "start-date")).toHaveText("Jan 11, 2027");
   await expect(property(page, "target-date")).toHaveText("Apr 30, 2027");
   await expect(main.locator("[data-slot=owner-approval-label]")).toHaveCount(0);
-  await expectUnknownHealthAndProgress(page, "No verified milestones yet");
+  const detail = await detailAs(OWNER_PERSONA, seededId("twoTeam"));
+  await expectHealthAndUnknownProgress(page, detail, "No baseline yet.");
+  await expect(main.locator("[data-property=next-milestone]")).toContainText("None");
   await expect(main.getByRole("region", { name: "Brief" })).toContainText(
     `Synthetic brief for ${SEEDED.twoTeam}.`,
   );
@@ -187,11 +249,12 @@ test("owner: header values are separate labels, health and progress Unknown (fin
   await expect(property(page, "created")).toHaveText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} WIB$/);
   await expect(property(page, "updated")).toHaveText(/ WIB$/);
   // Not one combined badge: each value sits in its own labelled cell.
-  await expect(main.locator("dl [data-property]")).toHaveCount(11);
-  // No needs-owner notice, no edit or lifecycle action: the only controls are
-  // the way back and the project tabs, above the overview.
+  await expect(main.locator("dl [data-property]")).toHaveCount(9);
+  // No needs-owner notice; the leader actions are exactly what the server allows (TASK-092).
   await expect(notice(page)).toHaveCount(0);
-  await expect(main.getByRole("button")).toHaveCount(0);
+  expect(detail.allowedActions.lifecycle).toEqual(["start", "cancel"]);
+  expect(await mainButtons(page)).toEqual(["Start", "Cancel project", "Manage teams", "Override health"]);
+  await expect(main.getByRole("group", { name: "Project actions" })).toBeVisible();
   await expect(main.getByRole("link")).toHaveCount(0);
   await expect(projectNav(page).getByRole("link")).toHaveText(["Projects", "Overview", "Tasks", "Updates", "Timeline", "Handovers"]);
   await expect(projectNav(page).getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/app/projects");
@@ -221,13 +284,13 @@ test("owner: header values are separate labels, health and progress Unknown (fin
   await expect(main.locator("[data-property=teams] dt")).toHaveText("Team");
   await expect(property(page, "start-date")).toHaveText("Not set");
   await expect(property(page, "target-date")).toHaveText("Sep 30, 2027");
-  await expect(main.getByRole("button")).toHaveCount(0);
+  expect(await mainButtons(page)).toEqual(["Start", "Cancel project", "Manage teams", "Override health"]);
   await snapshot(page, testInfo, "owner-approval-owner", [TABS, DESKTOP]);
   expect(errors).toEqual([]);
   await context.close();
 });
 
-test("Delivery Staff member: retainer Unknown basis, empty brief state, a 120-character name wraps at 390 px", async ({
+test("Delivery Staff member: retainer KPIs without a percentage, no leader control, empty brief state, a 120-character name wraps at 390 px", async ({
   browser,
 }, testInfo) => {
   const { context, page } = await signedInPage(browser, SEED_E2E_PERSONAS.staffDelivery);
@@ -235,9 +298,17 @@ test("Delivery Staff member: retainer Unknown basis, empty brief state, a 120-ch
 
   await openOverview(page, seededId("retainer"), DESKTOP);
   await expect(property(page, "reporting-mode")).toHaveText("Retainer");
-  await expectUnknownHealthAndProgress(page, "No period KPIs recorded yet");
-  await expect(overviewMain(page)).not.toContainText("milestones");
+  const retainer = overviewMain(page).locator("[data-property=progress] [data-slot=project-progress]");
+  await expect(retainer).toHaveAttribute("data-reporting-mode", "retainer");
+  await expect(retainer).toContainText("Period KPIs");
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  expect(await overviewMain(page).innerText()).not.toMatch(/\d\s?%/);
+  await expect(overviewMain(page).locator("[data-property=next-milestone]")).toContainText(
+    "A retainer reports period KPIs instead of milestones.",
+  );
+  // Staff: no leader control at all (allowedActions are empty for Staff).
   await expect(overviewMain(page).getByRole("button")).toHaveCount(0);
+  await expect(overviewMain(page).getByRole("group", { name: "Project actions" })).toHaveCount(0);
   await snapshot(page, testInfo, "retainer-staff", [TABS, DESKTOP]);
 
   await openOverview(page, seededId("emptyBrief"), DESKTOP);
@@ -662,7 +733,8 @@ test("fixture: a Director sees the notice without Assign; the owner's assignment
   await expect(notice(director.page)).toContainText(`${formerOwner} can no longer act as accountable owner.`);
   await expect(notice(director.page)).toContainText("Only the workspace owner can assign a new accountable owner.");
   await expect(director.page.getByRole("button", { name: "Assign owner" })).toHaveCount(0);
-  await expect(overviewMain(director.page).getByRole("button")).toHaveCount(0);
+  // A Director in a participating team is a leader: lifecycle, teams and override, never Assign owner.
+  expect(await mainButtons(director.page)).toEqual(["Start", "Cancel project", "Manage teams", "Override health"]);
   await snapshot(director.page, testInfo, "needs-owner-director", [DESKTOP]);
   expect(directorErrors).toEqual([]);
   await director.context.close();
@@ -725,7 +797,7 @@ test("fixture: a Director sees the notice without Assign; the owner's assignment
     await expect(overviewMain(page)).toHaveAttribute("data-project-state", "ready");
     await expect(property(page, "owner")).toHaveText(fixture.cto.name);
     await expect(notice(page)).toHaveCount(0);
-    await expect(overviewMain(page).getByRole("button")).toHaveCount(0);
+    await expect(overviewMain(page).getByRole("button", { name: "Assign owner" })).toHaveCount(0);
 
     // A second project is reassigned behind the open dialog: 409 inline, Reload shows the new owner.
     await openOverview(page, fixture.conflictProject.id, DESKTOP);
@@ -750,4 +822,487 @@ test("fixture: a Director sees the notice without Assign; the owner's assignment
   }
   expect(errors).toEqual([]);
   await context.close();
+});
+
+// ---------------------------------------------------------------------------
+// TASK-092: live health with the leader 7-day override, progress, lifecycle
+// and participating-teams dialogs. Every write runs on a project this suite
+// creates through the owner's API (test data isolation); seeded projects are
+// only read and compared with the reader's own API answer.
+
+const CTO_DESIGN = SEED_E2E_PERSONAS.ctoDesign;
+const STAFF_DESIGN = SEED_E2E_PERSONAS.staffDesign;
+const DIRECTOR_DELIVERY = SEED_E2E_PERSONAS.directorDelivery;
+const STAFF_DELIVERY = SEED_E2E_PERSONAS.staffDelivery;
+const CTO_ENGINEERING = SEED_E2E_PERSONAS.ctoEngineering;
+const OVERRIDE_REASON = "Synthetic TASK-092: the vendor confirmed the late delivery date.";
+
+/** `YYYY-MM-DD` in Asia/Jakarta, `offsetDays` from now. */
+function wibDate(offsetDays = 0): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date(Date.now() + offsetDays * 86_400_000));
+}
+
+/** The `formatCalendarDate` text of a `YYYY-MM-DD` day, computed independently of the app. */
+function calendarDateText(date: string): string {
+  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`));
+}
+
+const userIds = new Map<string, string>();
+
+async function userIdFor(persona: Persona): Promise<string> {
+  const known = userIds.get(persona.email);
+  if (known) return known;
+  const api = await openPersonaApi(persona);
+  try {
+    const id = await userIdOf(api);
+    userIds.set(persona.email, id);
+    return id;
+  } finally {
+    await api.dispose();
+  }
+}
+
+/** A fresh project in seeded teams, owned by a seeded leader, optionally started. */
+async function newProject(input: {
+  label: string;
+  teams: string[];
+  owner: Persona;
+  brief?: string;
+  reportingMode?: "finite" | "retainer";
+  start?: boolean;
+}): Promise<FixtureProject> {
+  const ownerUserId = await userIdFor(input.owner);
+  const api = await openPersonaApi(OWNER_PERSONA);
+  try {
+    const teamIds = await teamIdsByName(api);
+    const project = await createFixtureProject(api, {
+      name: `${input.label} ${randomUUID().slice(0, 8)}`,
+      teamIds: input.teams.map((name) => teamIds.get(name)!),
+      ownerUserId,
+      brief: input.brief,
+      reportingMode: input.reportingMode,
+    });
+    if (input.start) expect(await changeLifecycle(api, project.id, { action: "start" }), "start").toBe(200);
+    return project;
+  } finally {
+    await api.dispose();
+  }
+}
+
+function dialogNamed(page: Page, name: string): Locator {
+  return page.getByRole("dialog", { name });
+}
+
+/** Records the Idempotency-Key of every request to a path ending in `suffix`. */
+function recordKeys(page: Page, method: string, suffix: string): string[] {
+  const keys: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === method && new URL(request.url()).pathname.endsWith(suffix)) {
+      keys.push(request.headers()["idempotency-key"] ?? "");
+    }
+  });
+  return keys;
+}
+
+const LIFECYCLE_LABELS: Readonly<Record<string, string>> = {
+  start: "Start",
+  pause: "Put on hold",
+  resume: "Resume",
+  complete: "Complete",
+  cancel: "Cancel project",
+};
+
+/** The buttons UI-03 must render for a leader: lifecycle actions, Manage teams and Override health, as the API allows. */
+function leaderButtons(detail: DetailView): string[] {
+  return [
+    ...detail.allowedActions.lifecycle.map((action) => LIFECYCLE_LABELS[action]!),
+    ...(detail.allowedActions.editTeams ? ["Manage teams"] : []),
+    ...(detail.allowedActions.overrideHealth ? ["Override health"] : []),
+  ];
+}
+
+test("seeded override and retainer KPIs: Staff read the base health beside the attribution and the period KPIs with Unknown actuals, without a bar or percentage", async ({
+  browser,
+}, testInfo) => {
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  const overrideId = (await findProject(owner, "Design Token Migration")).id;
+  const retainerId = (await findProject(owner, "Design Support Retainer")).id;
+  await owner.dispose();
+  const { context, page } = await signedInPage(browser, STAFF_DESIGN);
+  const errors = collectUnexpectedPageErrors(page);
+
+  await openOverview(page, overrideId, DESKTOP);
+  const api = await openPersonaApi(STAFF_DESIGN);
+  const health = (await (await api.get(`/api/v1/projects/${overrideId}/health`)).json()) as {
+    health: {
+      computed: { label: string; reason: string };
+      override: { reason: string; actorRole: string; health: string } | null;
+    };
+    allowedActions: { override: boolean };
+  };
+  expect(health.health.override).not.toBeNull();
+  expect(health.allowedActions.override).toBe(false);
+  const badge = healthBlock(page);
+  await expect(badge).toHaveAttribute("data-override", "");
+  await expect(badge.locator("[data-slot=health-override]")).toHaveText(
+    `Manual override by ${health.health.override!.actorRole === "cto" ? "CTO" : health.health.override!.actorRole} (computed: ${health.health.computed.label})`,
+  );
+  await expect(badge.locator("[data-slot=health-override-reason]")).toHaveText(`Override reason: ${health.health.override!.reason}`);
+  await expect(badge.locator("[data-slot=health-reason]")).toHaveText(`Computed reason: ${health.health.computed.reason}`);
+  await expect(badge.locator("[data-slot=health-override-expiry]")).toHaveText(/^Override expires [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} WIB$/);
+  // Staff: no Override health and no leader action.
+  await expect(overviewMain(page).getByRole("button")).toHaveCount(0);
+  await expectPageFits(page);
+  await snapshot(page, testInfo, "override-seeded-staff", GATE_VIEWPORTS, true);
+
+  await openOverview(page, retainerId, DESKTOP);
+  const plan = (await (await api.get(`/api/v1/projects/${retainerId}/milestones`)).json()) as {
+    progress: { reportingMode: string; periodKpis: { id: string; actual: number | "Unknown" }[] };
+  };
+  await api.dispose();
+  expect(plan.progress.reportingMode).toBe("retainer");
+  const kpis = overviewMain(page).getByRole("table", { name: "Period KPIs" });
+  await expect(kpis.locator("tbody tr")).toHaveCount(plan.progress.periodKpis.length);
+  expect(plan.progress.periodKpis.length).toBeGreaterThan(0);
+  const unknownActuals = plan.progress.periodKpis.filter((kpi) => kpi.actual === "Unknown").length;
+  await expect(kpis.locator("[data-actual=unknown]")).toHaveCount(unknownActuals);
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  expect(await overviewMain(page).innerText()).not.toMatch(/\d\s?%/);
+  await expectPageFits(page);
+  await snapshot(page, testInfo, "retainer-kpis-staff", GATE_VIEWPORTS, true);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("leader 7-day health override on a project of its own: mandatory reason, base health kept beside the attribution, one key per dialog, 409 reload; Staff see no control and get 403", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  const project = await newProject({ label: "Override Fixture", teams: ["Design"], owner: CTO_DESIGN, start: true });
+  const overridePath = `/api/v1/projects/${project.id}/health/override`;
+  const cto = await signedInPage(browser, CTO_DESIGN);
+  const errors = collectUnexpectedPageErrors(cto.page);
+  const keys = recordKeys(cto.page, "POST", "/health/override");
+  await openOverview(cto.page, project.id, DESKTOP);
+  const before = await detailAs(CTO_DESIGN, project.id);
+  expect(await mainButtons(cto.page)).toEqual(leaderButtons(before));
+  await expect(healthBlock(cto.page).locator("[data-slot=health-override]")).toHaveCount(0);
+
+  const trigger = overviewMain(cto.page).getByRole("button", { name: "Override health" });
+  await trigger.click();
+  const dialog = dialogNamed(cto.page, "Override health");
+  await expect(dialog.locator("[data-slot=override-computed]")).toContainText(before.health.computed!.label);
+  await expect(dialog.locator("[data-slot=override-computed]")).toContainText(before.health.computed!.reason);
+  // Health and reason are mandatory: inline errors, nothing sent.
+  await dialog.getByRole("button", { name: "Override for 7 days" }).click();
+  await expect(dialog.getByRole("group", { name: "Show health as" })).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByLabel("Reason")).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog).toContainText("Enter a reason.");
+  expect(keys).toEqual([]);
+  await dialog.getByRole("radio", { name: "Off track" }).check();
+  await snapshot(cto.page, testInfo, "override-dialog-cto", GATE_VIEWPORTS, true);
+  // 390 px: the dialog fills the viewport.
+  await cto.page.setViewportSize(TABS);
+  expect(Object.values((await dialog.boundingBox())!)).toEqual([0, 0, TABS.width, TABS.height]);
+  await cto.page.setViewportSize(DESKTOP);
+  await dialog.getByLabel("Reason").fill(OVERRIDE_REASON);
+
+  // A failed attempt keeps the dialog and its key; the retry succeeds with the same key.
+  await cto.page.route(
+    (url) => url.pathname === overridePath,
+    (route) =>
+      route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: false, error: "TEMPORARILY_UNAVAILABLE", message: "Unavailable.", requestId: "synthetic-092" }),
+      }),
+    { times: 1 },
+  );
+  await dialog.getByRole("button", { name: "Override for 7 days" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("The change was not saved.");
+  await expect(dialog.getByLabel("Reason")).toHaveValue(OVERRIDE_REASON);
+  const saved = cto.page.waitForResponse((response) => new URL(response.url()).pathname === overridePath && response.status() === 201);
+  await dialog.getByRole("button", { name: "Override for 7 days" }).click();
+  await saved;
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(keys).toHaveLength(2);
+  expect(new Set(keys).size).toBe(1);
+
+  const after = await detailAs(CTO_DESIGN, project.id);
+  const badge = healthBlock(cto.page);
+  await expect(badge).toHaveAttribute("data-health", "off_track");
+  await expect(badge.locator("span").first()).toHaveText("Off track");
+  await expect(badge.locator("[data-slot=health-override]")).toHaveText(
+    `Manual override by CTO (computed: ${after.health.computed!.label})`,
+  );
+  await expect(badge.locator("[data-slot=health-override-reason]")).toHaveText(`Override reason: ${OVERRIDE_REASON}`);
+  await expect(badge.locator("[data-slot=health-reason]")).toHaveText(`Computed reason: ${after.health.computed!.reason}`);
+  await expect(badge.locator("[data-slot=health-override-expiry]")).toContainText("Override expires");
+  await snapshot(cto.page, testInfo, "override-active-cto", GATE_VIEWPORTS, true);
+
+  // Staff in the same team: the same attribution and base health, no control; the API refuses them.
+  const staff = await signedInPage(browser, STAFF_DESIGN);
+  await openOverview(staff.page, project.id, DESKTOP);
+  await expect(healthBlock(staff.page).locator("[data-slot=health-override]")).toHaveText(
+    `Manual override by CTO (computed: ${after.health.computed!.label})`,
+  );
+  await expect(overviewMain(staff.page).getByRole("button")).toHaveCount(0);
+  const staffApi = await openPersonaApi(STAFF_DESIGN);
+  expect(await overrideHealth(staffApi, project.id, "on_track", "Synthetic Staff attempt.")).toBe(403);
+  await staffApi.dispose();
+  await staff.context.close();
+
+  // 409: the project changes behind an open dialog; the dialog reloads and a new session saves.
+  await cto.page.setViewportSize(DESKTOP);
+  await trigger.click();
+  await dialog.getByRole("radio", { name: "At risk" }).check();
+  await dialog.getByLabel("Reason").fill(`${OVERRIDE_REASON} Second look.`);
+  const ownerApi = await openPersonaApi(OWNER_PERSONA);
+  expect(await overrideHealth(ownerApi, project.id, "on_track", "Synthetic owner override behind the dialog.")).toBe(201);
+  await ownerApi.dispose();
+  const conflicted = cto.page.waitForResponse((response) => new URL(response.url()).pathname === overridePath);
+  await dialog.getByRole("button", { name: "Override for 7 days" }).click();
+  expect((await conflicted).status()).toBe(409);
+  await expect(dialog.locator("[data-overview-alert=conflict]")).toContainText("the latest version was loaded");
+  await expect(dialog.locator("[data-slot=override-computed]")).toContainText("Replaces the active override (On track)");
+  const resaved = cto.page.waitForResponse((response) => new URL(response.url()).pathname === overridePath);
+  await dialog.getByRole("button", { name: "Override for 7 days" }).click();
+  expect((await resaved).status()).toBe(201);
+  await expect(dialog).toHaveCount(0);
+  await expect(badge).toHaveAttribute("data-health", "at_risk");
+  expect(keys).toHaveLength(4);
+  expect(keys[3]).not.toBe(keys[2]);
+  expect(keys[2]).not.toBe(keys[0]);
+  expect(errors).toEqual([]);
+  await cto.context.close();
+});
+
+test("leader lifecycle dialogs on projects of its own: Start (brief gate), On hold with a reason and a WIB review date, Resume, Complete gates, Cancel; Staff see none", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(180_000);
+  const finite = await newProject({ label: "Lifecycle Fixture", teams: ["Delivery"], owner: DIRECTOR_DELIVERY });
+  const noBrief = await newProject({ label: "Lifecycle No Brief", teams: ["Delivery"], owner: DIRECTOR_DELIVERY, brief: "" });
+  const retainer = await newProject({
+    label: "Lifecycle Retainer",
+    teams: ["Delivery"],
+    owner: DIRECTOR_DELIVERY,
+    reportingMode: "retainer",
+    start: true,
+  });
+  const { context, page } = await signedInPage(browser, DIRECTOR_DELIVERY);
+  const errors = collectUnexpectedPageErrors(page);
+  const keys = recordKeys(page, "POST", "/lifecycle");
+  const main = overviewMain(page);
+  const action = (label: string) => main.getByRole("group", { name: "Project actions" }).getByRole("button", { name: label, exact: true });
+
+  // Start is refused without a brief: inline 422, the dialog stays, Escape returns focus to Start.
+  await openOverview(page, noBrief.id, DESKTOP);
+  await action("Start").click();
+  let dialog = dialogNamed(page, "Start project");
+  await dialog.getByRole("button", { name: "Start project" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Write a brief for the project before starting it.");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(action("Start")).toBeFocused();
+
+  // Start a draft.
+  await openOverview(page, finite.id, DESKTOP);
+  expect(await mainButtons(page)).toEqual(leaderButtons(await detailAs(DIRECTOR_DELIVERY, finite.id)));
+  await action("Start").click();
+  dialog = dialogNamed(page, "Start project");
+  await snapshot(page, testInfo, "lifecycle-start-dialog-director", [TABS, WIDE], true);
+  await page.setViewportSize(DESKTOP);
+  await dialog.getByRole("button", { name: "Start project" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(property(page, "lifecycle")).toHaveText("Active");
+  await expect(property(page, "lifecycle")).toBeFocused();
+  await expect(page.locator("[data-sonner-toast]")).toContainText("Project started.");
+  const active = await detailAs(DIRECTOR_DELIVERY, finite.id);
+  expect(active.lifecycle).toBe("active");
+  expect(await mainButtons(page)).toEqual(leaderButtons(active));
+
+  // Staff of the team see the same project without any leader control.
+  const staff = await signedInPage(browser, STAFF_DELIVERY);
+  await openOverview(staff.page, finite.id, DESKTOP);
+  await expect(property(staff.page, "lifecycle")).toHaveText("Active");
+  await expect(overviewMain(staff.page).getByRole("button")).toHaveCount(0);
+  await expect(overviewMain(staff.page).getByRole("group", { name: "Project actions" })).toHaveCount(0);
+  await staff.context.close();
+
+  // On hold: a reason and a review date that is not in the past (WIB) are required.
+  await action("Put on hold").click();
+  dialog = dialogNamed(page, "Put project on hold");
+  await dialog.getByRole("button", { name: "Put on hold" }).click();
+  await expect(dialog.getByLabel("Reason")).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByLabel("Review date (WIB)")).toHaveAttribute("aria-invalid", "true");
+  await dialog.getByLabel("Review date (WIB)").fill(wibDate(-1));
+  await dialog.getByLabel("Reason").fill("Synthetic TASK-092: waiting for the client workshop.");
+  await dialog.getByRole("button", { name: "Put on hold" }).click();
+  await expect(dialog).toContainText("Choose today or a later date (WIB).");
+  await snapshot(page, testInfo, "lifecycle-on-hold-dialog-director", GATE_VIEWPORTS, true);
+  await page.setViewportSize(DESKTOP);
+  const reviewDate = wibDate(7);
+  await dialog.getByLabel("Review date (WIB)").fill(reviewDate);
+  await dialog.getByRole("button", { name: "Put on hold" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(property(page, "lifecycle")).toHaveText(`On holdReview ${calendarDateText(reviewDate)}`);
+  expect(await mainButtons(page)).toEqual(leaderButtons(await detailAs(DIRECTOR_DELIVERY, finite.id)));
+
+  // Resume, then Complete is refused: the finite project has no verified baseline.
+  await action("Resume").click();
+  await dialogNamed(page, "Resume project").getByRole("button", { name: "Resume project" }).click();
+  await expect(property(page, "lifecycle")).toHaveText("Active");
+  await action("Complete").click();
+  dialog = dialogNamed(page, "Complete project");
+  await dialog.getByRole("button", { name: "Complete project" }).click();
+  await expect(dialog.locator("[data-overview-alert=DELIVERABLES_NOT_VERIFIED]")).toContainText(
+    "every milestone of the current baseline must be verified first",
+  );
+  await snapshot(page, testInfo, "lifecycle-complete-refused-director", [TABS, WIDE], true);
+  await page.setViewportSize(DESKTOP);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // Cancel needs a reason; a canceled project has no live health and no action.
+  await action("Cancel project").click();
+  dialog = dialogNamed(page, "Cancel project");
+  await dialog.getByRole("button", { name: "Cancel project" }).click();
+  await expect(dialog).toContainText("Enter a reason.");
+  await dialog.getByLabel("Reason").fill("Synthetic TASK-092: the client withdrew the brief.");
+  await dialog.getByRole("button", { name: "Cancel project" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(property(page, "lifecycle")).toHaveText("Canceled");
+  await expect(main.getByRole("button")).toHaveCount(0);
+  await expect(healthBlock(page).locator("span").first()).toHaveText("No live health");
+  await snapshot(page, testInfo, "lifecycle-canceled-director", [TABS, WIDE], true);
+
+  // A retainer completes only with a reason and an explicit acceptance of its deliverables.
+  await page.setViewportSize(DESKTOP);
+  await openOverview(page, retainer.id, DESKTOP);
+  await action("Complete").click();
+  dialog = dialogNamed(page, "Complete project");
+  await dialog.getByLabel("Reason").fill("Synthetic TASK-092: the retainer period ended.");
+  await dialog.getByRole("button", { name: "Complete project" }).click();
+  await expect(dialog).toContainText("Confirm that the deliverables are accepted.");
+  await dialog.getByLabel("The retainer deliverables are accepted").check();
+  await dialog.getByRole("button", { name: "Complete project" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(property(page, "lifecycle")).toHaveText("Completed");
+  await expect(main.getByRole("button")).toHaveCount(0);
+  // Every opened dialog sent with its own key (the failed Start, then one per later dialog).
+  expect(new Set(keys).size).toBe(keys.length);
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test("participating teams: the owner shares with a second team and gets an inline 422 that would strand the owner; a Director toggles only own teams and a self-unshare hides the project", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(150_000);
+  const shared = await newProject({ label: "Teams Fixture", teams: ["Delivery"], owner: DIRECTOR_DELIVERY });
+  const unshare = await newProject({ label: "Teams Unshare", teams: ["Delivery", "Engineering"], owner: CTO_ENGINEERING });
+  const ownerApi = await openPersonaApi(OWNER_PERSONA);
+  const teamIds = await teamIdsByName(ownerApi);
+  await ownerApi.dispose();
+  const choice = (dialog: Locator, team: string) => dialog.locator(`[data-team-choice="${teamIds.get(team)}"] input`);
+
+  const { context, page } = await signedInPage(browser, OWNER_PERSONA);
+  const errors = collectUnexpectedPageErrors(page);
+  const keys = recordKeys(page, "PUT", "/teams");
+  await openOverview(page, shared.id, DESKTOP);
+  const manage = overviewMain(page).getByRole("button", { name: "Manage teams" });
+  await manage.click();
+  let dialog = dialogNamed(page, "Participating teams");
+  // The owner may toggle every team.
+  for (const team of ["Delivery", "Design", "Engineering", "Ops"]) {
+    await expect(choice(dialog, team), team).toBeEnabled();
+  }
+  await expect(choice(dialog, "Delivery")).toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Save teams" })).toBeDisabled();
+  await choice(dialog, "Design").check();
+  await snapshot(page, testInfo, "teams-dialog-owner", GATE_VIEWPORTS, true);
+  await page.setViewportSize(DESKTOP);
+  await dialog.getByRole("button", { name: "Save teams" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(property(page, "teams")).toHaveText("Delivery, Design");
+  await expect(manage).toBeFocused();
+
+  // Removing the owner's only team is refused inline (the Director owner is in Delivery only).
+  await manage.click();
+  dialog = dialogNamed(page, "Participating teams");
+  await choice(dialog, "Delivery").uncheck();
+  const refused = page.waitForResponse((response) => response.request().method() === "PUT");
+  await dialog.getByRole("button", { name: "Save teams" }).click();
+  expect((await refused).status()).toBe(422);
+  const group = dialog.getByRole("group", { name: "Teams" });
+  await expect(group).toHaveAttribute("aria-invalid", "true");
+  await expect(group).toContainText("The accountable owner must stay in at least one participating team.");
+  await snapshot(page, testInfo, "teams-owner-stranded-owner", [TABS, WIDE], true);
+  await page.setViewportSize(DESKTOP);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(property(page, "teams")).toHaveText("Delivery, Design");
+  // One key per opened dialog.
+  expect(keys).toHaveLength(2);
+  expect(new Set(keys).size).toBe(2);
+
+  // 409: another leader changes the teams behind the open dialog. The reload shows the reloaded teams
+  // (Engineering added, the pending Ops pick dropped), so a re-submit cannot overwrite the change unseen.
+  await manage.click();
+  dialog = dialogNamed(page, "Participating teams");
+  await choice(dialog, "Ops").check();
+  const behindApi = await openPersonaApi(OWNER_PERSONA);
+  expect(
+    await changeTeams(behindApi, shared.id, ["Delivery", "Design", "Engineering"].map((name) => teamIds.get(name)!)),
+  ).toBe(200);
+  await behindApi.dispose();
+  const conflicted = page.waitForResponse((response) => response.request().method() === "PUT");
+  await dialog.getByRole("button", { name: "Save teams" }).click();
+  expect((await conflicted).status()).toBe(409);
+  await expect(dialog.locator("[data-overview-alert=conflict]")).toContainText("the latest version was loaded");
+  await expect(choice(dialog, "Engineering")).toBeChecked();
+  await expect(choice(dialog, "Ops")).not.toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Save teams" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(property(page, "teams")).toHaveText("Delivery, Design, Engineering");
+  expect(keys).toHaveLength(3);
+  expect(errors).toEqual([]);
+  await context.close();
+
+  // A Director toggles only own teams: Design stays checked and locked.
+  const director = await signedInPage(browser, DIRECTOR_DELIVERY);
+  const directorErrors = collectUnexpectedPageErrors(director.page);
+  await openOverview(director.page, shared.id, DESKTOP);
+  await overviewMain(director.page).getByRole("button", { name: "Manage teams" }).click();
+  dialog = dialogNamed(director.page, "Participating teams");
+  await expect(choice(dialog, "Delivery")).toBeEnabled();
+  await expect(choice(dialog, "Design")).toBeDisabled();
+  await expect(choice(dialog, "Design")).toBeChecked();
+  await expect(dialog.locator(`[data-team-choice="${teamIds.get("Design")}"]`)).toContainText("Not your team");
+  // Engineering joined behind the owner's dialog above: shown checked and locked; Ops (not theirs, not participating) is absent.
+  await expect(choice(dialog, "Engineering")).toBeDisabled();
+  await expect(choice(dialog, "Engineering")).toBeChecked();
+  await expect(choice(dialog, "Ops")).toHaveCount(0);
+  await snapshot(director.page, testInfo, "teams-dialog-director", [TABS, WIDE], true);
+  await director.page.setViewportSize(DESKTOP);
+  await director.page.keyboard.press("Escape");
+
+  // Self-unshare (B03-L2-02a): removing their last team hides the project; the screen says so and leaves.
+  await openOverview(director.page, unshare.id, DESKTOP);
+  await overviewMain(director.page).getByRole("button", { name: "Manage teams" }).click();
+  dialog = dialogNamed(director.page, "Participating teams");
+  await expect(choice(dialog, "Engineering")).toBeDisabled();
+  await choice(dialog, "Delivery").uncheck();
+  await expect(dialog.locator("[data-slot=teams-lose-access]")).toContainText("would be hidden from you");
+  const unshared = director.page.waitForResponse((response) => response.request().method() === "PUT");
+  await dialog.getByRole("button", { name: "Save teams" }).click();
+  expect((await unshared).status()).toBe(200);
+  await director.page.waitForURL((url) => url.pathname === "/app/projects");
+  await expect(director.page.locator("[data-sonner-toast]")).toContainText("it is hidden from you");
+  const directorApi = await openPersonaApi(DIRECTOR_DELIVERY);
+  expect((await directorApi.get(`/api/v1/projects/${unshare.id}`)).status()).toBe(404);
+  await directorApi.dispose();
+  expect(directorErrors).toEqual([]);
+  await director.context.close();
 });

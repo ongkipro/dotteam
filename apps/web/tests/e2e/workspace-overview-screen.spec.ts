@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import {
   expect,
@@ -30,6 +30,11 @@ import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 // TASK-069 adds "My next work" (the first five rows of `/api/v1/me/work`) and
 // "Latest updates" (the five newest of `/api/v1/updates`), each proved equal
 // to the persona's own API while the counts stay equal to the list API.
+// TASK-092 adds "Portfolio health" (the summary's live health counts, each
+// proved equal to the UI-02 rows of its `health` drill-down) and "Pending
+// handovers" (offered and changes requested on the reader's teams, proved
+// equal to the same reader's Team Workspace reads, a lower bound when a read
+// is truncated or failed, and never holding back the rest of the Overview).
 
 const GATE_GROUP = "workspace-overview";
 const MOBILE = { width: 390, height: 844 } as const;
@@ -52,15 +57,23 @@ const DIRECTOR = SEED_E2E_PERSONAS.directorDelivery;
 const STAFF_OPS = SEED_E2E_PERSONAS.staffOps;
 const STAFF_DELIVERY = SEED_E2E_PERSONAS.staffDelivery;
 
-type CountId = "active" | "draft" | "on_hold" | "needs_owner";
+type CountId = "active" | "draft" | "on_hold" | "needs_owner" | "on_track" | "at_risk" | "off_track" | "unknown";
 
 /**
  * Section order (`docs/spec/04` UI-01, TASK-069 `B02-L2-22`): leaders read
  * attention and their review queue before the counts, updates last; Staff
  * read their next work, then their projects before the counts.
  */
-const LEADER_SECTIONS = ["needs-attention", "my-next-work", "counts", "recent", "latest-updates"];
-const STAFF_SECTIONS = ["my-next-work", "your-projects", "counts", "latest-updates"];
+const LEADER_SECTIONS = [
+  "needs-attention",
+  "pending-handovers",
+  "my-next-work",
+  "portfolio-health",
+  "counts",
+  "recent",
+  "latest-updates",
+];
+const STAFF_SECTIONS = ["my-next-work", "your-projects", "portfolio-health", "counts", "pending-handovers", "latest-updates"];
 
 /** Each count with the exact UI-02 search its drill-down must carry. */
 const COUNTS: readonly { id: CountId; label: string; query: string; search: [string, string][] }[] = [
@@ -68,6 +81,11 @@ const COUNTS: readonly { id: CountId; label: string; query: string; search: [str
   { id: "draft", label: "Draft", query: "lifecycle=draft", search: [["lifecycle", "draft"]] },
   { id: "on_hold", label: "On hold", query: "lifecycle=on_hold", search: [["lifecycle", "on_hold"]] },
   { id: "needs_owner", label: "Needs owner", query: "needsOwner=true", search: [["needsOwner", "true"]] },
+  // Portfolio health (TASK-092): the effective live health of open projects, as UI-02 filters it.
+  { id: "on_track", label: "On track", query: "health=on_track", search: [["health", "on_track"]] },
+  { id: "at_risk", label: "At risk", query: "health=at_risk", search: [["health", "at_risk"]] },
+  { id: "off_track", label: "Off track", query: "health=off_track", search: [["health", "off_track"]] },
+  { id: "unknown", label: "Unknown", query: "health=unknown", search: [["health", "unknown"]] },
 ];
 
 interface ListRow {
@@ -84,11 +102,19 @@ interface Expected {
   needsOwnerNames: string[];
 }
 
+/**
+ * With `WORKSPACE_OVERVIEW_EVIDENCE_DIR` set (e.g. `docs/evidence/task-092`), the TASK-092 states also
+ * write narrow and wide PNGs there; an ordinary run writes none.
+ */
+const EVIDENCE_DIR = process.env.WORKSPACE_OVERVIEW_EVIDENCE_DIR;
+const EVIDENCE_STATES: ReadonlySet<string> = new Set(["leader-owner", "staff-ops", "pending-handovers-owner", "pending-handovers-staff", "pending-partial", "pending-error"]);
+
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   // Only this run's snapshots may reach the gate.
   await rm(path.join(UI_GATE_DIR, GATE_GROUP), { recursive: true, force: true });
+  if (EVIDENCE_DIR) await mkdir(EVIDENCE_DIR, { recursive: true });
 });
 
 /** Every row of `GET /api/v1/projects?<query>`, following `nextCursor`. */
@@ -161,8 +187,9 @@ async function shownCount(page: Page, id: CountId): Promise<number> {
 
 async function expectCounts(page: Page, expected: Expected): Promise<void> {
   await expect(section(page, "counts")).toHaveAttribute("data-section-state", "ready");
+  await expect(section(page, "portfolio-health")).toHaveAttribute("data-section-state", "ready");
   for (const count of COUNTS) {
-    await expect(countLink(page, count.id).locator("span").first()).toHaveText(count.label);
+    await expect(countLink(page, count.id).locator("[data-slot=overview-count-label]")).toHaveText(count.label);
     expect(await shownCount(page, count.id), count.label).toBe(expected.counts[count.id]);
   }
 }
@@ -250,6 +277,9 @@ async function snapshot(
     await settle(page);
     await saveUiGateSnapshot(page, GATE_GROUP, name);
     await page.screenshot({ path: testInfo.outputPath(`${name}-${viewport.width}.png`) });
+    if (EVIDENCE_DIR && EVIDENCE_STATES.has(name) && viewport.width !== DESKTOP.width) {
+      await page.screenshot({ path: path.join(EVIDENCE_DIR, `workspace-overview-${name}-${viewport.width}.png`), fullPage: true });
+    }
   }
 }
 
@@ -307,7 +337,9 @@ test("owner: scope and as-of header, needs attention before the counts, counts e
   expect(await sectionOrder(page)).toEqual(LEADER_SECTIONS);
   await expect(main.getByRole("heading", { level: 2 })).toHaveText([
     "Needs attention",
+    "Pending handovers",
     "My next work",
+    "Portfolio health",
     "Project counts",
     "Recently updated",
     "Latest updates",
@@ -339,8 +371,20 @@ test("owner: scope and as-of header, needs attention before the counts, counts e
   await expect(recent.locator("[data-slot=overview-view-all]")).toHaveText(`View all ${expected.total} projects`);
   await expect(recent.locator("[data-slot=overview-view-all]")).toHaveAttribute("href", "/app/projects");
 
-  // No finance, workload, health or check-in widget (DEC-018); no invented metric.
-  await expect(main).not.toContainText(/Finance|Workload|Health|Updates|Check-in/);
+  // Portfolio health (TASK-092): what it counts and its WIB computedAt, each health beside a status dot.
+  const health = section(page, "portfolio-health");
+  await expect(health.locator("[data-slot=overview-count-basis]")).toHaveText(
+    `Live health of open projects; completed and canceled projects have none · computed ${wibInstantText(summary.summary.computedAt)}`,
+  );
+  await expect(health.locator("[data-slot=portfolio-health-computed-at]")).toHaveAttribute("datetime", summary.summary.computedAt);
+  await expect(health.locator("[data-slot=status-dot]")).toHaveCount(4);
+  // The open projects split into the four health states.
+  expect(expected.counts.on_track + expected.counts.at_risk + expected.counts.off_track + expected.counts.unknown).toBe(
+    expected.counts.active + expected.counts.draft + expected.counts.on_hold,
+  );
+
+  // No finance, workload or check-in widget (DEC-018); no invented metric.
+  await expect(main).not.toContainText(/Finance|Workload|Check-in/);
   await expectNoChart(page);
   await expectPageFits(page);
   const countValueStyle = await countLink(page, "draft")
@@ -434,7 +478,9 @@ test("Ops Staff: their projects first, then the same counts scoped to Ops (Deliv
   await expect(main.getByRole("heading", { level: 2 })).toHaveText([
     "My next work",
     "Your projects",
+    "Portfolio health",
     "Project counts",
+    "Pending handovers",
     "Latest updates",
   ]);
   await expect(section(page, "needs-attention")).toHaveCount(0);
@@ -521,6 +567,8 @@ test("loading and partial failure render at runtime; a count never shows 0 for m
   await page.route(projectRequests, hold);
   await page.goto("/app");
   await expect(section(page, "counts")).toHaveAttribute("data-section-state", "loading");
+  await expect(section(page, "portfolio-health")).toHaveAttribute("data-section-state", "loading");
+  expect(await section(page, "portfolio-health").innerText()).not.toMatch(/\d/);
   await expect(section(page, "needs-attention")).toHaveAttribute("data-section-state", "loading");
   await expect(section(page, "recent")).toHaveAttribute("data-section-state", "loading");
   await expect(overviewMain(page).locator("[data-slot=overview-count-value]")).toHaveCount(0);
@@ -541,6 +589,10 @@ test("loading and partial failure render at runtime; a count never shows 0 for m
   await expect(counts).toContainText("Project counts could not be loaded.");
   await expect(counts.locator("[data-slot=overview-count-value]")).toHaveCount(0);
   expect(await counts.innerText()).not.toMatch(/\d/);
+  const health = section(page, "portfolio-health");
+  await expect(health).toHaveAttribute("data-section-state", "error");
+  await expect(health).toContainText("Portfolio health could not be loaded.");
+  expect(await health.innerText()).not.toMatch(/\d/);
   await expect(overviewMain(page).locator("[data-slot=overview-scope]")).toHaveText("All workspace projects");
   await expect(section(page, "needs-attention")).toHaveAttribute("data-section-state", "ready");
   await expect(rowNames(section(page, "recent"))).toHaveText(expected.recent);
@@ -569,6 +621,10 @@ test("stale after a failed refresh keeps the last counts with their time; failed
   await expect(counts).toHaveAttribute("data-section-state", "stale", { timeout: RETRIES_TIMEOUT });
   await expect(counts.locator("[data-slot=overview-stale]")).toContainText(
     `Could not refresh. These counts are as of ${asOf}.`,
+  );
+  await expect(section(page, "portfolio-health")).toHaveAttribute("data-section-state", "stale");
+  await expect(section(page, "portfolio-health").locator("[data-slot=overview-stale]")).toContainText(
+    `Could not refresh. This health is as of ${asOf}.`,
   );
   await expect(overviewMain(page).locator("[data-slot=overview-scope] time")).toHaveText(asOf);
   for (const count of COUNTS) {
@@ -676,5 +732,244 @@ test("Delivery Staff: My next work and Latest updates equal the persona's API, w
   await page.goBack();
   await expect(section(page, "counts")).toHaveAttribute("data-section-state", "ready");
   await expectCounts(page, expected);
+  expect(errors).toEqual([]);
+});
+
+const TEAM_WORKSPACES_PATH = "/api/v1/team-workspaces";
+const PENDING_STATUSES = new Set(["offered", "changes_requested"]);
+
+interface WorkspaceHandoverRow {
+  id: string;
+  status: string;
+  project: { id: string };
+  offeredAt: string | null;
+  escalatedAt: string | null;
+  updatedAt: string;
+}
+
+interface ExpectedPending {
+  /** Distinct pending handovers, escalated first, then the longest waiting offer. */
+  ids: string[];
+  projectOf: Map<string, string>;
+  escalated: Set<string>;
+  lowerBound: boolean;
+  /** Teams with a pending handover or a cut list, in the API's team order. */
+  byTeam: { id: string; text: string }[];
+  /** Each team's pending handover ids. */
+  teamPending: Map<string, string[]>;
+  teamIds: string[];
+}
+
+/** What UI-01 "Pending handovers" must show for `persona`, from its own Team Workspace reads. */
+async function pendingFor(persona: Persona): Promise<ExpectedPending> {
+  const api = await openPersonaApi(persona);
+  try {
+    const list = await api.get(TEAM_WORKSPACES_PATH);
+    expect(list.status()).toBe(200);
+    const teams = ((await list.json()) as { items: { id: string }[] }).items;
+    const byId = new Map<string, WorkspaceHandoverRow>();
+    const byTeam: { id: string; text: string }[] = [];
+    const teamPending = new Map<string, string[]>();
+    let lowerBound = false;
+    for (const team of teams) {
+      const response = await api.get(`${TEAM_WORKSPACES_PATH}/${team.id}`);
+      expect(response.status()).toBe(200);
+      const { workspace } = (await response.json()) as {
+        workspace: { team: { id: string; name: string }; handovers: WorkspaceHandoverRow[]; handoversTruncated: boolean };
+      };
+      const pending = workspace.handovers.filter((handover) => PENDING_STATUSES.has(handover.status));
+      for (const handover of pending) byId.set(handover.id, handover);
+      teamPending.set(team.id, pending.map((handover) => handover.id));
+      lowerBound ||= workspace.handoversTruncated;
+      if (pending.length > 0 || workspace.handoversTruncated) {
+        byTeam.push({
+          id: team.id,
+          text: `${workspace.team.name}: ${workspace.handoversTruncated ? "at least " : ""}${pending.length}`,
+        });
+      }
+    }
+    const rows = [...byId.values()].sort(
+      (a, b) =>
+        Number(b.escalatedAt !== null) - Number(a.escalatedAt !== null) ||
+        (a.offeredAt ?? a.updatedAt).localeCompare(b.offeredAt ?? b.updatedAt) ||
+        a.id.localeCompare(b.id),
+    );
+    return {
+      ids: rows.map((row) => row.id),
+      projectOf: new Map(rows.map((row) => [row.id, row.project.id])),
+      escalated: new Set(rows.filter((row) => row.escalatedAt !== null).map((row) => row.id)),
+      lowerBound,
+      byTeam,
+      teamPending,
+      teamIds: teams.map((team) => team.id),
+    };
+  } finally {
+    await api.dispose();
+  }
+}
+
+function pendingTotal(count: number, lowerBound: boolean): string {
+  return `${lowerBound ? "At least " : ""}${count} awaiting acknowledgment`;
+}
+
+/** The section equals the reader's Team Workspace answer: total, first five rows in order, per-team links. */
+async function expectPending(page: Page, expected: ExpectedPending): Promise<void> {
+  const pending = section(page, "pending-handovers");
+  await expect(pending).toHaveAttribute("data-section-state", "ready");
+  await expect(pending.locator("[data-slot=pending-handovers-total]")).toHaveText(
+    pendingTotal(expected.ids.length, expected.lowerBound),
+  );
+  const shown = expected.ids.slice(0, LIST_LIMIT);
+  expect(await rowIds(pending)).toEqual(shown);
+  for (const id of shown) {
+    const row = pending.locator(`li[data-row-id="${id}"]`);
+    await expect(row.getByRole("link")).toHaveAttribute("href", `/app/projects/${expected.projectOf.get(id)}/handovers?handover=${id}`);
+    await expect(row.locator("[data-slot=handover-status]")).toHaveCount(1);
+    await expect(row.locator("[data-slot=handover-escalation]")).toHaveCount(expected.escalated.has(id) ? 1 : 0);
+  }
+  const teamLinks = pending.locator("[data-pending-team]");
+  await expect(teamLinks).toHaveText(expected.byTeam.map((team) => team.text));
+  for (const team of expected.byTeam) {
+    await expect(pending.locator(`[data-pending-team="${team.id}"]`)).toHaveAttribute("href", `/app/teams/${team.id}`);
+  }
+}
+
+test("TASK-092 pending handovers: offered and changes requested on the reader's teams, equal to their Team Workspace reads, escalated first, never a count of another team's", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const owner = await pendingFor(OWNER_PERSONA);
+  // Seed v3 (TASK-085) offers handovers and requests changes on one; an escalated one (stamped by the
+  // escalation sweep, if any ran) carries its badge and sorts first.
+  expect(owner.ids.length).toBeGreaterThan(0);
+  await openOverview(page, OWNER_PERSONA, DESKTOP);
+  const pending = section(page, "pending-handovers");
+  await expect(pending.locator("[data-slot=pending-handovers-scope]")).toHaveText(
+    "Handovers of all teams · awaiting the receiving team's acknowledgment",
+  );
+  await expectPending(page, owner);
+  const statuses = await pending
+    .locator("li[data-handover-status]")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-handover-status")));
+  expect(statuses.filter((status) => !PENDING_STATUSES.has(status ?? ""))).toEqual([]);
+  await expectNoChart(page);
+  await expectPageFits(page);
+  await snapshot(page, testInfo, "pending-handovers-owner");
+
+  // 390 px: rows and team links are 44 px targets; nothing scrolls sideways.
+  await page.setViewportSize(MOBILE);
+  await settle(page);
+  expect((await pending.locator("li[data-row-id] a").first().boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  expect((await pending.locator("[data-pending-team]").first().boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  await expectPageFits(page);
+
+  // A team link opens that team's workspace (UI-07).
+  await page.setViewportSize(DESKTOP);
+  await pending.locator("[data-pending-team]").first().click();
+  await page.waitForURL((url) => url.pathname === `/app/teams/${owner.byTeam[0]!.id}`);
+  await page.goBack();
+  await expect(section(page, "pending-handovers")).toHaveAttribute("data-section-state", "ready");
+
+  // Delivery Staff: only their teams' handovers, as their own reads answer.
+  await page.context().clearCookies();
+  const staff = await pendingFor(STAFF_DELIVERY);
+  expect(staff.teamIds.length).toBeLessThan(owner.teamIds.length);
+  await openOverview(page, STAFF_DELIVERY, DESKTOP);
+  await expect(section(page, "pending-handovers").locator("[data-slot=pending-handovers-scope]")).toHaveText(
+    "Handovers of your teams · awaiting the receiving team's acknowledgment",
+  );
+  if (staff.ids.length === 0) {
+    await expect(section(page, "pending-handovers")).toHaveAttribute("data-section-state", "empty");
+  } else {
+    await expectPending(page, staff);
+  }
+  for (const teamId of owner.teamIds.filter((id) => !staff.teamIds.includes(id))) {
+    await expect(section(page, "pending-handovers").locator(`[data-pending-team="${teamId}"]`)).toHaveCount(0);
+  }
+  await snapshot(page, testInfo, "pending-handovers-staff");
+  expect(errors).toEqual([]);
+});
+
+test("TASK-092 pending handovers load on their own: a held read never holds the counts; a failed or truncated team read shows at least N; all failed shows Retry", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(STATE_TEST_TIMEOUT * 2);
+  const errors = collectUnexpectedPageErrors(page);
+  const expected = await expectedFor(OWNER_PERSONA);
+  const owner = await pendingFor(OWNER_PERSONA);
+  await page.setViewportSize(DESKTOP);
+  await useSyntheticClientIp(page.context());
+  await signInPersona(page.context(), OWNER_PERSONA);
+  const pending = section(page, "pending-handovers");
+  const total = pending.locator("[data-slot=pending-handovers-total]");
+
+  // Loading: the team list is held; the section waits alone, the counts are ready.
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  const isTeamList = (url: URL) => url.pathname === TEAM_WORKSPACES_PATH;
+  const hold = async (route: Route) => {
+    await released;
+    await route.continue();
+  };
+  await page.route(isTeamList, hold);
+  await page.goto("/app");
+  await expectCounts(page, expected);
+  await expect(pending).toHaveAttribute("data-section-state", "loading");
+  expect(await pending.innerText()).not.toMatch(/\d/);
+  await snapshot(page, testInfo, "pending-loading", [DESKTOP]);
+  release();
+  await expectPending(page, owner);
+  await page.unroute(isTeamList, hold);
+
+  // One team read keeps failing: the total becomes a lower bound over the other teams, never a lower exact count.
+  const failedTeam = owner.byTeam[0]!.id;
+  const others = new Set(
+    owner.teamIds.filter((id) => id !== failedTeam).flatMap((id) => owner.teamPending.get(id) ?? []),
+  );
+  const isFailedTeam = (url: URL) => url.pathname === `${TEAM_WORKSPACES_PATH}/${failedTeam}`;
+  await page.route(isFailedTeam, unavailable);
+  await page.reload();
+  await expect(pending).toHaveAttribute("data-section-state", "partial", { timeout: RETRIES_TIMEOUT });
+  await expect(total).toHaveText(pendingTotal(others.size, true));
+  await expect(pending.locator("[data-slot=overview-stale]")).toContainText(
+    `Handovers of 1 of ${owner.teamIds.length} teams could not be loaded, so the total is incomplete.`,
+  );
+  await expect(pending.locator(`[data-pending-team="${failedTeam}"]`)).toHaveCount(0);
+  await expectCounts(page, expected);
+  await snapshot(page, testInfo, "pending-partial");
+  await page.setViewportSize(DESKTOP);
+  await page.unroute(isFailedTeam, unavailable);
+  await pending.getByRole("button", { name: "Retry" }).click();
+  await expectPending(page, owner);
+
+  // A cut team list: every read loaded, but the total and that team's number are lower bounds.
+  const truncate = async (route: Route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { workspace: { handoversTruncated: boolean } };
+    body.workspace.handoversTruncated = true;
+    await route.fulfill({ response, body: JSON.stringify(body) });
+  };
+  await page.route(isFailedTeam, truncate);
+  await page.reload();
+  await expect(pending).toHaveAttribute("data-section-state", "ready");
+  await expect(total).toHaveText(pendingTotal(owner.ids.length, true));
+  await expect(pending.locator(`[data-pending-team="${failedTeam}"]`)).toContainText(": at least ");
+  await snapshot(page, testInfo, "pending-truncated", [DESKTOP]);
+  await page.unroute(isFailedTeam, truncate);
+
+  // Every team read fails: one error with Retry; the rest of the Overview stays.
+  const isTeamRead = (url: URL) => url.pathname.startsWith(`${TEAM_WORKSPACES_PATH}/`);
+  await page.route(isTeamRead, unavailable);
+  await page.reload();
+  await expect(pending).toHaveAttribute("data-section-state", "error", { timeout: RETRIES_TIMEOUT });
+  await expect(pending).toContainText("Pending handovers could not be loaded.");
+  expect(await pending.innerText()).not.toMatch(/\d/);
+  await expectCounts(page, expected);
+  await expect(rowNames(section(page, "recent"))).toHaveText(expected.recent);
+  await snapshot(page, testInfo, "pending-error");
+  await page.setViewportSize(DESKTOP);
+  await page.unroute(isTeamRead, unavailable);
+  await pending.getByRole("button", { name: "Retry" }).click();
+  await expectPending(page, owner);
   expect(errors).toEqual([]);
 });

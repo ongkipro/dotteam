@@ -1,6 +1,10 @@
+import { PROJECT_HEALTH_LABELS } from "@dotteam/shared";
 import {
+  PROJECT_HEALTH_STATES,
+  PROJECT_HEALTH_UNKNOWN_LABEL,
   PROJECT_LIFECYCLES,
   type ProjectDirectorySearch,
+  type ProjectHealthState,
 } from "@dotteam/shared/contracts/projects";
 import type { TeamListItem } from "@dotteam/shared/contracts/teams";
 import { lifecycleLabel } from "./project-display";
@@ -22,11 +26,18 @@ export function applyFilterPatch(current: DirectoryFilters, patch: DirectoryFilt
     ...(next.lifecycle ? { lifecycle: next.lifecycle } : {}),
     ...(next.teamId ? { teamId: next.teamId } : {}),
     ...(next.needsOwner !== undefined ? { needsOwner: next.needsOwner } : {}),
+    ...(next.health ? { health: next.health } : {}),
   };
 }
 
 export function hasActiveFilters(filters: DirectoryFilters): boolean {
-  return Boolean(filters.q?.trim()) || Boolean(filters.lifecycle) || Boolean(filters.teamId) || filters.needsOwner !== undefined;
+  return (
+    Boolean(filters.q?.trim()) ||
+    Boolean(filters.lifecycle) ||
+    Boolean(filters.teamId) ||
+    filters.needsOwner !== undefined ||
+    Boolean(filters.health)
+  );
 }
 
 export interface FilterOption<Value> {
@@ -41,6 +52,20 @@ export const LIFECYCLE_OPTIONS: readonly FilterOption<NonNullable<DirectoryFilte
 
 export function lifecycleFrom(value: string | undefined): DirectoryFilters["lifecycle"] {
   return LIFECYCLE_OPTIONS.find((option) => option.value === value)?.value;
+}
+
+/** Effective live health in words (`B03-L2-07`); a closed project never matches a health filter. */
+export function healthStateLabel(health: ProjectHealthState): string {
+  return health === "unknown" ? PROJECT_HEALTH_UNKNOWN_LABEL : PROJECT_HEALTH_LABELS[health];
+}
+
+export const HEALTH_OPTIONS: readonly FilterOption<ProjectHealthState>[] = PROJECT_HEALTH_STATES.map((health) => ({
+  value: health,
+  label: healthStateLabel(health),
+}));
+
+export function healthFrom(value: string | undefined): DirectoryFilters["health"] {
+  return HEALTH_OPTIONS.find((option) => option.value === value)?.value;
 }
 
 export type OwnershipValue = "needs-owner" | "has-owner";
@@ -63,7 +88,7 @@ export function needsOwnerFrom(value: string): boolean | undefined {
 
 /** One applied filter, shown as a removable chip on narrow screens. */
 export interface AppliedFilter {
-  key: "lifecycle" | "teamId" | "needsOwner";
+  key: "lifecycle" | "health" | "teamId" | "needsOwner";
   group: string;
   label: string;
 }
@@ -81,6 +106,9 @@ export function appliedFilters(
   const applied: AppliedFilter[] = [];
   if (filters.lifecycle) {
     applied.push({ key: "lifecycle", group: "Lifecycle", label: lifecycleLabel(filters.lifecycle) });
+  }
+  if (filters.health) {
+    applied.push({ key: "health", group: "Health", label: healthStateLabel(filters.health) });
   }
   if (filters.teamId) {
     applied.push({ key: "teamId", group: "Team", label: teamFilterLabel(filters.teamId, teams) });

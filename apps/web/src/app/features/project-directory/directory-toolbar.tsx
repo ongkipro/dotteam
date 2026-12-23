@@ -25,6 +25,8 @@ import {
   ANY_VALUE,
   appliedFilters,
   hasActiveFilters,
+  HEALTH_OPTIONS,
+  healthFrom,
   LIFECYCLE_OPTIONS,
   lifecycleFrom,
   needsOwnerFrom,
@@ -40,8 +42,12 @@ import {
 // per field (a menu each). Below 768 px: the search field and a Filters button
 // that opens a bottom sheet, with the applied filters as removable chips.
 // Every change goes straight to the URL (live: the filters are cheap).
+// Health (TASK-092) filters by the effective live health the Worker computes.
 
 const SEARCH_DEBOUNCE_MS = 250;
+
+/** Why a Health filter never lists completed or canceled projects (they have no live health). */
+const HEALTH_NOTE = "Completed and canceled projects have no live health.";
 
 export interface DirectoryToolbarProps {
   filters: DirectoryFilters;
@@ -134,7 +140,7 @@ function FilterMenu({
   value: string | undefined;
   valueLabel: string | undefined;
   options: readonly FilterOption<string>[];
-  /** Shown instead of options while they are unavailable. */
+  /** A note under the options: why they are unavailable, or what the filter leaves out. */
   emptyNote?: string;
   onSelect: (value: string | undefined) => void;
 }) {
@@ -267,6 +273,15 @@ function MobileFilterSheet({
             onSelect={(lifecycle) => onChange({ lifecycle: lifecycleFrom(lifecycle) })}
           />
           <RadioChoices
+            legend="Health"
+            name="health"
+            anyLabel="Any health"
+            value={filters.health}
+            options={HEALTH_OPTIONS}
+            note={HEALTH_NOTE}
+            onSelect={(health) => onChange({ health: healthFrom(health) })}
+          />
+          <RadioChoices
             legend="Team"
             name="teamId"
             anyLabel="Any team"
@@ -355,6 +370,15 @@ export function DirectoryToolbar(props: DirectoryToolbarProps) {
         valueLabel={LIFECYCLE_OPTIONS.find((option) => option.value === filters.lifecycle)?.label}
         options={LIFECYCLE_OPTIONS}
         onSelect={(lifecycle) => onChange({ lifecycle: lifecycleFrom(lifecycle) })}
+      />
+      <FilterMenu
+        field="Health"
+        anyLabel="Any health"
+        value={filters.health}
+        valueLabel={HEALTH_OPTIONS.find((option) => option.value === filters.health)?.label}
+        options={HEALTH_OPTIONS}
+        emptyNote={HEALTH_NOTE}
+        onSelect={(health) => onChange({ health: healthFrom(health) })}
       />
       <FilterMenu
         field="Team"

@@ -1,13 +1,23 @@
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { expect, test, type Locator, type Page, type Request, type Route, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+  type TestInfo,
+} from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { SEED_LONG_PROJECT_NAME } from "../../src/lib/dev-seed/seed-dataset";
 import { collectUnexpectedPageErrors, holdNextRequest } from "./helpers/session-page-checks";
 import {
   createInvitedMember,
   OWNER_PERSONA,
+  openPersonaApi,
   signInPersona,
   useSyntheticClientIp,
   type Persona,
@@ -32,18 +42,27 @@ type Viewport = { width: number; height: number };
 
 const PROJECTS_PATH = "/api/v1/projects";
 const PAGE_SIZE = 25;
-const COLUMNS = ["Name", "Lifecycle", "Accountable owner", "Teams", "Target date", "Updated"];
+/** TASK-092: Health and Next milestone join the row; the Updated instant moved to the peek (Lane 2). */
+const COLUMNS = ["Name", "Lifecycle", "Health", "Accountable owner", "Teams", "Next milestone", "Target date"];
 const DIRECTOR = SEED_E2E_PERSONAS.directorDelivery;
 const STAFF_OPS = SEED_E2E_PERSONAS.staffOps;
 const STAFF_DELIVERY = SEED_E2E_PERSONAS.staffDelivery;
 /** `formatWibInstant` output, e.g. `Jan 11, 2027, 09:30 WIB` (`src/app/lib/format.ts`). */
 const WIB_INSTANT_TEXT = /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} WIB$/;
 
+/**
+ * With `PROJECT_DIRECTORY_EVIDENCE_DIR` set (e.g. `docs/evidence/task-092`), the TASK-092 states also
+ * write narrow and wide PNGs there; an ordinary run writes none.
+ */
+const EVIDENCE_DIR = process.env.PROJECT_DIRECTORY_EVIDENCE_DIR;
+const EVIDENCE_STATES: ReadonlySet<string> = new Set(["list-owner", "peek-owner", "health-filter", "health-filter-sheet"]);
+
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   // Only this run's snapshots may reach the gate.
   await rm(path.join(UI_GATE_DIR, GATE_GROUP), { recursive: true, force: true });
+  if (EVIDENCE_DIR) await mkdir(EVIDENCE_DIR, { recursive: true });
 });
 
 async function openAs(page: Page, persona: Persona, appPath: string, viewport: Viewport): Promise<void> {
@@ -103,6 +122,84 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 }
 
+/**
+ * No table cell overflows its box and no element inside a cell crosses its
+ * edges (TASK-092: Health and Next milestone must not crowd the row).
+ * Elements of 1 px or less (screen-reader text) are skipped.
+ */
+async function expectRowCellsFit(page: Page, context: string): Promise<void> {
+  const problems = await page.locator("[data-slot=data-table] tbody").evaluate((tbody) => {
+    const found: string[] = [];
+    for (const cell of tbody.querySelectorAll("td")) {
+      const box = cell.getBoundingClientRect();
+      if (cell.scrollWidth > cell.clientWidth) found.push(`overflow: ${cell.textContent ?? ""}`);
+      for (const element of cell.querySelectorAll("*")) {
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 1 || rect.height <= 1) continue;
+        if (rect.left < box.left - 0.5 || rect.right > box.right + 0.5 || rect.top < box.top - 0.5 || rect.bottom > box.bottom + 0.5) {
+          found.push(`outside its cell: ${element.textContent ?? ""}`);
+        }
+      }
+    }
+    return found;
+  });
+  expect(problems, context).toEqual([]);
+}
+
+interface DirectoryApiRow {
+  id: string;
+  name: string;
+  health: { basis: string; effective: string | null; computed: { label: string } | null; override: { health: string } | null };
+  nextMilestone: { name: string; targetDate: string } | null;
+}
+
+/** Every row of `GET /api/v1/projects?<query>` for the reader, following `nextCursor`. */
+async function listAllRows(api: APIRequestContext, query: string): Promise<DirectoryApiRow[]> {
+  const rows: DirectoryApiRow[] = [];
+  let cursor: string | null = null;
+  do {
+    const url: string = `${PROJECTS_PATH}?${query ? `${query}&` : ""}limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    const response = await api.get(url);
+    expect(response.status(), url).toBe(200);
+    const body = (await response.json()) as { items: DirectoryApiRow[]; nextCursor: string | null };
+    rows.push(...body.items);
+    cursor = body.nextCursor;
+  } while (cursor !== null);
+  return rows;
+}
+
+/** The kit badge's `data-health` for an API health view (`closed` when completed or canceled). */
+function shownHealthState(health: DirectoryApiRow["health"]): string {
+  return health.basis === "closed" || health.effective === null || health.computed === null ? "closed" : health.effective;
+}
+
+/** Each rendered row's health and next milestone equal that row in the reader's API answer. */
+async function expectRowsMatchApi(page: Page, rowsSelector: string, api: readonly DirectoryApiRow[]): Promise<number> {
+  const byId = new Map(api.map((row) => [row.id, row]));
+  const rows = page.locator(rowsSelector);
+  const count = await rows.count();
+  for (let index = 0; index < count; index += 1) {
+    const row = rows.nth(index);
+    const id = (await row.getAttribute("data-row-id"))!;
+    const expected = byId.get(id);
+    expect(expected, `row ${id} is in the API answer`).toBeDefined();
+    await expect(row.locator("[data-slot=project-health]"), expected!.name).toHaveAttribute("data-health", shownHealthState(expected!.health));
+    if (expected!.health.override !== null) {
+      await expect(row.locator("[data-slot=health-override]"), expected!.name).toHaveText(
+        new RegExp(`\\(computed: ${expected!.health.computed!.label}\\)$`),
+      );
+    }
+    const milestone = row.locator("[data-slot=next-milestone]");
+    if (expected!.nextMilestone === null) {
+      await expect(milestone, expected!.name).toHaveAttribute("data-next-milestone", "none");
+    } else {
+      await expect(milestone, expected!.name).toContainText(expected!.nextMilestone.name);
+      await expect(milestone.locator("time"), expected!.name).toHaveAttribute("datetime", expected!.nextMilestone.targetDate);
+    }
+  }
+  return count;
+}
+
 /** Waits until no transition runs, so a snapshot and screenshot show the settled layout. */
 async function settle(page: Page): Promise<void> {
   await page.mouse.move(0, 0);
@@ -130,6 +227,9 @@ async function snapshot(
     await settle(page);
     await saveUiGateSnapshot(page, GATE_GROUP, name);
     await page.screenshot({ path: testInfo.outputPath(`${name}-${viewport.width}.png`) });
+    if (EVIDENCE_DIR && EVIDENCE_STATES.has(name) && viewport.width !== DESKTOP.width) {
+      await page.screenshot({ path: path.join(EVIDENCE_DIR, `project-directory-${name}-${viewport.width}.png`), fullPage: true });
+    }
   }
 }
 
@@ -200,34 +300,12 @@ test("owner at 1366 px: the white table, Load more by cursor, a truncated long n
     tableBackground: "rgb(255, 255, 255)",
     dateNumerals: "tabular-nums",
   });
-  // Lifecycle is text; no KPI strip, chart or health dot.
+  // Lifecycle is text; no KPI strip or chart.
   await expect(table.locator("tbody tr").first().locator("td").nth(1)).toHaveText("Draft");
-  // Updated is the `ui.format` WIB instant on one line (TASK-059).
-  const updated = table.locator("tbody tr").first().locator("td").nth(5).locator("time");
-  await expect(updated).toHaveText(WIB_INSTANT_TEXT);
-  // Line boxes of the instant: distinct rounded tops of its text fragments
-  // (the `<time>` holds two spans, so its own client rects count fragments).
-  const updatedLines = () =>
-    updated.evaluate((time) => {
-      const range = document.createRange();
-      range.selectNodeContents(time);
-      return new Set([...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top))).size;
-    });
-  expect(await updatedLines()).toBe(1);
-  // Where the column is too narrow for one line (1024 and 1100 px with the
-  // sidebar expanded) the instant wraps between date and time, never clipped.
-  for (const width of [1024, 1100]) {
+  // Health and Next milestone stay inside their cells wherever the table shows (TASK-092).
+  for (const width of [1024, 1100, DESKTOP.width, WIDE.width]) {
     await page.setViewportSize({ width, height: 800 });
-    const fit = await updated.evaluate((time) => {
-      const cell = time.closest("td")!;
-      return {
-        overflow: cell.scrollWidth - cell.clientWidth,
-        timeInsideCell: time.getBoundingClientRect().right <= cell.getBoundingClientRect().right + 0.5,
-      };
-    });
-    expect(fit, `${width} px`).toEqual({ overflow: 0, timeInsideCell: true });
-    expect(await updatedLines(), `${width} px`).toBe(2);
-    await expect(updated).toHaveText(WIB_INSTANT_TEXT);
+    await expectRowCellsFit(page, `${width} px`);
   }
   await page.setViewportSize(DESKTOP);
   await expect(page.locator("svg[role=img], canvas, [data-slot=chart]")).toHaveCount(0);
@@ -650,5 +728,88 @@ test("390 px: wrapping cards, the filter sheet with removable chips, a full-scre
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+  expect(errors).toEqual([]);
+});
+
+test("TASK-092: Health and Next milestone equal the reader's list API without crowding the row at 1366 and 1536 px; the Health filter lists the API's rows; cards carry both at 390 px", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const api = await openPersonaApi(OWNER_PERSONA);
+  await openAs(page, OWNER_PERSONA, "/app/projects", DESKTOP);
+  const table = page.getByRole("table", { name: "Projects" });
+  await expect(table.getByRole("columnheader")).toHaveText(COLUMNS);
+  await expect(tableNames(page)).toHaveCount(PAGE_SIZE);
+  // Load every page, then compare each row with the same reader's API answer at this moment.
+  while ((await page.getByRole("button", { name: "Load more" }).count()) > 0) {
+    const before = await tableNames(page).count();
+    await page.getByRole("button", { name: "Load more" }).click();
+    await expect.poll(() => tableNames(page).count()).toBeGreaterThan(before);
+    await expect(page.getByRole("button", { name: "Loading more…" })).toHaveCount(0);
+  }
+  const all = await listAllRows(api, "");
+  const compared = await expectRowsMatchApi(page, "[data-slot=data-table] tbody tr[data-row-id]", all);
+  expect(compared).toBe(await tableNames(page).count());
+  // The seed carries every health state, an override and an upcoming milestone (seed v3).
+  for (const state of ["on_track", "at_risk", "off_track", "unknown"]) {
+    await expect(table.locator(`[data-slot=project-health][data-health=${state}]`).first(), state).toBeVisible();
+  }
+  await expect(table.locator("[data-slot=project-health][data-override]").first()).toBeVisible();
+  // A row keeps the base health under an override; the override reason and expiry live in the peek.
+  const overridden = table.locator("[data-slot=project-health][data-override]").first();
+  await expect(overridden.locator("[data-slot=health-override]")).toBeVisible();
+  await expect(overridden.locator("[data-slot=health-override]")).toHaveText(/^Manual override by .+ \(computed: .+\)$/);
+  await expect(overridden.locator("[data-slot=health-override-reason]")).toBeHidden();
+  await expect(table.locator("[data-slot=next-milestone-name]").first()).toBeVisible();
+  for (const viewport of [DESKTOP, WIDE]) {
+    await page.setViewportSize(viewport);
+    await expectRowCellsFit(page, `${viewport.width} px, every page`);
+  }
+  // A cut milestone name keeps its full text as the title.
+  const milestoneName = table.locator("[data-slot=next-milestone-name]").first();
+  await expect(milestoneName).toHaveAttribute("title", (await milestoneName.textContent())!);
+  await expectNoHorizontalOverflow(page);
+
+  // Health filter: `health` in the URL, exactly the API's rows for that health, kept across a reload.
+  await page.goto("/app/projects");
+  await expect(tableNames(page)).toHaveCount(PAGE_SIZE);
+  await chooseFilter(page, "Health", "At risk");
+  await expect(chip(page, "Health")).toHaveText("Health: At risk");
+  await expect.poll(() => searchOf(page).get("health")).toBe("at_risk");
+  const atRisk = await listAllRows(api, "health=at_risk");
+  expect(atRisk.length).toBeGreaterThan(0);
+  await expectListed(
+    page,
+    atRisk.map((row) => row.name),
+  );
+  await expect(table.locator("[data-slot=project-health]:not([data-health=at_risk])")).toHaveCount(0);
+  await expectRowsMatchApi(page, "[data-slot=data-table] tbody tr[data-row-id]", atRisk);
+  await snapshot(page, testInfo, "health-filter");
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/app/projects?health=off_track");
+  await expect(chip(page, "Health")).toHaveText("Health: Off track");
+  const offTrack = await listAllRows(api, "health=off_track");
+  await expectListed(
+    page,
+    offTrack.map((row) => row.name),
+  );
+  // The menu says why a closed project never matches.
+  await chip(page, "Health").click();
+  await expect(page.getByRole("menu")).toContainText("Completed and canceled projects have no live health.");
+  await page.keyboard.press("Escape");
+
+  // 390 px: each card carries its health and next milestone; nothing scrolls sideways.
+  await page.goto("/app/projects?health=at_risk");
+  await page.setViewportSize(MOBILE);
+  await expect(cardNames(page)).toHaveCount(atRisk.length);
+  await expect(page.getByRole("list", { name: "Projects" }).locator("li [data-slot=project-health]")).toHaveCount(atRisk.length);
+  await expectRowsMatchApi(page, "ul[aria-label=Projects] > li[data-row-id]", atRisk);
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Filter projects" });
+  await expect(sheet.getByRole("radio", { name: "At risk" })).toBeChecked();
+  await snapshot(page, testInfo, "health-filter-sheet", [MOBILE]);
+  await page.keyboard.press("Escape");
+  await api.dispose();
   expect(errors).toEqual([]);
 });

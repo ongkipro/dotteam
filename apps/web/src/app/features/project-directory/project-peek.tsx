@@ -11,6 +11,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { ProjectHealthBadge } from "@/components/coordination/project-health-badge";
+import { ProjectProgressDisplay } from "@/components/coordination/project-progress-display";
 import { useProject } from "../../api/projects";
 import { formatCalendarDate, formatWibInstant } from "../../lib/format";
 import {
@@ -20,9 +22,12 @@ import {
   REPORTING_MODE_LABELS,
   teamNames,
 } from "./project-display";
+import { NextMilestoneText } from "./project-plan-cells";
 
 // UI-02 peek: a right `Sheet` over the directory (full width below 768 px)
-// with the project's owner, teams, dates and brief, and "Open project". The
+// with the project's full live health (override reason and expiry
+// included), progress, next milestone, owner, teams, dates and brief, and
+// "Open project" (TASK-092). The
 // list stays underneath, so closing it keeps search, filters and scroll; focus
 // returns to the row or card that opened it.
 
@@ -101,6 +106,15 @@ export function ProjectPeek({
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
             <dl className="grid gap-4">
+              <Property label="Health">
+                <ProjectHealthBadge health={project.health} />
+              </Property>
+              <Property label="Progress">
+                <ProjectProgressDisplay progress={project.progress} />
+              </Property>
+              <Property label="Next milestone">
+                <NextMilestoneText milestone={project.nextMilestone} layout="inline" />
+              </Property>
               <Property label="Accountable owner">
                 {project.owner.name}
                 {project.needsOwner ? (

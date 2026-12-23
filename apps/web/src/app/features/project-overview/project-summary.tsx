@@ -6,18 +6,13 @@ import { DataState } from "@/components/data-state/data-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatWibInstant } from "../../lib/format";
-import {
-  displayName,
-  formatCadence,
-  formatOptionalCalendarDate,
-  REPORTING_MODE_LABELS,
-  UNKNOWN_BASIS,
-  UNKNOWN_VALUE,
-} from "./project-format";
+import { displayName, formatCadence, formatOptionalCalendarDate, REPORTING_MODE_LABELS } from "./project-format";
 
-// Read-only sections of the UI-03 Project Overview (TASK-046): header,
-// needs-owner notice, health and progress, brief and details. Identity,
-// owner, lifecycle and health are separate labelled values, never one badge.
+// Sections of the UI-03 Project Overview (TASK-046): header, needs-owner
+// notice, brief and details; TASK-092 adds the leader action group (lifecycle
+// actions from `allowedActions.lifecycle`, Manage teams when
+// `allowedActions.editTeams`) and the On hold review date. Identity, owner,
+// lifecycle and health are separate labelled values, never one badge.
 
 const PROPERTY_GRID = "grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2 lg:grid-cols-3";
 
@@ -50,13 +45,19 @@ function Property({
 export function ProjectHeader({
   project,
   ownerValueRef,
+  lifecycleValueRef,
   notice,
+  actions,
 }: {
   project: ProjectDetail;
   /** Receives focus after the accountable owner changes (the Assign button is gone). */
   ownerValueRef: Ref<HTMLElement>;
+  /** Receives focus after a lifecycle change removed the action that opened its dialog. */
+  lifecycleValueRef: Ref<HTMLElement>;
   /** The needs-owner notice: under the name, so its action stays above the fold at 390 px. */
   notice: ReactNode;
+  /** Leader actions (lifecycle, teams); `null` when the caller has none. */
+  actions: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -71,9 +72,18 @@ export function ProjectHeader({
         ) : null}
       </div>
       {notice}
+      {actions}
       <dl className={PROPERTY_GRID}>
-        <Property name="lifecycle" label="Lifecycle">
+        <Property name="lifecycle" label="Lifecycle" valueRef={lifecycleValueRef}>
           {PROJECT_LIFECYCLE_LABELS[project.lifecycle]}
+          {project.lifecycle === "on_hold" && project.onHoldReviewDate !== null ? (
+            <span data-slot="on-hold-review" className="block font-normal text-text-secondary">
+              Review{" "}
+              <time dateTime={project.onHoldReviewDate} className="tabular-nums">
+                {formatOptionalCalendarDate(project.onHoldReviewDate)}
+              </time>
+            </span>
+          ) : null}
         </Property>
         <Property name="owner" label="Accountable owner" valueRef={ownerValueRef}>
           {displayName(project.owner.name)}
@@ -147,33 +157,6 @@ export function NeedsOwnerNotice({
           Assign owner
         </Button>
       ) : null}
-    </section>
-  );
-}
-
-/**
- * Health and progress (Batch 01): no milestone or period KPI records exist,
- * so both are `Unknown` with the basis of the project's reporting mode. No
- * percentage, bar or status color is ever shown without a verified basis.
- */
-export function HealthAndProgress({ project }: { project: ProjectDetail }) {
-  const headingId = useId();
-  const basis = UNKNOWN_BASIS[project.reportingMode];
-  return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-3">
-      <h2 id={headingId} className="text-base font-semibold text-foreground">
-        Health and progress
-      </h2>
-      <dl className={PROPERTY_GRID}>
-        <Property name="health" label="Health">
-          {UNKNOWN_VALUE}
-          <span className="block font-normal text-text-secondary">{basis}</span>
-        </Property>
-        <Property name="progress" label="Progress">
-          {UNKNOWN_VALUE}
-          <span className="block font-normal text-text-secondary">{basis}</span>
-        </Property>
-      </dl>
     </section>
   );
 }

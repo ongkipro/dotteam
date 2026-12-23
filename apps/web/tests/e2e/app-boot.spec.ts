@@ -8,14 +8,31 @@ import { findProject } from "./project-overview-fixture";
  * once none is pending, so the next `page.goto` never aborts a request a screen
  * started (for example the drafts read on an unknown project's Updates tab).
  */
+// Settled = nothing in flight and no /api/ request for a quiet window: complete-list readers
+// (Calendar, Search) chain the next cursor page right after the previous one finishes, so an
+// instantaneous "0 in flight" could pass between two pages and the next goto would abort one.
+const API_QUIET_MS = 300;
+
 function trackApiRequests(page: Page): () => Promise<void> {
   const inFlight = new Set<Request>();
+  let lastActivity = Date.now();
   page.on("request", (request) => {
-    if (new URL(request.url()).pathname.startsWith("/api/")) inFlight.add(request);
+    if (new URL(request.url()).pathname.startsWith("/api/")) {
+      inFlight.add(request);
+      lastActivity = Date.now();
+    }
   });
-  page.on("requestfinished", (request) => inFlight.delete(request));
-  page.on("requestfailed", (request) => inFlight.delete(request));
-  return () => expect.poll(() => inFlight.size, { message: "in-flight /api/ requests" }).toBe(0);
+  const settle = (request: Request) => {
+    if (inFlight.delete(request)) lastActivity = Date.now();
+  };
+  page.on("requestfinished", settle);
+  page.on("requestfailed", settle);
+  return () =>
+    expect
+      .poll(() => inFlight.size === 0 && Date.now() - lastActivity >= API_QUIET_MS, {
+        message: "in-flight /api/ requests",
+      })
+      .toBe(true);
 }
 
 /** Browser console errors, uncaught page errors and failed requests on a page. */

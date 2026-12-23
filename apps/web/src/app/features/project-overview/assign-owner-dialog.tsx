@@ -29,7 +29,7 @@ import { displayName } from "./project-format";
 // the choice refreshes the eligible list.
 
 /** Full screen below 768 px, the centered dialog from `md` (docs/spec/03 "Detail / composer"). */
-const FULL_SCREEN_BELOW_MD =
+export const FULL_SCREEN_BELOW_MD =
   "inset-0 h-dvh max-w-full translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none border-0 sm:max-w-full md:inset-auto md:top-[50%] md:left-[50%] md:h-auto md:max-h-[calc(100dvh-4rem)] md:max-w-lg md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-lg md:border";
 
 /** 44 px touch targets below 768 px; the contract's 36 px desktop buttons from `md`. */
@@ -96,6 +96,9 @@ export function AssignOwnerDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
+        // Cancel and Escape close it; the kit's 16 px corner X is below the 24 px target floor
+        // beside the TASK-092 leader actions (the same frame as `OverviewDialog`).
+        showCloseButton={false}
         className={FULL_SCREEN_BELOW_MD}
         onCloseAutoFocus={(event) => {
           // The dialog is opened by a plain button, so focus returns here: to

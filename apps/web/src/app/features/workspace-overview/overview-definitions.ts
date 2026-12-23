@@ -1,9 +1,11 @@
-import { PROJECT_LIFECYCLE_LABELS, type OrgRole } from "@dotteam/shared";
+import { PROJECT_HEALTH_LABELS, PROJECT_LIFECYCLE_LABELS, type OrgRole } from "@dotteam/shared";
 import type { MyWorkGroup } from "@dotteam/shared/contracts/inbox";
-import type {
-  ProjectDirectorySearch,
-  ProjectListItem,
-  ProjectSummaryResponse,
+import {
+  PROJECT_HEALTH_UNKNOWN_LABEL,
+  type ProjectDirectorySearch,
+  type ProjectHealthState,
+  type ProjectListItem,
+  type ProjectSummaryResponse,
 } from "@dotteam/shared/contracts/projects";
 
 // Definitions and display text of the UI-01 Workspace Overview
@@ -29,7 +31,7 @@ export function overviewScopeLabel(role: OrgRole): string {
 }
 
 export interface OverviewCount {
-  id: "active" | "draft" | "on_hold" | "needs_owner";
+  id: "active" | "draft" | "on_hold" | "needs_owner" | ProjectHealthState;
   label: string;
   /** UI-02 search that lists the counted rows. */
   search: ProjectDirectorySearch;
@@ -63,6 +65,43 @@ export const OVERVIEW_COUNTS: readonly OverviewCount[] = [
     value: (summary) => summary.needsOwner,
   },
 ];
+
+/**
+ * Portfolio health distribution (TASK-092, DEC-022, `B03-L2-07`): the
+ * summary's `healthCounts` (effective live health of the visible open
+ * projects; completed and canceled have none) in the order On track, At risk,
+ * Off track, Unknown, each drilling down to UI-02 filtered by that health,
+ * which lists exactly the counted rows (same predicate, same WIB instant).
+ */
+export const PORTFOLIO_HEALTH_COUNTS: readonly (OverviewCount & { id: ProjectHealthState })[] = [
+  {
+    id: "on_track",
+    label: PROJECT_HEALTH_LABELS.on_track,
+    search: { health: "on_track" },
+    value: (summary) => summary.healthCounts.on_track,
+  },
+  {
+    id: "at_risk",
+    label: PROJECT_HEALTH_LABELS.at_risk,
+    search: { health: "at_risk" },
+    value: (summary) => summary.healthCounts.at_risk,
+  },
+  {
+    id: "off_track",
+    label: PROJECT_HEALTH_LABELS.off_track,
+    search: { health: "off_track" },
+    value: (summary) => summary.healthCounts.off_track,
+  },
+  {
+    id: "unknown",
+    label: PROJECT_HEALTH_UNKNOWN_LABEL,
+    search: { health: "unknown" },
+    value: (summary) => summary.healthCounts.unknown,
+  },
+];
+
+/** What the health distribution counts, in words (shown under its heading). */
+export const PORTFOLIO_HEALTH_BASIS = "Live health of open projects; completed and canceled projects have none";
 
 /** UI-02 search of the Needs attention list (needs-owner projects). */
 export const NEEDS_ATTENTION_SEARCH: ProjectDirectorySearch = { needsOwner: true };

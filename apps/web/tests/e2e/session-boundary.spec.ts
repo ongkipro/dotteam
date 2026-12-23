@@ -125,6 +125,8 @@ test("a signed-out visit to /app goes to /sign-in?next= and returns there after 
 test("an external or non-/app next is ignored and sign-in lands on /app", async ({ page }) => {
   const errors = collectUnexpectedPageErrors(page);
   for (const next of ["https://evil.example/app", "//evil.example/app", "/\\evil.example/app", "/sign-in"]) {
+    // Leave /app first: its in-flight reads answering 401 after clearCookies would redirect and abort the goto.
+    await page.goto("about:blank");
     await page.context().clearCookies();
     await useSyntheticClientIp(page.context());
     await page.goto(`/sign-in?next=${encodeURIComponent(next)}`);

@@ -12,6 +12,7 @@ import {
   directoryRow,
   GATE_VIEWPORTS,
   MEMBERS_API,
+  loadAllMembers,
   memberRow,
   openMemberAction,
   openMembersPage,
@@ -81,6 +82,7 @@ test("suspend lists affected projects, needs a reason, cuts the member off and r
   await expect(page.getByRole("heading", { level: 1, name: project.name })).toBeVisible();
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
+  await loadAllMembers(page);
   await expect(memberRow(page, director.email)).toContainText("Active");
   const before = await cachedQueries(page);
   expect(before.some((query) => query.key[0] === "projects")).toBe(true);
@@ -273,6 +275,7 @@ test("change role with a demotion transfer, and edit teams with an owner-eligibi
   await expect(page.getByRole("heading", { level: 1, name: project.name })).toBeVisible();
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Members" })).toBeVisible();
+  await loadAllMembers(page);
   await expect(memberRow(page, director.email)).toContainText(team.name);
   expect((await cachedQueries(page)).some((query) => query.key[0] === "projects")).toBe(true);
 

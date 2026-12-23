@@ -11,18 +11,6 @@ export const REPORTING_MODE_LABELS: Readonly<Record<ProjectReportingMode, string
   retainer: "Retainer",
 };
 
-/**
- * Why health and progress are `Unknown` in Batch 01 (docs/spec/09 Batch 01
- * rules): no milestone or period KPI records exist yet, so neither value has a
- * verified basis. Never shown as 0 % or as a color.
- */
-export const UNKNOWN_BASIS: Readonly<Record<ProjectReportingMode, string>> = {
-  finite: "No verified milestones yet",
-  retainer: "No period KPIs recorded yet",
-};
-
-export const UNKNOWN_VALUE = "Unknown";
-
 /** An optional project date: `2027-01-11` → `Jan 11, 2027`; `null` → `Not set`. */
 export function formatOptionalCalendarDate(date: string | null): string {
   return date === null ? "Not set" : formatCalendarDate(date);
