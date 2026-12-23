@@ -445,3 +445,33 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Checks: three focused e2e suites, three UI gates, `project-check`, full e2e
   `PASS`; 41 evidence PNGs in `docs/evidence/task-092/`. `ARCHITECTURE.md` and
   `OBSERVABILITY.md` unchanged (client-only; no API, threat or probe change).
+
+## 2026-12-23 — TASK-093 Updates roll-up and Inbox Batch 03 items (Wave 3.6)
+
+- `RUN-20261223T055038Z-388542b2` (R2, `UI-04`) `PASS`; the worker session hit
+  the workflow cap after its checks, and `p1` integrated it and wrote
+  `CODEMAP.md`. Independent review (not required at R2, run because the Inbox
+  read changed) `antigravity/gemini-4-neon` high `APPROVE` with three Lows,
+  all taken: "Latest workday" disabled once no later workday exists (with an
+  e2e step), an integration step proving a recipient who loses project access
+  no longer sees the handover title, and `CODEMAP.md` wording.
+- `/app/updates` has Project updates and Weekly summary tabs (`?tab=summary`;
+  unknown values fall back). Weekly summary: WIB week picker, server counts
+  with `computedAt`, never an invented `0`; leader-only Missing check-ins with
+  a WIB workday picker and the coordination-check copy, absent for Staff (no
+  request). Updates carry assigned comments through `renderThreadFooter`
+  (feature-local dialogs) and link to Handovers. The Inbox renders the Batch 03
+  handover, escalation and assigned-comment kinds with live titles, the
+  escalation badge, derived `resolved` and deep links.
+- Lane 1 (approved out-of-path): inbox items carry
+  `handover: { id, title, escalatedAt } | null`, read from the existing
+  handover join under the unchanged visibility `WHERE` (`null` for other kinds
+  by the `0006` CHECK); `routes/app.updates.tsx` validates `tab`.
+- `project-check` first failed on the `ROLE_LABELS` guard: comments wrote role
+  names in backticks. Plain words fixed it; the guard is unchanged.
+- Checks: both focused e2e suites, both UI gates, `inbox-api-tests` (44),
+  `project-check`, full e2e `PASS` (re-run once for an unrelated `TASK-092`
+  dialog-box timing flake, repaired separately); 5 probes killed; 62 evidence
+  PNGs in `docs/evidence/task-093/`. `ARCHITECTURE.md` and `OBSERVABILITY.md`
+  unchanged (no new endpoint, threat or probe; the projection reuses the
+  authorized read).

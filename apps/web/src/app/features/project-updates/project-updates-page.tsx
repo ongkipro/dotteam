@@ -1,6 +1,6 @@
 import type { ProjectUpdate, UpdateSuggestedBlocker } from "@dotteam/shared/contracts/updates";
 import { Link, useMatches } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { ArrowLeftRight, Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { wibToday } from "@/components/execution/logic/due-date";
@@ -23,7 +23,8 @@ import { UpdateEntry } from "./update-entry";
 // Basecamp-style entries on white, divided by hairlines: no chat bubbles, no
 // KPI tiles and no client-publish label. The project layout (TASK-055)
 // renders the neutral not-found for a hidden project, so this page never
-// shows a hidden project's data.
+// shows a hidden project's data. TASK-093: comments on posted updates carry
+// their assignment bar, and a link leads to the project's Handovers tab.
 
 /** `data-updates-state` of the page `main`. */
 export type ProjectUpdatesState = "loading" | "error" | "empty" | "ready";
@@ -230,6 +231,7 @@ export function ProjectUpdatesPage({ projectId }: { projectId: string }) {
               key={update.id}
               update={update}
               canAmend={update.author.id === me.user.id}
+              assignableComments
               onAmended={() => setNotice("Amendment saved.")}
             />
           ))}
@@ -269,17 +271,29 @@ export function ProjectUpdatesPage({ projectId }: { projectId: string }) {
             </p>
             <h1 className="text-2xl leading-8 font-semibold text-foreground">Updates</h1>
           </div>
-          {composer === null ? (
-            <Button
-              ref={writeButton}
-              type="button"
-              className="h-11 md:h-9"
-              onClick={(event) => openComposer({ kind: "new" }, event.currentTarget)}
-            >
-              <Plus aria-hidden="true" />
-              Write update
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" className="h-11 md:h-9">
+              <Link
+                to="/app/projects/$projectId/handovers"
+                params={{ projectId }}
+                data-slot="updates-handovers-link"
+              >
+                <ArrowLeftRight aria-hidden="true" />
+                Handovers
+              </Link>
             </Button>
-          ) : null}
+            {composer === null ? (
+              <Button
+                ref={writeButton}
+                type="button"
+                className="h-11 md:h-9"
+                onClick={(event) => openComposer({ kind: "new" }, event.currentTarget)}
+              >
+                <Plus aria-hidden="true" />
+                Write update
+              </Button>
+            ) : null}
+          </div>
         </div>
         <p role="status" data-slot="updates-notice" className={notice === "" ? "sr-only" : "text-sm text-text-secondary"}>
           {notice}

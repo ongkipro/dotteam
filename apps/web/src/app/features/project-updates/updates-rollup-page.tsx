@@ -1,21 +1,27 @@
+import { isLeader } from "@dotteam/shared";
 import type { Checkin } from "@dotteam/shared/contracts/updates";
 import { Link, useMatches } from "@tanstack/react-router";
 import { useId } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { TaskStatusLabel } from "@/components/execution/task-labels";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCheckins, useUpdateFeed } from "../../api/updates";
 import { formatCalendarDate } from "../../lib/format";
 import { useShellMe } from "../shell/use-shell-me";
 import { PlainText } from "./update-display";
 import { UpdateEntry } from "./update-entry";
+import { UPDATES_ROLLUP_TAB_LABELS, UPDATES_ROLLUP_TABS, type UpdatesRollupTab } from "./updates-rollup-search";
+import { WeeklySummaryPanel } from "./weekly-summary-panel";
 
 // `/app/updates` (`ui.project-updates`, TASK-069, `docs/spec/04`
 // §Synchronization boundaries): the posted updates of every project the member
 // sees, newest first, and "My check-ins", both read from the same update and
 // check-in records UI-04 and the check-in API write, so nothing is reported
 // twice. Read only here: updates are written on the project Updates tab, and
-// check-in authoring arrives with TASK-071.
+// check-in authoring arrives with TASK-071. TASK-093 (`B03-L2-14`): two tabs,
+// Project updates and Weekly summary (`?tab=summary`), the latter with the
+// leader-only Missing check-ins (never rendered for Staff).
 
 /** `data-rollup-state` of the page `main` (the feed's state). */
 export type UpdatesRollupState = "loading" | "error" | "empty" | "ready";
@@ -116,9 +122,20 @@ function MyCheckinsSection({ userId }: { userId: string }) {
   );
 }
 
-export function UpdatesRollupPage() {
+/**
+ * `/app/updates`: the tab comes from the URL, so Back from an opened update
+ * or project returns to it. `data-rollup-state` stays the feed's state.
+ */
+export function UpdatesRollupPage({
+  tab,
+  onTabChange,
+}: {
+  tab: UpdatesRollupTab;
+  onTabChange: (tab: UpdatesRollupTab) => void;
+}) {
   const routeId = useMatches({ select: (matches) => matches.at(-1)?.routeId });
   const me = useShellMe();
+  const leader = isLeader({ id: me.user.id, role: me.membership.role, capabilities: [] });
   const feed = useUpdateFeed();
   const feedHeadingId = useId();
   const updates = feed.data?.pages.flatMap((page) => page.items) ?? [];
@@ -179,22 +196,41 @@ export function UpdatesRollupPage() {
   }
 
   return (
-    <main data-route-id={routeId} data-rollup-state={state} className="flex flex-col gap-6 bg-background p-4 md:p-6">
+    <main
+      data-route-id={routeId}
+      data-rollup-state={state}
+      data-rollup-tab={tab}
+      className="flex flex-col gap-6 bg-background p-4 md:p-6"
+    >
       <div className="flex min-w-0 flex-col gap-1">
         <h1 className="text-2xl leading-8 font-semibold text-foreground">Updates</h1>
         <p data-slot="rollup-scope" className="text-sm text-text-secondary">
           Posted updates from projects you can see, and your daily check-ins
         </p>
       </div>
-      <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <section aria-labelledby={feedHeadingId} data-rollup-section="feed" className="flex min-w-0 flex-col gap-4">
-          <h2 id={feedHeadingId} className="text-lg leading-6 font-semibold text-foreground">
-            Project updates
-          </h2>
-          {content}
-        </section>
-        <MyCheckinsSection userId={me.user.id} />
-      </div>
+      <Tabs value={tab} onValueChange={(value) => onTabChange(value === "summary" ? "summary" : "updates")}>
+        <TabsList className="h-11 md:h-9">
+          {UPDATES_ROLLUP_TABS.map((value) => (
+            <TabsTrigger key={value} value={value} className="min-w-11 px-4 md:px-3">
+              {UPDATES_ROLLUP_TAB_LABELS[value]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="updates" className="pt-4">
+          <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+            <section aria-labelledby={feedHeadingId} data-rollup-section="feed" className="flex min-w-0 flex-col gap-4">
+              <h2 id={feedHeadingId} className="text-lg leading-6 font-semibold text-foreground">
+                Project updates
+              </h2>
+              {content}
+            </section>
+            <MyCheckinsSection userId={me.user.id} />
+          </div>
+        </TabsContent>
+        <TabsContent value="summary" className="pt-4">
+          <WeeklySummaryPanel leader={leader} />
+        </TabsContent>
+      </Tabs>
     </main>
   );
 }

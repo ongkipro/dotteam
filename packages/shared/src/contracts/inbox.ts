@@ -66,6 +66,10 @@ export const inboxItemSchema = z.strictObject({
   update: z
     .strictObject({ id: z.string().min(1), periodStart: calendarDateSchema, periodEnd: calendarDateSchema })
     .nullable(),
+  /** The source handover of a handover kind (current title; stamped escalation time); `null` for every other kind. */
+  handover: z
+    .strictObject({ id: z.string().min(1), title: z.string().min(1), escalatedAt: utcInstantSchema.nullable() })
+    .nullable(),
   blockerId: z.string().min(1).nullable(),
   commentId: z.string().min(1).nullable(),
   /**

@@ -227,3 +227,201 @@ export async function inboxItemsOf(
   expect(response.status(), `inbox ${tab}`).toBe(200);
   return ((await response.json()) as { items: never[] }).items;
 }
+
+// TASK-093 `inbox-*` coordination fixture: the Batch 03 kinds written by the
+// real handover and assigned-comment commands on a fresh project shared by
+// two fresh teams, so no seeded handover, task or membership changes.
+//
+// - Team S (sending): Director `senderLead`. Team R (receiving): Director
+//   `receiverLead`. Project P on S and R, owned by `owner`; task K on P.
+// - `senderLead` comments on K and assigns the comment to `receiverLead`:
+//   one "Comment assigned to you" (Action needed) for `receiverLead`.
+// - `senderLead` drafts handover H (S → R) and offers it: `receiverLead` gets
+//   offer 1. `receiverLead` requests changes: offer 1 resolves and
+//   `senderLead` gets "Handover changes requested". `senderLead` renames H
+//   and offers again: that item resolves and `receiverLead` gets offer 2,
+//   still waiting for Acknowledge. Both offers show H's current title.
+
+export interface CoordinationInboxFixture {
+  senderLead: Persona;
+  receiverLead: Persona;
+  project: { id: string; name: string };
+  task: { id: string; title: string };
+  commentId: string;
+  handover: { id: string; title: string; version: number };
+}
+
+interface HandoverCommand {
+  handover: { id: string; title: string; version: number };
+}
+
+export async function createCoordinationInboxFixture(): Promise<CoordinationInboxFixture> {
+  const suffix = randomUUID().slice(0, 8);
+  const senderLead = await createInvitedMember("director");
+  const receiverLead = await createInvitedMember("director");
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  const senderApi = await openPersonaApi(senderLead);
+  const receiverApi = await openPersonaApi(receiverLead);
+  try {
+    const ownerId = await userIdOf(owner);
+    const senderId = await userIdOf(senderApi);
+    const receiverId = await userIdOf(receiverApi);
+
+    const teamIds: string[] = [];
+    for (const [label, userId] of [
+      ["Send", senderId],
+      ["Receive", receiverId],
+    ] as const) {
+      const team = (
+        await postJson<{ team: { id: string; version: number } }>(
+          owner,
+          "/api/v1/teams",
+          { name: `Inbox ${label} ${suffix}` },
+          "team create",
+          201,
+        )
+      ).team;
+      await postJson(
+        owner,
+        `/api/v1/teams/${encodeURIComponent(team.id)}/members`,
+        { userId, expectedVersion: team.version },
+        "team member add",
+      );
+      teamIds.push(team.id);
+    }
+    const [sendingTeamId, receivingTeamId] = teamIds as [string, string];
+
+    const project = (
+      await postJson<{ project: { id: string; name: string } }>(
+        owner,
+        "/api/v1/projects",
+        {
+          name: `Inbox Handover Project ${suffix}`,
+          brief: `Synthetic TASK-093 inbox coordination fixture ${suffix}.`,
+          teamIds,
+          ownerUserId: ownerId,
+        },
+        "project create",
+        201,
+      )
+    ).project;
+    const task = (
+      await postJson<{ task: TaskRow }>(
+        owner,
+        `/api/v1/projects/${encodeURIComponent(project.id)}/tasks`,
+        { title: `Confirm the print vendor ${suffix}`, description: "Synthetic TASK-093 fixture task." },
+        "task create",
+        201,
+      )
+    ).task;
+
+    const comment = (
+      await postJson<{ comment: { id: string } }>(
+        senderApi,
+        `/api/v1/tasks/${encodeURIComponent(task.id)}/comments`,
+        { body: "Can the receiving team confirm the vendor slot?", mentionUserIds: [] },
+        "task comment",
+        201,
+      )
+    ).comment;
+    await postJson(
+      senderApi,
+      `/api/v1/comments/${encodeURIComponent(comment.id)}/assign`,
+      { assigneeUserId: receiverId },
+      "comment assign",
+      201,
+    );
+
+    let handover = (
+      await postJson<HandoverCommand>(
+        senderApi,
+        `/api/v1/projects/${encodeURIComponent(project.id)}/handovers`,
+        {
+          title: `Print files ${suffix}`,
+          sendingTeamId,
+          receivingTeamId,
+          deliverables: "Synthetic e2e: print-ready files.",
+          acceptanceCriteria: "Synthetic e2e: the receiving team can start without a call.",
+        },
+        "handover create",
+        201,
+      )
+    ).handover;
+    const handoverPath = `/api/v1/handovers/${encodeURIComponent(handover.id)}`;
+    handover = (
+      await postJson<HandoverCommand>(senderApi, `${handoverPath}/offer`, { expectedVersion: handover.version }, "offer 1")
+    ).handover;
+    handover = (
+      await postJson<HandoverCommand>(
+        receiverApi,
+        `${handoverPath}/request-changes`,
+        { expectedVersion: handover.version, reason: "Synthetic e2e: add the bleed marks." },
+        "request changes",
+      )
+    ).handover;
+    const renamed = await senderApi.patch(handoverPath, {
+      headers: commandHeaders(),
+      data: { expectedVersion: handover.version, title: `Print files with bleed ${suffix}` },
+    });
+    expect(renamed.status(), `handover rename: ${await renamed.text()}`).toBe(200);
+    handover = ((await renamed.json()) as HandoverCommand).handover;
+    handover = (
+      await postJson<HandoverCommand>(senderApi, `${handoverPath}/offer`, { expectedVersion: handover.version }, "offer 2")
+    ).handover;
+
+    return {
+      senderLead,
+      receiverLead,
+      project: { id: project.id, name: project.name },
+      task: { id: task.id, title: task.title },
+      commentId: comment.id,
+      handover: { id: handover.id, title: handover.title, version: handover.version },
+    };
+  } finally {
+    await Promise.all([owner.dispose(), senderApi.dispose(), receiverApi.dispose()]);
+  }
+}
+
+/** Acknowledges the fixture handover as `receiverLead` (custody moves; `senderLead` is told). */
+export async function acknowledgeFixtureHandover(fixture: CoordinationInboxFixture): Promise<void> {
+  const receiverApi = await openPersonaApi(fixture.receiverLead);
+  try {
+    await postJson(
+      receiverApi,
+      `/api/v1/handovers/${encodeURIComponent(fixture.handover.id)}/acknowledge`,
+      { expectedVersion: fixture.handover.version },
+      "acknowledge",
+    );
+  } finally {
+    await receiverApi.dispose();
+  }
+}
+
+/** One inbox item as the e2e suites read it from `GET /api/v1/inbox`. */
+export interface InboxApiItem {
+  id: string;
+  kind: string;
+  readAt: string | null;
+  resolved: boolean | null;
+  actor: { id: string; name: string } | null;
+  project: { id: string; name: string };
+  task: { id: string; title: string } | null;
+  update: { id: string } | null;
+  handover: { id: string; title: string; escalatedAt: string | null } | null;
+  commentId: string | null;
+}
+
+/** Every item of one tab the reader sees now, following the cursor. */
+export async function allInboxItemsOf(api: APIRequestContext, tab: "action" | "updates"): Promise<InboxApiItem[]> {
+  const items: InboxApiItem[] = [];
+  let cursor: string | null = null;
+  do {
+    const query: string = cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`;
+    const response = await api.get(`/api/v1/inbox?tab=${tab}&limit=100${query}`);
+    expect(response.status(), `inbox ${tab}`).toBe(200);
+    const page = (await response.json()) as { items: InboxApiItem[]; nextCursor: string | null };
+    items.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return items;
+}

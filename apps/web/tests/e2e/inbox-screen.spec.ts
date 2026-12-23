@@ -5,18 +5,24 @@ import { E2E_ORIGIN } from "../../playwright.config";
 import { collectUnexpectedPageErrors, holdNextRequest } from "./helpers/session-page-checks";
 import {
   createInvitedMember,
+  OWNER_PERSONA,
   openPersonaApi,
   signInPersona,
   useSyntheticClientIp,
   type Persona,
 } from "./helpers/session-personas";
 import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
 import {
+  acknowledgeFixtureHandover,
+  allInboxItemsOf,
+  createCoordinationInboxFixture,
   createInboxFixture,
   inboxItemsOf,
   readTask,
   removeRecipientFromTeam,
   transitionTask,
+  type InboxApiItem,
   type InboxFixture,
 } from "./inbox-fixture";
 
@@ -31,6 +37,13 @@ import {
 // TASK-077: the wide unread Action PNG, the collapsed rail's count described
 // once, no poll while the page is hidden, and a failed Mark all read whose
 // error clears once nothing is unread.
+// TASK-093: the Batch 03 kinds (handover offered, changes requested,
+// escalated, acknowledged; comment assigned) on a fresh two-team project
+// (`createCoordinationInboxFixture`), each compared with the reader's own API
+// answer: live handover title, derived Resolved, deep links to the project's
+// Handovers tab with the handover open or to the commented task, and the
+// seeded stale offer's escalation (badge, actor "System") read by the
+// receiving CTO without opening it.
 
 const GATE_GROUP = "inbox";
 const EVIDENCE_DIR = process.env.INBOX_EVIDENCE_DIR;
@@ -425,5 +438,168 @@ test("loading, then an error with a user-initiated retry", async ({ page }, test
   await retry.click();
   await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "empty");
   await expect(status).toHaveText("All read");
+  expect(errors).toEqual([]);
+});
+
+/** Expected kind label per Batch 03 kind (TASK-093). */
+const BATCH_03_KIND_LABELS: Readonly<Record<string, string>> = {
+  handover_offered: "Handover offered",
+  handover_changes_requested: "Handover changes requested",
+  handover_escalated: "Handover escalated",
+  comment_assigned: "Comment assigned to you",
+  handover_acknowledged: "Handover acknowledged",
+};
+
+function rowOf(page: Page, item: InboxApiItem): Locator {
+  return rows(page).and(page.locator(`[data-inbox-item-id="${item.id}"]`));
+}
+
+function handoverHref(item: InboxApiItem): string {
+  return `/app/projects/${item.project.id}/handovers?handover=${item.handover!.id}`;
+}
+
+/** The row shows what the API answered for the same reader now. */
+async function expectRowMatches(page: Page, item: InboxApiItem): Promise<void> {
+  const row = rowOf(page, item);
+  await expect(row).toHaveAttribute("data-kind", item.kind);
+  await expect(row.locator("[data-slot=inbox-kind]")).toHaveText(BATCH_03_KIND_LABELS[item.kind] ?? "");
+  await expect(row.locator("[data-slot=inbox-title]")).toHaveText(item.handover?.title ?? item.task?.title ?? "");
+  await expect(row.locator("[data-slot=inbox-project]")).toHaveText(item.project.name);
+  await expect(row.locator("[data-slot=inbox-actor]")).toHaveText(item.actor?.name ?? "System");
+  await expect(row.locator("[data-slot=inbox-resolved]")).toHaveCount(item.resolved === true ? 1 : 0);
+  await expect(row.getByRole("link")).toHaveAttribute(
+    "href",
+    item.handover !== null ? handoverHref(item) : `/app/tasks/${item.task!.id}`,
+  );
+}
+
+test("Batch 03 kinds: handover offers with the live title, derived Resolved and deep links; comment assigned; changes requested and acknowledged for the sender", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const fixture = await createCoordinationInboxFixture();
+  const receiverApi = await openPersonaApi(fixture.receiverLead);
+  try {
+    const action = await allInboxItemsOf(receiverApi, "action");
+    // Same-second rows tie-break by id, so the API order is matched, not assumed.
+    expect(action.map((item) => item.kind).sort()).toEqual(["comment_assigned", "handover_offered", "handover_offered"]);
+    const offers = action.filter((item) => item.kind === "handover_offered");
+    // The first offer resolved when changes were requested; both show the renamed title.
+    const offer1 = offers.find((item) => item.resolved === true);
+    const offer2 = offers.find((item) => item.resolved === false);
+    const assigned = action.find((item) => item.kind === "comment_assigned");
+    if (offer1 === undefined || offer2 === undefined || assigned === undefined) {
+      throw new Error(`unexpected action items: ${JSON.stringify(action)}`);
+    }
+    expect(assigned.resolved).toBe(false);
+    expect(offer2.handover).toEqual(offer1.handover);
+    expect(offer1.handover).toEqual({ id: fixture.handover.id, title: fixture.handover.title, escalatedAt: null });
+    expect(assigned.handover).toBeNull();
+    expect(assigned.task?.id).toBe(fixture.task.id);
+    expect(assigned.commentId).toBe(fixture.commentId);
+
+    await openInboxAs(page, fixture.receiverLead, DESKTOP);
+    await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "ready");
+    expect(await rows(page).evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-inbox-item-id")))).toEqual(
+      action.map((item) => item.id),
+    );
+    for (const item of action) await expectRowMatches(page, item);
+    await expect(rowOf(page, offer2).locator("[data-slot=handover-escalation]")).toHaveCount(0);
+    await snapshotInbox(page, testInfo, "handover-action", GATE_VIEWPORTS);
+    await page.setViewportSize(DESKTOP);
+
+    // Opening the open offer marks it read and opens the handover on the project's Handovers tab.
+    const markedRead = page.waitForResponse(
+      (response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api/v1/inbox/${offer2.id}/read`,
+    );
+    await rowOf(page, offer2).getByRole("link").click();
+    await expect(page).toHaveURL(`${E2E_ORIGIN}${handoverHref(offer2)}`);
+    expect((await markedRead).status()).toBe(200);
+    await expect(page.locator("[data-handover-sheet]")).toBeVisible();
+    await expect(page.locator("[data-handover-sheet]")).toContainText(fixture.handover.title);
+    // Read is not acknowledged: the offer still waits for Acknowledge.
+    const reread = (await allInboxItemsOf(receiverApi, "action")).find((item) => item.id === offer2.id);
+    expect(reread?.readAt).not.toBeNull();
+    expect(reread?.resolved).toBe(false);
+    await page.goBack();
+    await expect(page).toHaveURL(`${E2E_ORIGIN}/app/inbox`);
+    await expect(rowOf(page, offer2)).toHaveAttribute("data-read", "true");
+
+    // The assigned comment opens its task.
+    await rowOf(page, assigned).getByRole("link").click();
+    await expect(page).toHaveURL(`${E2E_ORIGIN}/app/tasks/${encodeURIComponent(fixture.task.id)}`);
+    await page.goBack();
+    await expect(rowOf(page, assigned)).toHaveAttribute("data-read", "true");
+
+    // Acknowledge: the open offer resolves on the next refetch.
+    await acknowledgeFixtureHandover(fixture);
+    await signalFocus(page);
+    await expect(rowOf(page, offer2).locator("[data-slot=inbox-resolved]")).toHaveText("Resolved");
+  } finally {
+    await receiverApi.dispose();
+  }
+
+  // The sender: changes requested (resolved by the re-offer) and, under Updates, the acknowledgment.
+  const senderApi = await openPersonaApi(fixture.senderLead);
+  try {
+    const senderAction = await allInboxItemsOf(senderApi, "action");
+    expect(senderAction.map((item) => item.kind)).toEqual(["handover_changes_requested"]);
+    expect(senderAction[0]?.resolved).toBe(true);
+    const senderUpdates = await allInboxItemsOf(senderApi, "updates");
+    expect(senderUpdates.map((item) => item.kind)).toEqual(["handover_acknowledged"]);
+    expect(senderUpdates[0]?.resolved).toBeNull();
+
+    await page.context().clearCookies();
+    await openInboxAs(page, fixture.senderLead, DESKTOP);
+    await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "ready");
+    await expectRowMatches(page, senderAction[0]!);
+    await tab(page, "Updates").click();
+    await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "ready");
+    await expectRowMatches(page, senderUpdates[0]!);
+    await snapshotInbox(page, testInfo, "handover-updates", GATE_VIEWPORTS);
+  } finally {
+    await senderApi.dispose();
+  }
+  expect(errors).toEqual([]);
+});
+
+test("Batch 03 escalation: the seeded stale offer reaches the receiving CTO as an escalated item by System with the badge and a handover deep link", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  // Idempotent: stamps the seeded stale offer once (the Handovers suite runs it too).
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  try {
+    const run = await owner.post("/api/v1/jobs/handover_escalation/run", { headers: { Origin: E2E_ORIGIN } });
+    expect(run.status(), "escalation job").toBe(200);
+  } finally {
+    await owner.dispose();
+  }
+  const cto = SEED_E2E_PERSONAS.ctoDesign;
+  const ctoApi = await openPersonaApi(cto);
+  let escalated: InboxApiItem[];
+  try {
+    escalated = (await allInboxItemsOf(ctoApi, "action")).filter((item) => item.kind === "handover_escalated");
+  } finally {
+    await ctoApi.dispose();
+  }
+  expect(escalated.length).toBeGreaterThanOrEqual(1);
+  const item = escalated[0]!;
+  expect(item.actor).toBeNull();
+  expect(item.handover?.escalatedAt).not.toBeNull();
+
+  await openInboxAs(page, cto, DESKTOP);
+  await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "ready");
+  // Other suites add rows: follow Load more until the item is listed.
+  const loadMore = inboxMain(page).getByRole("button", { name: "Load more" });
+  while ((await rowOf(page, item).count()) === 0 && (await loadMore.count()) > 0) {
+    await loadMore.click();
+    await expect(loadMore.or(rowOf(page, item)).first()).toBeVisible();
+  }
+  await expectRowMatches(page, item);
+  const badge = rowOf(page, item).locator("[data-slot=handover-escalation]");
+  await expect(badge).toContainText("Escalated");
+  await expect(badge.locator("time")).toHaveAttribute("datetime", item.handover!.escalatedAt!);
+  await snapshotInbox(page, testInfo, "handover-escalated", GATE_VIEWPORTS);
   expect(errors).toEqual([]);
 });

@@ -13,11 +13,13 @@ import {
   useMarkInboxItemRead,
 } from "../../api/inbox";
 import { formatWibInstant } from "../../lib/format";
+import { HandoverEscalationBadge } from "../project-handovers/handover-escalation-badge";
 import {
   INBOX_EMPTY_STATES,
   INBOX_KIND_LABELS,
   INBOX_TAB_LABELS,
   inboxActorName,
+  inboxEscalatedAt,
   inboxItemTarget,
   inboxItemTitle,
 } from "./inbox-definitions";
@@ -29,6 +31,9 @@ import {
 // action item whose obligation no longer stands, a Resolved label. Opening a
 // row marks it read and follows its deep link; read never resolves anything.
 // Mark all read marks every visible unread item read. No bell, no toast.
+// TASK-093: handover items name the live handover title and open it on the
+// project's Handovers tab; an escalated offer carries the escalation badge;
+// the scheduled escalation has no actor and reads "System".
 
 const TAB_ORDER: readonly InboxTab[] = ["action", "updates"];
 
@@ -49,6 +54,18 @@ function InboxItemLink({ item, onOpen, children }: { item: InboxItem; onOpen: ()
     "flex min-h-11 gap-3 px-4 py-3 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
   const target = inboxItemTarget(item);
   switch (target.kind) {
+    case "handover":
+      return (
+        <Link
+          to="/app/projects/$projectId/handovers"
+          params={{ projectId: target.projectId }}
+          search={{ handover: target.handoverId }}
+          onClick={onOpen}
+          className={className}
+        >
+          {children}
+        </Link>
+      );
     case "task":
       return (
         <Link to="/app/tasks/$taskId" params={{ taskId: target.taskId }} onClick={onOpen} className={className}>
@@ -77,6 +94,7 @@ function InboxItemLink({ item, onOpen, children }: { item: InboxItem; onOpen: ()
 
 function InboxItemRow({ item, onOpen }: { item: InboxItem; onOpen: (item: InboxItem) => void }) {
   const unread = item.readAt === null;
+  const escalatedAt = inboxEscalatedAt(item);
   return (
     <li
       data-slot="inbox-item"
@@ -97,6 +115,7 @@ function InboxItemRow({ item, onOpen }: { item: InboxItem; onOpen: (item: InboxI
                 Unread
               </span>
             ) : null}
+            {escalatedAt !== null ? <HandoverEscalationBadge escalatedAt={escalatedAt} /> : null}
             {item.resolved === true ? (
               <span data-slot="inbox-resolved" className="inline-flex items-center gap-1.5 text-text-secondary">
                 <CircleCheck aria-hidden="true" className="size-4 shrink-0" />

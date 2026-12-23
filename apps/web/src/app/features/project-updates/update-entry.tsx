@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUpdate } from "../../api/updates";
 import { formatWibInstant } from "../../lib/format";
+import { UpdateCommentAssignment } from "./update-comment-assignment";
 import { UpdateComposer, type UpdateComposerOutcome } from "./update-composer";
 import { AmendedLabel, isAmended, PlainText, updatePeriodText } from "./update-display";
 
@@ -17,7 +18,9 @@ import { AmendedLabel, isAmended, PlainText, updatePeriodText } from "./update-d
 // revision history on request, the summary, completed tasks as live links to
 // UI-06, active work, next steps and the comment thread (the kit's
 // `CommentThread`, opened on request so a long feed loads no comment pages it
-// does not show). Its author may amend it in place.
+// does not show). Its author may amend it in place. On the project Updates
+// tab each top-level comment carries its assignment (TASK-093, `B03-L2-10`)
+// through the thread's `renderThreadFooter` slot.
 
 function EntryPart({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -83,6 +86,7 @@ export function UpdateEntry({
   update,
   showProject = false,
   canAmend = false,
+  assignableComments = false,
   onAmended,
 }: {
   update: ProjectUpdate;
@@ -90,6 +94,8 @@ export function UpdateEntry({
   showProject?: boolean;
   /** The signed-in member wrote it (the server decides; this only offers the action). */
   canAmend?: boolean;
+  /** Renders each comment's assignment bar (the project Updates tab); the server's `allowedActions` decide the actions. */
+  assignableComments?: boolean;
   onAmended?: () => void;
 }) {
   const [amending, setAmending] = useState(false);
@@ -234,7 +240,17 @@ export function UpdateEntry({
       {revisionsOpen ? <UpdateRevisions updateId={update.id} id={`${ids}-revisions`} /> : null}
       {commentsOpen ? (
         <div id={`${ids}-comments`}>
-          <CommentThread parent={{ kind: "update", updateId: update.id }} projectId={update.project.id} />
+          <CommentThread
+            parent={{ kind: "update", updateId: update.id }}
+            projectId={update.project.id}
+            renderThreadFooter={
+              assignableComments
+                ? (thread) => (
+                    <UpdateCommentAssignment thread={thread} updateId={update.id} projectId={update.project.id} />
+                  )
+                : undefined
+            }
+          />
         </div>
       ) : null}
     </article>

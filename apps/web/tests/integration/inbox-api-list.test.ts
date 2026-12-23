@@ -84,6 +84,7 @@ describe("inbox tabs and item shape", () => {
         project: { id: INBOX_PROJECTS.p, name: `Synthetic ${INBOX_PROJECTS.p}` },
         task: { id: "task-a", title: "Synthetic task-a" },
         update: null,
+        handover: null,
         blockerId: null,
         commentId: null,
         resolved: false,

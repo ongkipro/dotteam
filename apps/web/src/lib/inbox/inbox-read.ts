@@ -185,6 +185,9 @@ export function inboxRowsQuery(
       updateId: projectUpdate.id,
       updatePeriodStart: projectUpdate.periodStart,
       updatePeriodEnd: projectUpdate.periodEnd,
+      handoverId: handover.id,
+      handoverTitle: handover.title,
+      handoverEscalatedAt: handover.escalatedAt,
       blockerId: notification.blockerId,
       commentId: notification.commentId,
       resolved: inboxResolvedSql,
@@ -220,6 +223,11 @@ function toInboxItem(row: InboxRow): InboxItem {
       row.updateId === null || row.updatePeriodStart === null || row.updatePeriodEnd === null
         ? null
         : { id: row.updateId, periodStart: row.updatePeriodStart, periodEnd: row.updatePeriodEnd },
+    // Only handover kinds carry `handover_id` (the 0006 notification CHECK).
+    handover:
+      row.handoverId === null || row.handoverTitle === null
+        ? null
+        : { id: row.handoverId, title: row.handoverTitle, escalatedAt: row.handoverEscalatedAt },
     blockerId: row.blockerId,
     commentId: row.commentId,
     resolved: row.resolved === null ? null : Number(row.resolved) === 1,
