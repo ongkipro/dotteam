@@ -20,7 +20,8 @@ import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 // blocker actions offered only to the actors the API allows (Staff: none on
 // another person's blocker; the leader: Mark mitigating and Resolve), a
 // mention creating exactly one inbox item for the mentioned persona, a reply,
-// and no comment edit or delete control. TASK-091: blocker controls follow
+// and no comment edit or delete control. TASK-103: a failed
+// Assign retried from the same dialog sends the same key. TASK-091: blocker controls follow
 // the API's `allowedActions` only (a mocked answer flips them for both
 // personas), and an assigned comment moves Open → Acknowledged → Resolved →
 // Open (reopen with a reason, `409` reload) through the kit
@@ -638,4 +639,50 @@ test("an assigned comment moves Open → Acknowledged → Resolved → Open (rea
   const after = await readTask(fixture.director, task.id);
   expect({ status: after.status, version: after.version }).toEqual({ status: before.status, version: before.version });
   expect(errors).toEqual([]);
+});
+
+test("a failed Assign retried from the same dialog sends the same Idempotency-Key; a new dialog sends a new one", async ({
+  page,
+}) => {
+  const task = await createStartedTask("Answer the portal pricing question");
+  const posted = await fixture.staff.post(`/api/v1/tasks/${task.id}/comments`, {
+    headers: commandHeaders(),
+    data: { body: "Who confirms the pricing table?", mentionUserIds: [] },
+  });
+  expect(posted.status()).toBe(201);
+  const commentId = ((await posted.json()) as { comment: { id: string } }).comment.id;
+  const assignPath = `/api/v1/comments/${commentId}/assign`;
+  const keys: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === assignPath) {
+      keys.push(request.headers()["idempotency-key"] ?? "");
+    }
+  });
+  const detail = await openTask(page, DIRECTOR, task.id);
+  const bar = detail.locator(`[data-slot=assigned-comment-bar][data-comment-id='${commentId}']`);
+  const assign = taskDialog(page, "assign-comment");
+  async function chooseAndAssign(): Promise<void> {
+    await bar.getByRole("button", { name: "Assign" }).click();
+    const picker = assign.getByRole("combobox", { name: "Assignee" });
+    await picker.fill(STAFF.name.slice(0, 5));
+    await picker.press("ArrowDown");
+    await picker.press("Enter");
+    await expect(assign.locator("[data-comment-assignee-choice]")).toHaveText(`Chosen: ${STAFF.name}`);
+    await assign.getByRole("button", { name: "Assign", exact: true }).click();
+  }
+
+  await page.route((url) => url.pathname === assignPath, (route) => route.abort("connectionreset"), { times: 2 });
+  await chooseAndAssign();
+  await expect(assign.locator("[data-comment-assignment-error]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(assign).toBeHidden();
+  await chooseAndAssign();
+  await expect(assign.locator("[data-comment-assignment-error]")).toBeVisible();
+  await assign.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(assign).toBeHidden();
+  await expect(bar).toHaveAttribute("data-assignment", "open");
+  expect(keys).toHaveLength(3);
+  expect(keys[0]).not.toBe("");
+  expect(keys[1]).not.toBe(keys[0]);
+  expect(keys[2]).toBe(keys[1]);
 });

@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ClientPlaceholderPage } from "../features/client-layout/client-placeholder-page";
+import { ClientPublicationPage } from "../features/client-editor/client-publication-page";
 
-/** `/app/projects/$projectId/client`: the Client Publication page (UI-10; placeholder until TASK-103). */
+/** `/app/projects/$projectId/client`: the client publication editor, preview and history (UI-10, TASK-103). */
 export const Route = createFileRoute("/app/projects/$projectId/client/")({
   component: ClientPublicationRoute,
 });
 
 function ClientPublicationRoute() {
   const { projectId } = Route.useParams();
-  return <ClientPlaceholderPage projectId={projectId} routeId={Route.id} page="publication" title="Publication" />;
+  return <ClientPublicationPage projectId={projectId} />;
 }

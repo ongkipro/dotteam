@@ -227,7 +227,7 @@ const APP_ROUTES: readonly AppRoute[] = [
       await expect(main).toHaveAttribute("data-handovers-state", /^(empty|ready)$/);
     },
   },
-  // Batch 04 Client tab (TASK-099): Sharing (TASK-104); Publication is a placeholder until TASK-103.
+  // Batch 04 Client tab (TASK-099): Publication (TASK-103) and Sharing (TASK-104).
   {
     path: "/app/projects/{projectId}/client",
     routeId: "/app/projects/$projectId/client/",
@@ -235,6 +235,7 @@ const APP_ROUTES: readonly AppRoute[] = [
     ready: async (main) => {
       await projectTabsReady(main);
       await expect(main).toHaveAttribute("data-client-page", "publication");
+      await expect(main).toHaveAttribute("data-client-editor-state", "ready");
     },
   },
   {

@@ -179,3 +179,20 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Lane 2: the directory shows a project total; Lifecycle is 100 px wide so "Completed"
   fits at 1024 px; an uncertain lost link offers "Revoke none of them".
 - Accepted: links with the same label created in the same minute look alike in that choice.
+
+## 2026-12-24 — TASK-103 publication editor (Batch 04 Wave 4.3)
+
+- Worker child (Claude, worktree `task-103`); integrated by `p1` through
+  `RUN-20261224T151106Z-962f7896` (R2), all required checks `PASS`.
+- Draft editor, exact preview in a sandboxed frame, publish dialog, history with
+  withdrawals and external approvals. A `409` never discards typed text.
+- `p1` integration: the editor and Sharing share one cache entry for `GET …/client`, so
+  Sharing never shows "Nothing is published" right after a publish; a browser test
+  covers it and fails with separate entries.
+- Closes the `TASK-103` carry from Batch 04: Assign comment retries reuse their key.
+- Probes: 27 by the worker, 1 by `p1`; each made a test fail.
+- Lane 1: Playwright tracing causes the "Blocked script execution" console line in the
+  preview; the sandbox value and a script-free document are asserted directly.
+- Lane 2: "Load latest draft" merges and lists the overlaps; a Director reviews a
+  strategic publication that only the owner can publish; a chosen file gets no
+  default title, because file names are internal.
