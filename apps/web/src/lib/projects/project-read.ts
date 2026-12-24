@@ -2,13 +2,14 @@ import {
   PROJECT_LIFECYCLES,
   PROJECT_SUMMARY_TIME_ZONE,
   type ProjectAllowedActions,
+  type ProjectArchivedFilter,
   type ProjectDetail,
   type ProjectHealthState,
   type ProjectListItem,
   type ProjectSummaryResponse,
 } from "@dotteam/shared/contracts/projects";
 import { epochMsToInstant } from "@dotteam/shared";
-import { and, count, desc, eq, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { DotteamDb } from "../../db/client";
 import { project, projectTeam, team, user } from "../../db/schema";
 import type { CursorPosition } from "../api/cursor";
@@ -32,6 +33,9 @@ import { loadProjectSnapshots, snapshotProjectColumns, type ProjectSnapshot } fr
 // a `health` list filter, the detail's `allowedActions` and the summary's
 // portfolio health counts. TASK-096 adds the archive stamp `archivedAt` to
 // every row and the `clientJourney` actions from `clientJourneyRights()`.
+// TASK-101 leaves archived projects out of the list and the summary unless the
+// caller asks for them (`archivedCondition`, `B04-L2-09`); the detail still
+// serves one.
 
 /** Cursor binding of the project list (`api.pagination`). */
 export const PROJECT_LIST_RESOURCE = "projects";
@@ -45,6 +49,8 @@ export interface ProjectListFilters {
   needsOwner?: boolean;
   /** Effective live health; applied after the snapshot, so it pages in bounded chunks. */
   health?: ProjectHealthState;
+  /** `include` adds archived projects; absent, they are left out. */
+  archived?: ProjectArchivedFilter;
 }
 
 /** Rows read per chunk while a `health` filter scans past non-matching projects. */
@@ -150,8 +156,13 @@ async function withSnapshots<Row extends ListRow>(
   return rows.map((row) => ({ row, item: toListItem(row, snapshots.get(row.id)) }));
 }
 
-function filterConditions(filters: ProjectListFilters): SQL[] {
-  const conditions: SQL[] = [];
+/** The one archive rule of the list and the summary counts; `undefined` filters nothing. */
+function archivedCondition(filters: Pick<ProjectListFilters, "archived">): SQL | undefined {
+  return filters.archived === "include" ? undefined : isNull(project.archivedAt);
+}
+
+function filterConditions(filters: ProjectListFilters): (SQL | undefined)[] {
+  const conditions: (SQL | undefined)[] = [archivedCondition(filters)];
   if (filters.q !== undefined) {
     // `instr` over the stored normalized name: no LIKE pattern, so no
     // wildcard escaping and no D1 LIKE-pattern length limit.
@@ -299,13 +310,15 @@ export async function findProject(
 }
 
 /**
- * Lifecycle and needs-owner counts over the caller's visible projects, from
- * one grouped query under the same predicate as the list.
+ * Lifecycle, needs-owner and health counts over the caller's visible projects,
+ * under the same visibility and archive predicates as the list.
  */
 export async function summarizeProjects(
   db: DotteamDb,
   scope: ActorScope,
+  filters: Pick<ProjectListFilters, "archived"> = {},
 ): Promise<ProjectSummaryResponse["summary"]> {
+  const counted = and(projectVisibility(scope), archivedCondition(filters));
   const [rows, openProjects] = await db.batch([
     db
       .select({
@@ -314,12 +327,12 @@ export async function summarizeProjects(
         needsOwner: sql<number>`COALESCE(SUM(CASE WHEN ${project.needsOwner} = 1 THEN 1 ELSE 0 END), 0)`,
       })
       .from(project)
-      .where(projectVisibility(scope))
+      .where(counted)
       .groupBy(project.lifecycle),
     db
       .select(snapshotProjectColumns)
       .from(project)
-      .where(and(projectVisibility(scope), notInArray(project.lifecycle, ["completed", "canceled"]))),
+      .where(and(counted, notInArray(project.lifecycle, ["completed", "canceled"]))),
   ]);
   const nowMs = Date.now();
   const snapshots = await loadProjectSnapshots(db, openProjects, nowMs);

@@ -24,7 +24,8 @@ import {
 // TASK-039 project reads: list, detail and summary through the TASK-050
 // predicate, for the owner and for non-owners on every read path. TASK-096:
 // every row carries `archivedAt` and the detail `allowedActions.clientJourney`
-// comes from `clientJourneyRights()`.
+// comes from `clientJourneyRights()`. TASK-101: archived projects stay out of
+// the list, the summary and their cursors unless `archived=include`.
 
 const PROJECTS_PATH = "/api/v1/projects";
 const SUMMARY_PATH = "/api/v1/projects/summary";
@@ -439,7 +440,7 @@ describe("TASK-096 archivedAt and allowedActions.clientJourney", () => {
   it("carries archivedAt on list rows and the detail, null until archived", async () => {
     await archiveProject("project-p4", PROJECT_USERS.directorX);
 
-    const page = await listAs("owner");
+    const page = await listAs("owner", "?archived=include");
     expect(Object.fromEntries(page.items.map((item) => [item.id, item.archivedAt]))).toEqual({
       "project-p1": null,
       "project-p2": null,
@@ -507,6 +508,68 @@ describe("TASK-096 archivedAt and allowedActions.clientJourney", () => {
         archive: false,
         unarchive: true,
       });
+    }
+  });
+});
+
+describe("TASK-101 archived directory filter", () => {
+  async function summaryAs(persona: Persona, query = "") {
+    const response = await projectApi(fixture[persona], `${SUMMARY_PATH}${query}`);
+    expect(response.status).toBe(200);
+    return projectSummaryResponseSchema.parse(await response.json()).summary;
+  }
+
+  it("leaves archived projects out of the list by default and adds them with archived=include", async () => {
+    await archiveProject("project-p4", PROJECT_USERS.directorX);
+    await archiveProject("project-p5", PROJECT_USERS.directorX);
+
+    for (const persona of PERSONAS) {
+      const visible = VISIBLE[persona];
+      const live = visible.filter((id) => id !== "project-p4" && id !== "project-p5");
+      expect((await listAs(persona)).items.map((item) => item.id)).toEqual(live);
+      expect((await listAs(persona, "?archived=include")).items.map((item) => item.id)).toEqual(visible);
+    }
+    expect((await listAs("owner", "?lifecycle=completed")).items).toEqual([]);
+    expect((await listAs("owner", "?lifecycle=completed&archived=include")).items).toHaveLength(1);
+  });
+
+  it("counts archived projects in the summary with archived=include only", async () => {
+    const before = await summaryAs("owner");
+    // An open project cannot be archived through the API; the stamp is written
+    // directly so the health and needs-owner counts are covered as well.
+    for (const id of ["project-p1", "project-p2", "project-p4"]) await archiveProject(id, PROJECT_USERS.directorX);
+
+    expect(await summaryAs("owner")).toMatchObject({
+      total: 2,
+      lifecycleCounts: { draft: 0, active: 0, on_hold: 1, completed: 0, canceled: 1 },
+      needsOwner: 0,
+      healthCounts: { on_track: 1, at_risk: 0, off_track: 0, unknown: 0 },
+    });
+    expect(await summaryAs("owner", "?archived=include")).toEqual({ ...before, computedAt: expect.any(String) });
+  });
+
+  it("rejects a cursor minted without archived=include when it is used with it, and the reverse", async () => {
+    await archiveProject("project-p5", PROJECT_USERS.directorX);
+    const cursorOf = async (query: string) => encodeURIComponent((await listAs("owner", query)).nextCursor ?? "");
+    const withoutArchived = await cursorOf("?limit=2");
+    const withArchived = await cursorOf("?limit=2&archived=include");
+
+    for (const query of [`?limit=2&archived=include&cursor=${withoutArchived}`, `?limit=2&cursor=${withArchived}`]) {
+      await expectApiError(await projectApi(fixture.owner, `${PROJECTS_PATH}${query}`), 422, "VALIDATION_FAILED", {
+        fieldErrors: { cursor: [PAGE_CURSOR_INVALID_MESSAGE] },
+      });
+    }
+    const next = await listAs("owner", `?limit=2&archived=include&cursor=${withArchived}`);
+    expect(next.items.map((item) => item.id)).toEqual(["project-p3", "project-p4"]);
+  });
+
+  it("answers 422 for any other archived value on the list and the summary", async () => {
+    for (const path of [PROJECTS_PATH, SUMMARY_PATH]) {
+      for (const value of ["only", "", "true"]) {
+        await expectApiError(await projectApi(fixture.owner, `${path}?archived=${value}`), 422, "VALIDATION_FAILED", {
+          fieldErrors: { archived: [expect.any(String)] },
+        });
+      }
     }
   });
 });

@@ -116,3 +116,21 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   stale architecture sentence); delta review `APPROVE`.
 - Deployment carry: Cloudflare invocation logs record the full URL, so a `/p/*` link
   token would reach them. Turn them off or redact before hosted observability.
+
+## 2026-12-24 — TASK-101 share links, archive with `Final Handover`, cadence (Batch 04 Wave 4.2)
+
+- Worker child (Claude, worktree `task-101`); integrated by `p1` through
+  `RUN-20261224T074037Z-fe80bded` (R3), 8/8 checks `PASS`; 44 mutation probes, each
+  failing a test (three first-run survivors got tests).
+- The token exists only in the first create answer. A retried create that already
+  committed answers `422 share_link_already_created` and makes no second link.
+- Archive and revoke-all are one composite over the exact list of active links, so a
+  link created or a version published in between fails the whole write (`409`).
+- Accepted: revoke-all without an active link still writes one project step and bumps
+  `project.version`; its receipt stops a retry from revoking a later link.
+- Lane 2: re-revoking a revoked link keeps the first stamp and reason; an unusable
+  handover link is one `422` that does not say why. The link list is not paged.
+- Review `antigravity/gemini-4-neon` `high`: `APPROVE_WITH_EDITS` (one stale `CODEMAP.md`
+  clause, fixed); delta review `APPROVE`.
+- Carry to `TASK-104`: disable Revoke all when `activeCount` is 0; `activeCount` includes
+  expired links.

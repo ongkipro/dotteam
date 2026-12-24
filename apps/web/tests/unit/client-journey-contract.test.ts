@@ -271,6 +271,7 @@ describe("client journey and sharing requests", () => {
       "project_not_closed",
       "publication_withdrawn",
       "risk_explanation_required",
+      "share_link_already_created",
       "share_link_limit",
     ]);
     expect(CLIENT_JOURNEY_CONFLICT_REASONS).toEqual({ sourcesChanged: "sources_changed" });

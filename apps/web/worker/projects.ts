@@ -54,13 +54,21 @@ function withActorScope(handler: ScopedHandler) {
   };
 }
 
-/** `GET /api/v1/projects/summary`: lifecycle and needs-owner counts. */
+const projectSummaryQuerySchema = projectListFiltersQuerySchema.pick({ archived: true });
+
+/** `GET /api/v1/projects/summary?archived`: lifecycle, needs-owner and health counts. */
 export const handleProjectSummary = withActorScope(async (c, db, scope) => {
-  const body: ProjectSummaryResponse = { ok: true, summary: await summarizeProjects(db, scope) };
+  const query = projectSummaryQuerySchema.safeParse({ archived: c.req.query("archived") });
+  if (!query.success) {
+    return apiError(c, "VALIDATION_FAILED", {
+      fieldErrors: z.flattenError(query.error).fieldErrors as FieldErrors,
+    });
+  }
+  const body: ProjectSummaryResponse = { ok: true, summary: await summarizeProjects(db, scope, query.data) };
   return c.json(body, 200);
 });
 
-/** `GET /api/v1/projects?q&lifecycle&teamId&needsOwner&health&cursor&limit`. */
+/** `GET /api/v1/projects?q&lifecycle&teamId&needsOwner&health&archived&cursor&limit`. */
 export const handleListProjects = withActorScope(async (c, db, scope) => {
   const query = projectListFiltersQuerySchema.safeParse({
     q: c.req.query("q"),
@@ -68,13 +76,14 @@ export const handleListProjects = withActorScope(async (c, db, scope) => {
     teamId: c.req.query("teamId"),
     needsOwner: c.req.query("needsOwner"),
     health: c.req.query("health"),
+    archived: c.req.query("archived"),
   });
   if (!query.success) {
     return apiError(c, "VALIDATION_FAILED", {
       fieldErrors: z.flattenError(query.error).fieldErrors as FieldErrors,
     });
   }
-  const { q, lifecycle, teamId, needsOwner, health } = query.data;
+  const { q, lifecycle, teamId, needsOwner, health, archived } = query.data;
   const normalizedQ = q === undefined ? "" : normalizeName(q);
   const filters: ProjectListFilters = {
     q: normalizedQ === "" ? undefined : normalizedQ,
@@ -82,6 +91,7 @@ export const handleListProjects = withActorScope(async (c, db, scope) => {
     teamId,
     needsOwner,
     health,
+    archived,
   };
 
   const page = await readPageRequest(

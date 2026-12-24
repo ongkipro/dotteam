@@ -87,6 +87,8 @@ export const CLIENT_JOURNEY_REJECTION_REASONS = {
   assetUnavailable: "asset_unavailable",
   /** The project already has `SHARE_LINK_ACTIVE_MAX` active links. */
   shareLinkLimit: "share_link_limit",
+  /** A retried create had already committed: its token cannot be shown again and no second link is made. */
+  shareLinkAlreadyCreated: "share_link_already_created",
   /** Approvals and deliverable withdrawals on a withdrawn publication. */
   publicationWithdrawn: "publication_withdrawn",
   /** Tombstoning a file a link can still serve (`B04-L2-13`). */
