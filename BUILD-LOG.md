@@ -196,3 +196,18 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Lane 2: "Load latest draft" merges and lists the overlaps; a Director reviews a
   strategic publication that only the owner can publish; a chosen file gets no
   default title, because file names are internal.
+
+## 2026-12-24 — TASK-105 public page browser check (Batch 04 Wave 4.3)
+
+- Worker child (Claude, worktree `task-105`); it reached its three-hour limit before the
+  report, with code, probes and evidence complete. `p1` reviewed the renderer diff, wrote
+  the `CODEMAP.md` text and integrated through `RUN-20261224T161535Z-01d09b72` (R2), all
+  required checks `PASS`.
+- Real records through the API, opened without a session at 360, 390, 1366 and 1536 px,
+  plus print, 200 % zoom and text, keyboard order, a revoked link and a PDF download.
+- Renderer fixes, DTO unchanged: the logo aligns with the headline; up to 30rem the KPI
+  table stacks target and actual; figures and `Unknown` never break inside; a withdrawn
+  card no longer stretches; no extra gap after the last milestone; no reference to
+  milestones when none are shared.
+- Probes: 13; one survived its first target and is caught by the 200 % text test.
+- Accepted: the gate's advisory first-viewport word count is for marketing pages.

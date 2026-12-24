@@ -42,9 +42,10 @@ export function formatWibDateTime(instant: Instant): string {
   return `${formatWibDate(instant)}, ${hours}:${minutes} WIB`;
 }
 
-/** `1 Dec 2026 – 31 Dec 2026`. */
+/** `1 Dec 2026 – 31 Dec 2026`, with no-break spaces so that a narrow column only breaks after the dash. */
 export function formatPeriod(start: CalendarDate, end: CalendarDate): string {
-  return `${formatCalendarDate(start)} – ${formatCalendarDate(end)}`;
+  const [from, to] = [start, end].map((date) => formatCalendarDate(date).replaceAll(" ", "\u00a0"));
+  return `${from}\u00a0– ${to}`;
 }
 
 const numberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });

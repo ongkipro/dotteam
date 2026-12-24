@@ -24,8 +24,8 @@ in progress: Tranche A archived, Tranche B1 (`TASK-100`–`105`) in `TASKS.md`, 
 Waves 4.0 and 4.1 (`TASK-096`–`099`) are done; the Wave 4.1 gate passed on `cad26d0`
 (Playwright 265/265, `ci-local` `PASS`). Wave 4.2 (`TASK-100`–`102`) is
 done; its gate passed on `2c1bd4d` (Playwright 266/266 on `4866753`, before a
-test-only fix; `ci-local` `PASS`). Wave 4.3 in progress: `TASK-104` and
-`TASK-103` done; `TASK-105` finishing in its worktree.
+test-only fix; `ci-local` `PASS`). Wave 4.3 (`TASK-103`,
+`104`, `105`) committed; its end gate is next.
 Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No

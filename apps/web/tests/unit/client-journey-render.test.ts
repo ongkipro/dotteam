@@ -233,14 +233,27 @@ describe("renderClientJourneyDocument progress (B04-L2-03)", () => {
     expect(sectionOf(document, "cj-journey")).toContain("In progress");
   });
 
+  it("points to the milestones below only when the version shares milestones", () => {
+    const note = "The milestones below show where the work stands.";
+    const noBaseline = renderFixture("finite-no-baseline").snapshot;
+    expect(noBaseline.milestones.length).toBeGreaterThan(0);
+    expect(sectionOf(render(noBaseline), "cj-progress")).toContain(note);
+    const withoutMilestones = render({ ...noBaseline, milestones: [] });
+    expect(sectionOf(withoutMilestones, "cj-progress")).toContain(CLIENT_JOURNEY_NO_BASIS_LABEL);
+    expect(sectionOf(withoutMilestones, "cj-progress")).not.toContain(note);
+    expect(sectionOf(withoutMilestones, "cj-journey")).toContain("No milestones are shared in this version.");
+  });
+
   it("shows the retainer KPI table with Unknown and no percent bar", () => {
     const document = render(renderFixture("retainer-unknown").snapshot);
     const progress = sectionOf(document, "cj-progress");
-    expect(progress).toContain("<table class=\"cj-kpis\" data-cj-kpis>");
+    expect(progress).toContain('<table class="cj-kpis" role="table" data-cj-kpis>');
     expect(progress).toContain('<span class="cj-unknown">Unknown</span>');
-    expect(progress).toContain("12,000 sessions");
-    expect(progress).toContain("9,450 sessions");
+    expect(progress).toContain('<td role="cell" class="cj-num"><span class="cj-figure">12,000</span> sessions</td>');
+    expect(progress).toContain('<td role="cell" class="cj-num"><span class="cj-figure">9,450</span> sessions</td>');
     expect(progress).toContain("Source: CRM report pending");
+    // The narrow layout changes the table's display, so its semantics must be explicit.
+    expect(progress).not.toMatch(/<(?:table|thead|tbody|tr|th|td)(?![^>]* role=)[^>]*>/);
     expect(markupOnly(document)).not.toMatch(/<progress|cj-bar|role="progressbar"|data-cj-percent/);
     expect(progress).not.toContain("%");
   });
@@ -285,7 +298,8 @@ describe("renderClientJourneyDocument health, freshness and dates", () => {
     const footer = /<footer[\s\S]*<\/footer>/.exec(render(finite))![0];
     expect(footer).toContain("<dt>Version</dt><dd>Version 3</dd>");
     expect(footer).toContain("<dt>Published</dt><dd>23 Dec 2026, 14:05 WIB</dd>");
-    expect(footer).toContain("<dt>Reporting period</dt><dd>1 Dec 2026 – 31 Dec 2026</dd>");
+    // No-break spaces keep each date whole, so a narrow column only breaks after the dash.
+    expect(footer).toContain("<dt>Reporting period</dt><dd>1\u00a0Dec\u00a02026\u00a0– 31\u00a0Dec\u00a02026</dd>");
     expect(footer).toContain("<dt>Time zone</dt><dd>Asia/Jakarta (WIB)</dd>");
     expect(footer).toContain("<dt>Generated</dt><dd>24 Dec 2026, 09:00 WIB</dd>");
     expect(footer).toContain('<button type="button" class="cj-print" id="cj-print" hidden>Print PDF</button>');

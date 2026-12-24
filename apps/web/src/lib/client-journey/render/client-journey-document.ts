@@ -170,7 +170,13 @@ ${riskNote}
 </section>`;
 }
 
-function progressBody(progress: ClientSnapshotProgress): Markup {
+/** A KPI value whose number never breaks across lines; only its unit may wrap in a narrow column. */
+function kpiValue(value: number, unit: string): Markup {
+  const [figure, ...unitWords] = formatMeasure(value, unit).split(" ");
+  return markup`<span class="cj-figure">${figure}</span>${unitWords.length === 0 ? "" : ` ${unitWords.join(" ")}`}`;
+}
+
+function progressBody(progress: ClientSnapshotProgress, hasMilestones: boolean): Markup {
   const measured = markup`<p class="cj-meta">Measured ${formatWibDateTime(progress.computedAt)}</p>`;
   if (progress.reportingMode === "retainer") {
     if (progress.kpis.length === 0) {
@@ -180,17 +186,18 @@ function progressBody(progress: ClientSnapshotProgress): Markup {
       const actual =
         kpi.actual === "Unknown"
           ? markup`<span class="cj-unknown">Unknown</span>`
-          : markup`${formatMeasure(kpi.actual, kpi.unit)}`;
+          : kpiValue(kpi.actual, kpi.unit);
       const source = kpi.measurementSource.trim() === "" ? "" : markup`<br><span class="cj-meta">Source: ${kpi.measurementSource}</span>`;
-      return markup`<tr><td><span class="cj-kpi-name">${kpi.name}</span><br><span class="cj-meta">${formatPeriod(kpi.periodStart, kpi.periodEnd)}</span>${source}</td><td class="cj-num">${formatMeasure(kpi.target, kpi.unit)}</td><td class="cj-num">${actual}</td></tr>`;
+      return markup`<tr role="row"><td role="cell"><span class="cj-kpi-name">${kpi.name}</span><br><span class="cj-meta">${formatPeriod(kpi.periodStart, kpi.periodEnd)}</span>${source}</td><td role="cell" class="cj-num">${kpiValue(kpi.target, kpi.unit)}</td><td role="cell" class="cj-num">${actual}</td></tr>`;
     });
+    // The narrow layout changes the table's `display`, and some browsers then drop its semantics without explicit roles.
     return markup`<p class="cj-note">Period targets compared with approved actuals. A missing actual shows as Unknown.</p>
-<table class="cj-kpis" data-cj-kpis><thead><tr><th scope="col">Measure</th><th scope="col" class="cj-num">Target</th><th scope="col" class="cj-num">Actual</th></tr></thead><tbody>${rows}</tbody></table>
+<div class="cj-kpis-scroll"><table class="cj-kpis" role="table" data-cj-kpis><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Measure</th><th scope="col" role="columnheader" class="cj-num">Target</th><th scope="col" role="columnheader" class="cj-num">Actual</th></tr></thead><tbody role="rowgroup">${rows}</tbody></table></div>
 ${measured}`;
   }
   if (progress.basis === null || progress.percent === null) {
     return markup`<p class="cj-next-owner" data-cj-progress-basis="none">${CLIENT_JOURNEY_NO_BASIS_LABEL}</p>
-<p class="cj-note">The milestones below show where the work stands.</p>
+${hasMilestones ? markup`<p class="cj-note">The milestones below show where the work stands.</p>` : ""}
 ${measured}`;
   }
   const count = progress.basis.milestoneCount;
@@ -354,7 +361,7 @@ export function renderClientJourneyDocument(dto: ClientSnapshot, options: Client
 </div></header>
 <main class="cj-main"><div class="cj-wrap">
 ${statusSection(snapshot, options)}
-${section("cj-progress", "Progress", markup`${progressBody(snapshot.progress)}${scheduleFacts(snapshot)}`)}
+${section("cj-progress", "Progress", markup`${progressBody(snapshot.progress, snapshot.milestones.length > 0)}${scheduleFacts(snapshot)}`)}
 ${section("cj-journey", "Milestones", journeyBody(snapshot))}
 ${section("cj-update", "Latest update", updateBody(snapshot))}
 ${section("cj-deliverables", "Deliverables", deliverablesBody(snapshot, options))}

@@ -10,6 +10,15 @@
 // period, WIB time zone, generation time) and, in preview mode, the draft
 // banner, so a printed draft never looks published.
 //
+// The wordmark SVG centers its text, so its inner padding depends on the
+// reader's system font. The header sets the same text, hidden, in the same
+// font at the drawn size (32 of 40 units at 24 px, so 19.2 px) and centers the
+// image on it, which puts the visible logo on the left edge of the `h1`.
+//
+// KPI numbers and `Unknown` never break inside. Up to 30rem the KPI table puts
+// target and actual below each measure, which leaves room for ten digits at
+// 320 px; at 200 % text such numbers scroll inside the table, not the page.
+//
 // Never inject a runtime value into this string, and never add a `style`
 // attribute to the markup: the CSP allows this exact text only. After any
 // edit, update `CLIENT_JOURNEY_STYLE_CSP_SOURCE` to the value the unit test
@@ -71,8 +80,20 @@ a:hover { color: var(--color-brand-hover); }
   text-align: center;
 }
 .cj-header .cj-wrap { padding-top: 1.5rem; padding-bottom: 0.5rem; }
-.cj-wordmark { display: block; width: 106px; height: 24px; }
+.cj-header .cj-wrap { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+.cj-header .cj-wrap::before {
+  content: "dotteam.";
+  grid-area: 1 / 1;
+  visibility: hidden;
+  height: 24px;
+  font-size: 19.2px;
+  line-height: 24px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+}
+.cj-wordmark { grid-area: 1 / 1; justify-self: center; display: block; width: 106px; max-width: none; height: 24px; margin: 0 -25px; }
 .cj-title {
+  grid-column: 1 / -1;
   margin-top: 1.25rem;
   font-size: clamp(2rem, 1.6rem + 1.6vw, 2.5rem);
   line-height: 1.15;
@@ -133,12 +154,14 @@ a:hover { color: var(--color-brand-hover); }
 .cj-bar::-moz-progress-bar { background: var(--color-brand); border-radius: var(--radius-sm); }
 .cj-note { color: var(--color-text-secondary); max-width: 44rem; }
 .cj-meta { color: var(--color-text-muted); font-size: 0.875rem; line-height: 1.5; }
+.cj-kpis-scroll { overflow-x: auto; }
 .cj-kpis { width: 100%; max-width: 44rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .cj-kpis th { padding: 0 0.5rem 0.5rem 0; color: var(--color-text-muted); font-size: 0.875rem; font-weight: 500; text-align: left; }
 .cj-kpis td { padding: 0.75rem 0.5rem 0.75rem 0; border-top: 1px solid var(--color-border); vertical-align: top; }
 .cj-kpis .cj-num { text-align: right; padding-right: 0; padding-left: 0.5rem; }
 .cj-kpi-name { font-weight: 600; }
 .cj-unknown { color: var(--color-text-secondary); font-weight: 600; }
+.cj-figure, .cj-unknown { white-space: nowrap; }
 .cj-rail { list-style: none; padding: 0; max-width: 44rem; }
 .cj-stage { position: relative; padding: 0 0 1.25rem 1.75rem; }
 .cj-stage::before {
@@ -150,6 +173,7 @@ a:hover { color: var(--color-brand-hover); }
   width: 2px;
   background: var(--color-border);
 }
+.cj-stage:last-child { padding-bottom: 0; }
 .cj-stage:last-child::before { display: none; }
 .cj-stage-dot {
   position: absolute;
@@ -208,7 +232,7 @@ a:hover { color: var(--color-brand-hover); }
 .cj-card-title { line-height: 1.4; }
 .cj-card-kind { color: var(--color-text-muted); font-size: 0.875rem; line-height: 1.5; }
 .cj-card-action { display: inline-block; padding: 0.625rem 0; font-weight: 600; }
-.cj-card--unavailable { border-style: dashed; border-color: var(--color-control-boundary); }
+.cj-card--unavailable { align-self: start; border-style: dashed; border-color: var(--color-control-boundary); }
 .cj-card--unavailable .cj-card-title { color: var(--color-text-secondary); }
 .cj-next-owner { font-weight: 600; }
 .cj-log { list-style: none; padding: 0; max-width: 44rem; }
@@ -235,6 +259,16 @@ a:hover { color: var(--color-brand-hover); }
 }
 .cj-print:hover { background: var(--color-muted); }
 .cj-print[hidden] { display: none; }
+@media (max-width: 30rem) {
+  .cj-kpis, .cj-kpis tbody { display: block; }
+  .cj-kpis thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .cj-kpis tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1.5rem; padding: 0.75rem 0; border-top: 1px solid var(--color-border); }
+  .cj-kpis td, .cj-kpis .cj-num { padding: 0; border-top: 0; text-align: left; }
+  .cj-kpis td:first-child { grid-column: 1 / -1; }
+  .cj-kpis .cj-num::before { display: block; color: var(--color-text-muted); font-size: 0.875rem; line-height: 1.5; }
+  .cj-kpis td:nth-child(2)::before { content: "Target"; }
+  .cj-kpis td:nth-child(3)::before { content: "Actual"; }
+}
 @media (min-width: 768px) {
   .cj-wrap { padding: 0 2.5rem; }
   .cj-section { padding-top: 2.5rem; }
@@ -270,4 +304,4 @@ a:hover { color: var(--color-brand-hover); }
  * CSP `style-src` source of `CLIENT_JOURNEY_STYLES` (`'sha256-<base64>'` of
  * its UTF-8 bytes); tests/unit/client-journey-styles.test.ts recomputes it.
  */
-export const CLIENT_JOURNEY_STYLE_CSP_SOURCE = "'sha256-Fyhy/UA2n5oyMyxo7jak+wmSpbTONTmWUXnwY7jULYw='";
+export const CLIENT_JOURNEY_STYLE_CSP_SOURCE = "'sha256-jMBWASAd37d4CF1udiWnlTIzq3QA4JX+21AYHPg70Ok='";
