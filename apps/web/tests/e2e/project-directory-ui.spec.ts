@@ -279,6 +279,18 @@ async function answerNextCreate(page: Page, response: ReturnType<typeof errorEnv
   return () => key;
 }
 
+/** Follows Load more to the last page; other suites add projects, so the number of pages varies. At least one more page must exist. */
+async function loadEveryPage(page: Page, names: Locator): Promise<void> {
+  const loadMore = page.getByRole("button", { name: "Load more" });
+  await expect(loadMore).toBeVisible();
+  while ((await loadMore.count()) > 0) {
+    const before = await names.count();
+    await loadMore.click();
+    await expect.poll(() => names.count()).toBeGreaterThan(before);
+    await expect(page.getByRole("button", { name: "Loading more…" })).toHaveCount(0);
+  }
+}
+
 test("owner at 1366 px: the white table, Load more by cursor, a truncated long name with tooltip, search and URL filters across refresh", async ({
   page,
 }, testInfo) => {
@@ -322,10 +334,7 @@ test("owner at 1366 px: the white table, Load more by cursor, a truncated long n
   await page.setViewportSize(DESKTOP);
 
   // Load more follows the cursor until every visible project is listed.
-  await page.getByRole("button", { name: "Load more" }).click();
-  // The button hides while the next page loads; wait for its rows before reading them.
-  await expect.poll(() => tableNames(page).count()).toBeGreaterThanOrEqual(SEED_PROJECT_NAMES.length);
-  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await loadEveryPage(page, tableNames(page));
   const allNames = await tableNames(page).allInnerTexts();
   expect(allNames.length).toBeGreaterThanOrEqual(SEED_PROJECT_NAMES.length);
   expect(allNames).toEqual(expect.arrayContaining([...SEED_PROJECT_NAMES]));
@@ -694,7 +703,7 @@ test("390 px: wrapping cards, the filter sheet with removable chips, a full-scre
   await expect(page.getByRole("table")).toHaveCount(0);
   await expect(cardNames(page)).toHaveCount(PAGE_SIZE);
   await expectNoHorizontalOverflow(page);
-  await page.getByRole("button", { name: "Load more" }).click();
+  await loadEveryPage(page, cardNames(page));
   const longCard = cardNames(page).filter({ hasText: SEED_LONG_PROJECT_NAME });
   await expect(longCard).toHaveText(SEED_LONG_PROJECT_NAME);
   // The long name wraps onto several lines instead of overflowing.
@@ -749,12 +758,7 @@ test("TASK-092: Health and Next milestone equal the reader's list API without cr
   await expect(table.getByRole("columnheader")).toHaveText(COLUMNS);
   await expect(tableNames(page)).toHaveCount(PAGE_SIZE);
   // Load every page, then compare each row with the same reader's API answer at this moment.
-  while ((await page.getByRole("button", { name: "Load more" }).count()) > 0) {
-    const before = await tableNames(page).count();
-    await page.getByRole("button", { name: "Load more" }).click();
-    await expect.poll(() => tableNames(page).count()).toBeGreaterThan(before);
-    await expect(page.getByRole("button", { name: "Loading more…" })).toHaveCount(0);
-  }
+  await loadEveryPage(page, tableNames(page));
   const all = await listAllRows(api, "");
   const compared = await expectRowsMatchApi(page, "[data-slot=data-table] tbody tr[data-row-id]", all);
   expect(compared).toBe(await tableNames(page).count());
