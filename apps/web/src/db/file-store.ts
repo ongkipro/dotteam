@@ -93,6 +93,36 @@ function canModifyFileParams(userId: string): string[] {
   return [userId, userId, userId];
 }
 
+/**
+ * TASK-100 (`B04-L2-13`): a revision of the `file_object` row named by
+ * `fileIdSql` is a non-withdrawn deliverable of a non-withdrawn publication a
+ * link can serve: the journey's current one, or the pin of a non-revoked
+ * `Final Handover` link (expired or not). Binds nothing itself.
+ */
+function filePublishedSql(fileIdSql: string): string {
+  return `EXISTS (
+    SELECT 1 FROM file_revision published_revision
+    JOIN client_publication_asset published_asset ON published_asset.file_revision_id = published_revision.id
+    WHERE published_revision.file_object_id = ${fileIdSql}
+      AND NOT EXISTS (SELECT 1 FROM client_asset_withdrawal w WHERE w.asset_id = published_asset.id)
+      AND NOT EXISTS (SELECT 1 FROM client_publication_withdrawal w WHERE w.publication_id = published_asset.publication_id)
+      AND (EXISTS (SELECT 1 FROM client_journey j
+             WHERE j.project_id = published_asset.project_id AND j.current_publication_id = published_asset.publication_id)
+        OR EXISTS (SELECT 1 FROM share_link l
+             WHERE l.project_id = published_asset.project_id AND l.status <> 'revoked' AND l.final_handover = 1
+               AND l.pinned_publication_id = published_asset.publication_id))
+  )`;
+}
+
+/** Whether a published deliverable keeps `fileObjectId` from being tombstoned now; explains a refused tombstone. */
+export async function isFilePublished(d1: D1Database, fileObjectId: string): Promise<boolean> {
+  const row = await d1
+    .prepare(`SELECT ${filePublishedSql("?")} AS published`)
+    .bind(fileObjectId)
+    .first<{ published: number }>();
+  return row?.published === 1;
+}
+
 export type FileModifyAccess = "allowed" | "forbidden" | "not_found";
 
 /**
@@ -506,8 +536,8 @@ export async function findDownloadableRevision(
  * revision row and R2 object stays for the owner-only purge (DEC-027). The
  * same batch writes the `file.tombstoned` audit event and the receipt, both
  * selected from the row stamped with this mutation id. Returns `false` when
- * nothing changed (absent, already tombstoned, the actor may not modify it,
- * or a receipt for its key exists).
+ * nothing changed (absent, already tombstoned, the actor may not modify it, a
+ * link can still serve a revision of it, or a receipt for its key exists).
  */
 export async function tombstoneFile(
   d1: D1Database,
@@ -520,7 +550,7 @@ export async function tombstoneFile(
       `UPDATE file_object
        SET deleted_at = ${UTC_ISO_NOW_SQL_TEXT}, deleted_by_user_id = ?, last_mutation_id = ?
        WHERE id = ? AND ${ACTIVE_MEMBER_SQL} AND ${NO_RECEIPT_SQL}
-         AND ${canModifyFileSql("file_object.id")}`,
+         AND ${canModifyFileSql("file_object.id")} AND NOT ${filePublishedSql("file_object.id")}`,
     )
     .bind(
       userId,

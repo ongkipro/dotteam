@@ -80,7 +80,10 @@ export function handleReplaceFile(c: Context<WorkerEnv>): Promise<Response> {
   return handleUpload(c, c.req.param("fileId") ?? "");
 }
 
-/** `DELETE /api/v1/files/:fileId` with an `Idempotency-Key` header: tombstones the attachment reference. */
+/**
+ * `DELETE /api/v1/files/:fileId` with an `Idempotency-Key` header: tombstones the attachment reference;
+ * `422 TRANSITION_REJECTED` `file_published` while a client link can serve it (TASK-100).
+ */
 export async function handleTombstoneFile(c: Context<WorkerEnv>): Promise<Response> {
   try {
     const result = await tombstoneFileReference(c.env.DB, {
@@ -92,7 +95,7 @@ export async function handleTombstoneFile(c: Context<WorkerEnv>): Promise<Respon
     if (result.ok) {
       return c.json({ ok: true }, 200);
     }
-    return result.code === "VALIDATION_FAILED" || result.code === "IDEMPOTENCY_CONFLICT"
+    return "reason" in result
       ? apiError(c, result.code, { reason: result.reason })
       : apiError(c, result.code);
   } catch (error) {

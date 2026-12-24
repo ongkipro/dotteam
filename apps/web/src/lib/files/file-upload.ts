@@ -1,6 +1,8 @@
+import { CLIENT_JOURNEY_REJECTION_REASONS } from "@dotteam/shared/contracts/client-journey";
 import {
   FILE_TOMBSTONED_OPERATION,
   attachUploadedRevision,
+  isFilePublished,
   markUploadFailed,
   readFileMutationState,
   reserveUpload,
@@ -506,6 +508,8 @@ export type FileTombstoneResult =
   | { ok: true; replayed: boolean }
   | { ok: false; code: "FORBIDDEN" | "NOT_FOUND" }
   | { ok: false; code: "VALIDATION_FAILED"; reason: IdempotencyKeyRejection }
+  /** A client link can still serve a revision of the file (`B04-L2-13`): withdraw the deliverable first. */
+  | { ok: false; code: "TRANSITION_REJECTED"; reason: typeof CLIENT_JOURNEY_REJECTION_REASONS.filePublished }
   | { ok: false; code: "IDEMPOTENCY_CONFLICT"; reason: FileIdempotencyConflictReason };
 
 /** Parses a tombstone receipt's `result_json`; `null` when it is not a stored tombstone. */
@@ -527,7 +531,8 @@ function resolveTombstoneReceipt(receipt: StoredFileReceipt, payloadDigest: stri
  * Tombstones `fileId` for the uploader or a file manager role that can read
  * it, with its audit event and receipt. A retry with the same key replays
  * even though the attachment no longer resolves, as long as the actor may
- * still modify it.
+ * still modify it. A file in a publication a client link can serve is refused
+ * for every role (TASK-100); the tombstone statement itself decides that.
  */
 export async function tombstoneFileReference(
   d1: D1Database,
@@ -567,6 +572,9 @@ export async function tombstoneFileReference(
   }
   if (after.outcome === "receipt") {
     return resolveTombstoneReceipt(after.receipt, payloadDigest);
+  }
+  if (await isFilePublished(d1, fileId)) {
+    return { ok: false, code: "TRANSITION_REJECTED", reason: CLIENT_JOURNEY_REJECTION_REASONS.filePublished };
   }
   return PURGED_RECEIPT_CONFLICT;
 }

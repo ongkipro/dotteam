@@ -134,3 +134,23 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   clause, fixed); delta review `APPROVE`.
 - Carry to `TASK-104`: disable Revoke all when `activeCount` is 0; `activeCount` includes
   expired links.
+
+## 2026-12-24 — TASK-100 client draft, preview, publish, withdrawal, approvals (Batch 04 Wave 4.2)
+
+- Worker child (Claude, worktree `task-100`); integrated by `p1` through
+  `RUN-20261224T080854Z-18df8ce2` (R3), 6/6 checks `PASS`; 61 mutation probes, each
+  failing a test (many ran before the last small edits).
+- Preview and publish share one serializer, and all inputs and the source signature
+  come from one `db.batch()`.
+- Found by `p1` before integration: time alone (expired health override, passed
+  cadence, WIB midnight) could publish content nobody previewed. `sourceSignature`
+  now ends with the previewed `contentHash`; a mismatch is `409 sources_changed`.
+- A file a client link can still serve cannot be deleted (`422 file_published`); the
+  delete statement itself decides.
+- Lane 2: milestone stages come from verified state, open required or critical
+  blockers, and started tasks (or the start date when a milestone has no tasks).
+- Accepted: if a deliverable is withdrawn at the moment a deletion is refused, the
+  caller gets `IDEMPOTENCY_CONFLICT`; nothing is deleted and a retry works.
+- Review `antigravity/gemini-4-neon` `high`: `APPROVE_WITH_EDITS` (two loose assertions
+  tightened, the race above left as is); delta review `APPROVE`.
+- Carry to `TASK-106`: add the seven client-journey tables to `ISOLATION_EFFECT_TABLES`.
