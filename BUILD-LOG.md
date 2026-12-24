@@ -154,3 +154,12 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Review `antigravity/gemini-4-neon` `high`: `APPROVE_WITH_EDITS` (two loose assertions
   tightened, the race above left as is); delta review `APPROVE`.
 - Carry to `TASK-106`: add the seven client-journey tables to `ISOLATION_EFFECT_TABLES`.
+
+## 2026-12-24 — Batch 04 Wave 4.2 gate
+
+- `4866753`: Playwright 266/266 and `ci-local` `PASS`; `project-check` failed one of
+  3,174 tests. Two replay tests in `project-archive-api.test.ts` compared the live
+  health `computedAt`, which differs when the requests fall in different seconds.
+- `2c1bd4d` (test only) ignores that one field. With a forced 1.1 s gap the old tests
+  fail and the fixed ones pass. `project-check` 4/4 and `ci-local` `PASS` on it;
+  Playwright was not rerun because no product code changed.
