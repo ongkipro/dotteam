@@ -7,6 +7,7 @@ import {
   documentContains,
   expectOneTimeUrlDropped,
   invitationRow,
+  loadAllMembers,
   MEMBERS_API,
   memberRow,
   openMemberAction,
@@ -145,6 +146,7 @@ test("invite: the link is shown once with copy, gone after close, accepted once 
   expect(await acceptInFreshContext(browser, url, invitee)).toBe("Invitation not valid");
 
   await page.reload();
+  await loadAllMembers(page);
   await expect(memberRow(page, invitee.email)).toContainText("Director");
   await expect(memberRow(page, invitee.email)).toContainText("Active");
   await expect(invitationRow(page, invitee.email)).toContainText("Accepted");

@@ -41,8 +41,9 @@ test.beforeAll(async () => {
   await rm(path.join(UI_GATE_DIR, GATE_GROUP), { recursive: true, force: true });
 });
 
+/** Sorts first, so the row stays on the first page however many teams other suites add. */
 function syntheticTeamName(): string {
-  return `Synthetic Team ${randomUUID().slice(0, 8)}`;
+  return `A Synthetic Team ${randomUUID().slice(0, 8)}`;
 }
 
 async function signIn(context: BrowserContext, persona: Persona): Promise<void> {
