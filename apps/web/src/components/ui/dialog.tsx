@@ -60,17 +60,23 @@ function DialogContent({
         data-slot='dialog-content'
         className={cn(
           'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border bg-background p-6 shadow-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg',
+          // Below 640 px the 44 px corner close button reaches the description's
+          // first line, so the header text keeps clear of it; the 32 px one ends above it.
+          showCloseButton && 'max-sm:[&>[data-slot=dialog-header]]:pe-10',
           className
         )}
         {...props}
       >
         {children}
         {showCloseButton && (
+          // Corner close (TASK-099): a 44 px target below 640 px and 32 px
+          // from `sm`, the 16 px glyph centered in it, a keyboard-only focus
+          // ring, and the accessible name `Close`.
           <DialogPrimitive.Close
             data-slot='dialog-close'
-            className="absolute inset-e-4 top-4 rounded-xs text-muted-foreground ring-offset-background transition-colors hover:text-foreground focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="absolute inset-e-4 top-4 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground ring-offset-background transition-colors outline-none hover:bg-surface hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none sm:size-8 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
-            <XIcon />
+            <XIcon aria-hidden='true' />
             <span className='sr-only'>Close</span>
           </DialogPrimitive.Close>
         )}

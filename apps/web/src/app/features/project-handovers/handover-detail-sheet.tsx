@@ -3,6 +3,7 @@ import type { HandoverDetail, HandoverEvent } from "@dotteam/shared/contracts/ha
 import { Link } from "@tanstack/react-router";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CustodyBadge, HandoverStatusBadge } from "@/components/coordination/handover-badges";
+import { HandoverEscalationBadge } from "@/components/coordination/handover-escalation-badge";
 import { DataState } from "@/components/data-state/data-state";
 import { personName } from "@/components/execution/logic/task-labels";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,6 @@ import {
   showsEscalation,
   type HandoverTransition,
 } from "./handover-display";
-import { HandoverEscalationBadge } from "./handover-escalation-badge";
 import { HandoverTransitionDialog } from "./handover-transition-dialog";
 
 // Handover detail drawer (`ui.project-handovers`, TASK-090, AC-04,

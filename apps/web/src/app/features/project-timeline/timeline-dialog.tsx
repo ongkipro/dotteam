@@ -12,6 +12,8 @@ import { CONFLICT_RELOADED_MESSAGE, newTimelineIdempotencyKey, type TimelineWrit
 // never scrolls as a whole: each form scrolls its own bounded body and keeps
 // its errors and footer pinned below it, so a long form never pushes the
 // submit, `Cancel` or a refusal out of view (REPAIR-B03-TIMELINE-DIALOG).
+// `Cancel`, Escape and the kit's corner close button (44 px below 640 px,
+// 32 px from `sm`, TASK-099) close it.
 
 /** Full screen below 768 px, the centered dialog from `md` (docs/spec/03 "Detail / composer"). */
 const FULL_SCREEN_BELOW_MD =
@@ -61,8 +63,6 @@ export function TimelineDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-timeline-dialog={slot}
-        // Cancel and Escape close it; the kit's 16 px corner X is below the 24 px target floor.
-        showCloseButton={false}
         className={cn(FULL_SCREEN_BELOW_MD, wide && "md:max-w-2xl")}
         onCloseAutoFocus={(event) => {
           if (returnFocus === undefined) return;

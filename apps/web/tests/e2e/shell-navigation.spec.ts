@@ -23,7 +23,8 @@ import { findProject } from "./project-overview-fixture";
 // the Batch 03 destinations (Calendar, Teams, Search in the sidebar and More,
 // the header Search link), their placeholder routes behind the session
 // boundary, the five project tabs (a scrolling strip at 390 px) and the
-// capitalized `Owner` role.
+// capitalized `Owner` role. TASK-099: the leaders' sixth project tab, Client
+// (B04-L2-12), with the strip's edge fade.
 // `gate:shell` gates the snapshots this suite writes to
 // `design/compare/ui-gate/shell`.
 
@@ -51,7 +52,8 @@ const OWNER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates", "C
 const MEMBER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates", "Calendar", "Teams", "Search"];
 const OWNER_MORE = ["Updates", "Calendar", "Teams", "Search", "Settings"];
 const MEMBER_MORE = ["Updates", "Calendar", "Teams", "Search"];
-const PROJECT_TABS = ["Overview", "Tasks", "Updates", "Timeline", "Handovers"];
+/** The project tabs `owner` sees: a leader also gets Client (TASK-099, B04-L2-12). */
+const PROJECT_TABS = ["Overview", "Tasks", "Updates", "Timeline", "Handovers", "Client"];
 type ScreenReady = (main: Locator) => Promise<void>;
 /**
  * Batch 03 routes (TASK-077) and the header title each shows. A route whose screen
@@ -818,7 +820,7 @@ test("Batch 03 placeholder routes sit behind the session boundary; Calendar, Tea
   expect(errors).toEqual([]);
 });
 
-test("five project tabs: Timeline and Handovers mount, the 390 px strip scrolls inside itself with 44 px tabs, a refetch 404 hides them", async ({
+test("six project tabs: Timeline and Handovers mount, the 390 px strip scrolls inside itself with 44 px tabs and an edge fade, a refetch 404 hides them", async ({
   page,
 }, testInfo) => {
   const errors = collectUnexpectedPageErrors(page);
@@ -833,7 +835,7 @@ test("five project tabs: Timeline and Handovers mount, the 390 px strip scrolls 
   await openAs(page, OWNER_PERSONA, projectPath, DESKTOP);
   await expect(page.locator("main[data-project-state=ready]")).toBeVisible();
   await expect(tabLinks).toHaveText(PROJECT_TABS);
-  for (const [index, suffix] of ["", "/tasks", "/updates", "/timeline", "/handovers"].entries()) {
+  for (const [index, suffix] of ["", "/tasks", "/updates", "/timeline", "/handovers", "/client"].entries()) {
     await expect(tabLinks.nth(index)).toHaveAttribute("href", `${projectPath}${suffix}`);
   }
   await expect(tabLinks.locator("svg")).toHaveCount(0);
@@ -866,7 +868,8 @@ test("five project tabs: Timeline and Handovers mount, the 390 px strip scrolls 
   await snapshotShell(page, testInfo, "project-handovers-tab-owner", GATE_VIEWPORTS);
 
   // 390 px: the strip scrolls sideways on its own, the page does not; each
-  // tab is a 44 px target; the current (last) tab is scrolled into view.
+  // tab is a 44 px target; the current tab is scrolled into view, and the
+  // strip fades on each side that hides more tabs.
   await page.setViewportSize(TABS);
   await page.goto(`${projectPath}/handovers`);
   await expect(projectTabs.getByRole("link", { name: "Handovers" })).toHaveAttribute("aria-current", "page");
@@ -879,9 +882,13 @@ test("five project tabs: Timeline and Handovers mount, the 390 px strip scrolls 
       // Within a pixel: `scrollLeft` is whole, tab edges are not.
       currentInView: current.left >= stripBox.left - 1 && current.right <= stripBox.right + 1,
       pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      edgeFade: element.getAttribute("data-edge-fade"),
+      mask: getComputedStyle(element).maskImage,
     };
   });
-  expect(narrow).toEqual({ scrollable: true, overflowX: "auto", currentInView: true, pageOverflow: 0 });
+  // Handovers is not the last tab any more: Client still hides past the end.
+  expect(narrow).toMatchObject({ scrollable: true, overflowX: "auto", currentInView: true, pageOverflow: 0, edgeFade: "both" });
+  expect(narrow.mask).toContain("linear-gradient");
   for (const link of await tabLinks.all()) {
     const box = (await link.boundingBox())!;
     expect(box.height, await link.innerText()).toBeGreaterThanOrEqual(MIN_TOUCH_PX);

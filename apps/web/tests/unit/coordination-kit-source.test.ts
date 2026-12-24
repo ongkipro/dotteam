@@ -39,8 +39,10 @@ describe("components/coordination source", () => {
   it("has every kit component and its logic", () => {
     expect(KIT_FILES.map(({ path }) => path)).toEqual(
       expect.arrayContaining([
+      "coordination/assign-comment-dialog.tsx",
       "coordination/assigned-comment-bar.tsx",
       "coordination/handover-badges.tsx",
+      "coordination/handover-escalation-badge.tsx",
       "coordination/logic/assigned-comment.ts",
       "coordination/logic/handover.ts",
       "coordination/logic/health.ts",
@@ -85,5 +87,48 @@ describe("components/coordination source", () => {
     // No namespace, default or deep-path import could reach another glyph.
     expect(matches(GUARDED_FILES, /import\s+(?:\*\s+as\s+\w+|\w+)\s+from\s+"lucide-react|from\s+"lucide-react\//g)).toEqual([]);
     expect(matches(GUARDED_FILES, /sparkle|\bstars\b|\bwand\b|magic/gi)).toEqual([]);
+  });
+});
+
+// TASK-099 (Batch 03 carries): the assign/reopen comment dialog and the
+// handover escalation badge exist once, in the kit, and every screen that
+// shows them imports that copy. A second copy reopens TASK-099.
+const APP_DIR = fileURLToPath(new URL("../../src/app/", import.meta.url));
+const APP_FILES = sourceFiles(APP_DIR).map((file) => ({ path: relative(APP_DIR, file), source: readFileSync(file, "utf8") }));
+
+/** Markers only the kit's copies may carry: their test hooks and the reopen reason's length cap. */
+const DEDUPED_MARKERS =
+  /data-slot="handover-escalation"|data-comment-assignee-choice|data-slot="assignment-assignee"|COMMENT_REOPEN_REASON_MAX_LENGTH|\bfunction\s+(?:HandoverEscalation\w*|Assign(?:Comment)?Form|Reopen\w*Form|AssignCommentDialog|Assignment\w*Dialog)\b/g;
+
+const KIT_IMPORTS = {
+  "@/components/coordination/assign-comment-dialog": [
+    "features/project-updates/update-comment-assignment.tsx",
+    "features/task-detail/task-comments-section.tsx",
+  ],
+  "@/components/coordination/handover-escalation-badge": [
+    "features/inbox/inbox-page.tsx",
+    "features/project-handovers/handover-detail-sheet.tsx",
+    "features/project-handovers/project-handovers-page.tsx",
+    "features/team-workspace/team-workspace-sections.tsx",
+    "features/workspace-overview/overview-handovers.tsx",
+  ],
+} as const;
+
+describe("one copy of AssignCommentDialog and HandoverEscalationBadge (TASK-099)", () => {
+  it("finds the markers in the kit copies, so the scan below can see a second copy", () => {
+    const kit = KIT_FILES.filter(({ path }) => /assign-comment-dialog|handover-escalation-badge/.test(path));
+    expect(matches(kit, DEDUPED_MARKERS).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("has no second copy under src/app", () => {
+    expect(matches(APP_FILES, DEDUPED_MARKERS)).toEqual([]);
+    expect(APP_FILES.map(({ path }) => path).filter((path) => /escalation-badge|assign-comment-dialog/.test(path))).toEqual([]);
+  });
+
+  it("is imported from the kit by every screen that shows it", () => {
+    for (const [specifier, files] of Object.entries(KIT_IMPORTS)) {
+      const importers = APP_FILES.filter(({ source }) => source.includes(`from "${specifier}"`)).map(({ path }) => path);
+      expect(importers.sort(), specifier).toEqual([...files]);
+    }
   });
 });

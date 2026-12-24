@@ -1,18 +1,21 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
+import { cn } from "@/lib/utils";
 import { ApiError } from "../../api/client";
 import { useProject } from "../../api/projects";
 import { useShellNotFound } from "../shell/shell-not-found";
 
-// Project layout (`ui.project-tabs`, TASK-055, TASK-077) around every
-// `/app/projects/$projectId/*` page: the way back to Projects and the five
+// Project layout (`ui.project-tabs`, TASK-055, TASK-077, TASK-099) around
+// every `/app/projects/$projectId/*` page: the way back to Projects and the
 // text tabs Overview, Tasks, Updates, Timeline and Handovers (B02-L2-21,
-// B03-L2-14), above the routed tab page, which owns the page's `<main>`.
-// Below 768 px the five tabs are wider than the screen, so the tab strip
-// scrolls sideways on its own (each tab stays a 44 px target) and the page
-// never does. The layout reads the same project
+// B03-L2-14), plus Client for a leader the project's
+// `allowedActions.clientJourney.view` admits (B04-L2-12), above the routed
+// tab page, which owns the page's `<main>`. Below 768 px the tabs are wider
+// than the screen, so the tab strip scrolls sideways on its own (each tab
+// stays a 44 px target) and the page never does; a 24 px edge fade marks
+// the side that has more tabs. The layout reads the same project
 // detail query as the overview (one cached request). A `404` from it — on
 // the first load or on a background refetch over cached data — replaces the
 // whole subtree with the neutral not-found: no tabs, no project data, no id.
@@ -26,13 +29,47 @@ import { useShellNotFound } from "../shell/shell-not-found";
  */
 export const PROJECT_ROUTE_ID = "/app/projects/$projectId";
 
+/**
+ * The project tabs in order. `segment` is the path segment right after the
+ * project id that the tab's pages share (`""` for Overview), so every page
+ * under a tab (`…/client/sharing`) belongs to it.
+ */
 const PROJECT_TABS = [
-  { label: "Overview", to: "/app/projects/$projectId", exact: true },
-  { label: "Tasks", to: "/app/projects/$projectId/tasks", exact: false },
-  { label: "Updates", to: "/app/projects/$projectId/updates", exact: false },
-  { label: "Timeline", to: "/app/projects/$projectId/timeline", exact: false },
-  { label: "Handovers", to: "/app/projects/$projectId/handovers", exact: false },
+  { label: "Overview", to: "/app/projects/$projectId", segment: "", exact: true },
+  { label: "Tasks", to: "/app/projects/$projectId/tasks", segment: "tasks", exact: false },
+  { label: "Updates", to: "/app/projects/$projectId/updates", segment: "updates", exact: false },
+  { label: "Timeline", to: "/app/projects/$projectId/timeline", segment: "timeline", exact: false },
+  { label: "Handovers", to: "/app/projects/$projectId/handovers", segment: "handovers", exact: false },
+  { label: "Client", to: "/app/projects/$projectId/client", segment: "client", exact: false },
 ] as const;
+
+type ProjectTab = (typeof PROJECT_TABS)[number];
+
+/** The tabs a reader gets: `Client` only when the project admits them to the client journey (B04-L2-12). */
+export function visibleProjectTabs(clientJourneyView: boolean): readonly ProjectTab[] {
+  return PROJECT_TABS.filter((tab) => tab.segment !== "client" || clientJourneyView);
+}
+
+/**
+ * The tab segment of a project path: the segment right after the project id
+ * (`/app/projects/<id>/client/sharing` → `client`), `""` on the overview.
+ */
+export function projectTabSegment(pathname: string): string {
+  return pathname.split("/").filter((part) => part !== "")[3] ?? "";
+}
+
+/** Width of the strip's edge fade, which a revealed tab keeps clear of. */
+const EDGE_FADE_PX = 24;
+
+/** The edge fade of a scrolled strip, by which sides hide more tabs (below 768 px only). */
+const EDGE_FADE_CLASS = {
+  none: "",
+  start: "max-md:[mask-image:linear-gradient(to_right,transparent,black_24px)]",
+  end: "max-md:[mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)]",
+  both: "max-md:[mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)]",
+} as const;
+
+type StripEdges = keyof typeof EDGE_FADE_CLASS;
 
 /**
  * Text tab: current label in text color over a 2 px indigo underline; no
@@ -65,51 +102,84 @@ function BackToProjects() {
 
 /**
  * Scrolls a sideways-scrolling tab strip (< 768 px) just enough to show `tab`
- * whole; the page itself never scrolls for it.
+ * whole and clear of the edge fade; the page itself never scrolls for it.
  */
 function revealTabInStrip(list: HTMLUListElement, tab: HTMLElement): void {
   if (list.scrollWidth <= list.clientWidth) return;
   // The list is the tab's offset parent (`relative`), so this is its place in the strip.
   const start = tab.offsetLeft;
   const end = start + tab.offsetWidth;
-  if (start < list.scrollLeft) {
-    list.scrollLeft = start;
-  } else if (end > list.scrollLeft + list.clientWidth) {
-    list.scrollLeft = end - list.clientWidth;
+  if (start < list.scrollLeft + EDGE_FADE_PX) {
+    list.scrollLeft = start - EDGE_FADE_PX;
+  } else if (end > list.scrollLeft + list.clientWidth - EDGE_FADE_PX) {
+    list.scrollLeft = end - list.clientWidth + EDGE_FADE_PX;
   }
 }
 
-/** Keeps the current tab in the strip's view after each navigation. */
-function useCurrentTabInView() {
+/** Which sides of the strip hide more tabs now. */
+function stripEdgesOf(list: HTMLUListElement): StripEdges {
+  const start = list.scrollLeft > 1;
+  const end = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+  if (start && end) return "both";
+  if (start) return "start";
+  return end ? "end" : "none";
+}
+
+/**
+ * Keeps the current tab in the strip's view after each navigation and each
+ * width change (a rotated phone, a narrowed window), and tracks which edges
+ * fade.
+ */
+function useCurrentTabInView(tabs: readonly ProjectTab[]) {
   const listRef = useRef<HTMLUListElement>(null);
+  const [edges, setEdges] = useState<StripEdges>("none");
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  // The tab of the path's last segment (`…/handovers`), else Overview: read
-  // from the path, not from the links' active state, which can settle a
-  // render after the list mounts.
-  const lastSegment = pathname.replace(/\/+$/, "").split("/").at(-1);
+  // The tab of the segment after the project id, else Overview: read from
+  // the path, not from the links' active state, which can settle a render
+  // after the list mounts.
+  const segment = projectTabSegment(pathname);
   const currentIndex = Math.max(
     0,
-    PROJECT_TABS.findIndex((tab) => tab.to.endsWith(`/${lastSegment}`)),
+    tabs.findIndex((tab) => tab.segment === segment),
   );
-  useLayoutEffect(() => {
+  const updateEdges = useCallback(() => {
+    if (listRef.current) setEdges(stripEdgesOf(listRef.current));
+  }, []);
+  const revealCurrentTab = useCallback(() => {
     const list = listRef.current;
     const current = list?.querySelectorAll<HTMLElement>("li > a")[currentIndex];
     if (list && current) revealTabInStrip(list, current);
-  }, [currentIndex]);
-  return listRef;
+    updateEdges();
+  }, [currentIndex, updateEdges]);
+  useLayoutEffect(() => {
+    revealCurrentTab();
+  }, [revealCurrentTab, tabs.length]);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(revealCurrentTab);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [revealCurrentTab]);
+  return { listRef, edges, updateEdges };
 }
 
-function ProjectTabList({ projectId }: { projectId: string }) {
-  const listRef = useCurrentTabInView();
+function ProjectTabList({ projectId, tabs }: { projectId: string; tabs: readonly ProjectTab[] }) {
+  const { listRef, edges, updateEdges } = useCurrentTabInView(tabs);
   return (
     <ul
       ref={listRef}
       // A keyboard user tabbing into a partly hidden tab sees all of it.
       onFocus={(event) => revealTabInStrip(event.currentTarget, event.target)}
+      onScroll={updateEdges}
       data-slot="project-tabs"
-      className="relative -mb-px flex gap-4 overflow-x-auto [scrollbar-width:none] md:gap-6 md:overflow-visible"
+      data-edge-fade={edges}
+      className={cn(
+        "relative -mb-px flex gap-4 overflow-x-auto [scrollbar-width:none] md:gap-6 md:overflow-visible",
+        EDGE_FADE_CLASS[edges],
+      )}
     >
-      {PROJECT_TABS.map((tab) => (
+      {tabs.map((tab) => (
         <li key={tab.to}>
           <Link
             to={tab.to}
@@ -164,7 +234,10 @@ export function ProjectLayout({ projectId, children }: { projectId: string; chil
             <div aria-hidden="true" className="h-11 border-b border-border md:h-10" />
           ) : (
             <div className="border-b border-border">
-              <ProjectTabList projectId={projectId} />
+              <ProjectTabList
+                projectId={projectId}
+                tabs={visibleProjectTabs(projectQuery.data.allowedActions.clientJourney.view)}
+              />
             </div>
           )}
         </div>

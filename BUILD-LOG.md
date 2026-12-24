@@ -84,3 +84,19 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   and progress first) and `h1-length` (long-content fixture only).
 - Carries: wordmark sits about 10 px right of the `h1` (`TASK-105`); preview not
   yet tested inside the sandboxed `srcdoc` iframe (`TASK-103`).
+
+## 2026-12-24 — TASK-099 Client tab, dialog close target, coordination dedupes (Batch 04 Wave 4.1)
+
+- Worker children (Claude, worktree `task-099`); integrated by `p1` through
+  `RUN-20261224T052311Z-ca645daa` (R2), 18/18 checks `PASS`.
+- Sixth project tab `Client` (leaders only) with `Publication` and `Sharing`
+  placeholders; Staff get the neutral not-found. Dialog corner close is 44 px
+  below 640 px and 32 px above. One `AssignCommentDialog` and one
+  `HandoverEscalationBadge`; Team Workspace now shows the shared alarm-clock icon.
+- Found by `p1` in the 390 px evidence, missed by every check: narrowing the
+  window left the current tab scrolled out of view. The strip now reveals it on
+  each width change; the new test fails without the fix.
+- Gotcha: `git add -N .` followed by `git diff` drops deleted files from a patch.
+  Cut integration patches with `git add -A` and `git diff --cached --binary`.
+- Carry to `TASK-103`: no test proves that retrying Assign comment reuses its
+  `Idempotency-Key` (gap older than this task).

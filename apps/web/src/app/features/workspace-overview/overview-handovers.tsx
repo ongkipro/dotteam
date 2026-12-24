@@ -4,11 +4,11 @@ import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { HandoverStatusBadge } from "@/components/coordination/handover-badges";
+import { HandoverEscalationBadge } from "@/components/coordination/handover-escalation-badge";
 import { DataState } from "@/components/data-state/data-state";
 import { apiRequest } from "../../api/client";
 import { coordinationQueryKeys, useTeamWorkspaces } from "../../api/coordination";
 import { formatWibInstant } from "../../lib/format";
-import { HandoverEscalationBadge } from "../project-handovers/handover-escalation-badge";
 import { BOUNDED_LOADING_PULSE, OVERVIEW_LIST_LIMIT } from "./overview-definitions";
 import { StaleNotice } from "./overview-section";
 

@@ -1,8 +1,8 @@
 import type { TeamWorkspace } from "@dotteam/shared/contracts/coordination";
 import { Link } from "@tanstack/react-router";
-import { TriangleAlert } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { CustodyBadge, HandoverStatusBadge } from "@/components/coordination/handover-badges";
+import { HandoverEscalationBadge } from "@/components/coordination/handover-escalation-badge";
 import { ProjectHealthBadge } from "@/components/coordination/project-health-badge";
 import { ProjectProgressDisplay } from "@/components/coordination/project-progress-display";
 import { WorkloadDisclaimer } from "@/components/coordination/workload-disclaimer";
@@ -129,19 +129,6 @@ export function TeamProjectsSection({ workspace }: { workspace: TeamWorkspace })
   );
 }
 
-/** Feature-local escalation flag: the kit has status and custody badges only. */
-function HandoverEscalation({ escalatedAt }: { escalatedAt: string }) {
-  return (
-    <span data-slot="handover-escalation" className="inline-flex items-center gap-1.5 text-sm font-medium text-warning-text">
-      <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
-      Escalated{" "}
-      <time dateTime={escalatedAt} className="font-normal tabular-nums">
-        {formatWibInstant(escalatedAt)}
-      </time>
-    </span>
-  );
-}
-
 export function TeamHandoversSection({ workspace }: { workspace: TeamWorkspace }) {
   const { handovers } = workspace;
   return (
@@ -173,7 +160,7 @@ export function TeamHandoversSection({ workspace }: { workspace: TeamWorkspace }
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <HandoverStatusBadge status={handover.status} />
                 <CustodyBadge handover={handover} />
-                {handover.escalatedAt === null ? null : <HandoverEscalation escalatedAt={handover.escalatedAt} />}
+                {handover.escalatedAt === null ? null : <HandoverEscalationBadge escalatedAt={handover.escalatedAt} timeVisible />}
               </div>
               <p className="text-sm text-text-secondary [overflow-wrap:anywhere]">
                 {handover.project.name} · From {handover.sendingTeam.name} to {handover.receivingTeam.name}

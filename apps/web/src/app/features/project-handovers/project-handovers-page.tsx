@@ -2,6 +2,7 @@ import type { Handover } from "@dotteam/shared/contracts/handovers";
 import { Link, useMatches } from "@tanstack/react-router";
 import { useId, useLayoutEffect, useState } from "react";
 import { CustodyBadge, HandoverStatusBadge } from "@/components/coordination/handover-badges";
+import { HandoverEscalationBadge } from "@/components/coordination/handover-escalation-badge";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
 import { useProjectHandovers } from "../../api/handovers";
@@ -11,7 +12,6 @@ import { TOUCH_BUTTON } from "../task-detail/task-command-dialog";
 import { CreateHandoverDialog } from "./create-handover-dialog";
 import { HandoverDetailSheet } from "./handover-detail-sheet";
 import { handoverRouteText, showsEscalation, taskCountText } from "./handover-display";
-import { HandoverEscalationBadge } from "./handover-escalation-badge";
 
 // Project Handovers tab (`ui.project-handovers`, TASK-090, AC-04, DEC-022,
 // `B03-L2-08`, `B03-L2-09`): the project's cross-team handovers, newest

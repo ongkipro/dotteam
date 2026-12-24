@@ -2,6 +2,7 @@ import type { InboxItem, InboxTab } from "@dotteam/shared/contracts/inbox";
 import { Link, useMatches } from "@tanstack/react-router";
 import { CircleCheck } from "lucide-react";
 import { useEffect, useId, type ReactNode } from "react";
+import { HandoverEscalationBadge } from "@/components/coordination/handover-escalation-badge";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,7 +14,6 @@ import {
   useMarkInboxItemRead,
 } from "../../api/inbox";
 import { formatWibInstant } from "../../lib/format";
-import { HandoverEscalationBadge } from "../project-handovers/handover-escalation-badge";
 import {
   INBOX_EMPTY_STATES,
   INBOX_KIND_LABELS,

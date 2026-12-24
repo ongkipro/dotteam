@@ -227,6 +227,25 @@ const APP_ROUTES: readonly AppRoute[] = [
       await expect(main).toHaveAttribute("data-handovers-state", /^(empty|ready)$/);
     },
   },
+  // Batch 04 Client tab (TASK-099): placeholders until TASK-103 (Publication) and TASK-104 (Sharing).
+  {
+    path: "/app/projects/{projectId}/client",
+    routeId: "/app/projects/$projectId/client/",
+    hasScreen: true,
+    ready: async (main) => {
+      await projectTabsReady(main);
+      await expect(main).toHaveAttribute("data-client-page", "publication");
+    },
+  },
+  {
+    path: "/app/projects/{projectId}/client/sharing",
+    routeId: "/app/projects/$projectId/client/sharing",
+    hasScreen: true,
+    ready: async (main) => {
+      await projectTabsReady(main);
+      await expect(main).toHaveAttribute("data-client-page", "sharing");
+    },
+  },
   {
     path: "/app/tasks/synthetic-task-1",
     routeId: "/app/tasks/$taskId",
@@ -307,6 +326,8 @@ const UNKNOWN_PROJECT_PATHS = [
   "/app/projects/synthetic-project-1/updates",
   "/app/projects/synthetic-project-1/timeline",
   "/app/projects/synthetic-project-1/handovers",
+  "/app/projects/synthetic-project-1/client",
+  "/app/projects/synthetic-project-1/client/sharing",
 ] as const;
 
 async function seededProjectId(): Promise<string> {
@@ -318,7 +339,7 @@ async function seededProjectId(): Promise<string> {
   }
 }
 
-test("each declared Batch 01, Batch 02 and Batch 03 path mounts its own route", async ({ page }) => {
+test("each declared Batch 01, Batch 02, Batch 03 and Batch 04 path mounts its own route", async ({ page }) => {
   const routeIds = [...AUTH_ROUTES, ...APP_ROUTES].map((route) => route.routeId);
   expect(new Set(routeIds).size).toBe(routeIds.length);
   const errors = collectPageErrors(page, { allow404: true });
@@ -372,7 +393,7 @@ test("a signed-out visit to a private path lands on /sign-in?next= with that sam
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
 
-  // The Batch 02 (TASK-055) and Batch 03 (TASK-077) paths sit behind the same session boundary.
+  // The Batch 02 (TASK-055), Batch 03 (TASK-077) and Batch 04 (TASK-099) paths sit behind the same session boundary.
   for (const path of [
     "/app/settings/teams",
     "/app/updates",
@@ -381,6 +402,8 @@ test("a signed-out visit to a private path lands on /sign-in?next= with that sam
     "/app/projects/synthetic-project-1/updates",
     "/app/projects/synthetic-project-1/timeline",
     "/app/projects/synthetic-project-1/handovers",
+    "/app/projects/synthetic-project-1/client",
+    "/app/projects/synthetic-project-1/client/sharing",
     "/app/teams",
     "/app/teams/synthetic-team-1",
     "/app/calendar",

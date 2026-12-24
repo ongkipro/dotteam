@@ -21,9 +21,8 @@ rejected in attempts 1 and 2. Batch 02 closed in `27348c4`. Batch 03 contracts
 archived; Batch 04 (Client Project Journey, `TASK-096`–`109`, Waves 4.0–4.5)
 queued: Tranche A in `TASKS.md`, Tranche B staged in
 [`docs/research/2026-12-23-batch-04-tranche-b.md`](docs/research/2026-12-23-batch-04-tranche-b.md).
-Wave 4.0 `TASK-096` and its gate are done. Wave 4.1: `TASK-097` (client-journey
-guard, share-link tokens, `/p/*`) and `TASK-098` (client page renderer) are
-done; now `TASK-099`, then the Wave 4.1 gate. Delivery continues nonstop through Batch 08
+Wave 4.0 (`TASK-096`) and its gate are done. Wave 4.1 (`TASK-097`, `098`, `099`) is
+committed; now its end gate, then Wave 4.2 `TASK-100` ‖ `101` ‖ `102`. Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
 OpenAI/ChatGPT models; local commits only, no push.

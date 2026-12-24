@@ -256,7 +256,16 @@ test("owner: header values are separate labels, live health and Unknown progress
   expect(await mainButtons(page)).toEqual(["Start", "Cancel project", "Manage teams", "Override health"]);
   await expect(main.getByRole("group", { name: "Project actions" })).toBeVisible();
   await expect(main.getByRole("link")).toHaveCount(0);
-  await expect(projectNav(page).getByRole("link")).toHaveText(["Projects", "Overview", "Tasks", "Updates", "Timeline", "Handovers"]);
+  // A leader also gets the Client tab (TASK-099, B04-L2-12: `allowedActions.clientJourney.view`).
+  await expect(projectNav(page).getByRole("link")).toHaveText([
+    "Projects",
+    "Overview",
+    "Tasks",
+    "Updates",
+    "Timeline",
+    "Handovers",
+    "Client",
+  ]);
   await expect(projectNav(page).getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/app/projects");
   await expect(projectNav(page).getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
   await expect(shellTitle(page)).toHaveText("Projects");
@@ -434,7 +443,8 @@ test("project tabs: text tabs with an indigo underline, aria-current, browser Ba
   await openOverview(page, projectId, DESKTOP);
 
   const tabs = projectNav(page).locator("[data-slot=project-tabs]").getByRole("link");
-  // Five text tabs since Batch 03 (TASK-077, B03-L2-14).
+  // Five text tabs since Batch 03 (TASK-077, B03-L2-14); Staff never get the
+  // leaders' sixth tab, Client (TASK-099, B04-L2-12).
   await expect(tabs).toHaveText(["Overview", "Tasks", "Updates", "Timeline", "Handovers"]);
   await expect(tabs.nth(0)).toHaveAttribute("href", overviewPath);
   await expect(tabs.nth(1)).toHaveAttribute("href", `${overviewPath}/tasks`);

@@ -63,6 +63,9 @@ const { MilestoneRow } = await kitModule<{ MilestoneRow: Component<{ milestone: 
 const { AssignedCommentBar } = await kitModule<{ AssignedCommentBar: Component<AssignedCommentBarProps> }>(
   "assigned-comment-bar",
 );
+const { HandoverEscalationBadge } = await kitModule<{
+  HandoverEscalationBadge: Component<{ escalatedAt: string; timeVisible?: boolean }>;
+}>("handover-escalation-badge");
 const { WorkloadDisclaimer } = await kitModule<{ WorkloadDisclaimer: Component<Record<string, never>> }>(
   "workload-disclaimer",
 );
@@ -379,5 +382,25 @@ describe("WorkloadDisclaimer", () => {
       "Capacity: Unknown . Counts of open tasks assigned to each member on projects you can see. Not hours, not capacity and not an employee performance measure.",
     );
     expect(html).toContain('data-slot="workload-disclaimer"');
+  });
+});
+
+describe("HandoverEscalationBadge", () => {
+  const escalatedAt = "2027-01-11T02:30:00Z";
+
+  it("says Escalated with an icon and keeps the WIB time for screen readers by default", () => {
+    const html = render(HandoverEscalationBadge, { escalatedAt });
+    expect(html).toContain('data-slot="handover-escalation"');
+    expect(html).toContain('aria-hidden="true"');
+    // 02:30Z is 09:30 in Asia/Jakarta (UTC+7).
+    expect(text(html)).toBe("Escalated to leadership on Jan 11, 2027, 09:30 WIB");
+    expect(html).toMatch(/<span class="sr-only"> to leadership on <time dateTime="2027-01-11T02:30:00Z">/);
+  });
+
+  it("prints the WIB time after the word with timeVisible", () => {
+    const html = render(HandoverEscalationBadge, { escalatedAt, timeVisible: true });
+    expect(text(html)).toBe("Escalated Jan 11, 2027, 09:30 WIB");
+    expect(html).toContain('<time dateTime="2027-01-11T02:30:00Z" class="font-normal tabular-nums">');
+    expect(html).not.toContain("sr-only");
   });
 });

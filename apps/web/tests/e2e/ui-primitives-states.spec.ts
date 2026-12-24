@@ -1,21 +1,25 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
-import { OWNER_PERSONA, openPersonaApi } from "./helpers/session-personas";
+import { OWNER_PERSONA, openPersonaApi, userIdOf } from "./helpers/session-personas";
+import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 import {
   createLeaderFixture,
   createProject,
+  createTeam,
   DESKTOP,
   openMemberAction,
   openMembersPage,
   shortId,
   signIn,
   TABS,
+  WIDE,
   type Viewport,
 } from "./member-admin-fixture";
 import { createNeedsOwnerFixture, reassignProjectOwner } from "./project-overview-fixture";
+import { commandHeaders } from "./task-detail-fixture";
 
 // TASK-053: the `ui.primitives` button and select states on real Batch 01
 // screens, per `docs/spec/03` component states (A1a): disabled primary and
@@ -25,8 +29,14 @@ import { createNeedsOwnerFixture, reassignProjectOwner } from "./project-overvie
 // disabled input is `text-muted` on `muted` at full opacity with unchanged
 // geometry, the destructive button hovers and presses on the solid danger
 // tokens, a destructive alert's text is solid danger text, and the offline
-// Retry has a `muted` pressed state. With `UI_PRIMITIVES_EVIDENCE_DIR` set,
-// each state is also written as a PNG there.
+// Retry has a `muted` pressed state. TASK-099: the dialog corner close
+// button is a 44 px target at 390 px and 32 px from 640 px, named Close,
+// with a keyboard focus ring, clear of the header text, and closes the dialog
+// from the keyboard; it shows in the Timeline dialogs and the kit's
+// AssignCommentDialog, whose footers stay in view, and in the handover
+// dialogs, which never hid it. `gate:ui-primitives` gates
+// those dialogs' snapshots in `design/compare/ui-gate/ui-primitives`. With
+// `UI_PRIMITIVES_EVIDENCE_DIR` set, each state is also written as a PNG there.
 
 /** `docs/spec/03` token values; the runtime `--color-*` custom properties must resolve to the same colours. */
 const MUTED = "rgb(241, 245, 249)";
@@ -40,8 +50,18 @@ const SURFACE = "rgb(248, 250, 252)";
 const CONTROL_BOUNDARY = "rgb(124, 140, 163)";
 const PROJECTS_PATH = "/api/v1/projects";
 const EVIDENCE_DIR = process.env.UI_PRIMITIVES_EVIDENCE_DIR;
+const GATE_GROUP = "ui-primitives";
+/** DEC-031 (7) gate widths. */
+const GATE_VIEWPORTS = [TABS, DESKTOP, WIDE] as const;
+/** Keyboard focus ring (docs/spec/03 "Focus"): a 2 px canvas offset, then 2 px brand to 4 px out. */
+const FOCUS_RING = "rgb(255, 255, 255) 0px 0px 0px 2px, rgb(79, 70, 229) 0px 0px 0px 4px";
 
 test.describe.configure({ mode: "serial" });
+
+test.beforeAll(async () => {
+  // Only this run's snapshots may reach the gate.
+  await rm(path.join(UI_GATE_DIR, GATE_GROUP), { recursive: true, force: true });
+});
 
 /** Computed `rgb(...)` of an A1a custom property (`--color-<token>`), read from the running app. */
 async function tokenColor(page: Page, token: string): Promise<string> {
@@ -282,5 +302,152 @@ test("the offline page Retry: hover surface, pressed muted, control boundary and
     await page.mouse.move(0, 0);
     await page.mouse.up();
   }
+  expect(errors).toEqual([]);
+});
+
+/**
+ * The open dialog's corner close button at each gate width: 44 x 44 px below
+ * 640 px and 32 x 32 px from it, inside the dialog, clear of the title and
+ * description, the footer (when given) still in view; one gate snapshot per width.
+ */
+async function expectCornerClose(page: Page, dialog: Locator, footerButton: Locator | null, name: string): Promise<void> {
+  const close = dialog.locator(":scope > [data-slot=dialog-close]");
+  await expect(close).toHaveAccessibleName("Close");
+  await expect(close.locator("svg")).toHaveAttribute("aria-hidden", "true");
+  for (const viewport of GATE_VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    // The content's `duration-200` (with the initial `transition-property: all`) eases it to the new layout.
+    await page.waitForTimeout(300);
+    const size = viewport.width < 640 ? 44 : 32;
+    await expect.poll(async () => (await close.boundingBox())?.width, `${name} ${viewport.width}`).toBe(size);
+    const box = (await close.boundingBox())!;
+    expect(box.height, `${name} ${viewport.width}`).toBe(size);
+    const dialogBox = (await dialog.boundingBox())!;
+    expect(box.x + box.width, `${name} ${viewport.width}`).toBeLessThanOrEqual(dialogBox.x + dialogBox.width);
+    expect(box.y, `${name} ${viewport.width}`).toBeGreaterThanOrEqual(dialogBox.y);
+    // No line of the title or the description runs under the button.
+    const covered = await dialog
+      .locator("[data-slot=dialog-title], [data-slot=dialog-description]")
+      .evaluateAll((elements, close) => {
+        const lines = elements.flatMap((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return [...range.getClientRects()];
+        });
+        if (lines.length === 0) throw new Error("the dialog header has no text");
+        return lines.filter(
+          (line) =>
+            line.right > close.x && line.left < close.x + close.width && line.bottom > close.y && line.top < close.y + close.height,
+        ).length;
+      }, box);
+    expect(covered, `${name} ${viewport.width}: header lines under Close`).toBe(0);
+    // Only the 44 px target takes room from the header; from 640 px the dialog's layout is unchanged.
+    await expect(dialog.locator(":scope > [data-slot=dialog-header]")).toHaveCSS(
+      "padding-inline-end",
+      viewport.width < 640 ? "40px" : "0px",
+    );
+    // The footer stays in view (REPAIR-B03-VISUAL, REPAIR-B03-TIMELINE-DIALOG).
+    if (footerButton !== null) await expect(footerButton).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
+    await saveUiGateSnapshot(page, GATE_GROUP, `${name}-dialog`);
+    await evidence(page, `${name}-dialog-close-${viewport.width}`);
+  }
+}
+
+/** Keyboard: Shift+Tab from the first field wraps to the corner button, which shows the ring; Enter closes. */
+async function expectKeyboardClose(page: Page, dialog: Locator): Promise<void> {
+  const close = dialog.locator(":scope > [data-slot=dialog-close]");
+  await page.keyboard.press("Shift+Tab");
+  await expect(close).toBeFocused();
+  // Tailwind composes the ring with empty inset and outer shadows around it.
+  expect(await close.evaluate((element) => getComputedStyle(element).boxShadow)).toContain(FOCUS_RING);
+  await page.keyboard.press("Enter");
+  await expect(dialog).toHaveCount(0);
+}
+
+test("dialog corner close (TASK-099): Timeline, New handover and Assign comment dialogs show a 32 px Close (44 px at 390), keyboard-closable, clear of the header text", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const errors = collectUnexpectedPageErrors(page);
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  let projectId: string;
+  let taskId: string;
+  try {
+    // Only records this test created through the API.
+    // Two teams: the Handovers tab offers New handover only when there is a receiving team.
+    const teams = [
+      await createTeam(owner, `Primitives Close A ${shortId()}`),
+      await createTeam(owner, `Primitives Close B ${shortId()}`),
+    ];
+    projectId = (
+      await createProject(owner, {
+        name: `Primitives Close ${shortId()}`,
+        teamIds: teams.map((team) => team.id),
+        ownerUserId: await userIdOf(owner),
+      })
+    ).id;
+    const task = await owner.post(`/api/v1/projects/${encodeURIComponent(projectId)}/tasks`, {
+      headers: commandHeaders(),
+      data: { title: "Synthetic close button task", description: "Synthetic TASK-099 dialog check.", priority: 1 },
+    });
+    expect(task.status(), "task create").toBe(201);
+    taskId = ((await task.json()) as { task: { id: string } }).task.id;
+    const comment = await owner.post(`/api/v1/tasks/${encodeURIComponent(taskId)}/comments`, {
+      headers: commandHeaders(),
+      data: { body: "Synthetic comment to assign.", mentionUserIds: [] },
+    });
+    expect(comment.status(), "comment create").toBe(201);
+  } finally {
+    await owner.dispose();
+  }
+  await signIn(page.context(), OWNER_PERSONA);
+
+  // Timeline: the Create baseline v1 dialog.
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`/app/projects/${encodeURIComponent(projectId)}/timeline`);
+  const timeline = page.locator("main[data-route-id='/app/projects/$projectId/timeline']");
+  await expect(timeline).toHaveAttribute("data-timeline-state", "empty");
+  await timeline.getByRole("button", { name: "Create baseline v1" }).click();
+  const baseline = page.locator("[data-timeline-dialog=create-baseline]");
+  await expect(baseline).toBeVisible();
+  await expectCornerClose(page, baseline, baseline.getByRole("button", { name: "Create baseline" }), "timeline-baseline");
+  await page.setViewportSize(TABS);
+  await expectKeyboardClose(page, baseline);
+  // Focus goes back to the control that opened it.
+  await expect(timeline.getByRole("button", { name: "Create baseline v1" })).toBeFocused();
+
+  // New handover: this dialog always showed the corner button, so it gets the larger target too.
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`/app/projects/${encodeURIComponent(projectId)}/handovers`);
+  const handovers = page.locator("main[data-route-id='/app/projects/$projectId/handovers']");
+  await expect(handovers).toHaveAttribute("data-handovers-state", "empty");
+  await handovers.getByRole("button", { name: "New handover" }).click();
+  const newHandover = page.locator("[data-handover-dialog=create]");
+  await expect(newHandover).toBeVisible();
+  await expectCornerClose(page, newHandover, null, "new-handover");
+  await page.setViewportSize(TABS);
+  await newHandover.getByLabel("Title").focus();
+  await expectKeyboardClose(page, newHandover);
+
+  // Assign comment: the kit's AssignCommentDialog on the task page.
+  await page.setViewportSize(DESKTOP);
+  await page.goto(`/app/tasks/${encodeURIComponent(taskId)}`);
+  const detail = page.locator("main[data-route-id='/app/tasks/$taskId'] [data-task-detail='page']");
+  await expect(detail).toHaveAttribute("data-task-state", "ready");
+  await detail.locator("[data-slot=assigned-comment-bar]").getByRole("button", { name: "Assign" }).click();
+  const assign = page.locator("[data-task-dialog='assign-comment']");
+  await expect(assign.getByRole("heading", { name: "Assign comment" })).toBeVisible();
+  // Two ways out: the footer's full-size Close and the corner Close (a direct child of the content).
+  await expect(assign.getByRole("button", { name: "Close" })).toHaveCount(2);
+  await expectCornerClose(page, assign, assign.getByRole("button", { name: "Assign", exact: true }), "assign-comment");
+  await expectKeyboardClose(page, assign);
+
+  // Escape closes it too, at the desktop width.
+  await page.setViewportSize(DESKTOP);
+  await detail.locator("[data-slot=assigned-comment-bar]").getByRole("button", { name: "Assign" }).click();
+  await expect(assign).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(assign).toHaveCount(0);
   expect(errors).toEqual([]);
 });

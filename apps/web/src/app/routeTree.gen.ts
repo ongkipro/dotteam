@@ -29,10 +29,13 @@ import { Route as AppTasksTaskIdRouteImport } from "./routes/app.tasks.$taskId";
 import { Route as AppTeamsIndexRouteImport } from "./routes/app.teams.index";
 import { Route as AppTeamsTeamIdRouteImport } from "./routes/app.teams.$teamId";
 import { Route as AppProjectsProjectIdIndexRouteImport } from "./routes/app.projects.$projectId.index";
+import { Route as AppProjectsProjectIdClientRouteImport } from "./routes/app.projects.$projectId.client";
 import { Route as AppProjectsProjectIdHandoversRouteImport } from "./routes/app.projects.$projectId.handovers";
 import { Route as AppProjectsProjectIdTasksRouteImport } from "./routes/app.projects.$projectId.tasks";
 import { Route as AppProjectsProjectIdTimelineRouteImport } from "./routes/app.projects.$projectId.timeline";
 import { Route as AppProjectsProjectIdUpdatesRouteImport } from "./routes/app.projects.$projectId.updates";
+import { Route as AppProjectsProjectIdClientIndexRouteImport } from "./routes/app.projects.$projectId.client.index";
+import { Route as AppProjectsProjectIdClientSharingRouteImport } from "./routes/app.projects.$projectId.client.sharing";
 
 const IndexRoute = IndexRouteImport.update({
   id: "/",
@@ -135,6 +138,12 @@ const AppProjectsProjectIdIndexRoute =
     path: "/",
     getParentRoute: () => AppProjectsProjectIdRoute,
   } as any);
+const AppProjectsProjectIdClientRoute =
+  AppProjectsProjectIdClientRouteImport.update({
+    id: "/client",
+    path: "/client",
+    getParentRoute: () => AppProjectsProjectIdRoute,
+  } as any);
 const AppProjectsProjectIdHandoversRoute =
   AppProjectsProjectIdHandoversRouteImport.update({
     id: "/handovers",
@@ -159,6 +168,18 @@ const AppProjectsProjectIdUpdatesRoute =
     path: "/updates",
     getParentRoute: () => AppProjectsProjectIdRoute,
   } as any);
+const AppProjectsProjectIdClientIndexRoute =
+  AppProjectsProjectIdClientIndexRouteImport.update({
+    id: "/",
+    path: "/",
+    getParentRoute: () => AppProjectsProjectIdClientRoute,
+  } as any);
+const AppProjectsProjectIdClientSharingRoute =
+  AppProjectsProjectIdClientSharingRouteImport.update({
+    id: "/sharing",
+    path: "/sharing",
+    getParentRoute: () => AppProjectsProjectIdClientRoute,
+  } as any);
 
 export interface FileRoutesByFullPath {
   "/": typeof IndexRoute;
@@ -180,11 +201,14 @@ export interface FileRoutesByFullPath {
   "/app/teams/$teamId": typeof AppTeamsTeamIdRoute;
   "/app/projects/": typeof AppProjectsIndexRoute;
   "/app/teams/": typeof AppTeamsIndexRoute;
+  "/app/projects/$projectId/client": typeof AppProjectsProjectIdClientRouteWithChildren;
   "/app/projects/$projectId/handovers": typeof AppProjectsProjectIdHandoversRoute;
   "/app/projects/$projectId/tasks": typeof AppProjectsProjectIdTasksRoute;
   "/app/projects/$projectId/timeline": typeof AppProjectsProjectIdTimelineRoute;
   "/app/projects/$projectId/updates": typeof AppProjectsProjectIdUpdatesRoute;
   "/app/projects/$projectId/": typeof AppProjectsProjectIdIndexRoute;
+  "/app/projects/$projectId/client/sharing": typeof AppProjectsProjectIdClientSharingRoute;
+  "/app/projects/$projectId/client/": typeof AppProjectsProjectIdClientIndexRoute;
 }
 export interface FileRoutesByTo {
   "/": typeof IndexRoute;
@@ -209,6 +233,8 @@ export interface FileRoutesByTo {
   "/app/projects/$projectId/timeline": typeof AppProjectsProjectIdTimelineRoute;
   "/app/projects/$projectId/updates": typeof AppProjectsProjectIdUpdatesRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdIndexRoute;
+  "/app/projects/$projectId/client/sharing": typeof AppProjectsProjectIdClientSharingRoute;
+  "/app/projects/$projectId/client": typeof AppProjectsProjectIdClientIndexRoute;
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport;
@@ -231,11 +257,14 @@ export interface FileRoutesById {
   "/app/teams/$teamId": typeof AppTeamsTeamIdRoute;
   "/app/projects/": typeof AppProjectsIndexRoute;
   "/app/teams/": typeof AppTeamsIndexRoute;
+  "/app/projects/$projectId/client": typeof AppProjectsProjectIdClientRouteWithChildren;
   "/app/projects/$projectId/handovers": typeof AppProjectsProjectIdHandoversRoute;
   "/app/projects/$projectId/tasks": typeof AppProjectsProjectIdTasksRoute;
   "/app/projects/$projectId/timeline": typeof AppProjectsProjectIdTimelineRoute;
   "/app/projects/$projectId/updates": typeof AppProjectsProjectIdUpdatesRoute;
   "/app/projects/$projectId/": typeof AppProjectsProjectIdIndexRoute;
+  "/app/projects/$projectId/client/sharing": typeof AppProjectsProjectIdClientSharingRoute;
+  "/app/projects/$projectId/client/": typeof AppProjectsProjectIdClientIndexRoute;
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath;
@@ -259,11 +288,14 @@ export interface FileRouteTypes {
     | "/app/teams/$teamId"
     | "/app/projects/"
     | "/app/teams/"
+    | "/app/projects/$projectId/client"
     | "/app/projects/$projectId/handovers"
     | "/app/projects/$projectId/tasks"
     | "/app/projects/$projectId/timeline"
     | "/app/projects/$projectId/updates"
-    | "/app/projects/$projectId/";
+    | "/app/projects/$projectId/"
+    | "/app/projects/$projectId/client/sharing"
+    | "/app/projects/$projectId/client/";
   fileRoutesByTo: FileRoutesByTo;
   to:
     | "/"
@@ -287,7 +319,9 @@ export interface FileRouteTypes {
     | "/app/projects/$projectId/tasks"
     | "/app/projects/$projectId/timeline"
     | "/app/projects/$projectId/updates"
-    | "/app/projects/$projectId";
+    | "/app/projects/$projectId"
+    | "/app/projects/$projectId/client/sharing"
+    | "/app/projects/$projectId/client";
   id:
     | "__root__"
     | "/"
@@ -309,11 +343,14 @@ export interface FileRouteTypes {
     | "/app/teams/$teamId"
     | "/app/projects/"
     | "/app/teams/"
+    | "/app/projects/$projectId/client"
     | "/app/projects/$projectId/handovers"
     | "/app/projects/$projectId/tasks"
     | "/app/projects/$projectId/timeline"
     | "/app/projects/$projectId/updates"
-    | "/app/projects/$projectId/";
+    | "/app/projects/$projectId/"
+    | "/app/projects/$projectId/client/sharing"
+    | "/app/projects/$projectId/client/";
   fileRoutesById: FileRoutesById;
 }
 export interface RootRouteChildren {
@@ -466,6 +503,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppProjectsProjectIdIndexRouteImport;
       parentRoute: typeof AppProjectsProjectIdRoute;
     };
+    "/app/projects/$projectId/client": {
+      id: "/app/projects/$projectId/client";
+      path: "/client";
+      fullPath: "/app/projects/$projectId/client";
+      preLoaderRoute: typeof AppProjectsProjectIdClientRouteImport;
+      parentRoute: typeof AppProjectsProjectIdRoute;
+    };
     "/app/projects/$projectId/handovers": {
       id: "/app/projects/$projectId/handovers";
       path: "/handovers";
@@ -494,10 +538,42 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppProjectsProjectIdUpdatesRouteImport;
       parentRoute: typeof AppProjectsProjectIdRoute;
     };
+    "/app/projects/$projectId/client/": {
+      id: "/app/projects/$projectId/client/";
+      path: "/";
+      fullPath: "/app/projects/$projectId/client/";
+      preLoaderRoute: typeof AppProjectsProjectIdClientIndexRouteImport;
+      parentRoute: typeof AppProjectsProjectIdClientRoute;
+    };
+    "/app/projects/$projectId/client/sharing": {
+      id: "/app/projects/$projectId/client/sharing";
+      path: "/sharing";
+      fullPath: "/app/projects/$projectId/client/sharing";
+      preLoaderRoute: typeof AppProjectsProjectIdClientSharingRouteImport;
+      parentRoute: typeof AppProjectsProjectIdClientRoute;
+    };
   }
 }
 
+interface AppProjectsProjectIdClientRouteChildren {
+  AppProjectsProjectIdClientSharingRoute: typeof AppProjectsProjectIdClientSharingRoute;
+  AppProjectsProjectIdClientIndexRoute: typeof AppProjectsProjectIdClientIndexRoute;
+}
+
+const AppProjectsProjectIdClientRouteChildren: AppProjectsProjectIdClientRouteChildren =
+  {
+    AppProjectsProjectIdClientSharingRoute:
+      AppProjectsProjectIdClientSharingRoute,
+    AppProjectsProjectIdClientIndexRoute: AppProjectsProjectIdClientIndexRoute,
+  };
+
+const AppProjectsProjectIdClientRouteWithChildren =
+  AppProjectsProjectIdClientRoute._addFileChildren(
+    AppProjectsProjectIdClientRouteChildren,
+  );
+
 interface AppProjectsProjectIdRouteChildren {
+  AppProjectsProjectIdClientRoute: typeof AppProjectsProjectIdClientRouteWithChildren;
   AppProjectsProjectIdHandoversRoute: typeof AppProjectsProjectIdHandoversRoute;
   AppProjectsProjectIdTasksRoute: typeof AppProjectsProjectIdTasksRoute;
   AppProjectsProjectIdTimelineRoute: typeof AppProjectsProjectIdTimelineRoute;
@@ -506,6 +582,7 @@ interface AppProjectsProjectIdRouteChildren {
 }
 
 const AppProjectsProjectIdRouteChildren: AppProjectsProjectIdRouteChildren = {
+  AppProjectsProjectIdClientRoute: AppProjectsProjectIdClientRouteWithChildren,
   AppProjectsProjectIdHandoversRoute: AppProjectsProjectIdHandoversRoute,
   AppProjectsProjectIdTasksRoute: AppProjectsProjectIdTasksRoute,
   AppProjectsProjectIdTimelineRoute: AppProjectsProjectIdTimelineRoute,
