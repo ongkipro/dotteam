@@ -73,15 +73,24 @@ beforeEach(async () => {
   await seedTeam(TEAM, "Original");
 });
 
-describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078)", () => {
-  it("allows only the Batch 01, Batch 02 and Batch 03 update columns", () => {
+describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078, TASK-097)", () => {
+  it("allows only the Batch 01–04 update columns", () => {
     expect(
       Object.fromEntries(
         Object.entries(GUARDED_RESOURCE_TABLES).map(([table, spec]) => [table, spec.updateColumns]),
       ),
     ).toEqual({
       team: ["name", "name_normalized"],
-      project: ["owner_user_id", "needs_owner", "lifecycle", "update_cadence_days", "on_hold_review_date"],
+      project: [
+        "owner_user_id",
+        "needs_owner",
+        "lifecycle",
+        "update_cadence_days",
+        "on_hold_review_date",
+        "publication_cadence_days",
+        "archived_at",
+        "archived_by_user_id",
+      ],
       member: ["role", "status"],
       task: [
         "title",
@@ -159,6 +168,16 @@ describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078)", () => {
         "resolved_at",
         "resolved_by_user_id",
         "reopen_reason",
+      ],
+      client_journey: ["draft_json", "current_publication_id", "last_published_at"],
+      share_link: [
+        "status",
+        "revoked_at",
+        "revoked_by_user_id",
+        "revoke_reason",
+        "expires_at",
+        "final_handover",
+        "pinned_publication_id",
       ],
     });
   });

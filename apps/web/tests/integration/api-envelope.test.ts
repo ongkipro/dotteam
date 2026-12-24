@@ -101,11 +101,16 @@ describe("X-Request-Id on private route classes", () => {
     expect(body.requestId).not.toBe(clientId);
   });
 
-  it("does not add a request ID to the share-link denial", async () => {
-    const response = await exports.default.fetch(`${AUTH_ORIGIN}/p/synthetic-token`);
+  it("adds a fresh server request ID to the share-link denial, never the client's", async () => {
+    const clientId = "client-chosen-share-id";
+    const response = await exports.default.fetch(`${AUTH_ORIGIN}/p/synthetic-token`, {
+      headers: { "X-Request-Id": clientId },
+    });
 
     expect(response.status).toBe(404);
-    expect(response.headers.get("x-request-id")).toBeNull();
+    const requestId = response.headers.get("x-request-id");
+    expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(requestId).not.toBe(clientId);
   });
 });
 

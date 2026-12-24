@@ -60,6 +60,13 @@ sequence, move it into a script and name the script.
 - Rollback: RELEASE.md Rollback-Command; no migration involved.
 - Escalation: owner; Cloudflare status page for platform-wide 5xx.
 
+### public-journey-unavailable (/p/* 503)
+- Symptom and impact: a client link answers the neutral 503 page "This page is temporarily unavailable". No project, client or asset data is exposed. Every /p/* response (404, 503 and served pages) carries a fresh Worker-generated X-Request-Id; a client-sent value is never echoed. A 404 is the neutral denial for every unknown, malformed or wrong-method request and is not logged.
+- Check: take X-Request-Id from the 503 response and search the Worker logs for `public journey unavailable <requestId>`. The line holds only that label and the request id, never the URL, path, token or error text, so correlate by time with D1 and R2 status. Never ask a client to send the link itself.
+- Mitigation: restore the failing dependency or fix the handler, then reload the page.
+- Rollback: RELEASE.md Rollback-Command; no migration involved.
+- Escalation: owner; Cloudflare status page for D1/R2 incidents.
+
 ### scheduled-jobs (job_run failures)
 - Symptom and impact: a `job_run` row ends `failed` (`GET /api/v1/jobs` as `owner` shows `lastRun.status = "failed"`), outbox events stay `pending` or reach `failed`, handover escalations or upload/retention cleanup stop advancing. No user data is lost: every job is idempotent and resumes on the next tick.
 - Check: `GET /api/v1/jobs` (owner session); Worker logs for "job <name> aborted", "outbox dispatch failed <eventId>", "outbox event with an unknown resource type", "handover escalation failed <handoverId>", "orphan cleanup: <n> R2 delete(s) failed"; D1 `SELECT status, COUNT(*) FROM outbox_event GROUP BY status`.

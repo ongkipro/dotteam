@@ -518,10 +518,3 @@ export async function isolationVersionOf(table: "project" | "team" | "member" | 
 export async function setIsolationMemberStatus(userId: string, status: "active" | "suspended" | "removed"): Promise<void> {
   await env.DB.prepare("UPDATE member SET status = ? WHERE user_id = ?").bind(status, userId).run();
 }
-
-export async function removeIsolationMembership(teamId: string, userId: string): Promise<void> {
-  const result = await env.DB.prepare("DELETE FROM team_membership WHERE team_id = ? AND user_id = ?").bind(teamId, userId).run();
-  if (result.meta.changes !== 1) {
-    throw new Error(`membership ${teamId}/${userId} was not present`);
-  }
-}

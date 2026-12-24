@@ -20,6 +20,8 @@ import {
   handleTombstoneFile,
 } from "./files";
 import { blockersApi } from "./blockers";
+import { clientJourneyApi } from "./client-journey";
+import { clientSharingApi } from "./client-sharing";
 import { commentsApi } from "./comments";
 import { coordinationApi } from "./coordination";
 import { handoversApi } from "./handovers";
@@ -56,6 +58,7 @@ import {
   handleProjectSummary,
 } from "./projects";
 import { projectPlanApi } from "./project-plan";
+import { PUBLIC_JOURNEY_BASE_PATH, publicJourneyApp } from "./public-journey";
 import { runScheduled } from "./scheduled";
 import { searchApi } from "./search";
 import { tasksApi } from "./tasks";
@@ -73,12 +76,14 @@ import {
 import {
   PRIVATE_ROUTE_HEADERS,
   STATIC_APP_SECURITY_HEADERS,
-  UNLISTED_ROUTE_HEADERS,
   setHeaders,
+  unlistedRouteHeaders,
 } from "./security-headers";
 import {
   SHARE_LINK_DENIAL_HTML,
   SHARE_LINK_DENIAL_STATUS,
+  respondPublicJourneyUnavailable,
+  shareLinkUnavailableResponse,
 } from "./share-link-denial";
 import { updatesApi } from "./updates";
 
@@ -92,6 +97,11 @@ function isPrivateRoutePath(path: string): boolean {
   return PRIVATE_ROUTE_CLASSES.some(
     (prefix) => path === prefix || path.startsWith(`${prefix}/`),
   );
+}
+
+/** The unlisted client publication class `/p/*` (`B04-L1-08`). */
+function isPublicJourneyPath(path: string): boolean {
+  return path === PUBLIC_JOURNEY_BASE_PATH || path.startsWith(`${PUBLIC_JOURNEY_BASE_PATH}/`);
 }
 
 function routeHeaders(
@@ -111,7 +121,8 @@ app.use("/api/*", assignRequestId, routeHeaders(PRIVATE_ROUTE_HEADERS));
 app.use("/mcp/*", assignRequestId, routeHeaders(PRIVATE_ROUTE_HEADERS));
 app.use("/.well-known/*", assignRequestId, routeHeaders(PRIVATE_ROUTE_HEADERS));
 app.use("/files/*", assignRequestId, routeHeaders(PRIVATE_ROUTE_HEADERS));
-app.use("/p/*", routeHeaders(UNLISTED_ROUTE_HEADERS));
+// `/p/*` keeps a handler-set CSP (TASK-097, `B04-L1-08`) and gets a request id too.
+app.use("/p/*", assignRequestId, unlistedRouteHeaders(shareLinkUnavailableResponse));
 
 app.get(API_HEALTH_PATH, (c) => c.json(createHealthPayload(), 200));
 
@@ -158,6 +169,9 @@ app.route(API_V1_BASE_PATH, handoversApi);
 app.route(API_V1_BASE_PATH, searchApi);
 app.route(API_V1_BASE_PATH, coordinationApi);
 app.route(API_V1_BASE_PATH, jobsApi);
+// Batch 04 module sub-apps (TASK-097), mounted the same way.
+app.route(API_V1_BASE_PATH, clientJourneyApi);
+app.route(API_V1_BASE_PATH, clientSharingApi);
 
 app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 
@@ -175,6 +189,9 @@ app.get(FILE_DOWNLOAD_PATH, handleDownloadLatestRevision);
 app.get(FILE_REVISION_DOWNLOAD_PATH, handleDownloadPinnedRevision);
 app.all("/files/*", (c) => apiError(c, "NOT_FOUND"));
 
+// Public client journey (TASK-102 routes), outside the session gate; every
+// other `/p/*` method, path or shape gets the byte-identical neutral denial.
+app.route(PUBLIC_JOURNEY_BASE_PATH, publicJourneyApp);
 app.all("/p/*", (c) => c.html(SHARE_LINK_DENIAL_HTML, SHARE_LINK_DENIAL_STATUS));
 
 app.all("*", async (c) => {
@@ -188,8 +205,12 @@ app.all("*", async (c) => {
 });
 
 // An unexpected handler error never leaks its text: private route classes get
-// `503 TEMPORARILY_UNAVAILABLE` in the envelope (docs/spec/07).
+// `503 TEMPORARILY_UNAVAILABLE` in the envelope (docs/spec/07); `/p/*` gets
+// the neutral `503` page and logs a fixed label and the request id only.
 app.onError((error, c) => {
+  if (isPublicJourneyPath(c.req.path)) {
+    return respondPublicJourneyUnavailable(c);
+  }
   if (isPrivateRoutePath(c.req.path)) {
     logFailure(c, "unhandled worker error", error);
     return apiError(c, "TEMPORARILY_UNAVAILABLE");

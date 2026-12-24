@@ -48,3 +48,24 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `canonicalJson()` to refuse; each with a test that fails on revert. Carry to
   `TASK-100`: deliverable public asset ids must be derived deterministically
   per journey so preview and publish hashes match.
+
+## 2026-12-24 — TASK-097 client-journey guard, share-link tokens, `/p/*` plumbing (Batch 04 Wave 4.1)
+
+- Worker children (Claude, worktree `task-097`, finished by a second child after
+  a workstation power cut); integrated by `p1` through
+  `RUN-20261224T044842Z-7ad0fa74` (R3), 9/9 checks `PASS`.
+- Guard v4: roots `client_journey` and `share_link`, the `project` archive stamp,
+  ten new SQL conditions, and a seven-source signature that turns any source
+  change after a preview into a `409`. 256-bit tokens, only the SHA-256 stored.
+- `/p/*`: byte-identical neutral `404`, neutral `503` that logs a fixed label and
+  the request id only, a fresh `X-Request-Id`, and a handler-set CSP kept.
+- Gotcha: Hono 5.0.3 merges old headers into a newly assigned `c.res`, so the
+  error branch clears `c.res` first; one probe survived until tests set headers
+  on the response object before throwing. All 45 probes now make a test fail.
+- Review `antigravity/gemini-4-neon` `high`: `APPROVE_WITH_EDITS`. Fixed by `p1`
+  after the review: a `link` deliverable that names a file revision now aborts
+  instead of storing NULL (test fails on revert). Carry to `TASK-100`: check that
+  an external approval's asset belongs to the named publication version.
+- Carries: `TASK-101` puts `project_owner_approval_satisfied` on step 0 when a
+  strategic project keeps a link on archive; `TASK-102` drives the `503` through
+  a real `/p/*` route, which today runs against a stub app.

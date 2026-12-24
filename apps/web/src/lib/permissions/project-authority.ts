@@ -91,8 +91,10 @@ export function checkAccountableOwnerEligibility(
   return ok(candidate);
 }
 
-const CLIENT_JOURNEY_LEADER_ROLES: readonly MemberRole[] = ["owner", "director", "cto"];
-const ARCHIVABLE_LIFECYCLES: readonly ProjectLifecycle[] = ["completed", "canceled"];
+/** Roles with Client Project Journey authority on a project they see (`B04-L2-01`); the guard's `client_journey_leader` renders this list. */
+export const CLIENT_JOURNEY_LEADER_ROLES = ["owner", "director", "cto"] as const satisfies readonly MemberRole[];
+/** Lifecycles a project archive accepts (`B04-L2-09`); the guard's `project_closed` renders this list. */
+export const ARCHIVABLE_PROJECT_LIFECYCLES = ["completed", "canceled"] as const satisfies readonly ProjectLifecycle[];
 
 /** The project state `clientJourneyRights()` reads; the caller already sees the project. */
 export interface ClientJourneyProjectState {
@@ -117,7 +119,7 @@ export function clientJourneyRights(
   scope: ActorScope,
   project: ClientJourneyProjectState,
 ): ClientJourneyAllowedActions {
-  const leader = CLIENT_JOURNEY_LEADER_ROLES.includes(scope.role);
+  const leader = (CLIENT_JOURNEY_LEADER_ROLES as readonly MemberRole[]).includes(scope.role);
   const archived = project.archivedAt !== null;
   return {
     view: leader,
@@ -130,7 +132,7 @@ export function clientJourneyRights(
         project.requiresOwnerApproval,
       ).ok,
     manageLinks: leader,
-    archive: leader && !archived && ARCHIVABLE_LIFECYCLES.includes(project.lifecycle),
+    archive: leader && !archived && (ARCHIVABLE_PROJECT_LIFECYCLES as readonly ProjectLifecycle[]).includes(project.lifecycle),
     unarchive: leader && archived,
   };
 }

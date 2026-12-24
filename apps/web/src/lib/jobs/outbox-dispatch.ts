@@ -78,6 +78,11 @@ const OUTBOX_AUTHORITY: Readonly<Record<GuardedResourceTable, OutboxAuthority>> 
   project_period_kpi: projectColumnOf("project_period_kpi"),
   handover: projectColumnOf("handover"),
   comment_assignment: projectColumnOf("comment_assignment"),
+  // TASK-097 (`B04-L1-14`): publish, withdraw, link and archive events re-check
+  // the actor against the journey's or link's project like any project root;
+  // the in-app consumer has no effect for them (no client notifications).
+  client_journey: projectColumnOf("client_journey"),
+  share_link: projectColumnOf("share_link"),
   team: { kind: "owner" },
   member: { kind: "owner" },
   daily_checkin: { kind: "active_member" },

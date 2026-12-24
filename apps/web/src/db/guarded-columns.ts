@@ -1,4 +1,22 @@
+import { CLIENT_DELIVERABLES_MAX, PUBLICATION_CADENCE_DAYS_MAX } from "@dotteam/shared/contracts/client-journey";
 import { MEMBER_ROLES, MEMBER_STATUSES } from "./auth-schema";
+import {
+  CLIENT_ASSET_KINDS,
+  CLIENT_ASSET_PUBLIC_ID_MAX_LENGTH,
+  CLIENT_ASSET_PUBLIC_ID_MIN_LENGTH,
+  CLIENT_CHANGE_NOTE_MAX_LENGTH,
+  CLIENT_DRAFT_JSON_MAX_LENGTH,
+  CLIENT_PAYLOAD_JSON_MAX_LENGTH,
+  CLIENT_SOURCE_VERSIONS_JSON_MAX_LENGTH,
+  CLIENT_WITHDRAWAL_REASON_MAX_LENGTH,
+  EXTERNAL_APPROVAL_CHANNELS,
+  EXTERNAL_APPROVAL_EVIDENCE_MAX_LENGTH,
+  EXTERNAL_APPROVAL_NOTE_MAX_LENGTH,
+  EXTERNAL_APPROVER_NAME_MAX_LENGTH,
+  SHARE_LINK_LABEL_MAX_LENGTH,
+  SHARE_LINK_REVOKE_REASON_MAX_LENGTH,
+  type ShareLinkStatusValue,
+} from "./client-journey-schema";
 import {
   COMMENT_ASSIGNMENT_STATUSES,
   COORDINATION_REASON_MAX_LENGTH,
@@ -39,7 +57,9 @@ import { UTC_ISO_FORMAT_SQL_TEXT } from "./utc-timestamp";
 
 // Allowlist and typed column specs for the guarded D1 mutation (TASK-006,
 // TASK-033, TASK-036, TASK-057; TASK-078 adds the 0006 coordination roots and
-// children). Every SQL identifier the guard writes comes
+// children; TASK-097 adds the 0007 client-journey roots `client_journey` and
+// `share_link` and the project archive and cadence columns). Every SQL
+// identifier the guard writes comes
 // from this file, never from caller input, and every value is checked against
 // its column spec before any SQL runs, so a bad value is a field error instead
 // of a raw SQLite constraint error. Every SQL fragment in a spec here is fixed
@@ -214,6 +234,53 @@ export const HEALTH_OVERRIDE_DURATION_MODIFIER = "+7 days";
 
 /** The project of the stamped root row, read from its `project_id`. */
 const ROOT_PROJECT_ID: GuardedDerivedColumn = { sql: `"root"."project_id"`, params: [] };
+
+/**
+ * `B04-L1-06` / `B04-L2-07` publishable deliverable: the `file_revision`
+ * `revisionSql` is pinned by a non-withdrawn `task_evidence` row of kind
+ * `file_revision` on a task of project `projectSql`, and its `file_object` is
+ * not tombstoned. A project-membership rule over evidence, never the actor
+ * read rule of `file-read-scope.ts`. Both arguments are fixed SQL text used
+ * once each, so a `?` in one (a project anchor) is bound once by the caller;
+ * the publish asset insert and `client_assets_publishable` render this one text.
+ */
+export function publishableFileRevisionSql(revisionSql: string, projectSql: string): string {
+  return `EXISTS (SELECT 1 FROM "task_evidence" AS "publishable_evidence"
+        INNER JOIN "task" AS "publishable_task" ON "publishable_task"."id" = "publishable_evidence"."task_id"
+        INNER JOIN "file_revision" AS "publishable_revision"
+          ON "publishable_revision"."id" = "publishable_evidence"."file_revision_id"
+        INNER JOIN "file_object" AS "publishable_object"
+          ON "publishable_object"."id" = "publishable_revision"."file_object_id"
+        WHERE "publishable_evidence"."file_revision_id" = ${revisionSql}
+          AND "publishable_evidence"."kind" = 'file_revision' AND "publishable_evidence"."withdrawn_at" IS NULL
+          AND "publishable_task"."project_id" = ${projectSql} AND "publishable_object"."deleted_at" IS NULL)`;
+}
+
+/**
+ * Insert expression for a nullable caller reference that must name a row of
+ * `table` in the stamped root's project: NULL stays NULL, a listed row keeps
+ * its id, and any other id becomes `''` (no such row), so the reference's
+ * foreign key aborts the batch instead of storing NULL. One `?`.
+ */
+function nullableProjectScopedReference(table: string, alias: string): string {
+  const scoped = quoteIdentifier(alias);
+  return `(SELECT CASE WHEN "wanted_reference"."id" IS NULL THEN NULL
+      ELSE COALESCE((SELECT ${scoped}."id" FROM ${quoteIdentifier(table)} AS ${scoped}
+        WHERE ${scoped}."id" = "wanted_reference"."id" AND ${scoped}."project_id" = "root"."project_id"), '') END
+    FROM (SELECT ? AS "id") AS "wanted_reference")`;
+}
+
+/** Insert expression for a NOT NULL caller reference to a row of `table` in the stamped root's project. */
+function projectScopedReference(table: string, alias: string): string {
+  const scoped = quoteIdentifier(alias);
+  return `(SELECT ${scoped}."id" FROM ${quoteIdentifier(table)} AS ${scoped} WHERE ${scoped}."id" = ? AND ${scoped}."project_id" = "root"."project_id")`;
+}
+
+/** The only `share_link.status` a guarded update writes; a link is created `active` by the column default. */
+export const SHARE_LINK_WRITABLE_STATUSES = ["revoked"] as const satisfies readonly ShareLinkStatusValue[];
+
+/** Children of `client_journey` keyed by the journey's project (`project_id`, the journey's unique key). */
+const CLIENT_JOURNEY_PROJECT_KEY = { parentColumn: "project_id", rootKeyColumn: "project_id" } as const;
 export type NotificationSourceTable = keyof typeof NOTIFICATION_KINDS_BY_SOURCE;
 
 /** Caller columns of a task activity entry; task, project and actor come from the guard. */
@@ -366,6 +433,10 @@ export const GUARDED_RESOURCE_TABLES = {
       target_date: { type: "calendar_date", nullable: true },
       update_cadence_days: positiveIntegerColumn,
       on_hold_review_date: nullableCalendarDateColumn,
+      // TASK-097 (0007): the client freshness window and the retention archive stamp (`B04-L2-04`, `B04-L2-09`).
+      publication_cadence_days: { type: "integer_range", nullable: false, min: 1, max: PUBLICATION_CADENCE_DAYS_MAX },
+      archived_at: utcTimestampColumn,
+      archived_by_user_id: nullableIdentifierColumn,
     },
     createColumns: [
       "name",
@@ -378,9 +449,19 @@ export const GUARDED_RESOURCE_TABLES = {
       "target_date",
     ],
     requiredCreateColumns: ["name", "name_normalized", "owner_user_id"],
-    updateColumns: ["owner_user_id", "needs_owner", "lifecycle", "update_cadence_days", "on_hold_review_date"],
+    updateColumns: [
+      "owner_user_id",
+      "needs_owner",
+      "lifecycle",
+      "update_cadence_days",
+      "on_hold_review_date",
+      "publication_cadence_days",
+      "archived_at",
+      "archived_by_user_id",
+    ],
     createdByColumn: "created_by_user_id",
     ownerOnlyCreateFlags: ["requires_owner_approval"],
+    actorColumns: ["archived_by_user_id"],
     dateOrder: ["start_date", "target_date"],
     // TASK-078 (0006): team sharing (`B03-L2-02`), lifecycle history
     // (`B03-L2-03`), immutable baselines with their milestones (`B03-L2-04`),
@@ -923,6 +1004,147 @@ export const GUARDED_RESOURCE_TABLES = {
         "comment_id",
       ),
     },
+  },
+  // TASK-097 client-journey roots (migration 0007, `B04-L1-02`). The one
+  // shared draft per project is created on first save; publish, withdraw and
+  // approvals are updates of it with insert-only children, so a publication
+  // never changes after insert. Every child's project comes from the stamped
+  // journey, every reference is scoped to that project, and the publish
+  // children read the publication id, its publish time and the assets'
+  // publication from the pointer the same UPDATE wrote: the root `UPDATE`
+  // runs before its child `INSERT`s, and the deferred
+  // `current_publication_id` key is checked at the batch COMMIT (`B04-L1-15`).
+  client_journey: {
+    columns: {
+      project_id: identifierColumn,
+      draft_json: textColumn(2, CLIENT_DRAFT_JSON_MAX_LENGTH),
+      current_publication_id: nullableIdentifierColumn,
+      last_published_at: utcTimestampColumn,
+    },
+    createColumns: ["project_id", "draft_json"],
+    requiredCreateColumns: ["project_id", "draft_json"],
+    updateColumns: ["draft_json", "current_publication_id", "last_published_at"],
+    createdByColumn: "created_by_user_id",
+    children: {
+      // The publish step: id and `published_at` are the pointer and publish
+      // time this UPDATE stamped, `pub_version` the next per project.
+      client_publication: {
+        ...CLIENT_JOURNEY_PROJECT_KEY,
+        columns: {
+          payload_json: textColumn(2, CLIENT_PAYLOAD_JSON_MAX_LENGTH),
+          content_hash: textColumn(64, 64),
+          source_versions_json: textColumn(2, CLIENT_SOURCE_VERSIONS_JSON_MAX_LENGTH),
+          change_note: textColumn(1, CLIENT_CHANGE_NOTE_MAX_LENGTH, true),
+          previous_publication_id: nullableIdentifierColumn,
+        },
+        scopedInsertColumns: {
+          previous_publication_id: nullableProjectScopedReference("client_publication", "scoped_previous"),
+        },
+        derivedColumns: {
+          id: rootColumn("current_publication_id"),
+          pub_version: {
+            sql: `(SELECT COALESCE(MAX("prior_publication"."pub_version"), 0) + 1 FROM "client_publication" AS "prior_publication" WHERE "prior_publication"."project_id" = "root"."project_id")`,
+            params: [],
+          },
+          published_by_user_id: ACTOR_ID,
+          published_at: rootColumn("last_published_at"),
+        },
+        insertOnly: true,
+        maxStatementsPerKind: 1,
+      },
+      // Deliverables of the publication the pointer names; a pinned revision
+      // must be publishable for the project: any other id becomes `''` (no such
+      // row), so the kind CHECK or the foreign key aborts the batch, also for a
+      // `link`, which may pin none.
+      client_publication_asset: {
+        parentColumn: "publication_id",
+        rootKeyColumn: "current_publication_id",
+        columns: {
+          public_id: textColumn(CLIENT_ASSET_PUBLIC_ID_MIN_LENGTH, CLIENT_ASSET_PUBLIC_ID_MAX_LENGTH),
+          kind: textEnumColumn(CLIENT_ASSET_KINDS),
+          file_revision_id: nullableIdentifierColumn,
+        },
+        scopedInsertColumns: {
+          file_revision_id: `(SELECT CASE WHEN "wanted_revision"."id" IS NULL THEN NULL
+      WHEN ${publishableFileRevisionSql(`"wanted_revision"."id"`, `"root"."project_id"`)} THEN "wanted_revision"."id" ELSE '' END
+    FROM (SELECT ? AS "id") AS "wanted_revision")`,
+        },
+        derivedColumns: { id: NEW_ID, project_id: ROOT_PROJECT_ID },
+        insertOnly: true,
+        maxStatementsPerKind: CLIENT_DELIVERABLES_MAX,
+      },
+      client_publication_withdrawal: {
+        ...CLIENT_JOURNEY_PROJECT_KEY,
+        columns: {
+          publication_id: identifierColumn,
+          reason: textColumn(1, CLIENT_WITHDRAWAL_REASON_MAX_LENGTH),
+        },
+        scopedInsertColumns: { publication_id: projectScopedReference("client_publication", "scoped_publication") },
+        derivedColumns: { id: NEW_ID, withdrawn_by_user_id: ACTOR_ID },
+        insertOnly: true,
+      },
+      client_asset_withdrawal: {
+        ...CLIENT_JOURNEY_PROJECT_KEY,
+        columns: {
+          asset_id: identifierColumn,
+          reason: textColumn(1, CLIENT_WITHDRAWAL_REASON_MAX_LENGTH),
+        },
+        scopedInsertColumns: { asset_id: projectScopedReference("client_publication_asset", "scoped_asset") },
+        derivedColumns: { id: NEW_ID, withdrawn_by_user_id: ACTOR_ID },
+        insertOnly: true,
+      },
+      client_external_approval: {
+        ...CLIENT_JOURNEY_PROJECT_KEY,
+        columns: {
+          publication_id: identifierColumn,
+          asset_id: nullableIdentifierColumn,
+          approver_name: textColumn(1, EXTERNAL_APPROVER_NAME_MAX_LENGTH),
+          channel: textEnumColumn(EXTERNAL_APPROVAL_CHANNELS),
+          evidence_reference: textColumn(1, EXTERNAL_APPROVAL_EVIDENCE_MAX_LENGTH),
+          approved_on_date: calendarDateColumn,
+          note: textColumn(1, EXTERNAL_APPROVAL_NOTE_MAX_LENGTH, true),
+        },
+        scopedInsertColumns: {
+          publication_id: projectScopedReference("client_publication", "scoped_publication"),
+          asset_id: nullableProjectScopedReference("client_publication_asset", "scoped_asset"),
+        },
+        derivedColumns: { id: NEW_ID, recorded_by_user_id: ACTOR_ID },
+        insertOnly: true,
+      },
+    },
+  },
+  // A `Read-Only Unlisted Link` (`B04-L1-03`): only the token's SHA-256 hex
+  // is ever written. Revocation, the retained `Final Handover` pin and its
+  // expiry are updates. A create keeps the column default `active` and an
+  // update may only write `revoked` (`SHARE_LINK_WRITABLE_STATUSES`), so no
+  // guarded write turns a revoked link active again.
+  share_link: {
+    columns: {
+      project_id: identifierColumn,
+      token_hash: textColumn(64, 64),
+      label: textColumn(1, SHARE_LINK_LABEL_MAX_LENGTH),
+      expires_at: utcTimestampColumn,
+      status: textEnumColumn(SHARE_LINK_WRITABLE_STATUSES),
+      revoked_at: utcTimestampColumn,
+      revoked_by_user_id: nullableIdentifierColumn,
+      revoke_reason: textColumn(1, SHARE_LINK_REVOKE_REASON_MAX_LENGTH, true),
+      final_handover: zeroOrOneColumn,
+      pinned_publication_id: nullableIdentifierColumn,
+    },
+    createColumns: ["project_id", "token_hash", "label", "expires_at"],
+    requiredCreateColumns: ["project_id", "token_hash", "label"],
+    updateColumns: [
+      "status",
+      "revoked_at",
+      "revoked_by_user_id",
+      "revoke_reason",
+      "expires_at",
+      "final_handover",
+      "pinned_publication_id",
+    ],
+    createdByColumn: "created_by_user_id",
+    actorColumns: ["revoked_by_user_id"],
+    children: {},
   },
 } as const satisfies Record<string, GuardedResourceTableSpec>;
 

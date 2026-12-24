@@ -1,11 +1,19 @@
+import { CLIENT_DELIVERABLES_MAX, SHARE_LINK_ACTIVE_MAX } from "@dotteam/shared/contracts/client-journey";
+import { ARCHIVABLE_PROJECT_LIFECYCLES, CLIENT_JOURNEY_LEADER_ROLES } from "../lib/permissions/project-authority";
 import { activeMemberSeesProjectSql } from "../lib/permissions/project-visibility-sql";
 import { HANDOVER_STATUSES, MILESTONE_STATUSES } from "./coordination-schema";
 import { TASK_STATUSES } from "./execution-schema";
+import {
+  clientSourcesUnchangedSql,
+  validateClientSourceSignature,
+  type ClientSourceSignature,
+} from "./guarded-client-conditions";
 import {
   MAX_CHILD_STATEMENTS,
   MAX_IDENTIFIER_LENGTH,
   isGuardedResourceTable,
   isPlainRecord,
+  publishableFileRevisionSql,
   quoteIdentifier,
   type GuardedFieldError,
   type GuardedResourceTable,
@@ -70,6 +78,20 @@ import {
 // `task_reopen_milestones_covered`) rank last: a reopen read its successors
 // and verified milestones before the write, and these refuse it when the
 // write would leave one it did not read (completed or verified since).
+//
+// TASK-097 adds the 0007 client-journey kinds (`B04-L1-06`, `B04-L1-10`,
+// `B04-L2-01`, `B04-L2-08`, `B04-L2-09`) on `client_journey`, `share_link`
+// and `project` writes, all anchored on the written row's project
+// (`projectAnchor`; `client_journey` and `share_link` are project-row
+// tables). `client_journey_leader` ranks with the authority kinds, right
+// before `project_owner_approval_satisfied`, which now renders through the
+// same anchor (on `project` the anchor is the row id, as before), so a
+// publish step or a retained `Final Handover` link re-checks the owner gate.
+// The archive states and `publication_of_journey`, `share_link_count_below`
+// and `client_assets_publishable` (422) rank after the handover states; the
+// race kinds `publication_is_current`, `project_active_share_links_listed`
+// and `client_sources_unchanged` (409) rank last, so a write reports 404,
+// then 403, then 422, then 409.
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
@@ -100,6 +122,7 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "comment_parent_open",
   "comment_assignment_actor_eligible",
   "comment_assignable",
+  "client_journey_leader",
   "project_owner_approval_satisfied",
   "handover_receiver_eligible",
   "handover_sender_eligible",
@@ -108,6 +131,12 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "task_in_statuses",
   "milestone_in_statuses",
   "handover_in_statuses",
+  "project_not_archived",
+  "project_archived",
+  "project_closed",
+  "publication_of_journey",
+  "share_link_count_below",
+  "client_assets_publishable",
   "handover_teams_participate",
   "eligible_task_member",
   "comment_reply_target",
@@ -120,6 +149,9 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "milestone_tasks_done",
   "task_reopen_successors_covered",
   "task_reopen_milestones_covered",
+  "publication_is_current",
+  "project_active_share_links_listed",
+  "client_sources_unchanged",
 ] as const;
 
 /**
@@ -301,6 +333,49 @@ export type GuardedRootCondition =
    */
   | { kind: "handover_teams_participate" }
   /**
+   * The acting user is an active leader (`CLIENT_JOURNEY_LEADER_ROLES`) who
+   * sees the written row's project (the TASK-050 predicate), read at write
+   * time (`B04-L2-01`).
+   */
+  | { kind: "client_journey_leader" }
+  /** The written row's project is not archived (`project.archived_at IS NULL`, `B04-L2-09`). */
+  | { kind: "project_not_archived" }
+  /** The written row's project is archived (an unarchive). */
+  | { kind: "project_archived" }
+  /** The written row's project lifecycle is `completed` or `canceled` (`ARCHIVABLE_PROJECT_LIFECYCLES`). */
+  | { kind: "project_closed" }
+  /**
+   * Every listed source of the written row's project still has the value the
+   * preview read (`B04-L1-06`, `guarded-client-conditions.ts`).
+   */
+  | { kind: "client_sources_unchanged"; signature: ClientSourceSignature }
+  /**
+   * Every listed `file_revision` is publishable for the written row's
+   * project (`publishableFileRevisionSql`: non-withdrawn evidence of one of
+   * its tasks, live file).
+   */
+  | { kind: "client_assets_publishable"; fileRevisionIds: readonly string[] }
+  /** `publicationId` is a publication of the written row's project that is not withdrawn. */
+  | { kind: "publication_of_journey"; publicationId: string }
+  /**
+   * `publicationId` is the current publication of the written row's
+   * project's journey and is not withdrawn (`B04-L1-10`: a retained
+   * `Final Handover` pin).
+   */
+  | { kind: "publication_is_current"; publicationId: string }
+  /**
+   * The written row's project has no `active` share link outside `linkIds`
+   * (`B04-L1-10`: archive and revoke-all list every link they revoke or keep).
+   */
+  | { kind: "project_active_share_links_listed"; linkIds: readonly string[] }
+  /**
+   * The written row's project has fewer than `SHARE_LINK_ACTIVE_MAX` share
+   * links with `status = 'active'`, expired or not (`B04-L2-08`); the same
+   * set `project_active_share_links_listed` must cover, so every revoke-all
+   * stays within one composite.
+   */
+  | { kind: "share_link_count_below" }
+  /**
    * The assigned comment is a top-level comment on a task or on a `posted`
    * project update, in a project that accepts writes (`B03-L2-10`).
    */
@@ -327,8 +402,15 @@ export type GuardedConditionSubject =
 
 const TASK_ROW_TABLES = ["task_checklist_item", "task_evidence", "blocker"] as const;
 const TASK_WRITE_TABLES = ["task", ...TASK_ROW_TABLES] as const;
-/** Coordination roots whose row carries its own `project_id` (0006). */
-const PROJECT_ROW_TABLES = ["milestone", "project_period_kpi", "handover", "comment_assignment"] as const;
+/** Roots whose row carries its own `project_id`: the 0006 coordination roots and the 0007 client-journey roots. */
+const PROJECT_ROW_TABLES = [
+  "milestone",
+  "project_period_kpi",
+  "handover",
+  "comment_assignment",
+  "client_journey",
+  "share_link",
+] as const;
 /** Tables whose rows a project condition can be anchored on, per write shape. */
 const PROJECT_CREATE_TABLES = [...TASK_WRITE_TABLES, ...PROJECT_ROW_TABLES] as const;
 const PROJECT_UPDATE_TABLES = [...TASK_WRITE_TABLES, "project", ...PROJECT_ROW_TABLES] as const;
@@ -372,7 +454,11 @@ const ROOT_CONDITION_TARGETS: Readonly<
   comment_reply_target: { create: ["comment"] },
   actor_sees_handover: { create: ["handover"], update: ["handover"], composite: ["handover"] },
   project_owner_in_teams: { update: ["project"] },
-  project_owner_approval_satisfied: { update: ["project"], composite: ["project"] },
+  // TASK-097: also a publish step and a retained `Final Handover` link.
+  project_owner_approval_satisfied: {
+    update: ["project", "client_journey", "share_link"],
+    composite: ["project", "share_link"],
+  },
   milestone_tasks_done: { update: ["milestone"], composite: ["milestone"] },
   milestone_in_statuses: { update: ["milestone"], composite: ["milestone"] },
   handover_in_statuses: { update: ["handover"], composite: ["handover"] },
@@ -389,6 +475,27 @@ const ROOT_CONDITION_TARGETS: Readonly<
   // The reopen composite's step 0 (the reopened task).
   task_reopen_successors_covered: { composite: ["task"] },
   task_reopen_milestones_covered: { composite: ["task"] },
+  // TASK-097 client-journey kinds: draft saves and publish (`client_journey`),
+  // link create and revoke (`share_link`), archive, unarchive and cadence
+  // (`project`), and the archive and revoke-all composites.
+  client_journey_leader: {
+    create: ["client_journey", "share_link"],
+    update: ["client_journey", "share_link", "project"],
+    composite: ["share_link", "project"],
+  },
+  project_not_archived: {
+    create: ["client_journey", "share_link"],
+    update: ["client_journey", "project"],
+    composite: ["project"],
+  },
+  project_archived: { update: ["project"] },
+  project_closed: { update: ["project"], composite: ["project"] },
+  client_sources_unchanged: { update: ["client_journey"] },
+  client_assets_publishable: { update: ["client_journey"] },
+  publication_of_journey: { update: ["client_journey"] },
+  publication_is_current: { update: ["share_link"], composite: ["share_link"] },
+  project_active_share_links_listed: { update: ["project", "share_link"], composite: ["project", "share_link"] },
+  share_link_count_below: { create: ["share_link"] },
 };
 
 const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly string[]>> = {
@@ -424,6 +531,16 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   task_dependency_acyclic: ["kind", "predecessorTaskId"],
   task_reopen_successors_covered: ["kind", "successorIds"],
   task_reopen_milestones_covered: ["kind", "successorIds", "milestoneIds"],
+  client_journey_leader: ["kind"],
+  project_not_archived: ["kind"],
+  project_archived: ["kind"],
+  project_closed: ["kind"],
+  client_sources_unchanged: ["kind", "signature"],
+  client_assets_publishable: ["kind", "fileRevisionIds"],
+  publication_of_journey: ["kind", "publicationId"],
+  publication_is_current: ["kind", "publicationId"],
+  project_active_share_links_listed: ["kind", "linkIds"],
+  share_link_count_below: ["kind"],
 };
 
 /** Kinds rendered against a `GuardedConditionSubject` (the written row's project or task). */
@@ -452,6 +569,18 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "task_dependency_acyclic",
   "task_reopen_successors_covered",
   "task_reopen_milestones_covered",
+  // TASK-097: moved from the root-row kinds, so the gate follows the anchor.
+  "project_owner_approval_satisfied",
+  "client_journey_leader",
+  "project_not_archived",
+  "project_archived",
+  "project_closed",
+  "client_sources_unchanged",
+  "client_assets_publishable",
+  "publication_of_journey",
+  "publication_is_current",
+  "project_active_share_links_listed",
+  "share_link_count_below",
 ];
 
 /** Kinds rendered against the updated root row's id. */
@@ -460,7 +589,6 @@ const ROOT_ROW_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "keeps_project_owners_in_teams",
   "owns_only_listed_projects",
   "project_owner_in_teams",
-  "project_owner_approval_satisfied",
 ];
 
 /** Upper bound of ids in one condition list; the same budget as child statements. */
@@ -474,14 +602,19 @@ function isBoundedIdentifier(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_IDENTIFIER_LENGTH;
 }
 
-function validateIdList(value: unknown, field: string, minLength: 0 | 1): GuardedFieldError[] {
+function validateIdList(
+  value: unknown,
+  field: string,
+  minLength: 0 | 1,
+  maxLength: number = MAX_ROOT_CONDITION_TEAM_IDS,
+): GuardedFieldError[] {
   const invalid = [
     {
       field,
-      message: `must list ${minLength}-${MAX_ROOT_CONDITION_TEAM_IDS} ids of at most ${MAX_IDENTIFIER_LENGTH} characters`,
+      message: `must list ${minLength}-${maxLength} ids of at most ${MAX_IDENTIFIER_LENGTH} characters`,
     },
   ];
-  if (!Array.isArray(value) || value.length < minLength || value.length > MAX_ROOT_CONDITION_TEAM_IDS) {
+  if (!Array.isArray(value) || value.length < minLength || value.length > maxLength) {
     return invalid;
   }
   // An index loop, not `every`, so a hole in a sparse array (JSON `null`) is an error too.
@@ -586,6 +719,21 @@ export function validateGuardedRootConditions(
     }
     if (keys.includes("milestoneIds")) {
       errors.push(...validateIdList(condition.milestoneIds, `${at}.milestoneIds`, 0));
+    }
+    if (keys.includes("signature")) {
+      errors.push(...validateClientSourceSignature(condition.signature, `${at}.signature`));
+    }
+    if (keys.includes("fileRevisionIds")) {
+      errors.push(...validateIdList(condition.fileRevisionIds, `${at}.fileRevisionIds`, 1, CLIENT_DELIVERABLES_MAX));
+    }
+    if (keys.includes("publicationId") && !isBoundedIdentifier(condition.publicationId)) {
+      errors.push({
+        field: `${at}.publicationId`,
+        message: `must be a non-empty string of at most ${MAX_IDENTIFIER_LENGTH} characters`,
+      });
+    }
+    if (keys.includes("linkIds")) {
+      errors.push(...validateIdList(condition.linkIds, `${at}.linkIds`, 0, SHARE_LINK_ACTIVE_MAX));
     }
   }
   return errors;
@@ -784,6 +932,19 @@ function storedRowGate(
     sql: `(EXISTS (SELECT 1 FROM ${quoteIdentifier(table)} AS "gate_row" WHERE "gate_row"."id" = ?
       AND ${predicate}))`,
     params: [subject.rowId, ...predicateParams],
+  };
+}
+
+/**
+ * `predicate` over the written row's project as `"gate_project"`; the
+ * project anchor is bound once. An absent project never holds.
+ */
+function projectRowGate(subject: GuardedConditionSubject | undefined, predicate: string): RenderedRootCondition {
+  const project = projectAnchor(subject);
+  return {
+    sql: `(EXISTS (SELECT 1 FROM "project" AS "gate_project" WHERE "gate_project"."id" = ${project.sql}
+      AND ${predicate}))`,
+    params: [...project.params],
   };
 }
 
@@ -1077,15 +1238,88 @@ export function renderGuardedRootCondition(
                       WHERE "listed"."type" = 'text'))))))`,
         params: [rowId, JSON.stringify(condition.teamIds)],
       };
-    case "project_owner_approval_satisfied":
+    case "project_owner_approval_satisfied": {
+      const project = projectAnchor(target);
       return {
         sql: `(EXISTS (SELECT 1 FROM "project" AS "approval_project"
-          WHERE "approval_project"."id" = ?
+          WHERE "approval_project"."id" = ${project.sql}
             AND ("approval_project"."requires_owner_approval" = 0
               OR EXISTS (SELECT 1 FROM "member" AS "approver"
                 WHERE "approver"."user_id" = ? AND "approver"."status" = 'active' AND "approver"."role" = 'owner'))))`,
-        params: [rowId, actorId],
+        params: [...project.params, actorId],
       };
+    }
+    case "client_journey_leader": {
+      const visible = activeMemberSeesProjectSql({ sql: "?", params: [actorId] }, projectAnchor(target), "client_leader");
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "member" AS "client_leader_actor"
+          WHERE "client_leader_actor"."user_id" = ? AND "client_leader_actor"."status" = 'active'
+            AND "client_leader_actor"."role" IN (${CLIENT_JOURNEY_LEADER_ROLES.map((role) => `'${role}'`).join(", ")}))
+          AND ${visible.sql})`,
+        params: [actorId, ...visible.params],
+      };
+    }
+    case "project_not_archived":
+      return projectRowGate(target, `"gate_project"."archived_at" IS NULL`);
+    case "project_archived":
+      return projectRowGate(target, `"gate_project"."archived_at" IS NOT NULL`);
+    case "project_closed":
+      return projectRowGate(
+        target,
+        `"gate_project"."lifecycle" IN (${ARCHIVABLE_PROJECT_LIFECYCLES.map((lifecycle) => `'${lifecycle}'`).join(", ")})`,
+      );
+    case "client_sources_unchanged":
+      return clientSourcesUnchangedSql(projectAnchor(target), condition.signature);
+    case "client_assets_publishable": {
+      // A listed value that is not a JSON string is never publishable.
+      const project = projectAnchor(target);
+      return {
+        sql: `(NOT EXISTS (SELECT 1 FROM json_each(?) AS "wanted_revision"
+          WHERE "wanted_revision"."type" IS NOT 'text'
+            OR NOT ${publishableFileRevisionSql(`"wanted_revision"."value"`, project.sql)}))`,
+        params: [JSON.stringify(condition.fileRevisionIds), ...project.params],
+      };
+    }
+    case "publication_of_journey": {
+      const project = projectAnchor(target);
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "client_publication" AS "journey_publication"
+          WHERE "journey_publication"."id" = ? AND "journey_publication"."project_id" = ${project.sql}
+            AND NOT EXISTS (SELECT 1 FROM "client_publication_withdrawal" AS "journey_withdrawal"
+              WHERE "journey_withdrawal"."publication_id" = "journey_publication"."id")))`,
+        params: [condition.publicationId, ...project.params],
+      };
+    }
+    case "publication_is_current": {
+      const project = projectAnchor(target);
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "client_journey" AS "current_journey"
+          WHERE "current_journey"."project_id" = ${project.sql} AND "current_journey"."current_publication_id" = ?
+            AND NOT EXISTS (SELECT 1 FROM "client_publication_withdrawal" AS "current_withdrawal"
+              WHERE "current_withdrawal"."publication_id" = "current_journey"."current_publication_id")))`,
+        params: [...project.params, condition.publicationId],
+      };
+    }
+    case "project_active_share_links_listed": {
+      // A listed value that is not a JSON string never matches a link, so it
+      // can never make `NOT IN` unknown and hide an unlisted active link.
+      const project = projectAnchor(target);
+      return {
+        sql: `(NOT EXISTS (SELECT 1 FROM "share_link" AS "unlisted_link"
+          WHERE "unlisted_link"."project_id" = ${project.sql} AND "unlisted_link"."status" = 'active'
+            AND "unlisted_link"."id" NOT IN (SELECT "listed_link"."value" FROM json_each(?) AS "listed_link"
+              WHERE "listed_link"."type" = 'text')))`,
+        params: [...project.params, JSON.stringify(condition.linkIds)],
+      };
+    }
+    case "share_link_count_below": {
+      const project = projectAnchor(target);
+      return {
+        sql: `((SELECT COUNT(*) FROM "share_link" AS "counted_link"
+          WHERE "counted_link"."project_id" = ${project.sql} AND "counted_link"."status" = 'active') < ${SHARE_LINK_ACTIVE_MAX})`,
+        params: [...project.params],
+      };
+    }
     case "milestone_tasks_done":
       return storedRowGate(
         target,

@@ -2,6 +2,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { API_ME_PATH } from "../../worker/auth";
 import { blockersApi } from "../../worker/blockers";
+import { clientJourneyApi } from "../../worker/client-journey";
+import { clientSharingApi } from "../../worker/client-sharing";
 import { commentsApi } from "../../worker/comments";
 import { coordinationApi as coordinationSubApp } from "../../worker/coordination";
 import {
@@ -40,11 +42,17 @@ import {
   type IsolationFixture,
   type IsolationTargets,
 } from "../helpers/isolation-fixture";
-import { ISOLATION_ROUTES, isolationRouteKey, sendIsolationRoute } from "../helpers/isolation-routes";
+import {
+  ISOLATION_ROUTES,
+  ISOLATION_ROUTES_BY_MODULE,
+  isolationRouteKey,
+  sendIsolationRoute,
+} from "../helpers/isolation-routes";
 
 // TASK-087 route matrix (AC-01, AC-14, DEC-020, `security.cross-team-verification`):
-// the catalogue covers every Batch 01–03 route registered in `worker/index.ts`
-// and the `/api/v1` module sub-apps; for a reader outside a project every
+// the catalogue covers every route registered in `worker/index.ts` and the
+// `/api/v1` module sub-apps, one `isolation-routes-<module>.ts` per module
+// (TASK-097); for a reader outside a project every
 // route naming one of its records answers exactly as for an absent id
 // (detail reads `404 NOT_FOUND`, commands the same 403/404 code), with no
 // row or version changed, while a reader inside the project gets `200`.
@@ -91,7 +99,16 @@ const MODULE_SUB_APPS: Readonly<Record<string, { routes: readonly { method: stri
   searchApi,
   coordinationApi: coordinationSubApp,
   jobsApi,
+  clientJourneyApi,
+  clientSharingApi,
 };
+
+/**
+ * `app.route(<base>, <name>)` mounts outside `/api/v1`: the public journey
+ * sub-app at `/p`, whose routes are public by design and covered by the
+ * `public-journey-*` and `client-leakage-*` suites, not this matrix.
+ */
+const PUBLIC_MOUNTS = new Set(["PUBLIC_JOURNEY_BASE_PATH publicJourneyApp"]);
 
 /**
  * The only `worker/index.ts` registrations outside the catalogue:
@@ -152,6 +169,9 @@ function parseIndexRoutes(source: string): ParsedIndexRoutes {
   }
   const mounts: string[] = [];
   for (const match of code.matchAll(/\bapp\.route\(\s*([^,]+?)\s*,\s*([^)]+?)\s*\)/g)) {
+    if (PUBLIC_MOUNTS.has(`${match[1] ?? ""} ${match[2] ?? ""}`)) {
+      continue;
+    }
     if (match[1] !== "API_V1_BASE_PATH") {
       unknown.push(`route ${match[1] ?? ""}`);
     }
@@ -258,7 +278,6 @@ describe("route catalogue", () => {
     const parsed = parseIndexRoutes(workerIndexSource);
     expect(parsed.unknown).toEqual([]);
     expect([...parsed.mounts].sort()).toEqual(Object.keys(MODULE_SUB_APPS).sort());
-    expect(parsed.routeKeys).toHaveLength(23);
     // Every path constant in INDEX_ROUTE_CONSTANTS appears in at least one registration.
     const registeredPaths = new Set(parsed.routeKeys.map((key) => key.slice(key.indexOf(" ") + 1)));
     expect(registeredPaths.size).toBe(Object.keys(INDEX_ROUTE_CONSTANTS).length);
@@ -268,13 +287,29 @@ describe("route catalogue", () => {
     );
     expect(added.unknown).toEqual(['get "/api/v1/new"', "app.mount"]);
     expect(added.mounts).toContain("newApi");
+    // Only the `/p` public journey mount is allowlisted; any other base is unknown.
+    const publicMount = parseIndexRoutes(`app.route(PUBLIC_JOURNEY_BASE_PATH, publicJourneyApp);\napp.route("/x", otherApi);`);
+    expect(publicMount.mounts).toEqual(["otherApi"]);
+    expect(publicMount.unknown).toEqual(['route "/x"']);
   });
 
-  it("covers every Batch 01–03 route registered on the Worker, once", () => {
+  it("covers every route registered on the Worker, once", () => {
     const catalogued = ISOLATION_ROUTES.map(isolationRouteKey).sort();
     expect(new Set(catalogued).size).toBe(catalogued.length);
     expect(catalogued).toEqual(registeredRouteKeys());
-    expect(catalogued).toHaveLength(94);
+  });
+
+  it("catalogues each module's routes in its own module file", () => {
+    expect(Object.keys(ISOLATION_ROUTES_BY_MODULE).sort()).toEqual(["index", ...Object.keys(MODULE_SUB_APPS)].sort());
+    const parsed = parseIndexRoutes(workerIndexSource);
+    expect(ISOLATION_ROUTES_BY_MODULE.index.map(isolationRouteKey).sort()).toEqual([...parsed.routeKeys].sort());
+    for (const [name, subApp] of Object.entries(MODULE_SUB_APPS)) {
+      const catalogued = (ISOLATION_ROUTES_BY_MODULE[name as keyof typeof ISOLATION_ROUTES_BY_MODULE] ?? [])
+        .map(isolationRouteKey)
+        .sort();
+      const registered = subApp.routes.map((entry) => `${entry.method} /api/v1${entry.path}`).sort();
+      expect(catalogued, name).toEqual(registered);
+    }
   });
 });
 

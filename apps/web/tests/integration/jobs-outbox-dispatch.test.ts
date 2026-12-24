@@ -1,6 +1,7 @@
 import { JOB_BATCH_LIMIT, OUTBOX_MAX_ATTEMPTS } from "@dotteam/shared/contracts/jobs";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { resetClientJourneyTables } from "../helpers/db-client-journey-reset";
 import {
   countJobsRows,
   insertJobsOutboxEvent,
@@ -43,6 +44,8 @@ async function effectCounts(): Promise<Record<string, number>> {
 }
 
 beforeEach(async () => {
+  // Client-journey rows reference the project and users `resetJobsState()` deletes.
+  await resetClientJourneyTables();
   await resetJobsState();
   await insertJobsUser(OWNER, "owner");
   await insertJobsUser(DIRECTOR, "director");
@@ -150,6 +153,69 @@ describe("outbox_dispatch authorization recheck", () => {
     expect((await readJobsOutboxState(active)).receipts[0]?.outcome).toBe("dispatched");
     expect((await readJobsOutboxState(revoked)).receipts[0]?.outcome).toBe("skipped_unauthorized");
   });
+
+  it("re-checks client_journey and share_link events against their project (TASK-097, `B04-L1-14`)", async () => {
+    const journey = "jobs-client-journey";
+    const link = "jobs-share-link";
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO client_journey (id, project_id, draft_json, created_by_user_id) VALUES (?, ?, '{}', ?)",
+      ).bind(journey, PROJECT, DIRECTOR),
+      env.DB.prepare(
+        "INSERT INTO share_link (id, project_id, token_hash, label, created_by_user_id) VALUES (?, ?, ?, 'Client', ?)",
+      ).bind(link, PROJECT, "a".repeat(64), DIRECTOR),
+    ]);
+    const allowed = [
+      await insertJobsOutboxEvent({ resourceType: "client_journey", resourceId: journey, actorId: DIRECTOR }),
+      await insertJobsOutboxEvent({ resourceType: "share_link", resourceId: link, actorId: DIRECTOR }),
+    ];
+    // The outsider sees no project of team A, whatever the payload claims.
+    const denied = [
+      await insertJobsOutboxEvent({
+        resourceType: "client_journey",
+        resourceId: journey,
+        actorId: OUTSIDER,
+        payloadJson: JSON.stringify({ actorId: OWNER, projectId: PROJECT }),
+      }),
+      await insertJobsOutboxEvent({ resourceType: "share_link", resourceId: link, actorId: OUTSIDER }),
+    ];
+    const before = await effectCounts();
+    await runJobsScheduledTick();
+    for (const eventId of allowed) {
+      expect((await readJobsOutboxState(eventId)).receipts).toEqual([{ consumerName: "in_app", outcome: "dispatched" }]);
+    }
+    for (const eventId of denied) {
+      expect((await readJobsOutboxState(eventId)).receipts).toEqual([
+        { consumerName: "in_app", outcome: "skipped_unauthorized" },
+      ]);
+    }
+    // The in-app consumer has no effect for client events.
+    expect(await effectCounts()).toEqual(before);
+  });
+
+  it.each(["client_journey", "share_link"] as const)(
+    "skips a %s event whose actor was revoked before dispatch",
+    async (resourceType) => {
+      const resourceId = `jobs-${resourceType}`;
+      const insert =
+        resourceType === "client_journey"
+          ? env.DB.prepare(
+              "INSERT INTO client_journey (id, project_id, draft_json, created_by_user_id) VALUES (?, ?, '{}', ?)",
+            ).bind(resourceId, PROJECT, DIRECTOR)
+          : env.DB.prepare(
+              "INSERT INTO share_link (id, project_id, token_hash, label, created_by_user_id) VALUES (?, ?, ?, 'Client', ?)",
+            ).bind(resourceId, PROJECT, "b".repeat(64), DIRECTOR);
+      await insert.run();
+      const eventId = await insertJobsOutboxEvent({ resourceType, resourceId, actorId: DIRECTOR });
+      await env.DB.prepare("UPDATE member SET status = 'suspended' WHERE user_id = ?").bind(DIRECTOR).run();
+      const before = await effectCounts();
+      await runJobsScheduledTick();
+      const state = await readJobsOutboxState(eventId);
+      expect(state.status).toBe("dispatched");
+      expect(state.receipts).toEqual([{ consumerName: "in_app", outcome: "skipped_unauthorized" }]);
+      expect(await effectCounts()).toEqual(before);
+    },
+  );
 
   it("skips an event without an initiating audit event", async () => {
     const eventId = await insertJobsOutboxEvent({ resourceType: "task", resourceId: TASK, actorId: null });
