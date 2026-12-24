@@ -1,0 +1,210 @@
+{
+  "measuredAt": "2026-12-24T19:29:55.003Z",
+  "profile": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "deviceScaleFactor": 3,
+    "latencyMs": 150,
+    "downloadBitsPerSecond": 1600000,
+    "uploadBitsPerSecond": 750000,
+    "cpuSlowdown": 4
+  },
+  "cold": [
+    {
+      "summaryMs": 300.79999999701977,
+      "lcpMs": 308,
+      "fcpMs": 292,
+      "ttfbMs": 151.79999999701977,
+      "loadMs": 393.5,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 292.5,
+      "lcpMs": 292,
+      "fcpMs": 264,
+      "ttfbMs": 151.29999999701977,
+      "loadMs": 406.19999999552965,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 276,
+      "lcpMs": 276,
+      "fcpMs": 276,
+      "ttfbMs": 151.39999999850988,
+      "loadMs": 398.30000000447035,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 287.5,
+      "lcpMs": 296,
+      "fcpMs": 256,
+      "ttfbMs": 151.39999999850988,
+      "loadMs": 409.30000000447035,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 260,
+      "lcpMs": 264,
+      "fcpMs": 244,
+      "ttfbMs": 151.39999999850988,
+      "loadMs": 395.79999999701977,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 287.79999999701977,
+      "lcpMs": 296,
+      "fcpMs": 256,
+      "ttfbMs": 151.29999999701977,
+      "loadMs": 386.5,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 289.6000000014901,
+      "lcpMs": 288,
+      "fcpMs": 252,
+      "ttfbMs": 151.30000000447035,
+      "loadMs": 397.70000000298023,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 283.8999999985099,
+      "lcpMs": 284,
+      "fcpMs": 264,
+      "ttfbMs": 151.5,
+      "loadMs": 403.6000000014901,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 295.6000000014901,
+      "lcpMs": 300,
+      "fcpMs": 268,
+      "ttfbMs": 151.30000000447035,
+      "loadMs": 397.30000000447035,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 288,
+      "lcpMs": 288,
+      "fcpMs": 288,
+      "ttfbMs": 151.29999999701977,
+      "loadMs": 393.1000000014901,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    }
+  ],
+  "warm": [
+    {
+      "summaryMs": 257.79999999701977,
+      "lcpMs": 256,
+      "fcpMs": 228,
+      "ttfbMs": 151.29999999701977,
+      "loadMs": 373.79999999701977,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 256,
+      "lcpMs": 256,
+      "fcpMs": 256,
+      "ttfbMs": 152,
+      "loadMs": 379.5,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 243.10000000149012,
+      "lcpMs": 240,
+      "fcpMs": 240,
+      "ttfbMs": 151.30000000447035,
+      "loadMs": 380,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 264,
+      "lcpMs": 264,
+      "fcpMs": 264,
+      "ttfbMs": 155.5,
+      "loadMs": 392.20000000298023,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 271,
+      "lcpMs": 276,
+      "fcpMs": 244,
+      "ttfbMs": 151.09999999403954,
+      "loadMs": 384.69999999552965,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 266.29999999701977,
+      "lcpMs": 256,
+      "fcpMs": 256,
+      "ttfbMs": 151.10000000149012,
+      "loadMs": 386.1000000014901,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 259.69999999552965,
+      "lcpMs": 260,
+      "fcpMs": 240,
+      "ttfbMs": 151.09999999403954,
+      "loadMs": 386,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 256,
+      "lcpMs": 252,
+      "fcpMs": 240,
+      "ttfbMs": 151.10000000149012,
+      "loadMs": 391.5,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 244.29999999701977,
+      "lcpMs": 236,
+      "fcpMs": 228,
+      "ttfbMs": 151.29999999701977,
+      "loadMs": 374.1000000014901,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    },
+    {
+      "summaryMs": 259.79999999701977,
+      "lcpMs": 252,
+      "fcpMs": 240,
+      "ttfbMs": 151.29999999701977,
+      "loadMs": 390.29999999701977,
+      "documentBytes": 18958,
+      "mediaRequests": 0
+    }
+  ],
+  "cpuSlowdowns": [
+    3.6113744071160325,
+    3.412322274640533,
+    3.6565656570407725,
+    2.1802325582339765,
+    4.137055836937595,
+    3.1111111105096874,
+    3.554455444872607,
+    3.8124999995634425,
+    3.477272727272727,
+    2.7035714286778654
+  ]
+}

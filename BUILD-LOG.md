@@ -258,3 +258,18 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   and the first-version plan leaves out KPIs, override and pause explicitly.
 - `prepare-state.mjs` drops the seed's stdout, so the links stay out of browser test logs.
 - Probes: 18/18 made a test fail.
+
+## 2026-12-25 — TASK-108 client journey speed envelope (Batch 04 Wave 4.4)
+
+- Worker child (Claude, worktree `task-108`); integrated by `p1` through
+  `RUN-20261224T231501Z-9aeff93d` (R2), all checks `PASS`. No repair needed.
+- Local result with 10 readers and the Batch 03 volume: steady p95 80 ms, burst p95 150 ms (limit
+  750 ms), 0 of 22,164 reads failed, summary on the throttled phone profile 304 ms cold and 269 ms
+  warm (p75, limit 3,000 ms), all 4 public statements use an index. Numbers:
+  [`client-journey-envelope.md`](docs/evidence/batch-04/client-journey-envelope.md).
+- Gotcha: the benchmark rewrites its tracked evidence file, so `delivery-ledger` records that run as
+  `UNVERIFIED`. The recorded `PASS` is a second full run on the same tree with `--output` in the ignored
+  `design/compare/` (p95 89 ms steady, 125 ms burst, 0 failed).
+- Probes: 18/18 made a check fail.
+- Not measured: hosted latency and real devices (Batch 09), readers next to 20 internal sessions
+  (Batch 08), image load on the phone profile.
