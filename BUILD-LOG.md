@@ -211,3 +211,16 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   milestones when none are shared.
 - Probes: 13; one survived its first target and is caught by the 200 % text test.
 - Accepted: the gate's advisory first-viewport word count is for marketing pages.
+
+## 2026-12-25 — Batch 04 Wave 4.3 gate
+
+- `071e6a9`: Playwright 311/311, `project-check` 4/4 and `ci-local` `PASS`, on the third
+  attempt. Attempt 1 (`83b6d07`) and attempt 2 (`a98a5fc`) each failed one browser test.
+- Product bug, found while retesting attempt 1: after an update was posted, focus could be
+  lost, because it moved on the next frame, before "Write update" was rendered. Fixed in
+  `a98a5fc`. `tests/e2e/helpers/late-renders.ts` slows renders, so the old code fails every
+  time. Four similar callers passed under the same delay and stay unchanged.
+- Test assumptions: the new suites add projects, members and teams, so lists grew past
+  their first page of 25. The project, member and team tests no longer depend on that.
+- `71c8b33`: checkboxes have square corners (they looked like radio buttons), and the
+  unused client placeholder page is gone.

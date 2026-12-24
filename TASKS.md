@@ -56,8 +56,8 @@ revoke/rotate, cadence and project archive with Final Handover, on a shared vers
 client draft and immutable allowlisted publications (`DEC-024` (4) Wave 1), plus Batch 03
 carries ([`docs/evidence/batch-03/summary.md`](docs/evidence/batch-03/summary.md)). Exit:
 the `TASK-109` `client-journey-loop`. Scope, lane decisions `B04-L1-*` and `B04-L2-01`–`13`,
-carries and the spec 12 mapping are summarized in `docs/spec/09` and listed in full in the
-staged [`docs/research/2026-12-23-batch-04-tranche-b.md`](docs/research/2026-12-23-batch-04-tranche-b.md).
+carries and the spec 12 mapping are summarized in `docs/spec/09` and listed in full in
+[`docs/research/2026-12-23-batch-04-tranche-b.md`](docs/research/2026-12-23-batch-04-tranche-b.md).
 Local and synthetic only (`DEC-030`).
 
 **Batch 04 wave plan (`DEC-031`).** Children edit code paths only (A1–A8); `ARCHITECTURE.md`, `OBSERVABILITY.md` and
@@ -81,12 +81,12 @@ catalogue into per-module files; `TASK-099` is the only
 
 **Tranche split.** Tranche A was `TASK-096`–`099`, Waves 4.0–4.1
 (done and archived in
-[`docs/archive/TASKS-2026-12-24.md`](docs/archive/TASKS-2026-12-24.md)). Tranche B is staged as
-`docs/research/2026-12-23-batch-04-tranche-b.md` and moves in two steps, like Batch 03:
-B1 (`TASK-100`–`105`, Waves 4.2–4.3) is listed below, B2 (`TASK-106`–`109`,
-Waves 4.4–4.5) moves when B1 is archived.
+[`docs/archive/TASKS-2026-12-24.md`](docs/archive/TASKS-2026-12-24.md)). Tranche B1 was `TASK-100`–`105`,
+Waves 4.2–4.3 (done and archived in
+[`docs/archive/TASKS-2026-12-24-b.md`](docs/archive/TASKS-2026-12-24-b.md)). Tranche B2
+(`TASK-106`–`109`, Waves 4.4–4.5) is listed below.
 
-Batch 03 is done and archived in [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md), [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md) and [`docs/archive/TASKS-2026-12-23.md`](docs/archive/TASKS-2026-12-23.md). Batch 04 Tranche B1 (`TASK-100`–`105`, Waves 4.2–4.3) is listed below; Tranche B2 (`TASK-106`–`109`) is staged in [`docs/research/2026-12-23-batch-04-tranche-b.md`](docs/research/2026-12-23-batch-04-tranche-b.md).
+Batch 03 is done and archived in [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md), [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md) and [`docs/archive/TASKS-2026-12-23.md`](docs/archive/TASKS-2026-12-23.md).
 
 Verification shorthand, expanded literally by `p1` into one `delivery-ledger
 record --check <name> --command '<cmd>'` per token: `int:<f>` → check
@@ -103,127 +103,82 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-### TASK-100: Client draft, preview, publish, withdrawal, history and external approval API
-- **Requirement:** AC-07 (constraints: AC-CJ-03, AC-CJ-04, AC-CJ-06, AC-CJ-09, AC-INT-03, AC-INT-04, DEC-020, DEC-024)
-- **Risk Level:** R3 (publication gate, owner approval, immutable snapshots)
-- **Job:** implementation
-- **Capability:** `full-stack-development`, `application-security`, `cloudflare` (D1)
+### TASK-106: Client leakage, cross-client isolation and lifecycle negative suite
+- **Requirement:** AC-08 (constraints: AC-09, AC-CJ-01, AC-CJ-02, AC-CJ-04, AC-CJ-05, AC-CJ-09, AC-16, DEC-024, DEC-027)
+- **Risk Level:** R2 (tests only)
+- **Job:** testing
+- **Capability:** `testing-engineering`, `application-security`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/worker/client-journey.ts`, `apps/web/src/lib/client-journey/draft-*`, `apps/web/src/lib/client-journey/snapshot-*`, `apps/web/src/lib/client-journey/publication-*`, `apps/web/src/lib/client-journey/external-approval-*`, `apps/web/src/db/file-store.ts`, `apps/web/src/lib/files/file-upload.ts`, `apps/web/worker/files.ts`, `apps/web/tests/integration/client-publication-*`, `apps/web/tests/helpers/client-publication-*`, `apps/web/tests/helpers/isolation-routes-client-journey.ts`, `ARCHITECTURE.md` (`p1` edit), `OBSERVABILITY.md` (`p1` edit), `CODEMAP.md` (`p1` edit)
-- **Protected Paths:** `apps/web/src/lib/client-journey/publication-*`, `apps/web/src/lib/client-journey/snapshot-*`, `apps/web/src/db/file-store.ts`
-- **Canonical Contract Owners:** `domain.client-publication`, `api.client-journey`, `security.file-access` (published-file tombstone guard only)
-- **Accepted Invariants:** Routes under `/api/v1/projects/:projectId/client`: `GET` (draft + version, current publication, freshness, history `<= 50`, `allowedActions`), `PUT /draft`, `GET /preview`, `GET /deliverable-candidates` (`<= 50`, `B04-L2-07`: non-withdrawn evidence revisions of this project, live files only), `POST /publications` (Idempotency-Key, `expectedVersion`, `expectedSourceSignature`, optional `changeNote`), `POST /publications/:publicationId/withdraw`, `POST /publications/:publicationId/assets/:assetId/withdraw`, `POST /publications/:publicationId/approvals`. `buildClientSnapshot()` is the only serializer for preview and publish (`B04-L1-05`), computing progress, health and dates server-side (`B04-L2-03`) and copying `<= 10` prior non-withdrawn release-log entries (`B04-L2-06`); preview HTML from `renderClientJourneyDocument(…, { mode: "preview" })`; `contentHash` per `B04-L1-01`. Services take the internal clock `now` (`B04-L1-16`). Publish is one guarded batch: root update + publication + assets + audit + outbox, conditions per `TASK-097`; replay returns the stored receipt; changed payload `IDEMPOTENCY_CONFLICT`; stale draft `409 VERSION_CONFLICT`; changed sources `409 sources_changed`; Director on strategic `403`; Staff `403`; hidden `404`; archived `422 project_archived`. Published-file guard (`B04-L2-13`): `tombstoneFile` adds a SQL condition that no revision of the file is a non-withdrawn asset of a current or non-revoked `Final Handover`-pinned publication, and `tombstoneFileReference`/`handleTombstoneFile` answer `422 TRANSITION_REJECTED` `file_published`; nothing else in the file routes changes. Every route is classified in `isolation-routes-client-journey.ts`. Each deliverable's `public_id` is derived, never random: base64url SHA-256 over `client_journey.id`, the kind and the file revision id or link URL, so preview and published hashes match and an unchanged deliverable keeps its id across versions; duplicate deliverables in one draft are a `422` (`TASK-096` review). The renderer's required `cadenceDays` comes from `project.publication_cadence_days`. An approval that names an asset is refused unless that asset belongs to the publication in the path (`422`; the guard scopes it by project only, `TASK-097` review). The guard's audit and outbox rows keep the full command values by design; no read route returns them.
-- **Depends On:** TASK-097, TASK-098
-- **Regression Checks:** `client-publication-tests`, `cross-team-isolation-routes-tests`, `d1-mutation-tests`, `files-tests`
-- **Done when:** Integration tests prove: with one injected `now`, the preview `contentHash` equals the stored `content_hash` and preview-mode HTML of the stored payload equals the preview response; two concurrent publishes give one version; a milestone verify, KPI edit, baseline `v2`, raised blocker, linked task status change or posted project update between preview and publish gives `sources_changed` and no row; a withdrawn evidence row, an unattached later revision of the same file, a tombstoned file and an `owner`-uploaded file of project B each give `422 asset_unavailable` and are absent from `deliverable-candidates`; tombstoning a file in the current publication is `422 file_published` for its `Staff` uploader and a Director, and succeeds after the deliverable is withdrawn; `v1` 50 % then `v2` 40 % after baseline expansion with `v1` unchanged; retainer payload has `Unknown` and no percent; at-risk without note `422`; withdraw clears the pointer and a re-publish creates `v3`; approval on a withdrawn version `422`, future date `422`; every role/visibility case above. Also: publishing an unchanged deliverable twice keeps its public id, and an approval naming another version's asset of the same project writes no row.
-- **Verification:** `int:client-publication`, `int:cross-team-isolation-routes`, `int:d1-mutation`, `int:files`
-- **Reopen Conditions:** A publication row changes after insert, preview and publication diverge, or a non-owner publishes on a strategic project.
-- **Rollback/Migration State:** Local only
-- **Non-Scope:** Share links, archive, cadence (`TASK-101`), `/p/*` (`TASK-102`), UI, notifications
-- **Escalation Conditions:** The guarded batch exceeds D1's statement or parameter limit at 12 deliverables; lower the cap in the contract schema through `p1`, never split the publish into two batches (Lane 1).
-
-### TASK-101: Share links, project archive with Final Handover, unarchive, cadence and archived directory filter API
-- **Requirement:** AC-09 (constraints: AC-CJ-05, AC-CJ-09, AC-15, AC-INT-03, AC-INT-04, DEC-020, DEC-024, DEC-027)
-- **Risk Level:** R3 (share-link tokens, revocation, archive disposition)
-- **Job:** implementation
-- **Capability:** `application-security`, `cloudflare` (D1), `full-stack-development`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/worker/client-sharing.ts`, `apps/web/src/lib/client-journey/share-link-*`, `apps/web/src/lib/client-journey/project-archive-*`, `apps/web/src/lib/client-journey/cadence-*`, `apps/web/src/lib/projects/project-read.ts`, `apps/web/worker/projects.ts`, `apps/web/tests/integration/share-link-*`, `apps/web/tests/integration/project-archive-*`, `apps/web/tests/integration/project-api-read.test.ts`, `apps/web/tests/helpers/share-link-*`, `packages/shared/src/contracts/client-journey.ts` (one new `CLIENT_JOURNEY_REJECTION_REASONS` entry), `apps/web/tests/unit/client-journey-contract.test.ts`, `apps/web/tests/helpers/isolation-routes-client-sharing.ts`, `ARCHITECTURE.md` (`p1` edit), `CODEMAP.md` (`p1` edit)
-- **Protected Paths:** `apps/web/src/lib/client-journey/share-link-*`, `apps/web/src/lib/client-journey/project-archive-*`
-- **Canonical Contract Owners:** `domain.share-links`, `domain.project-archive`, `api.client-sharing`
-- **Accepted Invariants:** Routes: `GET`/`POST /api/v1/projects/:projectId/share-links` (create returns the token and `/p/<token>` once, `B04-L1-03` via the `TASK-097` `share-link-token.ts`, `B04-L2-08`), `POST …/share-links/:linkId/revoke`, `POST …/share-links/revocations` (all active), `POST /api/v1/projects/:projectId/archive`, `POST …/unarchive`, `PUT …/publication-cadence`. Archive uses `applyArchiveShareLinkDisposition` semantics in one guarded composite (`B04-L1-10`): every active link revoked unless `finalHandover { linkId, expiryDays 1..90 = 30 }` retains one (needs a current publication, pins it with `publication_is_current`, owner gate on strategic); `422 project_not_closed` on open lifecycles; archived writes and a second archive `422 project_archived`; unarchive of a non-archived project `422 project_not_archived`, otherwise it clears the stamp and reactivates nothing. Services take the internal clock `now` (`B04-L1-16`). Directory list and `/projects/summary` exclude archived unless `archived=include`: `handleListProjects` and `handleProjectSummary` in `worker/projects.ts` parse `archived` the same way, the list binds it into the `readPageRequest` cursor filters, and one predicate serves list, counts and cursor (`AC-15`, `AC-INT-12`). Tokens never appear in audit, outbox, logs or list responses (list shows label, created, expiry, status, `finalHandover`). Every route is classified in `isolation-routes-client-sharing.ts`. On a strategic project that retains a link, `project_owner_approval_satisfied` sits on step 0 (the `project` row), because composite failures are reported in step order and a Director must get `403`, not a `422` from step 0. The guard's audit and outbox rows hold `token_hash`, never the token; no read route returns them. A create retried with the same Idempotency-Key succeeds if the first attempt wrote nothing; if it had committed, the token cannot be shown again, so the answer is `422 TRANSITION_REJECTED` `share_link_already_created`, no second link is made, and the existing link stays listed and revocable (Lane 2, `p1` 2026-12-24).
-- **Depends On:** TASK-097
-- **Regression Checks:** `client-journey-contract-unit`, `share-link-tests`, `project-archive-tests`, `project-api-tests`, `cross-team-isolation-routes-tests`, `d1-mutation-tests`
-- **Done when:** Tests prove: token shown once and only its SHA-256 stored; 21st active link `422 share_link_limit`; revoke one leaves others active; revoke-all with a concurrently created link fails as a whole; archive default revokes all; retention gives `expires_at = now + 30 d`, `91` `422`, Director on strategic `403`, no publication `422`, a publish between read and archive fails the whole batch; unarchive leaves revoked links revoked, and unarchive of an active project is `422 project_not_archived`; a cursor minted without `archived=include` is rejected with it; archived project absent from default list and counts and present with `archived=include`; Staff `403`, hidden `404`, replay idempotent. A Director retaining a link on a strategic project that also fails a `422` condition still gets `403`.
-- **Verification:** `unit:client-journey-contract`, `int:share-link`, `int:project-archive`, `int:project-api`, `int:cross-team-isolation-routes`, `int:d1-mutation`
-- **Reopen Conditions:** A revoked or expired link becomes active again, or a token reaches any persisted row other than its hash.
-- **Rollback/Migration State:** Local only
-- **Non-Scope:** `/p/*` serving (`TASK-102`), PIN, per-link publication pinning outside `Final Handover`, UI
-- **Escalation Conditions:** The composite cannot express the retained-link update and the revocations in one batch; keep one batch with per-link steps and cap links lower through `p1`, never revoke outside the batch (Lane 1).
-
-### TASK-102: Public `/p/:token` journey and media routes with neutral denial
-- **Requirement:** AC-CJ-01 (constraints: AC-08, AC-09, AC-16, AC-CJ-02, AC-CJ-05, AC-CJ-09, AC-CJ-10, DEC-024, DEC-030)
-- **Risk Level:** R3 (unlisted share-link access, public media)
-- **Job:** implementation
-- **Capability:** `application-security`, `workers-best-practices`, `cloudflare` (D1, R2)
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/worker/public-journey.ts`, `apps/web/worker/share-link-denial.ts`, `apps/web/src/lib/client-journey/public-*`, `apps/web/tests/integration/public-journey-*`, `apps/web/tests/integration/routing.test.ts`, `apps/web/tests/helpers/public-journey-*`, `apps/web/tests/e2e/pwa-service-worker.spec.ts`, `ARCHITECTURE.md` (`p1` edit), `OBSERVABILITY.md` (`p1` edit), `CODEMAP.md` (`p1` edit)
-- **Protected Paths:** `apps/web/worker/public-journey.ts`, `apps/web/worker/share-link-denial.ts`, `apps/web/src/lib/client-journey/public-*`
-- **Canonical Contract Owners:** `security.public-journey`, `api.public-journey`
-- **Accepted Invariants:** `GET /p/:token` and `GET /p/:token/assets/:assetId` only; any other method, path or shape is the existing byte-identical neutral 404 (`B04-L2-05`). The token shape check and hash come from the `TASK-097` `share-link-token.ts`. Page read is one `db.batch()` of single statements: link by `token_hash` with active, unexpired, archive / `Final Handover` rule and served publication (pointer or `pinned_publication_id`) not withdrawn, plus the withdrawn versions and withdrawn asset ids of that project; stored payload re-parsed with `clientSnapshotSchema` (failure → neutral `503`, never partial); rendered with `renderClientJourneyDocument(…, { mode: "public", assetUrl, now, cadenceDays })` and the handler-set `PUBLIC_JOURNEY_CSP`, which the `TASK-097` `/p/*` middleware keeps; freshness from current `publication_cadence_days`. Media per `B04-L1-07`. Headers per `B04-L1-08`; no `Set-Cookie`, no session read, no token or path in logs. Tests insert rows through `public-journey-fixture.ts` (direct D1) so the task needs no `TASK-100`/`101` API.
-- **Depends On:** TASK-097, TASK-098
-- **Regression Checks:** `public-journey-tests`, `routing-tests`, `pwa-service-worker-e2e`
-- **Visual Contract:** The served page is the `TASK-098` document byte-for-byte for the same DTO and `now`; the neutral denial page is unchanged. Rejected if any denial differs by state or the page loads a script or style not allowed by hash.
-- **Done when:** Integration tests prove: active link renders; unknown, malformed, revoked, expired, unpublished, withdrawn current, archived non-handover and expired handover links give the identical 404 body, status and headers (the per-request `X-Request-Id` value aside); the rendered page and media carry their own CSP, not the fallback; a revoked link's next page and media requests fail; withdrawn superseded entries vanish from the log; withdrawn or tombstoned assets 404 and render the unavailable card; png `inline`, pdf `attachment`; client B's token never serves A's asset id; `Cache-Control: private, no-store` and `noindex` on every `/p/*` response; `sw.js` never caches `/p/`. A failure injected through the real Worker on a real `/p/*` route (not a stub app) gives the neutral `503`, none of the failed handler's headers, and a log line holding only the fixed label and the request id.
-- **Verification:** `int:public-journey`, `int:routing`, `e2e:pwa-service-worker`
-- **Reopen Conditions:** Any `/p/*` response reveals project, client or asset metadata for a non-renderable state.
+- **Allowed Paths:** `apps/web/tests/integration/client-leakage-*`, `apps/web/tests/integration/client-lifecycle-*`, `apps/web/tests/helpers/client-leakage-*`, `apps/web/tests/helpers/isolation-fixture.ts` (the seven `0007` tables in `ISOLATION_EFFECT_TABLES`), `CODEMAP.md` (`p1` edit)
+- **Canonical Contract Owners:** `test.client-leakage`
+- **Accepted Invariants:** Written from the contract, through the public HTTP surface only. Fixture: two clients' projects A and B, each seeded with private sentinel strings in every non-allowlisted source (task titles/descriptions, comments, blocker reasons, health override reason, handover notes, update drafts, file names, internal ids, user emails, draft text after publish). For every renderable and denied state, the page bytes, media bytes, all response headers and the neutral pages contain no sentinel, internal id, `/app`, `/api` or `/files` URL. Matrix: A's token × B's asset ids and publication versions → 404; guessed project ids, publication ids and revision ids in `/p/*` → 404; superseded and withdrawn versions unreachable by any `/p/*` path; revocation and expiry fail on the next request (page and media); archive default, retention, handover expiry and unarchive; reopen never reactivates; every `/p/*` response `private, no-store`, `noindex, noarchive`, `no-referrer`, no `Set-Cookie`. A product defect becomes a repair task, never a weakened assertion.
+- **Depends On:** TASK-100, TASK-101, TASK-102
+- **Regression Checks:** `client-leakage-tests`, `client-lifecycle-tests`, `cross-team-isolation-tests`
+- **Done when:** Both suites pass on `main` with the matrix above, and each sentinel assertion is proven able to fail by a recorded mutation probe (restore from a pre-probe byte backup with a hash check, `DEC-029`).
+- **Verification:** `int:client-leakage`, `int:client-lifecycle`, `int:cross-team-isolation`
+- **Reopen Conditions:** A later change adds a DTO field without a sentinel case.
 - **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Real-screen browser gate (`TASK-105`), rate limiting (`B04-L1-09`), hosted cache rules, PIN, server PDF
-- **Escalation Conditions:** `hono/html` cannot meet the hash CSP (for example a runtime-injected style); move the style into the hashed stylesheet, never add `'unsafe-inline'` (Lane 1).
+- **Non-Scope:** Browser rendering (`TASK-105`), performance (`TASK-108`)
+- **Escalation Conditions:** A sentinel leaks; stop and queue `REPAIR-B04-LEAK` against the owning task before the gate (Lane 1).
 
-### TASK-103: UI-10 Publication editor, exact preview, publish confirmation and history (`/app/projects/$projectId/client`)
-- **Requirement:** UI-10 (constraints: AC-07, AC-CJ-03, AC-CJ-04, AC-CJ-06, AC-17, AC-INT-04, DEC-020, DEC-024, DEC-029)
+### TASK-107: Synthetic client-journey dev seed
+- **Requirement:** FR-06 (constraints: AC-07, AC-09, DEC-024, `AGENTS.md` synthetic fixtures)
+- **Risk Level:** R3 (creates share-link tokens)
+- **Job:** implementation
+- **Capability:** `full-stack-development`, `application-security`
+- **Execution Class:** standard
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/lib/dev-seed/seed-client-journey*`, `apps/web/src/lib/dev-seed/seed-synthetic.ts`, `apps/web/src/lib/dev-seed/seed-synthetic-cli.mjs`, `apps/web/src/lib/dev-seed/seed-counts.ts`, `apps/web/tests/unit/seed-client-journey-*`, `apps/web/tests/unit/seed-cli.test.ts`, `apps/web/tests/integration/seed-client-journey*`, `apps/web/tests/integration/seed-synthetic.test.ts`, `apps/web/tests/helpers/seed-fixture.ts`, `apps/web/tests/helpers/seed-cli.ts`, `CODEMAP.md` (`p1` edit)
+- **Protected Paths:** `apps/web/src/lib/dev-seed/seed-client-journey*`
+- **Canonical Contract Owners:** `dev.seed-client-journey`
+- **Accepted Invariants:** Adds to the synthetic dataset through the Batch 04 services: a finite project with published `v1` (50 %) and `v2` (40 %), a retainer project with one `Unknown` KPI, a strategic project with an unpublished draft, a stale publication (published through the guarded service with the internal clock `now` set 8 WIB days back, `B04-L1-16`), an archived completed project with one Final Handover link (a dedicated client-journey seed project defined in `seed-client-journey*`, never appended to `SEED_PROJECTS`, on the Delivery team only, so `seed-dataset.test.ts`, `seed-coordination.test.ts` and `tests/e2e/helpers/seed-personas.ts` stay untouched), and one withdrawn deliverable (an `https:` link deliverable under the Node CLI, which passes no `FILES` binding; a file deliverable only when `deps.files` is present, as in `seed-execution.ts`). `seedSyntheticWorkspace` returns the new links' `/p/<token>` URLs in its result (empty on an idempotent re-run) and `seed-synthetic-cli.mjs` adds them to its one JSON stdout line; nothing else prints or logs them; no token, hash or fixed secret lives in source; synthetic names only. `seed-synthetic.test.ts` and `seed-fixture.ts` absorb the new `created` keys and the extra row in the raw `project` table assertions, `seed-cli.ts` types the new URLs field of `seedCliSummary`, the client-journey key prefix in the owner-only audit check, and the archived project's absence from the default list.
+- **Depends On:** TASK-100, TASK-101
+- **Regression Checks:** `seed-client-journey-unit`, `seed-cli-unit`, `seed-client-journey-tests`, `seed-synthetic-tests`, `seed-coordination-tests`
+- **Done when:** Seeding twice is idempotent (no second publication or link, no URL printed the second time); the printed URLs render on the local Worker; the stale publication shows `Awaiting update`; a source scan finds no 43-character token literal.
+- **Verification:** `unit:seed-client-journey`, `unit:seed-cli`, `int:seed-client-journey`, `int:seed-synthetic`, `int:seed-coordination`
+- **Reopen Conditions:** A seed run writes a real-looking name or a reusable token.
+- **Rollback/Migration State:** Local only; delete `apps/web/.wrangler/state` and re-seed.
+- **Non-Scope:** E2E fixtures (each spec creates its own records)
+- **Escalation Conditions:** Seeding through the services needs an actor the seed lacks; add a synthetic `owner` actor, never bypass the guard (Lane 1).
+
+### TASK-108: Client journey validation envelope: 10 simultaneous readers and mobile-network profile
+- **Requirement:** FR-06 (constraints: AC-CJ-08, AC-17, `docs/spec/12` validation envelope, DEC-030, DEC-032 (8))
 - **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `ui-validation`
+- **Job:** validation
+- **Capability:** `web-perf`, `testing-engineering`
 - **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app.projects.$projectId.client.index.tsx`, `apps/web/src/app/features/client-editor/**`, `apps/web/src/app/api/client-publications.ts`, `apps/web/tests/unit/client-editor-*`, `apps/web/tests/e2e/client-editor-*`, `apps/web/tests/e2e/task-collab-*`, `apps/web/tests/e2e/app-boot.spec.ts` (`p1` integration patch: `hasScreen`), `docs/evidence/task-103/**`, `CODEMAP.md` (`p1` edit)
-- **Canonical Contract Owners:** `ui.client-editor`
-- **Accepted Invariants:** Replaces the `TASK-099` placeholder. Status strip (`Not published`, `Published vN · <WIB date>`, `Awaiting update`, `Archived`); split layout per `B04-L2-12`: editor sections (Summary, Latest update, Next action, Milestones, Deliverables from `deliverable-candidates` with required alt text, Contact, Risk note) saving with `expectedVersion` (inline `409` + reload, field errors inline), preview `<iframe sandbox="allow-same-origin" srcdoc>` refreshed after save (`B04-L1-05`: no `allow-scripts`, `allow-popups` or `allow-downloads`; pdf and link deliverables are non-navigating cards) with "Draft preview — not published"; publish dialog listing next version, health, progress basis, deliverable count and, on strategic projects, "Only the owner can publish" (button disabled when `allowedActions.clientJourney.publish` is false); `sources_changed` shows "Sources changed since preview — refresh preview" and keeps the draft; history (version, date, publisher, status, change note) with Withdraw, per-deliverable Withdraw and Record external approval dialogs (reason required; `Manually recorded external approval` label, recorder shown separately). Below 1024 px preview is a toggled panel. Records created through the API in E2E; zero `<header>` in content; PNGs behind `CLIENT_EDITOR_EVIDENCE_DIR`.
-- **Depends On:** TASK-099, TASK-100
-- **Regression Checks:** `client-editor-unit`, `client-editor-e2e`, `client-editor-ui-gate`, `project-check`, `task-collab-screen-e2e`
-- **Visual Contract:** Internal white split editor at 390/1366/1536 px (admin contract): states not published, draft saved, preview, publish confirm, owner-gated Director, sources-changed conflict, version conflict, published with history, withdrawn, approval dialog, loading, error, archived read-only. Rejected if the preview differs from the published page, a Director sees an enabled publish on a strategic project, 390 px overflows, or a conflict discards typed text.
-- **Done when:** Playwright as Director and `owner` proves save, the preview's `contentHash` equals the published version's hash, publish `v1`, conflict paths, owner gate, withdraw and approval recording; Staff direct URL neutral not-found; UI gate passes. The preview renders styled inside the real sandboxed `srcdoc` iframe with its session-gated images loaded and zero CSP violations. Carried test (`TASK-099` probe `e9`): in `task-collab-screen`, a failed Assign comment retried from the same dialog sends the same `Idempotency-Key`; a mutation that mints a new key per send makes it fail.
-- **Verification:** `unit:client-editor`, `e2e:client-editor`, `gate:client-editor`, `project-check`, `e2e:task-collab-screen`
-- **Reopen Conditions:** Preview and publication diverge, or a publish happens without the confirmation dialog.
+- **Allowed Paths:** `apps/web/scripts/benchmark-client-journey.mjs`, `apps/web/tests/e2e/client-journey-network-*`, `apps/web/tests/unit/benchmark-client-journey*`, `docs/evidence/batch-04/client-journey-envelope.md`, `docs/evidence/task-108/**`, `CODEMAP.md` (`p1` edit)
+- **Canonical Contract Owners:** `delivery.client-journey-envelope`
+- **Accepted Invariants:** Per `B04-L1-13`: 10 concurrent anonymous readers for a 5-minute steady run plus a 30-second burst, page + two media requests each, against `vite preview` on local `workerd` with the Batch 03 synthetic volume and its own records created through the API (no dependency on the `TASK-107` seed); failures and timeouts counted; cold and warm mobile-network runs at 390 px, p75 of 10; device, CPU factor, network profile, commit and local-host deviation recorded. Budgets: read p95 `<= 750 ms`, summary visible `<= 3 s` p75. `ENVELOPE_BASELINE_FULL_SCANS` untouched.
+- **Depends On:** TASK-102, TASK-105
+- **Regression Checks:** `benchmark-client-journey-unit`, `client-journey-network-e2e`, `client-journey-benchmark`, `project-check`
+- **Done when:** The evidence file records both runs with every number, `EXPLAIN QUERY PLAN` for the page and media statements (index use on `token_hash` and publication lookups), and PASS or a queued repair for each budget.
+- **Verification:** `unit:benchmark-client-journey`, `e2e:client-journey-network`, `heavy-run --lock dotteam-env -- node apps/web/scripts/benchmark-client-journey.mjs --output docs/evidence/batch-04/client-journey-envelope.md` (`client-journey-benchmark`), `project-check`
+- **Reopen Conditions:** A later change adds a `/p/*` statement without index use.
 - **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Sharing, archive, cadence (`TASK-104`), AI drafting, rich text
-- **Escalation Conditions:** The sandboxed `srcdoc` preview cannot load session-gated images; escalate a `worker/files.ts` header fix through `p1` (outside this task's paths), never enable `allow-scripts` (Lane 1).
+- **Non-Scope:** Hosted p95 and real devices (Batch 09), internal-session envelope (Batch 08)
+- **Escalation Conditions:** A budget fails locally; queue a repair with the measured plan, never relax the budget (Lane 1).
 
-### TASK-104: UI-10 Sharing: links, revoke and rotate, cadence, archive with Final Handover, archived badges and filter
-- **Requirement:** UI-10 (constraints: AC-09, AC-15, AC-CJ-05, AC-CJ-09, AC-17, DEC-020, DEC-024, DEC-029)
-- **Risk Level:** R3 (share-link token display and revocation UI)
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `application-security`, `ui-validation`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/routes/app.projects.$projectId.client.sharing.tsx`, `apps/web/src/app/features/client-sharing/**`, `apps/web/src/app/api/client-sharing.ts`, `apps/web/src/app/api/projects.ts`, `apps/web/src/app/features/project-directory/directory-filters.ts`, `apps/web/src/app/features/project-directory/directory-toolbar.tsx`, `apps/web/src/app/features/project-directory/project-table.tsx`, `apps/web/src/app/features/project-directory/project-cards.tsx`, `apps/web/src/app/features/project-directory/project-peek.tsx`, `apps/web/src/app/features/project-overview/project-summary.tsx`, `apps/web/tests/unit/client-sharing-*`, `apps/web/tests/e2e/client-sharing-*`, `apps/web/tests/e2e/project-directory-ui.spec.ts`, `apps/web/tests/e2e/app-boot.spec.ts` (`p1` integration patch: `hasScreen`), `docs/evidence/task-104/**`, `CODEMAP.md` (`p1` edit)
-- **Protected Paths:** `apps/web/src/app/features/client-sharing/**`
-- **Canonical Contract Owners:** `ui.client-sharing`
-- **Accepted Invariants:** Replaces the `TASK-099` placeholder. Links table (label, created, expiry, status, `Final Handover` badge with "Expires in N days"); Create link dialog shows the full `/p/<token>` URL once with Copy and "You will not see this link again", kept only in component state and cleared on close (never in query cache, storage, URL or logs); Revoke, Revoke all, Rotate (revoke, then create; if the create fails after the revoke, an inline notice says the old link is already revoked and offers Retry create with the same Idempotency-Key, `B04-L2-08`) with confirmation; warning when nothing is published; note that revocation cannot recall downloads, prints or screenshots (`AC-CJ-05`); cadence field `1..30` days; Archive dialog (closed projects only) with "Keep one Final Handover link" option, link picker and expiry `1..90` (default `30`), owner-gate notice; Unarchive confirmation stating links stay revoked. Directory rows, cards, peek sheet and overview show `Archived` from `archivedAt`; directory toolbar gets `Include archived` (URL search param), and `canonicalFilters()` in `api/projects.ts` forwards `archived` to the list query. Zero `<header>` in content; PNGs behind `CLIENT_SHARING_EVIDENCE_DIR`. When a create retry answers `share_link_already_created`, the dialog says the link was created but its address can no longer be shown, and offers to revoke it and create a new one.
-- **Depends On:** TASK-099, TASK-101
-- **Regression Checks:** `client-sharing-unit`, `client-sharing-e2e`, `project-directory-ui-e2e`, `client-sharing-ui-gate`, `project-directory-ui-gate`, `project-check`
-- **Visual Contract:** Internal white sharing page at 390/1366/1536 px (admin contract): no links, active links, token-once dialog, revoked, expired, Final Handover countdown, archive dialog default and retained, Director owner-gated retention, archived read-only, directory with and without `Include archived`. Rejected if the token is visible after the dialog closes, a destructive action lacks confirmation, or 390 px overflows.
-- **Done when:** Playwright proves create → copy → open the URL anonymously in a fresh context → revoke → same URL neutral 404; rotate, and a rotate whose create is forced to fail (route interception) shows the already-revoked notice and Retry create; archive default and with retention; unarchive; directory toggle; the token absent from `localStorage`, `sessionStorage`, the query cache dump and the URL after close; UI gates pass. A create whose response is lost, then retried, shows that message and leaves one link in the table.
-- **Verification:** `unit:client-sharing`, `e2e:client-sharing`, `e2e:project-directory-ui`, `gate:client-sharing`, `gate:project-directory-ui`, `project-check`
-- **Reopen Conditions:** A token survives the dialog, or archive UI implies a link stays active when it does not.
-- **Rollback/Migration State:** Not applicable
-- **Non-Scope:** PIN, QR codes, link analytics, editor (`TASK-103`)
-- **Escalation Conditions:** Clipboard API unavailable in a context; show a selectable read-only field, never persist the token (Lane 2).
-
-### TASK-105: UI-09 real-screen verification on the local Worker (`/p/:token`) and renderer fixes
-- **Requirement:** UI-09 (constraints: AC-07, AC-08, AC-CJ-06, AC-CJ-08, AC-CJ-10, AC-17, DEC-009, DEC-024)
+### TASK-109: Batch 04 gate and evidence
+- **Requirement:** AC-17 (constraints: AC-07, AC-08, AC-09, AC-16, AC-19, AC-CJ-01–AC-CJ-06, AC-CJ-08–AC-CJ-10, AC-INT-03, AC-INT-04, DEC-024, DEC-031 (5)–(7), DEC-032 (8))
 - **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `design-taste`, `ui-validation`
+- **Job:** review
+- **Capability:** `ui-validation`, `design-taste`, `admin-dashboard`
 - **Execution Class:** judgment
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/lib/client-journey/render/**`, `apps/web/tests/unit/client-journey-render*`, `apps/web/tests/e2e/public-journey-*`, `apps/web/tests/e2e/client-journey-render-*`, `apps/web/tests/e2e/fixtures/client-journey/**`, `docs/evidence/task-105/**`, `CODEMAP.md` (`p1` edit)
-- **Canonical Contract Owners:** `ui.client-journey-render`
-- **Accepted Invariants:** E2E creates its records through the Batch 04 API (draft, publish, link) as Director and `owner`, then opens `/p/<token>` in a fresh, cookie-less browser context. Real screens at 360/390/1366/1536 px: finite `v1` 50 %, retainer with `Unknown`, withdrawn deliverable, Final Handover (`Awaiting update` stays with `TASK-098`/`TASK-102`: no route accepts a test clock); keyboard order, visible focus, `prefers-reduced-motion`, 200 % zoom without page-level horizontal scroll; print emulation PNG. Any renderer defect found on real data is fixed in `render/**` without changing the DTO. PNGs behind `PUBLIC_JOURNEY_EVIDENCE_DIR`; snapshots `public-*`. Known defect to fix: the wordmark SVG's inner padding puts the logo about 10 px right of the `h1` on screen and in print; align it in the render CSS and update the pinned style hash (`TASK-098`).
-- **Depends On:** TASK-100, TASK-101, TASK-102
-- **Regression Checks:** `public-journey-e2e`, `public-journey-ui-gate`, `client-journey-render-unit`, `client-journey-render-e2e`, `project-check`
-- **Visual Contract:** Pure-white editorial release log on real data at 360/390/1366/1536 px and in print emulation; summary (freshness, status, progress) inside the 390×844 first viewport; zero console CSP violations; no `/app` links. Rejected if any internal chrome, sidebar, internal id or URL appears, an image lacks alt text, or print omits version, period or generation time.
-- **Done when:** `e2e:public-journey` passes with zero CSP violations and zero requests outside `/p/<token>` and `/brand/*`; `gate:public-journey` passes at all four widths; print emulation shows version, reporting period, `Asia/Jakarta (WIB)` and generation time.
-- **Verification:** `e2e:public-journey`, `gate:public-journey`, `unit:client-journey-render`, `e2e:client-journey-render`, `project-check`
-- **Reopen Conditions:** Real data renders differently from the `TASK-098` fixtures in a way the gate misses.
+- **Allowed Paths:** `apps/web/tests/e2e/client-journey-loop-*`, `docs/evidence/**`, `docs/spec/09-delivery-roadmap.md`, `docs/spec/12-acceptance-and-traceability.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `OBSERVABILITY.md`, `CODEMAP.md`
+- **Canonical Contract Owners:** `delivery.batch-gate`
+- **Accepted Invariants:** Runs on the final Batch 04 commit. `client-journey-loop` E2E proves the exit scenario in section 1 with records created through the API. Every Batch 04 screen passes the UI gate (`UI-10` as `owner`, Director, Staff at 390/1366/1536 px; `UI-09` anonymous at 360/390/1366/1536 px and print) and an independent cross-family visual verdict on fresh PNGs. `docs/evidence/batch-04/summary.md` lists tasks, commits, ledger runs, reviewers, the envelope, the verdict and an "Owner review (asynchronous, `DEC-031` (7))" section naming the screens and PNGs the owner should open. Updates `docs/spec/09` (Batch 04 row below) and `docs/spec/12` (Batch 04 scenario status). Documentation edits land before checks are recorded.
+- **Depends On:** TASK-096, TASK-097, TASK-098, TASK-099, TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105, TASK-106, TASK-107, TASK-108
+- **Regression Checks:** `client-journey-loop-e2e`, `integration-all`, `project-check`, `codemap-check`, `ci-local`, `e2e-all`, `ui-gate-all`, `md-links`, `ledger-verify`
+- **Done when:** Every check exits 0 on the final commit, the cross-family verdict accepts every screen, the summary logs everything above, and `docs/spec/12` closes every Batch 04 row in section 8.
+- **Verification:** `e2e:client-journey-loop`, `heavy-run --lock dotteam-env -- pnpm test --project integration` (`integration-all`), `project-check`, `codemap-check`, `ci-local` (run directly, not inside `heavy-run`), `heavy-run --lock dotteam-env -- pnpm --dir apps/web exec playwright test` (`e2e-all`), `heavy-run --lock dotteam-env -- node apps/web/tests/e2e/ui-gate.mjs design/compare/ui-gate` (`ui-gate-all`), `python3 -B scripts/check-md-links.py` (`md-links`), `delivery-ledger --repo . verify` (`ledger-verify`)
+- **Reopen Conditions:** A later batch finds a Batch 04 publication, link, archive or leakage rule failing on the recorded commit.
 - **Rollback/Migration State:** Not applicable
-- **Non-Scope:** Route logic (`TASK-102`), performance budget (`TASK-108`)
-- **Escalation Conditions:** A real-data layout fix needs a new DTO field; route it through `p1` as a `TASK-096` reopen, never read D1 from the renderer (Lane 1).
+- **Non-Scope:** Batch 05 CLI/MCP, verified client actions, server PDF, Batch 09 hosted checks and human usability
+- **Escalation Conditions:** The visual verdict rejects a screen; queue a fix task like `TASK-075` and re-run `TASK-109` rather than weakening the gate.
 
 ### TASK-013: Staging environment, deploy workflow and smoke script
 - **Requirement:** AC-19 (constraints: AC-20, DEC-006, DEC-012, DEC-030, `docs/spec/10` §Route and binding plan)
@@ -295,4 +250,4 @@ gates execute in the Deferred Final Post-Development Deployment Phase
 
 ## Done
 
-Finished task contracts are archived without renumbering in [`docs/archive/TASKS-2026-12-16.md`](docs/archive/TASKS-2026-12-16.md) (`TASK-010`), [`docs/archive/TASKS-2026-12-17.md`](docs/archive/TASKS-2026-12-17.md) (`TASK-001`, `TASK-016`, `TASK-017`, `TASK-018`), [`docs/archive/TASKS-2026-12-19.md`](docs/archive/TASKS-2026-12-19.md) (`TASK-020`, `TASK-011` skipped/retired, `TASK-021`–`TASK-030`), [`docs/archive/TASKS-2026-12-19-b.md`](docs/archive/TASKS-2026-12-19-b.md), [`docs/archive/TASKS-2026-12-20.md`](docs/archive/TASKS-2026-12-20.md) (Batch 00a: `TASK-019`, `TASK-002`–`TASK-009`, `TASK-012`), [`docs/archive/TASKS-2026-12-20-b.md`](docs/archive/TASKS-2026-12-20-b.md) (Batch 01 tranche A: `TASK-032`–`TASK-037`, `TASK-039`, `TASK-040`, `TASK-042`, `TASK-049`, `TASK-050`), [`docs/archive/TASKS-2026-12-20-c.md`](docs/archive/TASKS-2026-12-20-c.md) (Batch 01 tranche B: `TASK-038`, `TASK-041`, `TASK-043`–`TASK-048`, `TASK-051`–`TASK-053`), [`docs/archive/TASKS-2026-12-21.md`](docs/archive/TASKS-2026-12-21.md) (Batch 02 tranche A: `TASK-054`–`TASK-062`), [`docs/archive/TASKS-2026-12-22.md`](docs/archive/TASKS-2026-12-22.md) (Batch 02 tranche B: `TASK-063`–`TASK-075`), [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) (Batch 03 tranche A: `TASK-076`–`TASK-082`), [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md) (Batch 03 tranche B1: `TASK-083`–`TASK-090`, `REPAIR-B03-LOWS`), [`docs/archive/TASKS-2026-12-23.md`](docs/archive/TASKS-2026-12-23.md) (Batch 03 tranche B2: `TASK-091`–`TASK-095`, `REPAIR-W36-DIALOG-BOX`, `REPAIR-TASK-ASSIGNEE-OVERFLOW`, `REPAIR-B03-VISUAL`, `REPAIR-B03-TIMELINE-DIALOG`) and [`docs/archive/TASKS-2026-12-24.md`](docs/archive/TASKS-2026-12-24.md) (Batch 04 tranche A: `TASK-096`–`TASK-099`).
+Finished task contracts are archived without renumbering in [`docs/archive/TASKS-2026-12-16.md`](docs/archive/TASKS-2026-12-16.md) (`TASK-010`), [`docs/archive/TASKS-2026-12-17.md`](docs/archive/TASKS-2026-12-17.md) (`TASK-001`, `TASK-016`, `TASK-017`, `TASK-018`), [`docs/archive/TASKS-2026-12-19.md`](docs/archive/TASKS-2026-12-19.md) (`TASK-020`, `TASK-011` skipped/retired, `TASK-021`–`TASK-030`), [`docs/archive/TASKS-2026-12-19-b.md`](docs/archive/TASKS-2026-12-19-b.md), [`docs/archive/TASKS-2026-12-20.md`](docs/archive/TASKS-2026-12-20.md) (Batch 00a: `TASK-019`, `TASK-002`–`TASK-009`, `TASK-012`), [`docs/archive/TASKS-2026-12-20-b.md`](docs/archive/TASKS-2026-12-20-b.md) (Batch 01 tranche A: `TASK-032`–`TASK-037`, `TASK-039`, `TASK-040`, `TASK-042`, `TASK-049`, `TASK-050`), [`docs/archive/TASKS-2026-12-20-c.md`](docs/archive/TASKS-2026-12-20-c.md) (Batch 01 tranche B: `TASK-038`, `TASK-041`, `TASK-043`–`TASK-048`, `TASK-051`–`TASK-053`), [`docs/archive/TASKS-2026-12-21.md`](docs/archive/TASKS-2026-12-21.md) (Batch 02 tranche A: `TASK-054`–`TASK-062`), [`docs/archive/TASKS-2026-12-22.md`](docs/archive/TASKS-2026-12-22.md) (Batch 02 tranche B: `TASK-063`–`TASK-075`), [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) (Batch 03 tranche A: `TASK-076`–`TASK-082`), [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md) (Batch 03 tranche B1: `TASK-083`–`TASK-090`, `REPAIR-B03-LOWS`), [`docs/archive/TASKS-2026-12-23.md`](docs/archive/TASKS-2026-12-23.md) (Batch 03 tranche B2: `TASK-091`–`TASK-095`, `REPAIR-W36-DIALOG-BOX`, `REPAIR-TASK-ASSIGNEE-OVERFLOW`, `REPAIR-B03-VISUAL`, `REPAIR-B03-TIMELINE-DIALOG`), [`docs/archive/TASKS-2026-12-24.md`](docs/archive/TASKS-2026-12-24.md) (Batch 04 tranche A: `TASK-096`–`TASK-099`) and [`docs/archive/TASKS-2026-12-24-b.md`](docs/archive/TASKS-2026-12-24-b.md) (Batch 04 tranche B1: `TASK-100`–`TASK-105`).
