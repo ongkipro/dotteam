@@ -2,6 +2,7 @@ import type { ProjectListItem } from "@dotteam/shared/contracts/projects";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -103,6 +104,11 @@ export function ProjectPeek({
             <SheetDescription className="text-text-secondary">
               {lifecycleLabel(project.lifecycle)} project
             </SheetDescription>
+            {project.archivedAt !== null ? (
+              <Badge variant="outline" data-slot="archived-badge">
+                Archived
+              </Badge>
+            ) : null}
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
             <dl className="grid gap-4">

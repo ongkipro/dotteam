@@ -12,6 +12,7 @@ import {
   type CreateProjectResponse,
   type HealthOverrideInput,
   type HealthOverrideResponse,
+  type ProjectArchivedFilter,
   type ProjectCommandResponse,
   type ProjectDirectorySearch,
   type ProjectLifecycleInput,
@@ -41,6 +42,7 @@ function canonicalFilters(filters: ProjectDirectorySearch): ProjectDirectorySear
     ...(filters.teamId ? { teamId: filters.teamId } : {}),
     ...(filters.needsOwner !== undefined ? { needsOwner: filters.needsOwner } : {}),
     ...(filters.health ? { health: filters.health } : {}),
+    ...(filters.archived ? { archived: filters.archived } : {}),
   };
 }
 
@@ -52,7 +54,9 @@ export const projectQueryKeys = {
   list: (filters: ProjectDirectorySearch) =>
     [...PROJECTS_KEY, "list", canonicalFilters(filters)] as const,
   detail: (projectId: string) => [...PROJECTS_KEY, "detail", projectId] as const,
-  summary: () => [...PROJECTS_KEY, "summary"] as const,
+  /** Without `archived`: the prefix of every summary, for invalidation. */
+  summary: (archived?: ProjectArchivedFilter) =>
+    [...PROJECTS_KEY, "summary", ...(archived ? [{ archived }] : [])] as const,
   health: (projectId: string) => [...PROJECTS_KEY, "health", projectId] as const,
 };
 
@@ -84,12 +88,15 @@ export function useProject(projectId: string) {
   });
 }
 
-/** Lifecycle and needs-owner counts over the caller's visible projects. */
-export function useProjectSummary() {
+/** Lifecycle and needs-owner counts over the caller's visible projects; archived ones only with `include`. */
+export function useProjectSummary(archived?: ProjectArchivedFilter) {
   return useQuery({
-    queryKey: projectQueryKeys.summary(),
+    queryKey: projectQueryKeys.summary(archived),
     queryFn: ({ signal }) =>
-      apiRequest(`${PROJECTS_PATH}/summary`, { schema: projectSummaryResponseSchema, signal }),
+      apiRequest(`${PROJECTS_PATH}/summary${projectListQueryString({ archived })}`, {
+        schema: projectSummaryResponseSchema,
+        signal,
+      }),
     select: (response) => response.summary,
   });
 }

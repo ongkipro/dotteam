@@ -65,6 +65,11 @@ export function ProjectHeader({
         <h1 className="max-w-full text-2xl font-bold tracking-[-0.02em] break-words text-foreground">
           {project.name}
         </h1>
+        {project.archivedAt !== null ? (
+          <Badge variant="outline" data-slot="archived-badge" className="text-sm md:text-xs">
+            Archived
+          </Badge>
+        ) : null}
         {project.requiresOwnerApproval ? (
           <Badge variant="outline" data-slot="owner-approval-label" className="text-sm md:text-xs">
             Requires owner approval

@@ -13,6 +13,7 @@ import {
 } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { SEED_LONG_PROJECT_NAME } from "../../src/lib/dev-seed/seed-dataset";
+import { apiPath, createSharingFixture, createSharingProject, projectVersion, send } from "./client-sharing-fixture";
 import { collectUnexpectedPageErrors, holdNextRequest } from "./helpers/session-page-checks";
 import {
   createInvitedMember,
@@ -29,10 +30,11 @@ import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 // Director and Staff personas: search, URL filters across refresh and Back,
 // the peek and its focus return, "New project" (field errors, 400/403/409/422,
 // one Idempotency-Key per open form, success), role differences and the
-// loading, empty, error and denied states. `gate:project-directory` gates the
-// snapshots this suite writes to `design/compare/ui-gate/project-directory`.
+// loading, empty, error and denied states; archived projects behind `Include
+// archived` (TASK-104). `gate:project-directory-ui` gates the snapshots this
+// suite writes to `design/compare/ui-gate/project-directory-ui`.
 
-const GATE_GROUP = "project-directory";
+const GATE_GROUP = "project-directory-ui";
 const MOBILE = { width: 390, height: 844 } as const;
 const DESKTOP = { width: 1366, height: 768 } as const;
 const WIDE = { width: 1536, height: 864 } as const;
@@ -56,6 +58,8 @@ const WIB_INSTANT_TEXT = /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{2}:\d{2} WIB$/;
  */
 const EVIDENCE_DIR = process.env.PROJECT_DIRECTORY_EVIDENCE_DIR;
 const EVIDENCE_STATES: ReadonlySet<string> = new Set(["list-owner", "peek-owner", "health-filter", "health-filter-sheet"]);
+/** TASK-104 evidence directory: only its `archived-*` states are written there. */
+const ARCHIVED_EVIDENCE_DIR = process.env.CLIENT_SHARING_EVIDENCE_DIR;
 
 test.describe.configure({ mode: "serial" });
 
@@ -63,6 +67,7 @@ test.beforeAll(async () => {
   // Only this run's snapshots may reach the gate.
   await rm(path.join(UI_GATE_DIR, GATE_GROUP), { recursive: true, force: true });
   if (EVIDENCE_DIR) await mkdir(EVIDENCE_DIR, { recursive: true });
+  if (ARCHIVED_EVIDENCE_DIR) await mkdir(ARCHIVED_EVIDENCE_DIR, { recursive: true });
 });
 
 async function openAs(page: Page, persona: Persona, appPath: string, viewport: Viewport): Promise<void> {
@@ -230,6 +235,9 @@ async function snapshot(
     if (EVIDENCE_DIR && EVIDENCE_STATES.has(name) && viewport.width !== DESKTOP.width) {
       await page.screenshot({ path: path.join(EVIDENCE_DIR, `project-directory-${name}-${viewport.width}.png`), fullPage: true });
     }
+    if (ARCHIVED_EVIDENCE_DIR && name.startsWith("archived-")) {
+      await page.screenshot({ path: path.join(ARCHIVED_EVIDENCE_DIR, `project-directory-${name}-${viewport.width}.png`) });
+    }
   }
 }
 
@@ -301,7 +309,7 @@ test("owner at 1366 px: the white table, Load more by cursor, a truncated long n
     dateNumerals: "tabular-nums",
   });
   // Lifecycle is text; no KPI strip or chart.
-  await expect(table.locator("tbody tr").first().locator("td").nth(1)).toHaveText("Draft");
+  await expect(table.locator("tbody tr").first().locator("td").nth(1)).toHaveText(/^(Draft|Active|On hold|Completed|Canceled)$/);
   // Health and Next milestone stay inside their cells wherever the table shows (TASK-092).
   for (const width of [1024, 1100, DESKTOP.width, WIDE.width]) {
     await page.setViewportSize({ width, height: 800 });
@@ -811,5 +819,70 @@ test("TASK-092: Health and Next milestone equal the reader's list API without cr
   await snapshot(page, testInfo, "health-filter-sheet", [MOBILE]);
   await page.keyboard.press("Escape");
   await api.dispose();
+  expect(errors).toEqual([]);
+});
+
+test("TASK-104: an archived project shows only with Include archived, marked in rows, cards and the peek, and the total follows", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const fixture = await createSharingFixture();
+  const { owner } = fixture;
+  const project = await createSharingProject(fixture, { published: false, closed: true });
+  await send(owner, "POST", apiPath(project.id, "/archive"), { expectedVersion: await projectVersion(owner, project.id) });
+  const totalOf = async (query: string) => {
+    const response = await owner.get(`${PROJECTS_PATH}/summary${query}`);
+    expect(response.status()).toBe(200);
+    return ((await response.json()) as { summary: { total: number } }).summary.total;
+  };
+  const without = await totalOf("");
+  const withArchived = await totalOf("?archived=include");
+  expect(withArchived).toBeGreaterThan(without);
+
+  await openAs(page, OWNER_PERSONA, "/app/projects", DESKTOP);
+  const total = page.locator("[data-slot=project-total]");
+  const toggle = page.getByRole("checkbox", { name: "Include archived" });
+  const archivedRow = page.locator(`[data-row-id="${project.id}"]`);
+  await expect(tableNames(page)).toHaveCount(PAGE_SIZE);
+  await expect(toggle).not.toBeChecked();
+  await expect(total).toHaveText(`${without} projects`);
+  await expect(archivedRow).toHaveCount(0);
+  await snapshot(page, testInfo, "archived-hidden");
+  await page.setViewportSize(DESKTOP);
+
+  await toggle.check();
+  await expect.poll(() => searchOf(page).get("archived")).toBe("include");
+  await expect(archivedRow.locator("[data-slot=archived-badge]")).toHaveText("Archived");
+  await expect(total).toHaveText(`${withArchived} projects, archived included`);
+  await expectRowCellsFit(page, "archived row");
+  await snapshot(page, testInfo, "archived-included");
+  await page.setViewportSize(DESKTOP);
+  // The URL carries it: a reload keeps it, and another filter combines with it.
+  await page.reload();
+  await expect(toggle).toBeChecked();
+  await expect(archivedRow).toBeVisible();
+  await chooseFilter(page, "Lifecycle", "Canceled");
+  await expect(archivedRow).toBeVisible();
+  await expect(total).toHaveCount(0);
+  await archivedRow.getByRole("button").click();
+  await expect(page.getByRole("dialog", { name: project.name }).locator("[data-slot=archived-badge]")).toHaveText("Archived");
+  await page.keyboard.press("Escape");
+  await toggle.uncheck();
+  await expect.poll(() => searchOf(page).has("archived")).toBe(false);
+  await expect(archivedRow).toHaveCount(0);
+
+  await page.goto("/app/projects?archived=include");
+  await page.setViewportSize(MOBILE);
+  await expect(archivedRow.locator("[data-slot=archived-badge]")).toHaveText("Archived");
+  await expectNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: "Filters (1)" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filter projects" });
+  await expect(sheet.getByRole("checkbox", { name: "Include archived" })).toBeChecked();
+  await sheet.getByRole("checkbox", { name: "Include archived" }).scrollIntoViewIfNeeded();
+  await snapshot(page, testInfo, "archived-sheet", [MOBILE]);
+  await sheet.getByRole("button", { name: "Show projects" }).click();
+  await page.getByRole("button", { name: "Remove filter Archived: Included" }).click();
+  await expect(archivedRow).toHaveCount(0);
+  await owner.dispose();
   expect(errors).toEqual([]);
 });

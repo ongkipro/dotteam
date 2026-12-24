@@ -21,6 +21,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
+import { useProjectSummary } from "../../api/projects";
 import {
   ANY_VALUE,
   appliedFilters,
@@ -243,6 +244,36 @@ function ResetButton({ onReset, className }: { onReset: () => void; className?: 
   );
 }
 
+/** `archived=include` in the URL adds archived projects to the list and the total. */
+function IncludeArchived({
+  filters,
+  onChange,
+  className,
+}: Pick<DirectoryToolbarProps, "filters" | "onChange"> & { className?: string }) {
+  return (
+    <label className={cn("flex items-center gap-2 text-foreground", className)}>
+      <input
+        type="checkbox"
+        checked={filters.archived === "include"}
+        onChange={(event) => onChange({ archived: event.target.checked ? "include" : undefined })}
+        className="size-4 accent-brand"
+      />
+      Include archived
+    </label>
+  );
+}
+
+/** Total of the unfiltered list; the summary counts no other filter, so a narrowed list shows none. */
+function ProjectTotal({ filters, total }: Pick<DirectoryToolbarProps, "filters"> & { total: number | undefined }) {
+  if (total === undefined || hasActiveFilters(filters)) return null;
+  return (
+    <p data-slot="project-total" className="text-sm text-text-secondary tabular-nums">
+      {total === 1 ? "1 project" : `${total} projects`}
+      {filters.archived ? ", archived included" : ""}
+    </p>
+  );
+}
+
 function MobileFilterSheet({
   filters,
   onChange,
@@ -298,6 +329,7 @@ function MobileFilterSheet({
             options={OWNERSHIP_OPTIONS}
             onSelect={(ownership) => onChange({ needsOwner: needsOwnerFrom(ownership ?? ANY_VALUE) })}
           />
+          <IncludeArchived filters={filters} onChange={onChange} className="min-h-11 gap-3 px-1 text-base" />
         </div>
         <SheetFooter className="flex-row border-t border-border">
           {hasActiveFilters(filters) ? <ResetButton onReset={onReset} className="h-11 flex-1" /> : null}
@@ -312,6 +344,8 @@ function MobileFilterSheet({
 
 export function DirectoryToolbar(props: DirectoryToolbarProps) {
   const { filters, onChange, onReset, showReset, teams, teamsFailed, mobile } = props;
+  // Read here, not in a layout branch, so a resize does not ask again.
+  const total = useProjectSummary(filters.archived).data?.total;
   const search = (
     <SearchField
       value={filters.q}
@@ -356,6 +390,7 @@ export function DirectoryToolbar(props: DirectoryToolbarProps) {
             ))}
           </ul>
         ) : null}
+        <ProjectTotal filters={filters} total={total} />
       </div>
     );
   }
@@ -397,7 +432,9 @@ export function DirectoryToolbar(props: DirectoryToolbarProps) {
         options={OWNERSHIP_OPTIONS}
         onSelect={(ownership) => onChange({ needsOwner: needsOwnerFrom(ownership ?? ANY_VALUE) })}
       />
+      <IncludeArchived filters={filters} onChange={onChange} className="min-h-9 px-1 text-sm" />
       {showReset && hasActiveFilters(filters) ? <ResetButton onReset={onReset} /> : null}
+      <ProjectTotal filters={filters} total={total} />
     </div>
   );
 }

@@ -27,9 +27,11 @@ export function applyFilterPatch(current: DirectoryFilters, patch: DirectoryFilt
     ...(next.teamId ? { teamId: next.teamId } : {}),
     ...(next.needsOwner !== undefined ? { needsOwner: next.needsOwner } : {}),
     ...(next.health ? { health: next.health } : {}),
+    ...(next.archived ? { archived: next.archived } : {}),
   };
 }
 
+/** Whether a filter narrows the list; `archived=include` widens it, so it does not count. */
 export function hasActiveFilters(filters: DirectoryFilters): boolean {
   return (
     Boolean(filters.q?.trim()) ||
@@ -88,7 +90,7 @@ export function needsOwnerFrom(value: string): boolean | undefined {
 
 /** One applied filter, shown as a removable chip on narrow screens. */
 export interface AppliedFilter {
-  key: "lifecycle" | "health" | "teamId" | "needsOwner";
+  key: "lifecycle" | "health" | "teamId" | "needsOwner" | "archived";
   group: string;
   label: string;
 }
@@ -120,6 +122,9 @@ export function appliedFilters(
       group: "Ownership",
       label: OWNERSHIP_OPTIONS.find((option) => option.value === ownership)?.label ?? ownership,
     });
+  }
+  if (filters.archived) {
+    applied.push({ key: "archived", group: "Archived", label: "Included" });
   }
   return applied;
 }

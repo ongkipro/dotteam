@@ -2,6 +2,7 @@ import type { ProjectListItem } from "@dotteam/shared/contracts/projects";
 import { createColumnHelper, type VisibilityState } from "@tanstack/react-table";
 import { useRef, useState } from "react";
 import { DataTable } from "@/components/data-table/data-table";
+import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatCalendarDate } from "../../lib/format";
 import { lifecycleLabel, NOT_SET, teamNames } from "./project-display";
@@ -13,7 +14,8 @@ import { NextMilestoneText, RowHealth } from "./project-plan-cells";
 // and its full text is the button's name and, when cut, a tooltip. The name
 // button is the row's 24 px keyboard target (WCAG 2.5.8). With Health and
 // Next milestone in the row, the Updated instant lives in the peek, so no
-// cell crowds another at 1366 px (contract escalation, Lane 2).
+// cell crowds another at 1366 px (contract escalation, Lane 2). Lifecycle is
+// 100 px wide, the least that holds "Completed" at 1024 px.
 
 /** Marks the control a peek returns focus to. */
 export const PEEK_TRIGGER_ATTRIBUTE = "data-peek-trigger";
@@ -77,32 +79,41 @@ const PROJECT_COLUMNS = [
   column.accessor("name", {
     id: "name",
     header: "Name",
-    cell: (info) => <ProjectNameButton name={info.getValue()} />,
+    cell: (info) => (
+      <>
+        <ProjectNameButton name={info.getValue()} />
+        {info.row.original.archivedAt !== null ? (
+          <Badge variant="outline" data-slot="archived-badge" className="mt-1">
+            Archived
+          </Badge>
+        ) : null}
+      </>
+    ),
     meta: { headClassName: "w-[22%]", cellClassName: ROW_TOP },
   }),
   column.accessor("lifecycle", {
     id: "lifecycle",
     header: "Lifecycle",
     cell: (info) => lifecycleLabel(info.getValue()),
-    meta: { headClassName: "w-[9%]", cellClassName: ROW_TOP },
+    meta: { headClassName: "w-25", cellClassName: ROW_TOP },
   }),
   column.accessor("health", {
     id: "health",
     header: "Health",
     cell: (info) => <RowHealth health={info.getValue()} />,
-    meta: { headClassName: "w-[20%]", cellClassName: `${ROW_TOP} whitespace-normal` },
+    meta: { headClassName: "w-[18%]", cellClassName: `${ROW_TOP} whitespace-normal` },
   }),
   column.accessor((project) => project.owner.name, {
     id: "owner",
     header: "Accountable owner",
     cell: (info) => <OwnerText project={info.row.original} />,
-    meta: { headClassName: "w-[14%]", cellClassName: ROW_TOP },
+    meta: { headClassName: "w-[13%]", cellClassName: ROW_TOP },
   }),
   column.accessor(teamNames, {
     id: "teams",
     header: "Teams",
     cell: (info) => <span className="block truncate">{info.getValue()}</span>,
-    meta: { headClassName: "w-[10%]", cellClassName: ROW_TOP },
+    meta: { headClassName: "w-[9%]", cellClassName: ROW_TOP },
   }),
   column.accessor("nextMilestone", {
     id: "nextMilestone",
@@ -114,7 +125,7 @@ const PROJECT_COLUMNS = [
     id: "targetDate",
     header: "Target date",
     cell: (info) => <DateText value={info.getValue()} format={formatCalendarDate} />,
-    meta: { headClassName: "w-[11%]", cellClassName: `${ROW_TOP} whitespace-normal` },
+    meta: { headClassName: "w-[10%]", cellClassName: `${ROW_TOP} whitespace-normal` },
   }),
 ];
 

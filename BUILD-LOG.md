@@ -163,3 +163,19 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - `2c1bd4d` (test only) ignores that one field. With a forced 1.1 s gap the old tests
   fail and the fixed ones pass. `project-check` 4/4 and `ci-local` `PASS` on it;
   Playwright was not rerun because no product code changed.
+
+## 2026-12-24 — TASK-104 client sharing screens (Batch 04 Wave 4.3)
+
+- Worker child (Claude, worktree `task-104`); integrated by `p1` through
+  `RUN-20261224T131448Z-a8a97f72` (R3), all required checks `PASS`.
+- The one-time address lives only in dialog state: the create call bypasses the TanStack
+  mutation cache, and closing or leaving drops it.
+- Review `antigravity/gemini-4-neon` `high`: `APPROVE_WITH_EDITS`, five findings, all fixed
+  by `p1`: a double submit in one tick could create two links; a proxy `408` read as
+  "nothing created"; a failed revoke during lost-address recovery hid which link it would
+  revoke; a `409` reload did not wait for the current version; an uncertain match forced
+  a revoke. Delta review `APPROVE`.
+- Probes: 8 by the worker, 5 by `p1` on the browser-tested fixes; each made a test fail.
+- Lane 2: the directory shows a project total; Lifecycle is 100 px wide so "Completed"
+  fits at 1024 px; an uncertain lost link offers "Revoke none of them".
+- Accepted: links with the same label created in the same minute look alike in that choice.

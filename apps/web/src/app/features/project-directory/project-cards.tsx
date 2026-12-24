@@ -1,4 +1,5 @@
 import type { ProjectListItem } from "@dotteam/shared/contracts/projects";
+import { Badge } from "@/components/ui/badge";
 import { formatCalendarDate } from "../../lib/format";
 import { lifecycleLabel, NOT_SET, teamNames } from "./project-display";
 import { NextMilestoneText, RowHealth } from "./project-plan-cells";
@@ -33,6 +34,11 @@ export function ProjectCards({
               {project.name}
             </span>
           </button>
+          {project.archivedAt !== null ? (
+            <Badge variant="outline" data-slot="archived-badge">
+              Archived
+            </Badge>
+          ) : null}
           <span className="text-sm text-text-secondary">
             {lifecycleLabel(project.lifecycle)} · {project.owner.name}
             {project.needsOwner ? <span className="font-medium text-warning-text"> · Needs owner</span> : null}
