@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
+import { SEED_CLIENT_JOURNEY_PLANS } from "../../src/lib/dev-seed/seed-client-journey-dataset";
 import { seedCoordinationPlan } from "../../src/lib/dev-seed/seed-coordination-dataset";
 import { SEED_PERSONAS, SEED_SUSPENDED_PERSONA_KEY } from "../../src/lib/dev-seed/seed-dataset";
 import {
@@ -11,18 +12,26 @@ import {
   runNode,
   runSeedCli,
   seedCliSummary,
+  withoutTokens,
 } from "../helpers/seed-cli";
 
 // TASK-041/TASK-066/TASK-085 `seed-synthetic-cli.mjs` against temporary `--persist-to`
 // directories: idempotent exit 0 twice with equal counts; non-zero and
 // nothing written without the password variable, with a foreign member, or
 // with an Ops Director suspended by an older seed (`NEEDS_FRESH_STATE`).
+// TASK-107 share URLs appear once, in the first run's JSON line; assertions on
+// output that may hold one compare booleans, so no failure message shows it.
 
 const CLI_TIMEOUT_MS = 180_000;
 
 function seedCoordinationBaselineCount(): number {
   return seedCoordinationPlan("2027-01-15").projects.reduce((sum, plan) => sum + plan.baselines.length, 0);
 }
+/** `text` holds something shaped like a share token (43 base64url characters). */
+function hasTokenText(text: string): boolean {
+  return /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/.test(text);
+}
+
 const persistDirs: string[] = [];
 
 async function newPersistDir(): Promise<string> {
@@ -41,9 +50,9 @@ describe("seed-synthetic-cli.mjs", () => {
     async () => {
       const persistTo = await newPersistDir();
       const first = await runSeedCli(persistTo, SEED_CLI_TEST_PASSWORD);
-      expect(first.status, first.stderr).toBe(0);
+      expect(first.status, withoutTokens(first.stderr)).toBe(0);
       const second = await runSeedCli(persistTo, SEED_CLI_TEST_PASSWORD);
-      expect(second.status, second.stderr).toBe(0);
+      expect(second.status, withoutTokens(second.stderr)).toBe(0);
 
       const firstSummary = seedCliSummary(first);
       const secondSummary = seedCliSummary(second);
@@ -61,6 +70,20 @@ describe("seed-synthetic-cli.mjs", () => {
       expect(firstSummary.counts.handover).toBeGreaterThanOrEqual(4);
       expect(firstSummary.counts.comment_assignment).toBe(3);
       expect(firstSummary.counts.task_dependency).toBe(2);
+      // TASK-107: each share URL is in the first JSON line only, never on stderr or in the second run.
+      const linked = SEED_CLIENT_JOURNEY_PLANS.filter((plan) => plan.linkLabel !== null);
+      expect(firstSummary.shareUrls.length).toBe(linked.length);
+      expect(firstSummary.shareUrls.every((url) => /^\/p\/[A-Za-z0-9_-]{43}$/.test(url.path))).toBe(true);
+      expect(first.stdout.split("\n").filter(hasTokenText).length).toBe(1);
+      expect(hasTokenText(first.stderr)).toBe(false);
+      expect(secondSummary.shareUrls.length).toBe(0);
+      expect(hasTokenText(second.stdout + second.stderr)).toBe(false);
+      // Without a `FILES` binding the withdrawn client deliverable is a link.
+      const withdrawn = await d1Execute(
+        persistTo,
+        "SELECT asset.kind AS kind FROM client_asset_withdrawal JOIN client_publication_asset AS asset ON asset.id = client_asset_withdrawal.asset_id",
+      );
+      expect((JSON.parse(withdrawn.stdout) as { results: { kind: string }[] }[])[0]?.results).toEqual([{ kind: "link" }]);
       expect(Object.values(secondSummary.created).every((count) => count === 0)).toBe(true);
       expect(secondSummary.counts).toEqual(firstSummary.counts);
       expect(await d1Counts(persistTo)).toEqual(firstSummary.counts);

@@ -3,6 +3,11 @@ import { eq } from "drizzle-orm";
 import { createDb } from "../../src/db/client";
 import { project, projectTeam, team } from "../../src/db/schema";
 import { createAuth } from "../../src/lib/auth/create-auth";
+import type { SeedClientJourneyCreated } from "../../src/lib/dev-seed/seed-client-journey";
+import {
+  SEED_CLIENT_ARCHIVED_PROJECT,
+  SEED_CLIENT_JOURNEY_PLANS,
+} from "../../src/lib/dev-seed/seed-client-journey-dataset";
 import {
   SEED_PERSONAS,
   SEED_PROJECTS,
@@ -19,12 +24,13 @@ import { loadActorScope } from "../../src/lib/permissions/actor-scope";
 import { projectVisibility } from "../../src/lib/permissions/project-visibility";
 import type { SeedCoordinationCreated } from "../../src/lib/dev-seed/seed-coordination";
 import { seedCoordinationPlan } from "../../src/lib/dev-seed/seed-coordination-dataset";
+import { resetClientJourneyTables } from "./db-client-journey-reset";
 import { resetCoordinationTables } from "./db-coordination-reset";
 import { resetDomainTables } from "./db-domain-reset";
 import { resetExecutionTables } from "./db-execution-reset";
 
-// TASK-041/TASK-066/TASK-085 seed fixture for the integration layer: a clean
-// identity, domain, execution, coordination and file state, the seed run with Better Auth's own
+// TASK-041/TASK-066/TASK-085/TASK-107 seed fixture for the integration layer: a clean
+// identity, domain, execution, coordination, client-journey and file state, the seed run with Better Auth's own
 // hasher and the test R2 bucket, and the project names a user sees through
 // the TASK-050 visibility predicate.
 
@@ -37,13 +43,14 @@ export const SEED_RUN_TIMEOUT_MS = 120_000;
 /** Synthetic test-only persona password. */
 export const SEED_TEST_PASSWORD = "synthetic-seed-passphrase-1";
 
-/** Clears invitations, the mutation ledger, coordination, execution, file, domain and identity rows and R2 objects. */
+/** Clears invitations, the mutation ledger, client-journey, coordination, execution, file, domain and identity rows and R2 objects. */
 export async function resetSeedState(): Promise<void> {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM invitation"),
     env.DB.prepare("DELETE FROM verification"),
     env.DB.prepare("DELETE FROM auth_rate_limit"),
   ]);
+  await resetClientJourneyTables();
   await resetCoordinationTables();
   await resetExecutionTables();
   await env.DB.batch(
@@ -62,11 +69,17 @@ export async function resetSeedState(): Promise<void> {
  */
 export async function runSeed(password = SEED_TEST_PASSWORD, now?: number): Promise<SeedSyntheticResult> {
   const context = await createAuth(env).$context;
-  return seedSyntheticWorkspace(env.DB, { password }, {
+  const result = await seedSyntheticWorkspace(env.DB, { password }, {
     hashPassword: (value) => context.password.hash(value),
     files: env.FILES,
     ...(now === undefined ? {} : { now }),
   });
+  return withHiddenShareUrls(result);
+}
+
+/** `shareUrls` stays readable, but a failed assertion on the whole result cannot print it (TASK-107). */
+export function withHiddenShareUrls(result: SeedSyntheticResult): SeedSyntheticResult {
+  return result.ok ? Object.defineProperty(result, "shareUrls", { enumerable: false }) : result;
 }
 
 /** Project names visible to `userId` through `projectVisibility(loadActorScope(...))`, sorted. */
@@ -92,15 +105,19 @@ export async function projectTeamNames(): Promise<Map<string, string[]>> {
   return byProject;
 }
 
+/** Every `project` row the seed writes: the dataset and the archived client-journey project. */
+export const SEEDED_PROJECT_ROWS = Object.freeze([...SEED_PROJECTS, SEED_CLIENT_ARCHIVED_PROJECT]);
+
 /**
  * The projects the dataset says an active persona sees: those it owns or
- * that include one of its teams (DEC-020); a suspended persona sees none.
+ * that include one of its teams (DEC-020), the archived one included (the
+ * default list leaves it out); a suspended persona sees none.
  */
 export function expectedVisibleProjectNames(persona: SeedPersona): string[] {
   if (persona.status !== "active") {
     return [];
   }
-  return SEED_PROJECTS.filter(
+  return SEEDED_PROJECT_ROWS.filter(
     (seedProject) =>
       seedProject.owner === persona.key || seedProject.teams.some((key) => persona.teams.includes(key)),
   )
@@ -176,6 +193,20 @@ export function expectedCoordinationCreated(): SeedCoordinationCreated {
   };
 }
 
+/** What a first run creates in the TASK-107 client-journey part: one per write of the plans. */
+export function expectedClientJourneyCreated(): SeedClientJourneyCreated {
+  const plans = SEED_CLIENT_JOURNEY_PLANS;
+  const publications = plans.reduce((sum, plan) => sum + plan.versions.length, 0);
+  return {
+    // Start, period KPI, complete and archive of the archived project.
+    clientProjectWrites: 4,
+    clientDraftSaves: publications + plans.filter((plan) => plan.unpublishedDraft !== null).length,
+    clientPublications: publications,
+    clientWithdrawals: plans.filter((plan) => plan.withdrawn !== null).length,
+    shareLinks: plans.filter((plan) => plan.linkLabel !== null).length,
+  };
+}
+
 /** `created` of a run that writes nothing. */
 export const ZERO_SEED_CREATED = Object.freeze({
   owner: 0,
@@ -198,4 +229,9 @@ export const ZERO_SEED_CREATED = Object.freeze({
   dependencies: 0,
   handoverWrites: 0,
   commentAssignmentWrites: 0,
+  clientProjectWrites: 0,
+  clientDraftSaves: 0,
+  clientPublications: 0,
+  clientWithdrawals: 0,
+  shareLinks: 0,
 });

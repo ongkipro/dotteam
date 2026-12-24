@@ -18,7 +18,19 @@ import { findMemberTarget } from "../offboarding/member-admin-read";
 import { suspendMember } from "../offboarding/member-commands";
 import { createProject } from "../projects/project-create";
 import { addTeamMember, createTeam } from "../teams/team-commands";
-import { ensureSeedCoordination, type SeedCoordinationCreated } from "./seed-coordination";
+import {
+  SeedClientJourneyRun,
+  isSeededBeforeClientJourney,
+  type SeedClientJourneyCreated,
+  type SeedShareUrl,
+} from "./seed-client-journey";
+import {
+  SEED_CLIENT_ARCHIVED_PROJECT,
+  SEED_CLIENT_FINITE_PLAN,
+  seedFiniteFirstBaselinePlan,
+} from "./seed-client-journey-dataset";
+import { SeedCoordinationRun, ensureSeedCoordination, type SeedCoordinationCreated } from "./seed-coordination";
+import { seedCoordinationPlan } from "./seed-coordination-dataset";
 import { SEED_COUNTS_SQL, type SeedTableCounts } from "./seed-counts";
 import { SeedExecutionRun, type SeedExecutionCreated } from "./seed-execution";
 import { SEED_NEEDS_REASSIGNMENT_TASK_KEY, seedExecutionPlan, seedTaskCreateKey } from "./seed-execution-dataset";
@@ -50,7 +62,12 @@ import {
 // `seed-coordination.ts` writes the TASK-085 Batch 03 coordination plan
 // (lifecycle, baselines, milestones, KPIs, health override, dependencies,
 // handovers, assigned comments) through the TASK-081/082/083 services, and
-// last the dedicated `draft` project is created, so it is the most recently
+// `seed-client-journey.ts` writes the TASK-107 Batch 04 client journeys
+// (drafts, publications, share links, one archived project) through the
+// TASK-100/101 services; the finite project's first publication goes between
+// its first baseline and the revision. The share URLs of the links this run
+// created are returned once, in `shareUrls`, and never logged here. Last,
+// the dedicated `draft` project is created, so it is the most recently
 // updated project (the Batch 01 directory specs read a `Draft` first row).
 // It never INSERTs or UPDATEs a domain or identity row itself; the SELECTs
 // below only decide which service call is still missing.
@@ -88,12 +105,25 @@ export interface SeedWorkspaceCreated {
   suspensions: number;
 }
 
-export type SeedCreated = SeedWorkspaceCreated & SeedExecutionCreated & SeedCoordinationCreated;
+export type SeedCreated = SeedWorkspaceCreated &
+  SeedExecutionCreated &
+  SeedCoordinationCreated &
+  SeedClientJourneyCreated;
 
 export type SeedSyntheticResult =
-  | { ok: true; ownerUserId: string; created: SeedCreated; counts: SeedTableCounts }
+  | {
+      ok: true;
+      ownerUserId: string;
+      created: SeedCreated;
+      counts: SeedTableCounts;
+      /** `/p/<token>` URLs of the links this run created; empty on a second run. Secret: show them once, never log them. */
+      shareUrls: readonly SeedShareUrl[];
+    }
   | { ok: false; reason: "PASSWORD_INVALID" | "OWNER_NOT_ACTIVE" }
-  /** The Ops Director was suspended before this seed assigned their task (a pre-TASK-066 state). */
+  /**
+   * The Ops Director was suspended before this seed assigned their task (a pre-TASK-066 state), or
+   * the finite client project was revised before its first publication (a pre-TASK-107 state).
+   */
   | { ok: false; reason: "NEEDS_FRESH_STATE" }
   | { ok: false; reason: "UNEXPECTED_MEMBERS"; unexpectedCount: number };
 
@@ -331,13 +361,17 @@ class SeedRun {
     }
   }
 
-  /** Every seed project but the dedicated latest `draft` one ({@link ensureLatestDraftProject}). */
+  /**
+   * Every seed project but the dedicated latest `draft` one
+   * ({@link ensureLatestDraftProject}), and the one the client-journey seed archives.
+   */
   async ensureProjects(): Promise<void> {
     for (const seedProject of SEED_PROJECTS) {
       if (seedProject.key !== SEED_LATEST_DRAFT_PROJECT_KEY) {
         await this.ensureProject(seedProject);
       }
     }
+    await this.ensureProject(SEED_CLIENT_ARCHIVED_PROJECT);
   }
 
   /**
@@ -454,6 +488,11 @@ export async function seedSyntheticWorkspace(
   ) {
     return { ok: false, reason: "NEEDS_FRESH_STATE" };
   }
+  const clientLeader = SEED_PERSONAS.find((persona) => persona.key === SEED_CLIENT_FINITE_PLAN.leader);
+  const clientLeaderRow = users.find((row) => row.email === clientLeader?.email);
+  if (clientLeaderRow !== undefined && (await isSeededBeforeClientJourney(db, clientLeaderRow.userId))) {
+    return { ok: false, reason: "NEEDS_FRESH_STATE" };
+  }
   const now = deps.now ?? Date.now();
 
   let ownerUserId: string;
@@ -490,17 +529,33 @@ export async function seedSyntheticWorkspace(
   await execution.ensureTasks(plan.beforeSuspension);
   await run.ensureSuspension();
   await execution.ensurePlan(plan);
-  const coordination = await ensureSeedCoordination(d1, {
+  const coordinationInput = { now, userId: (actor: SeedAccountableOwner) => run.userId(actor), execution };
+  const clientJourney = new SeedClientJourneyRun(d1, {
     now,
     userId: (actor) => run.userId(actor),
-    execution,
+    hasFileEvidence: deps.files !== undefined,
   });
+  const firstBaseline = new SeedCoordinationRun(d1, coordinationInput);
+  await firstBaseline.ensurePlan(seedFiniteFirstBaselinePlan(seedCoordinationPlan(execution.wibToday)));
+  await clientJourney.ensureFiniteFirstVersion();
+  const coordination = await ensureSeedCoordination(d1, coordinationInput);
+  await clientJourney.ensurePlans();
   await run.ensureLatestDraftProject();
 
   return {
     ok: true,
     ownerUserId,
-    created: { ...run.created, ...execution.created, ...coordination, owner: ownerCreated },
+    created: {
+      ...run.created,
+      ...execution.created,
+      ...coordination,
+      lifecycleChanges: firstBaseline.created.lifecycleChanges + coordination.lifecycleChanges,
+      baselines: firstBaseline.created.baselines + coordination.baselines,
+      milestoneWrites: firstBaseline.created.milestoneWrites + coordination.milestoneWrites,
+      ...clientJourney.created,
+      owner: ownerCreated,
+    },
     counts: await countSeedTables(d1),
+    shareUrls: clientJourney.shareUrls,
   };
 }

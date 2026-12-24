@@ -12,7 +12,8 @@
 //      (TASK-066: tasks, blockers, evidence, comments, updates, a check-in and
 //      unread inbox items, dated from today in WIB) and its Batch 03
 //      coordination data (TASK-085: lifecycles, baselines, milestones, health,
-//      KPIs, dependencies, handovers, assigned comments) through
+//      KPIs, dependencies, handovers, assigned comments) and its Batch 04
+//      client journeys (TASK-107) through
 //      `src/lib/dev-seed/seed-synthetic-cli.mjs` as that owner and the
 //      personas, with the synthetic persona password from
 //      `helpers/seed-credentials.ts` passed in `DOTTEAM_SEED_PASSWORD`
@@ -102,7 +103,8 @@ if (ownerReady) {
   const seed = spawnSync(process.execPath, [seedCli, "--persist-to", stateDir], {
     cwd: webRoot,
     env: { ...process.env, DOTTEAM_SEED_PASSWORD: E2E_SEED_PASSWORD },
-    stdio: ["ignore", "inherit", "inherit"],
+    // Its one stdout line holds the client share URLs (TASK-107): never pass it on to a run log.
+    stdio: ["ignore", "ignore", "inherit"],
   });
   if (seed.status !== 0) {
     console.error("prepare-state: synthetic workspace seed failed");

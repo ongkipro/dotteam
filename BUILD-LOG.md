@@ -240,3 +240,21 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - `ISOLATION_EFFECT_TABLES` now counts the seven `0007` tables. `isolationVersionSum()` stays
   as it was: its fixture has no client rows, and `share-link-api` and
   `client-publication-access` already compare stored client state around refused requests.
+
+## 2026-12-25 — TASK-107 synthetic client journeys in the local seed (Batch 04 Wave 4.4)
+
+- Worker child (Claude, worktree `task-107`; it stopped on a usage limit after its checks, before
+  its report); integrated by `p1` through `RUN-20261224T221202Z-b7a42888` (R3), all checks `PASS`.
+- The seed now publishes five client pages: a finite project with a second version after a scope
+  revision, a stale one (`Awaiting update`), a retainer with an `Unknown` KPI, one with a withdrawn
+  file, and an archived retainer with its Final Handover link. A strategic project keeps an
+  unpublished draft for the owner.
+- The CLI prints the five links once, on its JSON line. A second run prints none and writes nothing.
+  Real local Worker: 5/5 links answer `200`, an unknown token `404`.
+- Local state seeded before this task answers `NEEDS_FRESH_STATE`: delete that state and seed again.
+- Review: `antigravity/gemini-4-neon` `high`, `APPROVE_WITH_EDITS`, 2 Low; delta review
+  `APPROVE_WITH_EDITS`, 1 Low. All applied: a failed test can no longer print a share link
+  (`withHiddenShareUrls`, `withoutTokens`; checked by breaking the seed: 5 links printed before, 0 after),
+  and the first-version plan leaves out KPIs, override and pause explicitly.
+- `prepare-state.mjs` drops the seed's stdout, so the links stay out of browser test logs.
+- Probes: 18/18 made a test fail.

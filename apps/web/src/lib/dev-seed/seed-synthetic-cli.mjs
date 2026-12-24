@@ -12,8 +12,12 @@
 // when a member other than the owner and the seed personas exists; it is
 // idempotent, so a second run writes nothing. Node cannot run the upload
 // service's streaming R2 write (`FixedLengthStream`), so no `files` binding is
-// passed and the daily-execution data carries URL evidence only (TASK-066). Prints the table counts as one
-// JSON line on stdout. Delete the directory to reset.
+// passed, the daily-execution data carries URL evidence only (TASK-066) and the
+// withdrawn client deliverable is a link (TASK-107). Prints one JSON line on
+// stdout: the rows created, the table counts and `shareUrls`, the `/p/<token>`
+// URLs of the client share links this run created. That line is the only place
+// they are ever shown (a second run prints `[]`), so do not redirect it into a
+// shared log. Delete the directory to reset.
 import console from "node:console";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -88,7 +92,7 @@ try {
     console.error(`refused (${result.reason}): ${detail}; nothing was written`);
     process.exitCode = 1;
   } else {
-    console.log(JSON.stringify({ created: result.created, counts: result.counts }));
+    console.log(JSON.stringify({ created: result.created, counts: result.counts, shareUrls: result.shareUrls }));
   }
 } catch (error) {
   console.error(`seed failed: ${error instanceof Error ? error.message : String(error)}`);

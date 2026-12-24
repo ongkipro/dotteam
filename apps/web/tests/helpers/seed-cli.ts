@@ -89,14 +89,26 @@ export function runSeedCli(persistTo: string, password?: string): Promise<Proces
   return runNode([SEED_CLI, "--persist-to", persistTo], password === undefined ? {} : { DOTTEAM_SEED_PASSWORD: password });
 }
 
+export interface SeedCliSummary {
+  created: Record<string, number>;
+  counts: SeedTableCounts;
+  /** `/p/<token>` URLs of the links this run created; keep them out of assertion messages. */
+  shareUrls: { project: string; path: string }[];
+}
+
+/** `text` for a failure message, with everything shaped like a share token (43 base64url characters) removed. */
+export function withoutTokens(text: string): string {
+  return text.replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, "<token>");
+}
+
 /** The JSON summary line the CLI prints on success. */
-export function seedCliSummary(result: ProcessResult): { created: Record<string, number>; counts: SeedTableCounts } {
+export function seedCliSummary(result: ProcessResult): SeedCliSummary {
   const line = result.stdout
     .split("\n")
     .map((text) => text.trim())
     .findLast((text) => text.startsWith("{"));
   if (line === undefined) {
-    throw new Error(`seed CLI printed no summary: ${result.stdout}${result.stderr}`);
+    throw new Error(`seed CLI printed no summary: ${withoutTokens(result.stdout + result.stderr)}`);
   }
-  return JSON.parse(line) as { created: Record<string, number>; counts: SeedTableCounts };
+  return JSON.parse(line) as SeedCliSummary;
 }

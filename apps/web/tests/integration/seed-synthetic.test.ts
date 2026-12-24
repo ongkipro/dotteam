@@ -13,14 +13,17 @@ import {
   SEED_TWO_TEAM_PROJECT_KEY,
 } from "../../src/lib/dev-seed/seed-dataset";
 import { SEED_COORDINATION_KEY_PREFIX, seedCoordinationPlan } from "../../src/lib/dev-seed/seed-coordination-dataset";
+import { SEED_CLIENT_ARCHIVED_PROJECT, SEED_CLIENT_JOURNEY_KEY_PREFIX } from "../../src/lib/dev-seed/seed-client-journey-dataset";
 import type { SeedTableCounts } from "../../src/lib/dev-seed/seed-counts";
 import { countSeedTables } from "../../src/lib/dev-seed/seed-synthetic";
 import { SEED_EXECUTION_KEY_PREFIX } from "../../src/lib/dev-seed/seed-execution-dataset";
 import { bootstrapTestOwner, cookieHeaderFrom, getApi, signIn } from "../helpers/auth-fixtures";
 import {
   SEED_RUN_TIMEOUT_MS,
+  SEEDED_PROJECT_ROWS,
   SEED_TEST_PASSWORD,
   ZERO_SEED_CREATED,
+  expectedClientJourneyCreated,
   expectedCoordinationCreated,
   expectedExecutionCreated,
   expectedVisibleProjectNames,
@@ -39,6 +42,9 @@ import {
 // seed-execution.test.ts), the TASK-050 visibility matrix, and refusals that
 // write nothing. The TASK-085 coordination writes act as the project leaders
 // and members (seed-coordination.test.ts); every Batch 01 project stays `draft`.
+// The TASK-107 client-journey writes act as the leaders too
+// (seed-client-journey.test.ts); its archived project is one more `project`
+// row that the default list leaves out.
 
 /** Projects the TASK-085 coordination plan moves on (started, then held or kept active). */
 const COORDINATION_PROJECT_KEYS = new Set(seedCoordinationPlan("2027-01-15").projects.map((plan) => plan.projectKey));
@@ -80,10 +86,11 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
       personas: SEED_PERSONAS.length,
       teams: SEED_TEAMS.length,
       teamMemberships: SEED_PERSONAS.reduce((sum, persona) => sum + persona.teams.length, 0),
-      projects: SEED_PROJECTS.length,
+      projects: SEEDED_PROJECT_ROWS.length,
       suspensions: 1,
       ...expectedExecutionCreated(),
       ...expectedCoordinationCreated(),
+      ...expectedClientJourneyCreated(),
     });
   }, SEED_RUN_TIMEOUT_MS);
 
@@ -127,18 +134,21 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
     const byOthers = audits.filter((row) => row.action === "identity.invitation_accepted");
     expect(byOthers).toHaveLength(SEED_PERSONAS.length);
     expect(byOthers.every((row) => row.actor_id !== ownerUserId)).toBe(true);
-    const coordinationMutations = await env.DB.prepare(
-      "SELECT mutation_id FROM mutation_receipt WHERE idempotency_key LIKE ?",
-    )
-      .bind(`${SEED_COORDINATION_KEY_PREFIX}%`)
-      .all<{ mutation_id: string }>();
-    const coordination = new Set(coordinationMutations.results.map((row) => row.mutation_id));
-    expect(coordination.size).toBeGreaterThan(0);
+    const leaderMutations = new Set<string>();
+    for (const prefix of [SEED_COORDINATION_KEY_PREFIX, SEED_CLIENT_JOURNEY_KEY_PREFIX]) {
+      const { results } = await env.DB.prepare("SELECT mutation_id FROM mutation_receipt WHERE idempotency_key LIKE ?")
+        .bind(`${prefix}%`)
+        .all<{ mutation_id: string }>();
+      expect(results.length, prefix).toBeGreaterThan(0);
+      for (const row of results) {
+        leaderMutations.add(row.mutation_id);
+      }
+    }
     const workspace = audits.filter(
       (row) =>
         row.action !== "identity.invitation_accepted" &&
         !EXECUTION_RESOURCE_TYPES.includes(row.resource_type) &&
-        !coordination.has(row.mutation_id),
+        !leaderMutations.has(row.mutation_id),
     );
     expect(workspace.length).toBeGreaterThan(0);
     expect(workspace.every((row) => row.actor_id === ownerUserId)).toBe(true);
@@ -174,7 +184,7 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
       owner_user_id: string;
     }>();
     expect(results.length).toBeGreaterThanOrEqual(30);
-    expect(results).toHaveLength(SEED_PROJECTS.length);
+    expect(results).toHaveLength(SEEDED_PROJECT_ROWS.length);
     const batch01 = SEED_PROJECTS.filter((seedProject) => !COORDINATION_PROJECT_KEYS.has(seedProject.key));
     expect(batch01.length).toBeGreaterThanOrEqual(30);
     const lifecycleByName = new Map(results.map((row) => [row.name, row.lifecycle]));
@@ -197,7 +207,7 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
   });
 
   it("holds the visibility matrix through the TASK-050 predicate", async () => {
-    const allNames = SEED_PROJECTS.map((seedProject) => seedProject.name).toSorted();
+    const allNames = SEEDED_PROJECT_ROWS.map((seedProject) => seedProject.name).toSorted();
     expect(await visibleProjectNames(ownerUserId)).toEqual(allNames);
 
     const teams = await projectTeamNames();
@@ -230,6 +240,25 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
     expect(list.status).toBe(200);
     const body = (await list.json()) as { items: { name: string }[] };
     expect(body.items.map((item) => item.name).toSorted()).toEqual(expectedVisibleProjectNames(persona));
+  });
+
+  it("leaves the archived client-journey project out of the default list", async () => {
+    const archived = SEED_CLIENT_ARCHIVED_PROJECT.name;
+    const persona = seedPersona("staffDelivery");
+    const response = await signIn(
+      { email: persona.email, password: SEED_TEST_PASSWORD },
+      { ip: "198.51.100.107" },
+    );
+    expect(response.status).toBe(200);
+    const listNames = async (query: string) => {
+      const list = await getApi(`/api/v1/projects?limit=100${query}`, cookieHeaderFrom(response));
+      expect(list.status).toBe(200);
+      return ((await list.json()) as { items: { name: string }[] }).items.map((item) => item.name).toSorted();
+    };
+    const visible = expectedVisibleProjectNames(persona);
+    expect(visible).toContain(archived);
+    expect(await listNames("")).toEqual(visible.filter((name) => name !== archived));
+    expect(await listNames("&archived=include")).toEqual(visible);
   });
 });
 
