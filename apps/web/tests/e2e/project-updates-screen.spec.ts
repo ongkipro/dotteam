@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
+import { delayRenders } from "./helpers/late-renders";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
 import {
   OWNER_PERSONA,
@@ -300,6 +301,7 @@ test("Staff drafts from the suggestions (accepted task pre-checked, removable), 
   await snapshot(page, testInfo, "draft-saved");
 
   // Post: the composer closes, focus returns to Write update, and the update leads the feed.
+  await delayRenders(page);
   await form.getByRole("button", { name: "Post update" }).click();
   await expect(form).toHaveCount(0);
   await expect(main.locator("[data-slot=updates-notice]")).toHaveText("Update posted.");

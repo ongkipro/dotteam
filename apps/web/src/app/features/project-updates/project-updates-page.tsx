@@ -2,6 +2,7 @@ import type { ProjectUpdate, UpdateSuggestedBlocker } from "@dotteam/shared/cont
 import { Link, useMatches } from "@tanstack/react-router";
 import { ArrowLeftRight, Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { DataState } from "@/components/data-state/data-state";
 import { wibToday } from "@/components/execution/logic/due-date";
 import { personName } from "@/components/execution/logic/task-labels";
@@ -186,18 +187,19 @@ export function ProjectUpdatesPage({ projectId }: { projectId: string }) {
 
   function closeComposer(outcome: UpdateComposerOutcome) {
     const recordId = composer?.recordId ?? null;
-    setComposer(null);
-    if (outcome === "posted") setNotice("Update posted.");
+    // Rendered at once: the buttons below exist only while no composer is open.
+    flushSync(() => {
+      setComposer(null);
+      if (outcome === "posted") setNotice("Update posted.");
+    });
     // Focus returns to what opened the composer: Write update, or the draft's own
     // Continue editing (re-rendered once its draft is listed again).
-    requestAnimationFrame(() => {
-      const trigger = composerTrigger.current;
-      const draftButton =
-        outcome === "closed" && recordId !== null
-          ? mainRef.current?.querySelector<HTMLButtonElement>(`[data-draft-id="${CSS.escape(recordId)}"] button`)
-          : null;
-      (trigger?.isConnected ? trigger : (draftButton ?? writeButton.current))?.focus();
-    });
+    const trigger = composerTrigger.current;
+    const draftButton =
+      outcome === "closed" && recordId !== null
+        ? mainRef.current?.querySelector<HTMLButtonElement>(`[data-draft-id="${CSS.escape(recordId)}"] button`)
+        : null;
+    (trigger?.isConnected ? trigger : (draftButton ?? writeButton.current))?.focus();
   }
 
   let feed;
