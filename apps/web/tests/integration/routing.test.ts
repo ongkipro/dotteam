@@ -100,6 +100,7 @@ const WORKER_FIRST_PATHS = [
   "/p",
   "/p/synthetic-token-a",
   "/p/synthetic-token-a/files/rev-1",
+  "/p/synthetic-token-a/assets/asset-1",
 ] as const;
 
 const ASSET_FIRST_PATHS = [
@@ -190,8 +191,12 @@ describe("Worker-first route handlers on direct navigation", () => {
 });
 
 describe("Unlisted client publication routes /p/*", () => {
+  // The shape of a real token (43 base64url characters), which reaches the TASK-102 D1 lookup.
+  const WELL_FORMED_TOKEN = "synthetic-token-".padEnd(43, "0");
   const UNKNOWN_SHARE_PATHS = [
     "/p",
+    `/p/${WELL_FORMED_TOKEN}`,
+    `/p/${WELL_FORMED_TOKEN}/assets/syntheticAssetId001`,
     "/p/synthetic-token-a",
     "/p/synthetic-token-b",
     "/p/synthetic-token-a/files/rev-1",

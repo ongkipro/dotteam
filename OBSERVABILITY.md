@@ -62,10 +62,17 @@ sequence, move it into a script and name the script.
 
 ### public-journey-unavailable (/p/* 503)
 - Symptom and impact: a client link answers the neutral 503 page "This page is temporarily unavailable". No project, client or asset data is exposed. Every /p/* response (404, 503 and served pages) carries a fresh Worker-generated X-Request-Id; a client-sent value is never echoed. A 404 is the neutral denial for every unknown, malformed or wrong-method request and is not logged.
-- Check: take X-Request-Id from the 503 response and search the Worker logs for `public journey unavailable <requestId>`. The line holds only that label and the request id, never the URL, path, token or error text, so correlate by time with D1 and R2 status. Never ask a client to send the link itself.
+- Check: take X-Request-Id from the 503 response and search the Worker logs for `public journey unavailable <requestId>`. The line holds only that label and the request id, never the URL, path, token or error text, so correlate by time with D1 and R2 status. Never ask a client to send the link itself. A stored payload that fails `clientSnapshotSchema`, or a `publication_cadence_days` above 30, also gives this 503 for that project only.
 - Mitigation: restore the failing dependency or fix the handler, then reload the page.
 - Rollback: RELEASE.md Rollback-Command; no migration involved.
 - Escalation: owner; Cloudflare status page for D1/R2 incidents.
+
+### public-media-missing (/p/* deliverable 404 with a log line)
+- Symptom and impact: a published image or PDF does not load; the client gets the neutral 404 while the page still renders. No data is exposed.
+- Check: search the Worker logs for `public media object missing <requestId>`: the R2 object of a live, published revision is absent or its size differs from `file_revision.byte_size`. The line holds only the label and request id; find the file by time and by comparing the publication's `client_publication_asset` revisions with R2. An ordinary denial is never logged.
+- Mitigation: restore the object under the same key, or withdraw the deliverable so the page shows the unavailable card.
+- Rollback: RELEASE.md Rollback-Command; no migration involved.
+- Escalation: owner; Cloudflare status page for R2 incidents.
 
 ### scheduled-jobs (job_run failures)
 - Symptom and impact: a `job_run` row ends `failed` (`GET /api/v1/jobs` as `owner` shows `lastRun.status = "failed"`), outbox events stay `pending` or reach `failed`, handover escalations or upload/retention cleanup stop advancing. No user data is lost: every job is idempotent and resumes on the next tick.

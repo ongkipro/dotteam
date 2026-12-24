@@ -100,3 +100,19 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   Cut integration patches with `git add -A` and `git diff --cached --binary`.
 - Carry to `TASK-103`: no test proves that retrying Assign comment reuses its
   `Idempotency-Key` (gap older than this task).
+
+## 2026-12-24 — TASK-102 public `/p/:token` page and media (Batch 04 Wave 4.2)
+
+- Worker child (Claude, worktree `task-102`); integrated by `p1` through
+  `RUN-20261224T071731Z-c9d5efae` (R3), 5/5 checks `PASS`; 35 worker probes and 2
+  `p1` revert probes, each failing a test.
+- One `served` SQL rule decides page and media on every request. Whatever is not
+  served falls through to the single neutral `404`; malformed tokens cost no D1 read.
+- Lane 1: the clock is one bound Worker value, not SQL `now`; the download name comes
+  from the published title, never the stored file name; a missing or wrong-size R2
+  object is the neutral `404` plus one fixed log label.
+- Review `antigravity/gemini-4-neon` `high`: `APPROVE_WITH_EDITS`, three low findings
+  fixed (media honours `available: false`, a broken title fails before the R2 read, a
+  stale architecture sentence); delta review `APPROVE`.
+- Deployment carry: Cloudflare invocation logs record the full URL, so a `/p/*` link
+  token would reach them. Turn them off or redact before hosted observability.

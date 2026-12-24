@@ -22,7 +22,8 @@ archived; Batch 04 (Client Project Journey, `TASK-096`–`109`, Waves 4.0–4.5)
 in progress: Tranche A archived, Tranche B1 (`TASK-100`–`105`) in `TASKS.md`, Tranche B2 staged in
 [`docs/research/2026-12-23-batch-04-tranche-b.md`](docs/research/2026-12-23-batch-04-tranche-b.md).
 Waves 4.0 and 4.1 (`TASK-096`–`099`) are done; the Wave 4.1 gate passed on `cad26d0`
-(Playwright 265/265, `ci-local` `PASS`). Now Wave 4.2: `TASK-100` ‖ `101` ‖ `102`.
+(Playwright 265/265, `ci-local` `PASS`). Now Wave 4.2: `TASK-102` done;
+`TASK-101` in integration, `TASK-100` in progress.
 Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
@@ -42,7 +43,8 @@ continue on this workstation with `resume-brief`.
 2. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):
    `TASK-013`–`015`, `Batch 09` production gates, `DEC-006` `PRIVATE` switch,
    `DEC-012` Billing confirmation, `--location apac` D1/R2, hosted
-   observability, Cloudflare Email Service check, MFA/passkeys, human usability
+   observability (first turn off or redact Cloudflare invocation logs for `/p/*`:
+   they record the URL, which holds the client's link token), Cloudflare Email Service check, MFA/passkeys, human usability
    sessions, live Workers AI and Wise re-verification, final logo, `git push`.
 
 ## Blockers

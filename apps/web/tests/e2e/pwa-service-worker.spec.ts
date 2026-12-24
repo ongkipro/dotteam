@@ -28,6 +28,10 @@ const PRECACHE_URLS = [
 
 const ASSET_CACHE_MAX_ENTRIES = 100;
 
+/** A well-formed synthetic share-link token (43 base64url characters) and its page and media paths. */
+const PUBLIC_PAGE_PATH = `/p/${"synthetic-token-".padEnd(43, "0")}`;
+const PUBLIC_MEDIA_PATH = `${PUBLIC_PAGE_PATH}/assets/syntheticAssetId001`;
+
 // DEC-031 (7) gate widths; heights as in app-boot.spec.ts.
 const GATE_VIEWPORTS = [
   { width: 390, height: 844 },
@@ -332,6 +336,8 @@ test("after a signed-in visit no Cache API entry holds a private URL or a page; 
     "/api/health",
     "/files/synthetic-file",
     "/p/synthetic-token",
+    PUBLIC_PAGE_PATH,
+    PUBLIC_MEDIA_PATH,
     "/mcp",
     "/.well-known/synthetic",
   ]) {
@@ -363,6 +369,53 @@ test("after a signed-in visit no Cache API entry holds a private URL or a page; 
   });
   expect(unexpected).toEqual([]);
   expect(urls.filter((url) => isPrivatePath(new URL(url).pathname))).toEqual([]);
+});
+
+test("a served client page and its media pass the service worker by and are never stored", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await waitForControl(page);
+  const serviceWorkerRequests = recordServiceWorkerRequests(context);
+  // Successful answers without `no-store`, so only the path rule of
+  // public/sw.js can keep them out of the caches.
+  const icon = await readFile(path.join(PUBLIC_DIR, "icons/dotteam-192.png"));
+  await context.route("**/p/**", (route) =>
+    new URL(route.request().url()).pathname === PUBLIC_MEDIA_PATH
+      ? route.fulfill({ status: 200, contentType: "image/png", headers: { "cache-control": "public" }, body: icon })
+      : route.fulfill({
+          status: 200,
+          contentType: "text/html",
+          headers: { "cache-control": "public" },
+          body: `<!doctype html><title>Synthetic journey</title><img alt="Synthetic" src="${PUBLIC_MEDIA_PATH}">`,
+        }),
+  );
+  const answers: { pathname: string; status: number; fromServiceWorker: boolean }[] = [];
+  page.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (pathname.startsWith("/p/")) {
+      answers.push({ pathname, status: response.status(), fromServiceWorker: response.fromServiceWorker() });
+    }
+  });
+
+  await page.goto(PUBLIC_PAGE_PATH);
+  await waitForControl(page);
+  await page.waitForLoadState("networkidle");
+
+  expect(answers).toEqual([
+    { pathname: PUBLIC_PAGE_PATH, status: 200, fromServiceWorker: false },
+    { pathname: PUBLIC_MEDIA_PATH, status: 200, fromServiceWorker: false },
+  ]);
+  expect(serviceWorkerRequests.filter((url) => isPrivatePath(new URL(url).pathname))).toEqual([]);
+  const urls = Object.values(await readCaches(page)).flat();
+  expect(urls.length).toBeGreaterThan(0);
+  expect(urls.filter((url) => isPrivatePath(new URL(url).pathname))).toEqual([]);
+
+  // Offline, the browser reports the network failure: nothing answers with a stored client page.
+  await context.unroute("**/p/**");
+  await context.setOffline(true);
+  await expect(page.goto(PUBLIC_PAGE_PATH)).rejects.toThrow(/ERR_INTERNET_DISCONNECTED/);
 });
 
 test("hashed /assets/* are cache-first, keep at most 100 entries and evict the oldest", async ({ page }) => {

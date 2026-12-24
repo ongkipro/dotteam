@@ -52,8 +52,14 @@ export const SHARE_LINK_UNAVAILABLE_HTML = `<!doctype html>
 </html>
 `;
 
-/** The only text a `/p/*` failure logs, besides the request id. */
+/** The only text an unexpected `/p/*` error logs, besides the request id. */
 export const PUBLIC_JOURNEY_FAILURE_LOG_LABEL = "public journey unavailable";
+
+/**
+ * Logged with the request id when a servable deliverable's R2 object is
+ * missing or has another size than its revision; the client gets the denial.
+ */
+export const PUBLIC_MEDIA_MISSING_LOG_LABEL = "public media object missing";
 
 const HTML_CONTENT_TYPE = "text/html; charset=UTF-8";
 
