@@ -33,7 +33,7 @@ export async function saveUiGateSnapshot(page: Page, group: string, name: string
     throw new Error("saveUiGateSnapshot: the page has no fixed viewport width");
   }
 
-  const { html, assets } = await page.evaluate(() => {
+  const { html, assets, inlineStyles } = await page.evaluate(() => {
     const root = document.documentElement.cloneNode(true) as HTMLElement;
     for (const node of root.querySelectorAll("script, link[rel='modulepreload']")) {
       node.remove();
@@ -56,10 +56,15 @@ export async function saveUiGateSnapshot(page: Page, group: string, name: string
     for (const image of root.querySelectorAll("img[src]")) {
       rewrite(image, "src");
     }
-    return { html: `<!doctype html>\n${root.outerHTML}\n`, assets: [...found.values()] };
+    return {
+      html: `<!doctype html>\n${root.outerHTML}\n`,
+      assets: [...found.values()],
+      inlineStyles: root.querySelectorAll("style").length,
+    };
   });
 
-  if (!assets.some((asset) => asset.relativePath.endsWith(".css"))) {
+  // The public `UI-09` page carries one hash-allowed inline `<style>` instead of a built stylesheet (`B04-L1-04`).
+  if (!assets.some((asset) => asset.relativePath.endsWith(".css")) && inlineStyles === 0) {
     throw new Error("saveUiGateSnapshot: the page links no built stylesheet");
   }
 

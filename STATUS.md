@@ -22,7 +22,8 @@ archived; Batch 04 (Client Project Journey, `TASK-096`–`109`, Waves 4.0–4.5)
 queued: Tranche A in `TASKS.md`, Tranche B staged in
 [`docs/research/2026-12-23-batch-04-tranche-b.md`](docs/research/2026-12-23-batch-04-tranche-b.md).
 Wave 4.0 `TASK-096` and its gate are done. Wave 4.1: `TASK-097` (client-journey
-guard, share-link tokens, `/p/*`) is done; now `TASK-098`, then `TASK-099`, then the Wave 4.1 gate. Delivery continues nonstop through Batch 08
+guard, share-link tokens, `/p/*`) and `TASK-098` (client page renderer) are
+done; now `TASK-099`, then the Wave 4.1 gate. Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
 OpenAI/ChatGPT models; local commits only, no push.

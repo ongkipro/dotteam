@@ -69,3 +69,18 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Carries: `TASK-101` puts `project_owner_approval_satisfied` on step 0 when a
   strategic project keeps a link on archive; `TASK-102` drives the `503` through
   a real `/p/*` route, which today runs against a stub app.
+
+## 2026-12-24 — TASK-098 client journey renderer, print CSS, public UI gate (Batch 04 Wave 4.1)
+
+- Worker children (Claude, worktree `task-098`); integrated by `p1` through
+  `RUN-20261224T050801Z-6ba7ccbc` (R2), 7/7 checks `PASS`; 32 public snapshots
+  with 0 FAIL, 24 mutation probes red and restored.
+- `renderClientJourneyDocument(dto, { mode, assetUrl, now, cadenceDays })` re-parses
+  the DTO strictly, requires `cadenceDays` 1–30 and root-relative `assetUrl()`
+  results, and exports the CSP hash sources of its inline style and print script.
+- Fixed before integration: print CSS hid the "Draft preview — not published"
+  banner, so a printed draft looked published.
+- Accepted gate warnings: `first-viewport-words` (the contract puts status, risk
+  and progress first) and `h1-length` (long-content fixture only).
+- Carries: wordmark sits about 10 px right of the `h1` (`TASK-105`); preview not
+  yet tested inside the sandboxed `srcdoc` iframe (`TASK-103`).

@@ -5,10 +5,15 @@
 // Gates every `<name>-<width>.html` snapshot under the directory (written by
 // `saveUiGateSnapshot` in helpers/ui-gate-snapshot.ts) at its own width:
 //
-//   1. `ui-audit check <file> --surface admin --contract design/admin-contract.json
-//      --viewports <width>` (floor gates plus the `volum-default` geometry
-//      contract: text >= 12 px, radius <= 10 px, no gradient, no icon tile, ...);
-//   2. the A1a light-canvas check, which ui-audit does not make: rendered under
+//   1. internal screens: `ui-audit check <file> --surface admin --contract
+//      design/admin-contract.json --viewports <width>` (floor gates plus the
+//      `volum-default` geometry contract: text >= 12 px, radius <= 10 px, no
+//      gradient, no icon tile, ...). Snapshots named `public-*` are the
+//      no-login `UI-09` client page, "the exception to internal shell"
+//      (docs/spec/03, `B04-L1-11`): `ui-audit check <file> --surface public
+//      --viewports <width>` without the admin contract (public floor gates,
+//      16 px body, hero, section-count and first-viewport signals);
+//   2. for every snapshot, the A1a light-canvas check, which ui-audit does not make: rendered under
 //      both the light and the dark `prefers-color-scheme`, the page canvas stays
 //      #FFFFFF and no dark surface covers 10 % or more of the viewport, so a dark
 //      variant or a dark theme cannot pass (DEC-009, DEC-029). A translucent
@@ -30,6 +35,8 @@ import { chromium } from "@playwright/test";
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const CONTRACT = path.join(REPO_ROOT, "design", "admin-contract.json");
 const SNAPSHOT_FILE = /^[a-z0-9][a-z0-9-]*-(\d+)\.html$/;
+/** Snapshot names of the public client page (`B04-L1-11`); every other snapshot is an internal screen. */
+const PUBLIC_SNAPSHOT_PREFIX = "public-";
 /** Narrowest snapshot width the gate accepts (the smallest phone viewport). */
 const MIN_SNAPSHOT_WIDTH = 320;
 const UI_AUDIT_TIMEOUT_MS = 300_000;
@@ -60,7 +67,8 @@ async function findSnapshots(dir) {
       if (width < MIN_SNAPSHOT_WIDTH) {
         throw new UsageError(`snapshot width must be at least ${MIN_SNAPSHOT_WIDTH} px: ${full}`);
       }
-      found.push({ file: full, width });
+      const surface = entry.name.startsWith(PUBLIC_SNAPSHOT_PREFIX) ? "public" : "admin";
+      found.push({ file: full, width, surface });
     }
   }
   return found.sort((a, b) => a.file.localeCompare(b.file));
@@ -71,17 +79,14 @@ function viewportHeight(width) {
   return width < 768 ? 844 : 900;
 }
 
+/** ui-audit arguments: the admin surface and geometry contract, or the public surface without a contract. */
+function uiAuditArgs(snapshot) {
+  const contract = snapshot.surface === "admin" ? ["--contract", CONTRACT] : [];
+  return ["check", snapshot.file, "--surface", snapshot.surface, ...contract, "--viewports", String(snapshot.width)];
+}
+
 function runUiAudit(snapshot) {
-  const args = [
-    "check",
-    snapshot.file,
-    "--surface",
-    "admin",
-    "--contract",
-    CONTRACT,
-    "--viewports",
-    String(snapshot.width),
-  ];
+  const args = uiAuditArgs(snapshot);
   return new Promise((resolve) => {
     const child = spawn("ui-audit", args, { cwd: REPO_ROOT, stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
@@ -207,7 +212,7 @@ async function main() {
     for (const snapshot of snapshots) {
       const relative = path.relative(process.cwd(), snapshot.file);
       const label = `${relative.startsWith("..") ? snapshot.file : relative} (${snapshot.width} px)`;
-      console.log(`\n=== ui-gate: ${label}`);
+      console.log(`\n=== ui-gate: ${label} [${snapshot.surface} surface${snapshot.surface === "admin" ? " + admin contract" : ", no contract"}]`);
       const audit = await runUiAudit(snapshot);
       process.stdout.write(audit.output);
       const canvasFailures = await checkLightCanvas(browser, snapshot);
