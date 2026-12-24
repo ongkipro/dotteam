@@ -47,6 +47,11 @@ async function archive(key: string, extra: object = {}, projectId: string = clos
   );
 }
 
+/** Live health is computed per request (TASK-081), so only its `computedAt` may differ in a replayed answer. */
+function exceptHealthClock<Body extends { project: { health: object } }>(body: Body) {
+  return { ...body, project: { ...body.project, health: { ...body.project.health, computedAt: expect.any(String) as string } } };
+}
+
 async function expectNothingWritten(act: () => Promise<unknown>): Promise<void> {
   const before = await readClientState();
   await act();
@@ -81,7 +86,7 @@ describe("archive", () => {
     ).toBe(director.userId);
 
     await expectNothingWritten(async () => {
-      expect(archiveProjectResponseSchema.parse(await (await send()).json())).toEqual(body);
+      expect(archiveProjectResponseSchema.parse(await (await send()).json())).toEqual(exceptHealthClock(body));
     });
   });
 
@@ -349,7 +354,7 @@ describe("unarchive", () => {
     const expectedVersion = await projectVersion(closed);
     const send = () => planApi(director, path(closed, "unarchive"), { body: { expectedVersion }, idempotencyKey: "replayed" });
     const first = projectCommandResponseSchema.parse(await (await send()).json());
-    expect(projectCommandResponseSchema.parse(await (await send()).json())).toEqual(first);
+    expect(projectCommandResponseSchema.parse(await (await send()).json())).toEqual(exceptHealthClock(first));
   });
 });
 
