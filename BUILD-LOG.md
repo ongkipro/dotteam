@@ -224,3 +224,19 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   their first page of 25. The project, member and team tests no longer depend on that.
 - `71c8b33`: checkboxes have square corners (they looked like radio buttons), and the
   unused client placeholder page is gone.
+
+## 2026-12-25 — TASK-106 client leakage and lifecycle suite (Batch 04 Wave 4.4)
+
+- Worker child (Claude, worktree `task-106`); integrated by `p1` through
+  `RUN-20261224T201137Z-95ee67ab` (R2), all required checks `PASS`. No leak and no
+  product defect found.
+- 41 tests on projects created through the API, with one named private text per internal
+  source. `/p/*` pages, media, headers, the neutral 404 and the 503 are scanned in plain,
+  URL-, HTML- and JSON-escaped form; each page must also show exactly its public texts.
+- Covers another client's ids, superseded and withdrawn versions, stored ids and hashes used
+  as tokens, revocation, expiry, archive, Final Handover and unarchive.
+- Probes: 40, each made a test fail. Six first failed for a wrong reason (the mutation
+  itself caused a 503) and were fixed and rerun.
+- `ISOLATION_EFFECT_TABLES` now counts the seven `0007` tables. `isolationVersionSum()` stays
+  as it was: its fixture has no client rows, and `share-link-api` and
+  `client-publication-access` already compare stored client state around refused requests.

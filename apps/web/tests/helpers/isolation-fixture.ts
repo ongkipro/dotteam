@@ -482,6 +482,13 @@ export const ISOLATION_EFFECT_TABLES = [
   "blocker",
   "file_revision",
   "upload_reservation",
+  "client_journey",
+  "client_publication",
+  "client_publication_asset",
+  "client_publication_withdrawal",
+  "client_asset_withdrawal",
+  "client_external_approval",
+  "share_link",
 ] as const;
 
 export async function isolationEffectCounts(): Promise<Record<string, number>> {
