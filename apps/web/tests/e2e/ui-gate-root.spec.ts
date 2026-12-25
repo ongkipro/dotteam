@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -199,6 +199,42 @@ for (const fixture of PASS_FIXTURES) {
     expect(status, output).toBe(0);
   });
 }
+
+test("a saved snapshot keeps images inside srcdoc frames and the live checkbox and radio state", async ({ page }) => {
+  const group = "ui-gate-snapshot-state";
+  try {
+    await page.setViewportSize(VIEWPORTS[0]);
+    await page.goto("/");
+    await page.evaluate(async () => {
+      const host = document.createElement("div");
+      host.innerHTML =
+        "<input type=checkbox id=ticked><input type=checkbox id=cleared checked><input type=radio id=picked>" +
+        "<input id=typed><iframe></iframe>";
+      document.body.append(host);
+      for (const [id, checked] of [["ticked", true], ["cleared", false], ["picked", true]] as const) {
+        host.querySelector<HTMLInputElement>(`#${id}`)!.checked = checked;
+      }
+      host.querySelector<HTMLInputElement>("#typed")!.value = "synthetic typed text";
+      const frame = host.querySelector("iframe")!;
+      frame.setAttribute("sandbox", "allow-same-origin");
+      const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+      frame.srcdoc = '<!doctype html><title>Preview</title><img src="/brand/dotteam-wordmark.svg" alt="dotteam.">';
+      await loaded;
+    });
+    const file = await saveUiGateSnapshot(page, group, "state");
+    expect(await readFile(file, "utf8")).not.toContain("synthetic typed text");
+
+    await page.goto(pathToFileURL(file).href);
+    await expect(page.locator("#ticked")).toBeChecked();
+    await expect(page.locator("#cleared")).not.toBeChecked();
+    await expect(page.locator("#picked")).toBeChecked();
+    const image = page.frameLocator("iframe").getByRole("img", { name: "dotteam." });
+    await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  } finally {
+    // Not a screen: it must not reach the full gate.
+    await rm(path.join(UI_GATE_DIR, group), { recursive: true, force: true });
+  }
+});
 
 test("ui-gate.mjs exits 2 on a snapshot narrower than 320 px", async () => {
   const { status, output } = await gateFixture("ui-gate-scrim.html", 319);

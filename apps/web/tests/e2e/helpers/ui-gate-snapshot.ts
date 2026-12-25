@@ -21,7 +21,8 @@ interface SnapshotAsset {
  * Writes the rendered page to `design/compare/ui-gate/<group>/<name>-<width>.html`
  * for `ui-gate.mjs`: scripts and module preloads are removed, and the built
  * CSS (plus same-origin images and icons) is copied beside the snapshot under
- * its URL path, with the references rewritten to relative paths, so the gate
+ * its URL path, with the references rewritten to relative paths (also inside
+ * `srcdoc` frames), and checkboxes and radios keep their live state, so the gate
  * renders the same styles without running the app. Returns the snapshot path.
  */
 export async function saveUiGateSnapshot(page: Page, group: string, name: string): Promise<string> {
@@ -35,6 +36,10 @@ export async function saveUiGateSnapshot(page: Page, group: string, name: string
 
   const { html, assets, inlineStyles } = await page.evaluate(() => {
     const root = document.documentElement.cloneNode(true) as HTMLElement;
+    // Markup holds only the initial checked state. Typed text is left out on purpose: it may hold a share address.
+    const toggles = "input[type='checkbox'], input[type='radio']";
+    const live = document.documentElement.querySelectorAll<HTMLInputElement>(toggles);
+    root.querySelectorAll(toggles).forEach((copy, index) => copy.toggleAttribute("checked", live[index]!.checked));
     for (const node of root.querySelectorAll("script, link[rel='modulepreload']")) {
       node.remove();
     }
@@ -55,6 +60,14 @@ export async function saveUiGateSnapshot(page: Page, group: string, name: string
     }
     for (const image of root.querySelectorAll("img[src]")) {
       rewrite(image, "src");
+    }
+    // A `srcdoc` frame resolves its URLs against this document, so the same relative paths work inside it.
+    for (const frame of root.querySelectorAll("iframe[srcdoc]")) {
+      const inner = new DOMParser().parseFromString(frame.getAttribute("srcdoc")!, "text/html");
+      for (const image of inner.querySelectorAll("img[src]")) {
+        rewrite(image, "src");
+      }
+      frame.setAttribute("srcdoc", `<!doctype html>\n${inner.documentElement.outerHTML}`);
     }
     return {
       html: `<!doctype html>\n${root.outerHTML}\n`,
