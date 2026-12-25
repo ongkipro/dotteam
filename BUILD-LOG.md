@@ -294,3 +294,14 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   still not copied, because it may hold a share address.
 - Probes: 2/2 made the new `ui-gate-root` test fail. 12 of the 17 rejected screens were rendered again and show both
   defects gone; the other 5 come from the `TASK-109` spec.
+
+## 2026-12-25 — TASK-109 exit scenario landed and pushed after host reboot
+
+- `RUN-20261225T022226Z-ebc685e5` (`TASK-109`, attempt 2) closed `BLOCKED` after `326/326` Playwright tests passed and a
+  host reboot at `10:37 WIB` interrupted `ui-gate.mjs` at `341/814` snapshots.
+- Per explicit owner request, `apps/web/tests/e2e/client-journey-loop-exit.spec.ts`,
+  `apps/web/tests/e2e/client-journey-loop-fixture.ts` and the 25 PNG screenshots in
+  `docs/evidence/batch-04/screens/client-journey-loop/` were verified (`client-journey-loop`, `project-check --full .`,
+  governance/link checks) and pushed to `origin/main` along with all prior local commits. `TASK-109` remains open in
+  `TASKS.md` for the full `814`-snapshot `ui-gate.mjs` run, cross-family visual verdict, `docs/evidence/batch-04/summary.md`
+  and `docs/spec/12` closure.

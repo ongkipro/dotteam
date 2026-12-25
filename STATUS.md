@@ -25,12 +25,15 @@ Waves 4.0 and 4.1 (`TASK-096`–`099`) are done; the Wave 4.1 gate passed on `ca
 done; its gate passed on `2c1bd4d` (Playwright 266/266 on `4866753`, before a
 test-only fix; `ci-local` `PASS`). Wave 4.3 (`TASK-103`–`105`) is
 done; its gate passed on `071e6a9` (Playwright 311/311, `ci-local` `PASS`).
-Wave 4.4 (`TASK-106`–`108`) is committed; its full gate runs
-together with the `TASK-109` batch gate.
+Wave 4.4 (`TASK-106`–`108`), `REPAIR-B04-SNAPSHOT` (`927d37d`) and the
+`TASK-109` `client-journey-loop` exit scenario (`326/326` Playwright `PASS`,
+25 PNGs) are committed and pushed to `origin/main` per explicit owner request
+(2026-12-25); remaining `TASK-109` full `ui-gate.mjs` (`814` snapshots) and
+cross-family visual verdict run next to close Batch 04.
 Delivery continues nonstop through Batch 08
 (`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
 `gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
-OpenAI/ChatGPT models; local commits only, no push.
+OpenAI/ChatGPT models; push only on explicit owner request.
 
 ## Next
 
