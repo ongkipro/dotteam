@@ -282,6 +282,15 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - The 17 rejected PNGs have two causes, both in the test helper `ui-gate-snapshot.ts`, not in the product: a broken logo
   inside the saved preview frame (13) and a ticked checkbox saved as empty (4). Live screenshots show both correctly.
 - `REPAIR-B04-SNAPSHOT` fixes the helper; `TASK-109` then runs again.
-- Low notes carried: on a phone the project tab strip opens at `Overview` with the active `Client` tab out of view, the
-  active `Draft`/`Preview` button looks weaker than the inactive one, sharing dialogs have no `×`, and an archived
-  project still labels its preview as a draft.
+- Low notes carried: on a phone the active `Draft`/`Preview` button looks weaker than the inactive one, sharing dialogs
+  have no `×`, and an archived project still labels its preview as a draft.
+- Not a defect: the reviewers saw the phone tab strip at `Overview` with `Client` out of view. A saved snapshot loses
+  scroll positions; live screenshots show `Client` in view.
+
+## 2026-12-25 — REPAIR-B04-SNAPSHOT: saved snapshots match the live page
+
+- `RUN-20261225T015233Z-fcc1893d` (R2, `p1`), commit `927d37d`, all checks `PASS`. No product code changed.
+- Images inside a `srcdoc` frame are copied and rewritten; checkboxes and radios keep their live state. Typed text is
+  still not copied, because it may hold a share address.
+- Probes: 2/2 made the new `ui-gate-root` test fail. 12 of the 17 rejected screens were rendered again and show both
+  defects gone; the other 5 come from the `TASK-109` spec.
