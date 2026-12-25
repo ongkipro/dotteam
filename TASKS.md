@@ -161,6 +161,25 @@ and browser suites never run together (A7).
 - **Non-Scope:** Hosted p95 and real devices (Batch 09), internal-session envelope (Batch 08)
 - **Escalation Conditions:** A budget fails locally; queue a repair with the measured plan, never relax the budget (Lane 1).
 
+### REPAIR-B04-SNAPSHOT: Gate snapshots keep preview-frame images and checkbox state
+- **Requirement:** AC-17 (constraints: DEC-029, DEC-031 (7), UI-10)
+- **Risk Level:** R2
+- **Job:** implementation
+- **Capability:** `ui-validation`, `testing-engineering`
+- **Execution Class:** standard
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/tests/e2e/helpers/ui-gate-snapshot.ts`, `apps/web/tests/e2e/ui-gate-root.spec.ts`, `CODEMAP.md` (`p1` edit)
+- **Canonical Contract Owners:** None
+- **Accepted Invariants:** The `TASK-109` attempt 1 verdict (`antigravity/gemini-4-neon`, 131/148 accepted) rejected 17 PNGs. Live screenshots of the same screens are correct; the saved snapshot differs from the page. (1) Same-origin images inside an `<iframe srcdoc>` are copied and rewritten like images of the outer page. (2) A checkbox or radio is saved with its live checked state. Text values are not copied, so a snapshot holds no more typed text than before. A test opens a saved snapshot from disk and fails without either fix. No product code changes.
+- **Depends On:** TASK-108
+- **Regression Checks:** `ui-gate-root-e2e`, `client-editor-screen-e2e`, `client-sharing-screen-e2e`, `project-check`
+- **Done when:** The listed specs and `project-check` pass, and a fresh render of the 17 rejected screens shows both defects gone (confirmed by the `TASK-109` attempt 2 verdict).
+- **Verification:** `e2e:ui-gate-root`, `e2e:client-editor-screen`, `e2e:client-sharing-screen`, `project-check`
+- **Reopen Conditions:** The attempt 2 verdict rejects a screen for a snapshot that differs from the live page.
+- **Rollback/Migration State:** Not applicable
+- **Non-Scope:** Advisory Lows of the verdict (phone tab strip position, `Draft`/`Preview` toggle emphasis, dialog close icon, archived preview label)
+- **Escalation Conditions:** The fix needs a product code change.
+
 ### TASK-109: Batch 04 gate and evidence
 - **Requirement:** AC-17 (constraints: AC-07, AC-08, AC-09, AC-16, AC-19, AC-CJ-01–AC-CJ-06, AC-CJ-08–AC-CJ-10, AC-INT-03, AC-INT-04, DEC-024, DEC-031 (5)–(7), DEC-032 (8))
 - **Risk Level:** R2
@@ -171,7 +190,7 @@ and browser suites never run together (A7).
 - **Allowed Paths:** `apps/web/tests/e2e/client-journey-loop-*`, `docs/evidence/**`, `docs/spec/09-delivery-roadmap.md`, `docs/spec/12-acceptance-and-traceability.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `OBSERVABILITY.md`, `CODEMAP.md`
 - **Canonical Contract Owners:** `delivery.batch-gate`
 - **Accepted Invariants:** Runs on the final Batch 04 commit. `client-journey-loop` E2E proves the exit scenario in section 1 with records created through the API. Every Batch 04 screen passes the UI gate (`UI-10` as `owner`, Director, Staff at 390/1366/1536 px; `UI-09` anonymous at 360/390/1366/1536 px and print) and an independent cross-family visual verdict on fresh PNGs. `docs/evidence/batch-04/summary.md` lists tasks, commits, ledger runs, reviewers, the envelope, the verdict and an "Owner review (asynchronous, `DEC-031` (7))" section naming the screens and PNGs the owner should open. Updates `docs/spec/09` (Batch 04 row below) and `docs/spec/12` (Batch 04 scenario status). Documentation edits land before checks are recorded.
-- **Depends On:** TASK-096, TASK-097, TASK-098, TASK-099, TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105, TASK-106, TASK-107, TASK-108
+- **Depends On:** TASK-096, TASK-097, TASK-098, TASK-099, TASK-100, TASK-101, TASK-102, TASK-103, TASK-104, TASK-105, TASK-106, TASK-107, TASK-108, REPAIR-B04-SNAPSHOT
 - **Regression Checks:** `client-journey-loop-e2e`, `integration-all`, `project-check`, `codemap-check`, `ci-local`, `e2e-all`, `ui-gate-all`, `md-links`, `ledger-verify`
 - **Done when:** Every check exits 0 on the final commit, the cross-family verdict accepts every screen, the summary logs everything above, and `docs/spec/12` closes every Batch 04 row in section 8.
 - **Verification:** `e2e:client-journey-loop`, `heavy-run --lock dotteam-env -- pnpm test --project integration` (`integration-all`), `project-check`, `codemap-check`, `ci-local` (run directly, not inside `heavy-run`), `heavy-run --lock dotteam-env -- pnpm --dir apps/web exec playwright test` (`e2e-all`), `heavy-run --lock dotteam-env -- node apps/web/tests/e2e/ui-gate.mjs design/compare/ui-gate` (`ui-gate-all`), `python3 -B scripts/check-md-links.py` (`md-links`), `delivery-ledger --repo . verify` (`ledger-verify`)

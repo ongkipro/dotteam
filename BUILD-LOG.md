@@ -273,3 +273,15 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Probes: 18/18 made a check fail.
 - Not measured: hosted latency and real devices (Batch 09), readers next to 20 internal sessions
   (Batch 08), image load on the phone profile.
+
+## 2026-12-25 — TASK-109 attempt 1 rejected by the visual verdict; REPAIR-B04-SNAPSHOT queued
+
+- `RUN-20261224T235404Z-1b2f3ce6` closed `FAIL` on `991247c`. Before the verdict Playwright passed 325/325 and the
+  UI gate 814 snapshots with 0 FAIL.
+- Two fresh `antigravity/gemini-4-neon` `high` reviewers accepted 131 of 148 PNGs. All client page (`UI-09`) screens passed.
+- The 17 rejected PNGs have two causes, both in the test helper `ui-gate-snapshot.ts`, not in the product: a broken logo
+  inside the saved preview frame (13) and a ticked checkbox saved as empty (4). Live screenshots show both correctly.
+- `REPAIR-B04-SNAPSHOT` fixes the helper; `TASK-109` then runs again.
+- Low notes carried: on a phone the project tab strip opens at `Overview` with the active `Client` tab out of view, the
+  active `Draft`/`Preview` button looks weaker than the inactive one, sharing dialogs have no `×`, and an archived
+  project still labels its preview as a draft.
