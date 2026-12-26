@@ -12,14 +12,12 @@ AI policy (`~/.config/ai/CORE.md`). Repository content is English.
   for multiple users, teams and projects, with a no-login Client Project Journey
   and one business engine shared by Web, CLI and MCP.
 - Hosting constraint: all hosted components run on Cloudflare ([DEC-002](DECISIONS.md)).
-- Current state: local development (`Batch 00a`). `TASK-019` created the clean
-  workspace monorepo ([DEC-010](DECISIONS.md), pins in [DEC-011](DECISIONS.md)):
-  thin root manifests, `apps/web/` (Hono Worker with `/api/health`, React/Vite
-  placeholder shell, Vitest `unit` + `workerd` `integration`, synthetic local
-  `DB`/`FILES` bindings) and an empty `packages/shared/` barrel. No product
-  feature, auth, database schema, CI workflow or deployment exists yet. Do not
-  describe any feature as implemented until `STATUS.md` records executed
-  evidence.
+- Current state: local development. Read [STATUS.md](STATUS.md) for the active
+  gate, [TASKS.md](TASKS.md) for dependencies and [ARCHITECTURE.md](ARCHITECTURE.md)
+  for the as-built Worker, React client, shared contracts, D1 and R2 boundaries.
+  The [hybrid proposal](docs/PRD.md#hybrid-workspace-blueprint) is not runtime
+  evidence. Do not describe any feature as implemented until `STATUS.md`
+  records executed evidence.
 
 ## Sources of truth
 
@@ -65,21 +63,21 @@ Rules:
 
 ## Repository layout
 
-Present today (local development, `Batch 00a`):
+Present in the local workspace (see [development paths](CODEMAP.md#development-paths)):
 
 | Path | Owner / content |
 |---|---|
-| `docs/` | Canonical PRD (`docs/PRD.md`), spec pack (`docs/spec/01`–`12`), research (`docs/research/`), archived task contracts (`docs/archive/`) and runtime/screenshot evidence (`docs/evidence/task-NNN/`, since `TASK-019`); `docs/adr/` is created with `ADR-0001` in `TASK-012` |
+| `docs/` | Canonical PRD (`docs/PRD.md`), spec pack (`docs/spec/01`–`12`), research (`docs/research/`), archived task contracts (`docs/archive/`) and runtime/screenshot evidence (`docs/evidence/task-NNN/`, since `TASK-019`); `docs/adr/` holds `ADR-0001` |
 | `design/refs/` | Candidate visual reference library, A1a review record and contrast checker; `design/compare/` is ignored output |
 | `scripts/` | Repository helper scripts (`check-md-links.py`, later smoke/restore scripts; no secrets) |
 | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml` | Thin root workspace orchestration manifests (`apps/*`, `packages/*`, `TASK-019`); no Vite, Vitest, Wrangler, TypeScript, ESLint or HTML configs at repository root |
 | `apps/web/` | Encapsulated web + Worker package (`package.json`, `wrangler.jsonc`, `worker-configuration.d.ts`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `tsconfig*.json`, `index.html`, `.dev.vars.example`; `TASK-019`) |
-| `apps/web/src/app/` | React placeholder shell (Vite, not Next.js; routes arrive with the Batch 01 anchor) |
+| `apps/web/src/app/` | React/Vite shell, TanStack file routes, feature screens and browser API adapters; route tree is generated |
 | `apps/web/worker/` | Cloudflare Worker entry (`apps/web/worker/index.ts`), Hono routing, Worker-first routes |
 | `apps/web/tests/unit`, `apps/web/tests/integration` | Node and `workerd` Vitest test layers (per `docs/spec/08`) |
-| `packages/shared/` | Shared contracts, schemas and SDK used by Web, CLI and MCP (empty barrel until `TASK-003`) |
+| `packages/shared/` | Shared domain logic, contract types and validation schemas. A shared schema does not grant a transport access. |
 
-Planned workspace layout ([DEC-010](DECISIONS.md), created on demand by the named task):
+Supporting paths already present ([DEC-010](DECISIONS.md)):
 
 | Path | Owner / content |
 |---|---|
@@ -90,8 +88,10 @@ Planned workspace layout ([DEC-010](DECISIONS.md), created on demand by the name
 | `apps/web/drizzle/` | Generated D1 migrations and `meta/` (created in `TASK-005`) |
 | `apps/web/public/` | Static assets and PWA manifest (created in `TASK-004` / Batch 01) |
 | `apps/web/tests/helpers`, `apps/web/tests/e2e` | Prefix-split test helpers (from `TASK-003`, `DEC-031`) and browser E2E suites (feature batches) |
-| `packages/cli/` | `dotteam` terminal client and local stdio MCP bridge (created in Batch 05) |
 | `.github/workflows/` | CI workflows with no production bindings for untrusted PRs (created in `TASK-002`) |
+
+Planned, not present: `packages/cli/` for the Batch 05 terminal client and local
+stdio MCP bridge. Proposed Messages paths belong to [the development structure](docs/spec/09-delivery-roadmap.md#development-structure), not this inventory.
 
 Create a new top-level directory, additional `apps/*` workspace or `packages/mcp` only through a
 `DECISIONS.md` entry ([DEC-010](DECISIONS.md)). Create planned directories only when their first real file

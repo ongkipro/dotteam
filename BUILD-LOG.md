@@ -352,3 +352,66 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Evidence: `docs/evidence/batch-04/summary.md`, 25 refreshed PNGs in `docs/evidence/batch-04/screens/client-journey-loop/`,
   and `docs/spec/12-acceptance-and-traceability.md` `## Batch 04 scenario status`. (Earlier `RUN-20261226T114240Z-ec83bb35`
   first pass changed `summary.md` afterwards, so all 9 checks were cleanly re-run against the frozen final `summary.md`.)
+
+## Local pre-development baseline
+
+2026-12-25, base `e77a89a`, worktree `docs/hybrid-messages`; documentation changes only.
+Node 24.22.3, pnpm 12.21.0. Used `CI=true`, `WRANGLER_SEND_METRICS=false`
+and `heavy-run --lock dotteam-env --` for each command.
+
+| Command | Observed result |
+|---|---|
+| `pnpm install --frozen-lockfile --ignore-scripts` | PASS; 392 packages, no lockfile change |
+| `pnpm typecheck` and `pnpm lint` | Both exited 0 |
+| `pnpm test --project unit` | 678/678 tests, 54 files |
+| `pnpm test --project integration` | 2,614/2,614 tests, 137 files; local workerd, synthetic auth and D1/R2 fixtures |
+| `pnpm build` | PASS; local client and Worker output |
+
+The [test setup](apps/web/tests/helpers/db-apply-migrations.ts) migrates test
+D1, not interactive developer state. No secret values inspected, deployment,
+production verification or dependency approval. System Chrome is installed;
+the browser smoke preflight was denied by the local sensitive-path guard before
+Playwright launched. E2E, the full UI gate and independent visual review remain
+unverified in this run. These results do not close TASK-109 or test proposed
+Messages behavior. Re-run the checks on the eventual integration revision.
+
+### Earlier verification evidence carried from STATUS.md
+
+- 2026-12-20 TASK-056 (`RUN-20261220T163936Z-60b2dbd5`, R4): shared
+  `requireSecret`, helper typecheck, TASK-034 guard nits; FK lines 1 → 1 (none
+  to remove); R4 review `cc/claude-fable-5-2` `high` `APPROVE`, both Lows fixed.
+- 2026-12-20 TASK-055 (`RUN-20261220T165308Z-0a93c365`, R2): Batch 02 routes,
+  project tabs, nav entries, `format.ts`, focus/tooltip/Retry polish; scope
+  expanded to the `project-directory-ui` peek/Back race (wait before Back).
+
+### Design handoff — 2026-12-26
+
+The owner accepted the six [V2 product choices](docs/PRD.md#approved-hybrid-direction) and requested V3 finishing. [DEC-034](DECISIONS.md) records the constraints. The [V3 reference](docs/spec/03-design-system.md#v3-visual-handoff) covers 40 static desktop/mobile pairs. The baseline comparison now uses an enabled team room instead of requiring a DM. DEC-033 and Wave 1 dependencies remain separate (`TASK-109` subsequently closed `PASS` on `a57d933` via `RUN-20261226T114240Z-ec83bb35`). Historical review records remain bound to their original files. No test data reset, application change, independent verdict or release is implied by the static V3 package.
+
+### Browser gate handoff
+
+**2026-12-26 — preflight recovered (historical; `TASK-109` closed `PASS` on `a57d933`).** With owner permission, Playwright discovery found 326 tests in 37 files. A fresh archive of `e77a89a` with offline frozen dependencies, no pre-existing preview state and no reused browser profile passed `heavy-run --lock dotteam-env -- pnpm --dir apps/web exec playwright test app-boot.spec.ts` (6/6, one worker, Chrome 159.0.8154.112). The existing state and sensitive-path guard were left intact. This supersedes the earlier smoke blocker, not the full delivery gate.
+
+Separate local evidence at the same revision: all 814 HTML hashes in `design/compare/verification-e77a89a/snapshot-hashes.json` matched 29 groups and exactly the 814 PASS paths in `ui-verdicts.txt`. The prior full run recorded 326 passes. All 196 synthetic PNGs in `design/compare/b04-combined-e77a89a` passed checksum verification; the gallery maps 187 Batch 04 HTML states plus nine additional views. The 25 tracked [exit PNGs](docs/evidence/batch-04/screens/client-journey-loop/) are not the full gallery. This is an integrity check, not a new full run or independent visual verdict. Keep these artifacts private.
+
+Use the following checklist for final-revision verification or recovery.
+
+1. Use an owner-authorized isolated runner. If a new denial occurs, resolve it with the owner. Keep
+   the sensitive-path guard enabled. Do not read live credentials, change
+   auth defaults or reuse an interactive browser profile.
+2. For the final Batch 04 revision, verify an isolated synthetic test workspace
+   and permission to reset its disposable state. [Playwright](apps/web/playwright.config.ts)
+   uses a dedicated local preview. The [preparer](apps/web/tests/e2e/prepare-state.mjs)
+   resets its test state; do not substitute the developer database.
+3. Run the existing TASK-109 full E2E contract. The
+   [snapshot helper](apps/web/tests/e2e/helpers/ui-gate-snapshot.ts) writes
+   rendered HTML into ignored output. Record revision, browser version,
+   fixture, screen groups and widths. A smoke subset cannot establish coverage.
+4. Compare fresh inputs with the expected 814 captures and required role,
+   mode and viewport coverage. Investigate missing, stale or unexpected files
+   before running the [UI gate](apps/web/tests/e2e/ui-gate.mjs). The checker
+   enumerates available HTML, not the expected inventory. Reject any FAIL
+   or ERROR. Do not alter thresholds to match the sample.
+5. Keep independent visual review separate from automated geometry checks.
+   Record the real verdict on fresh PNGs and remaining TASK-109 checks before
+   changing Batch 04 status. Neither this note nor prior screenshots close it.

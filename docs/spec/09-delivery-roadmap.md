@@ -35,6 +35,71 @@ Security, accessibility, scoped search, failed-save behavior and observability a
 
 A core deterministic summary exists in the pilot; Batch 08 adds richer reporting and narration. Per [DEC-030](../../DECISIONS.md), full-stack development runs **100% locally** from `Batch 00a` + local `ADR-0001` (`TASK-012`) straight through local `Batches 01–08` on local Vite + local `workerd` (`@cloudflare/vite-plugin` & `@cloudflare/vitest-plugin`), local SQLite D1, local R2 simulator, local `Better Auth`, local `stdio`/localhost CLI & MCP, deterministic local fixtures/mocks, and local Playwright + `admin-geometry.mjs` (`volum-default.json` `390/1366/1536`, `base: "radix"`, zero `Sparkles` icons per [DEC-029](../../DECISIONS.md)) — requiring zero Cloudflare account login, zero remote bindings, and zero `wrangler deploy`, while deferring ALL hosted Cloudflare provisioning, Billing confirmation (`DEC-012`), `PUBLIC → PRIVATE` visibility switch (`DEC-006`), `--location apac`, hosted `observability` export, `TASK-013`–`015`, and production rollout to the **Deferred Final Post-Development Deployment Phase (`Batch 09`)**. Per [DEC-018](../../DECISIONS.md), Wave 1 (`Batch 00a` foundation → `Batches 01–04` plus a thin read-only CLI/MCP slice) focuses strictly on internal cross-division project coordination and the no-login Client Project Journey, keeping Operational Finance, Assets, Subscriptions/Procurement, Knowledge/SOP, Workflow Builder, and AI summaries (`Batches 06–08`) disabled behind the capability/module registry (omitted from Wave 1 navigation and `UI-01` dashboards; daily `IDR` petty cash stays in permanently independent `dottask` per [DEC-005](../../DECISIONS.md)). Standalone static HTML screen prototypes (`TASK-011`) are retired under [DEC-018](../../DECISIONS.md); rendered UI verification (`AC-17`, `ui-validation`) executes directly against real responsive React/Vite application shells in `apps/web/` starting with `TASK-019` (placeholder) and `Batch 01` (`UI-01`/`UI-02`). Client verified actions remain optional and must pass their identity/version/replay checks before being enabled. Features shown in a design but deferred in implementation must be marked as such, not presented as working actions. Use a capability/module registry so unavailable modules do not clutter navigation or return invented metrics.
 
+## Hybrid readiness
+
+**Planning checkpoint, not a new batch or execution authorization.** Keep the existing Wave 1 milestones, TASK-109 and review gates intact. Full workflow specification does not imply simultaneous implementation. [TASKS.md](../../TASKS.md) remains the only executable queue.
+
+| Decision | Working default | Evidence or decision needed before enabling |
+|---|---|---|
+| Information architecture | One existing shell, additive Messages, no renamed routes, existing five mobile tabs | Product/design: validate primary jobs and the alternative mobile order using [journeys](12-acceptance-and-traceability.md#workspace-journeys). Record any change to accepted navigation explicitly. |
+| Access and disclosure | Team/project scope only where capability rules exist. DMs off until oversight is settled. | Product/security: signed-off action matrix, new-member history, retention, offboarding, owner disclosure and notification limits. |
+| Source to task | Independently authored shared fields, no automatic quote, explicit audience review | Product/data: define exact audience revision and conflict behavior; prove source and destination checks in one guarded operation. |
+| Attention | Preserve current Inbox meanings, personal saves, routine mute only | Product/API: agree recipient limits, count examples, type compatibility and the rollout order for new readers. |
+| Delivery and search | HTTP invalidation with D1 authority; optional acceleration | Engineering: define expected concurrent use, query and freshness targets, then record baseline and alternative measurements. No transport choice by analogy alone. |
+| Personalization | Session recents, existing visual defaults | Product/privacy: decide persistent preference fields, reset behavior and removal policy before durable storage. |
+
+### Entry evidence in dependency order
+
+1. **Design direction — accepted.** [DEC-034](../PRD.md#approved-hybrid-direction) settles the six user-facing choices. Keep the default mobile order. V3 is a visual reference, not independent proof or a new queue.
+2. **Existing delivery gate — closed locally (`PASS`).** `TASK-109` closed `PASS` on `a57d933` (`RUN-20261226T114240Z-ec83bb35`, [`docs/evidence/batch-04/summary.md`](../evidence/batch-04/summary.md)): `client-journey-loop` `10/10`, `e2e-all` `327/327`, `ui-gate-all` `814` snapshots across `29` groups (`0 FAIL`), `integration-all` `PASS`, `project-check` `VERIFIED 4/4`, `ci-local` `PASS`, and cross-family visual verdict `196/196 ACCEPT` (`AGY gemini-4-neon-high`). The [browser handoff](../../BUILD-LOG.md#browser-gate-handoff) stays as a historical checklist.
+3. **Wave 1 dependency — not inferred.** Preserve Batch 05 and record the completed thin integration task ID and evidence before scheduling. Add the real dependency to TASK-110; a reserved ID or a global READY state does not satisfy it.
+4. **Technical acceptance — separate.** Record DEC-033 scope, grants and retained history enforcement, retention and offboarding rules, audience revision, target workload and thresholds, and the scheduling decision. No extra DM or acceleration scope follows from design approval. If a required input is missing, keep the affected work blocked.
+5. **Contract proof — after entry.** TASK-110 must encode the accepted limits in fixtures and checks. Passing the contract does not prove UI behavior; report each enabled [journey](12-acceptance-and-traceability.md#workspace-journeys) and each deferred case separately.
+
+### Increment and review order
+
+1. **Existing baseline:** record the current routes, task transitions, Inbox semantics, visual baselines and client isolation. Confirm the proposed scope against the accepted decisions. Do not change previously verified evidence.
+2. **First internal path:** one team and project, an authorized discussion, a reply and a safe return from Inbox. Include empty, expired and disconnected states. Validate with two sessions and one excluded viewer.
+3. **Work bridge:** complete the task, evidence, review and update journey before adding further chat conveniences. Re-run denial and public-page regressions. Add personal saves and contextual shortcuts only with their recovery paths.
+4. **Workspace refinement:** extend Overview, work filters, favorites and search across enabled sources. Test mobile navigation without replacing the baseline prematurely. Keep future business modules disabled until their own phase.
+5. **Scale selectively:** compare HTTP freshness and D1 query costs against agreed targets. Add one optimization at a time, with fallback and rollback evidence. Defer automated recommendations, advanced personalization and cross-device draft sync.
+
+**Entry to implementation:** for the selected slice identify accepted scope, open blockers, one primary requirement per task, dependencies, risk, permitted paths, tests and rollback. Separate design assumptions from accepted decisions. Unresolved optional features stay off. Do not schedule hosted provisioning or change release gates.
+
+**Exit from a slice:** local automated evidence, scoped denial cases, responsive rendered screens, keyboard and touch paths, and mandated independent verdicts where required. Record build revision, fixture, results, failures and remaining gaps against [12](12-acceptance-and-traceability.md#workspace-journeys). A draft, static wireframe or successful link check does not satisfy product acceptance.
+
+## Development structure
+
+Use the existing workspaces, not a new frontend, server or package. Proposed
+paths below are placement rules. [Code map](../../CODEMAP.md#development-paths)
+lists real examples. [TASKS.md](../../TASKS.md) is the only work queue.
+
+| Layer | Placement and responsibility | Proof before handoff |
+|---|---|---|
+| Shared contract | `packages/shared/src/contracts/`: schemas, bounded inputs, result variants, error codes and compatibility fixtures. No browser or Worker dependencies. | Both workspaces typecheck; old Inbox and task fixtures still decode. |
+| Schema | `apps/web/src/db/` and `apps/web/drizzle/`: one migration writer. Inspect the actual head at implementation, generate and review the additive diff. | Fresh and upgraded synthetic D1, foreign keys and race tests. No remote apply, no destructive down migration. |
+| Domain | `apps/web/src/lib/<domain>/`: permissions, bounded reads, commands, audit and receipt rules. Extend existing task and Inbox services rather than shadowing them. | Negative scope, stale revision, replay, visibility and query-budget tests in workerd. |
+| Transport | `apps/web/worker/`: thin validated Hono modules. Register once in the existing app. Keep public mounts independent. | Contract tests through HTTP including access denial, malformed input and disabled capability. |
+| Browser | `apps/web/src/app/api/` for request/cache adapters; `features/` for views; `routes/` for composition and navigation. Register in the existing shell, generate route metadata via the repo toolchain. | UI state and return-path specs, keyboard and touch, screenshots, geometry and bundle comparison. |
+| Proof | `apps/web/tests/` and `docs/evidence/`: use synthetic actors and state, keep evidence scoped to the task. | Link fixture, command, revision and outcome. Do not store secrets or raw private content. |
+
+**Integration order:** establish shared types before producers and consumers. Land guarded storage before exposing writes; update readers before emitting new notification kinds. Serialize schema, Worker mount, route tree and navigation edits. Parallelize only disjoint paths from a committed base. Keep the capability default-off until all required producer, consumer and denial checks pass. Do not fork API or authorization semantics for later integrations.
+
+**Rollback drill:** disable entry points and transport, reject new commands, invalidate projections, reconcile pending receipts, and verify existing task, Inbox and public journeys. Preserve committed work. Re-enable only after comparing the same fixture across old and new readers. An unproven acceleration path stays off.
+
+## Proposed Messages sequence
+
+This is a design dependency map for FR-03, not a new execution queue. Preserve TASK-109, the Batch 04 visual verdict and the Wave 1 thin integration commitment. Do not reuse wave 4.5, change accepted batch numbering, or treat this proposal as permission to start implementation. Schedule the first local slice at the next approved planning boundary after Wave 1. Only [TASKS.md](../../TASKS.md) assigns executable work.
+
+| Slice | Build in this order | Exit evidence before expansion |
+|---|---|---|
+| Contract | Resolve room-management grants, owner oversight, retention, abuse limits and audience revision semantics. Specify shared schemas and reversible rollout. | Fixture and denial matrix reviewed; no hosted resources. Keep unresolved scopes disabled. |
+| Conversation | Team and project rooms → guarded send and history → Messages list, composer and thread → unread and Inbox. | [AC-21–23](12-acceptance-and-traceability.md#messages-acceptance) on enabled scopes; two sessions, lost response, reconnect and access loss. |
+| Bridge | Personal saves → task creation and reverse chips → project and Inbox return paths. Enable DMs only after the disclosure gate. | Run AC-21–25 for enabled scopes, task privacy, old clients and public snapshot regression. DMs off: prove denial and defer DM scenarios. If enabled, repeat with DMs before release. |
+| Discovery and delivery | Search surface → measure freshness and query cost → optional FTS5 or socket experiment only if needed. | AC-26 plus full UI-11 narrow/wide evidence and existing performance, accessibility and review gates. |
+
+Rollback disables new entry points, writes, subscriptions and projections together; preserve committed records and existing task reads. Reconcile pending receipts before re-enabling. No destructive schema rollback. [Data](06-architecture-data.md#messages-data-and-delivery) · [API](07-api-cli-mcp.md#messages-api-proposal) · [Security](08-security-quality.md#message-access-and-disclosure).
+
 ## First vertical slice
 
 Invite two users across two teams → create project → assign task → submit update with evidence → manager review → approved milestone progress → preview/publish curated no-login client link → client views snapshot → revoke link. Include an unrelated user/agent who must be denied access. Scope finance and assets out of first slice. Use one deterministic summary and demonstrate same scoped read over CLI/MCP as soon as adapter available. This slice spans the pilot batches; it is not a promise that all modules ship in Batch 01.

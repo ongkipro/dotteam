@@ -23,6 +23,49 @@ Success targets for usability testing: next task/blocker discoverable in under a
 
 The first product loop is **brief → prioritized work → team communication → evidence → review → trustworthy progress → optional client publication**. Finance, assets, knowledge and automation attach to that loop. They must not overwhelm a member's daily workspace. The validation envelope, measurable acceptance scenarios and coverage of the original brief are defined in [12 Acceptance and traceability](spec/12-acceptance-and-traceability.md).
 
+### Hybrid workspace blueprint
+
+**Product direction accepted; implementation not authorized.** The hybrid workspace stays within the existing 16 domains. [DEC-034](../DECISIONS.md) records the owner’s 2026-12-26 approval. DEC-033 still requires technical evidence. Existing permissions, release boundaries and domain rules win over examples.
+
+#### Approved hybrid direction
+
+The owner accepted these V2 decisions before V3 finishing. They constrain the proposed FR-03 extension without implying that any new route or capability exists.
+
+| Decision | What a user can rely on | Not implied |
+|---|---|---|
+| Project discussion | Enter from Messages or Projects and resume the same thread. | No duplicate room, replacement for task comments or automatic update. |
+| Message to task | Start with blank shared fields. Review the destination and who can read the new task. Reconfirm after any audience revision, even with the same member count. | No source quote, inherited access or preselected consent. |
+| Team history | Before creating a team channel, disclose that future authorized team members can read retained history. Keep this disclosure visible in the channel header. A removed member loses access. | No project entitlement, indefinite retention or grant based on a saved link. |
+| Direct messages | Off by default. Use eligible team or project rooms instead. | No automatic participant, owner, integration or agent access. |
+| Mobile navigation | Retain Home / Work / Projects / Inbox / More. Enter Messages through More or an authorized shortcut. | No tab replacement without a separately recorded decision and comparative evidence. |
+| Work completion | A human reviews the current evidence. Milestone approval and client publication remain separate. | No implicit publication, progress override or acceptance through a chat reaction. |
+
+Use the [V3 handoff](spec/03-design-system.md#v3-visual-handoff) for composition and [readiness](spec/09-delivery-roadmap.md#hybrid-readiness) for technical entry. “Proposed” in implementation sections refers to the unbuilt system, not a request to reapprove these six choices.
+
+#### Blueprint reading order
+
+For the internal multi-team workspace, pair the [owner overview](spec/04-screen-inventory.md#owner-command-center) with [organization authority](spec/08-security-quality.md#owner-and-organization-authority) and [denial checks](spec/12-acceptance-and-traceability.md#owner-scope-checks). Organization administration belongs to the existing workspace owner, not a second Super Admin role.
+
+| Start here | Question answered |
+|---|---|
+| [Product behavior](spec/02-feature-specification.md#daily-work-and-attention) | What belongs in a conversation, Inbox, task or update? |
+| [Page contracts](spec/04-screen-inventory.md#workspace-page-map) and [Messages](spec/04-screen-inventory.md#messages-and-linked-pages) | Where does each person start, act and return? |
+| [Interaction standards](spec/03-design-system.md#workspace-interaction-patterns) | Which surface opens? How do touch, keyboard and failure states work? |
+| [System boundaries](spec/06-architecture-data.md#workspace-state-and-reconciliation), [API](spec/07-api-cli-mcp.md#workspace-client-contracts) and [permissions](spec/08-security-quality.md#workspace-visibility) | Who owns the data? What changes atomically? What may each viewer learn? |
+| [18 journeys](spec/12-acceptance-and-traceability.md#workspace-journeys) and [readiness](spec/09-delivery-roadmap.md#hybrid-readiness) | What must be decided, built and demonstrated? |
+
+**Product promise.** Start the day knowing what needs attention. Discuss work in context. Convert an agreement into a record with a responsible person. Verify completion before reporting it. Share only what the client should see.
+
+1. **Orient:** Overview summarizes current obligations and links to their source. Inbox distinguishes an obligation from information.
+2. **Discuss:** Messages supports quick questions. A project discussion has one identity whether opened from a project or the conversation list.
+3. **Commit:** People explicitly create tasks, record decisions or offer handovers. A message is never proof of acceptance.
+4. **Deliver:** My Work, evidence, human review and milestones determine progress. Client Journey presents a separately approved snapshot.
+5. **Resume:** Links, search, favorites and notifications reopen the same authorized object, not a second copy.
+
+**Example.** A designer asks for a headline change in a project thread. The lead creates “Revise campaign headline”, selects the project and assigns a writer. The writer submits evidence. A reviewer requests changes, then accepts the revision. The lead records the outcome in Updates. Only a publisher with the required approvals can add the deliverable to a client snapshot. The client never receives the conversation, internal feedback or task link.
+
+**Success checks:** a member can find the next action without scanning every channel; a lead can trace a blocker to a responsible person; a returning user can resume the right thread; a client can read approved progress without seeing internal context. Do not measure success by message volume.
+
 ## 2. Product requirements by domain
 
 | ID | Domain | Required scope | Priority |
@@ -81,6 +124,8 @@ White-first confirmed, controlled color accents encouraged. Primary indigo (`#4F
 
 ## 4. Core flows
 
+**Proposed FR-03 extension — internal Messages, not shipped.** An active member can ask a team a question, follow the reply and turn a decision into an assigned task without copying conversation history. Messages owns discussion; Inbox owns attention; Tasks and Updates own commitments and decisions. Success means the recipient can resume the exact thread, the author can recover a lost submission without duplicate work, and a client sees no new data. See [behavior](spec/02-feature-specification.md#internal-messages), [UI-11](spec/04-screen-inventory.md#messages-and-linked-pages), [delivery sequence](spec/09-delivery-roadmap.md#proposed-messages-sequence) and [AC-21–26](spec/12-acceptance-and-traceability.md#messages-acceptance).
+
 - Internal: invite → assign cross-team project → task/priority → execution → mandatory `>= 1` ready evidence item before `In review` → Reviewer `Done` sign-off → once-daily WIB auto-populated check-in & threaded update → blocker resolution / `Handover` (sender custody until receiver `Acknowledge`, `24h` WIB escalation) → milestone verification → deterministic WIB project health (`On track` / `At risk` / `Off track` + 7-day expiring audited `Director`/`CTO`/`owner` override showing computed base health; [DEC-022](../DECISIONS.md)).
 - Client: select approved fields and actual deliverables → draft → preview as client (`Attio Changelog` + `Dub Changelog` pure-white Editorial Milestone & Release Log per [DEC-024](../DECISIONS.md)) → authorized publish (`owner` sign-off required when `requiresOwnerApproval = true` per [DEC-020](../DECISIONS.md) and [DEC-024](../DECISIONS.md)) → share Wave 1 read-only revocable unlisted link + browser `Print PDF` → view latest published snapshot (showing honest `Awaiting update` / `Menunggu Pembaruan` after `> 7` calendar days in `Asia/Jakarta` WIB without auto-publish) → log external WhatsApp/email approvals as `manually recorded external approval` evidence (later opt-in verified approval grants) → default link revocation on project `Archive` unless an authorized leader explicitly retains a frozen `Final Handover` snapshot with bounded `30`-day default (`90`-day max) expiry.
 - AI/CLI: authenticate scoped identity (next-request D1 revocation across Web/CLI/MCP with zero KV grace period per [DEC-027](../DECISIONS.md)) → retrieve task/project/SOP (treated strictly as untrusted data) → propose draft (`draft_proposed`), run side-effect-free CLI `--dry-run`, or execute authorized low-risk mutation (`expectedVersion` + `24`-hour idempotency window) → validate and audit → return committed version/evidence; `HMAC-SHA256` + `delivery_id`-deduplicated GitHub PR/CI checks attach strictly as candidate `Evidence` (never auto-`Done`/auto-milestone/auto-publish), scoped AI/MCP agents receive `403 FORBIDDEN` on high-risk actions, core operations run 100% deterministically when AI is off, and tiered retention preserves business/finance/`AuditEvent`/custody/`PublicSnapshot` records permanently (`owner`-exclusive audited manual unreferenced hard purge) while auto-purging ephemeral technical artifacts (`24h` orphan R2 uploads, `30d` expired/revoked sessions/invitations/technical receipts, `12`-week backup rotation; [DEC-027](../DECISIONS.md)).
@@ -119,7 +164,7 @@ Pilot release covers the daily internal loop, minimum multi-team permissions, re
 
 ## 7. Non-goals and constraints
 
-No public SaaS registration, billing or marketplace; no full Slack, ERP, payroll/tax engine; no unrestricted schema builder, native apps before PWA validation, mandatory client account for read-only progress, autonomous AI approval, or premature microservices. Preserve repo conventions, original visual identity and verified evidence. Repository is public at inspection: no real company/client/financial records or credentials in source/docs.
+No public SaaS registration, billing or marketplace; no full Slack suite (focused internal messaging is planned but not enabled; calls, canvas and external chat are excluded), ERP or payroll/tax engine; no unrestricted schema builder, native apps before PWA validation, mandatory client account for read-only progress, autonomous AI approval, or premature microservices. Preserve repo conventions, original visual identity and verified evidence. Repository is public at inspection: no real company/client/financial records or credentials in source/docs.
 
 ## 8. Detailed specifications (normative scope)
 

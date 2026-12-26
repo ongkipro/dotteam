@@ -65,6 +65,71 @@ When a scenario covers a later feature, record Deferred with its batch and depen
 
 AC-07–09 are expanded by AC-CJ-01–10 in [05 Client Journey](05-client-journey.md). AC-11 and AC-18 are expanded by AC-INT-01–12 in [07 API, CLI and MCP](07-api-cli-mcp.md). Keep these child checks attached to their parent scenario instead of creating contradictory copies of the acceptance rules.
 
+## Messages acceptance
+
+**FR-03 / [UI-11](04-screen-inventory.md#messages-and-linked-pages) · Proposed, not executed.** Extend the synthetic fixture: A and B share a team, A and C share a project, B lacks that project, C lacks the team. All three are active ordinary members. A and B may DM. Use a unique synthetic phrase in the first sentence. Run scope-specific cases when enabled; disabled cases remain unverified, never passed.
+
+| ID | Exercise | Required observation and evidence |
+|---|---|---|
+| AC-21 | Open the same room concurrently. C opens a team deep link; B tries a project anchor. Revoke B during a send. | One room per identity. Denied access reveals no metadata. The rejected send leaves no message, receipt of success or notification. Verify D1 effects and next-request denial. |
+| AC-22 | Drop a committed response and retry in parallel, then change the text with the same key. Type a new draft before the first acknowledgment. | One message, one notification per intended recipient, changed payload conflicts, new draft survives. Simulate offline and reconnect with missing and duplicate hints; ordered history converges. |
+| AC-23 | Mention a follower in a reply. Read the main stream, mark Inbox read, mute routine replies, then send a direct mention. Advance a cursor on another device. | One initial alert, independent thread progress, no routine muted alert, direct mention delivered. A stale cursor cannot rewind the other device. Save/remove never completes a task. |
+| AC-24 | Create a project task from a private conversation. Change destination or revoke source mid-form. Repeat after successful creation and simulate a lost response. | Blank shared fields initially. Changed scope stops stale confirmation. One task per intent. C sees only the authored task, B sees no task chip. Synthetic phrase absent from task projections, C’s search, logs and public page/media. Separately test Record decision in a project room: no copied quote, Cancel leaves zero updates, explicit submit yields one update in both feeds, and a revoked author cannot post. |
+| AC-25 | From Inbox open a reply, switch drafts, create a task, return and reopen Saved. Repeat with keyboard, touch, IME, long text, expired session and no permissions. | Browser proof at 390, 1366 and 1536 px: correct focus, destination, Back chain and scroll; visible Send above keyboard; no overflow or hidden hover-only actions. Record empty, loading, retry and denied states, plus disabled-module navigation. |
+| AC-26 | Search while access changes. Deliver stale results after newer results. Compare local history refresh with and without dropped transport hints. | No forbidden result, snippet, badge or count. Capture freshness, D1 reads, p95 write latency, query plan, sample size and failure count. Verify the fallback works without WebSockets. Check prior task, Inbox and public contracts with the feature off. |
+
+Record actual commands, fixture, build revision and evidence paths per the evidence rules below. A design diagram, static review or disabled feature is not runtime proof.
+
+## Workspace journeys
+
+**Proposed cross-screen checks, not executed.** The numbers below are reading order, not another requirement series. Use [page contracts](04-screen-inventory.md#workspace-page-map), [state rules](06-architecture-data.md#workspace-state-and-reconciliation) and the synthetic users above. Add a scoped lead, reviewer, excluded member and public link holder. Exercise the real server boundary for authorization and persistence; screenshots alone cannot prove those checks.
+
+| # | Job and primary path | Required result and counterexample | Coverage |
+|---|---|---|---|
+| 01 | Invite → sign in → first workspace | Eligible user sees assigned scope. Empty assignment explains next steps. Expired invite shows no internal content. | AC-01, AC-02 |
+| 02 | Overview → today's priorities → task → return | Source and summary agree for WIB dates. Undated work is not overdue. Return restores the original list position. | AC-03, AC-17 |
+| 03 | Messages → room → thread → reply | Reply appears once under its root, not in another room. Keyboard and touch reach the same target. | AC-21, AC-22, AC-25 |
+| 04 | Message → task → assign → request review | Confirm audience; reconcile lost response. Failed assignment does not duplicate the task. Missing evidence blocks review. | AC-24, AC-03 |
+| 05 | Inbox mention → exact reply → Back | One notification even for a followed mention. Restore the filter; unrelated actions remain unresolved. | AC-14, AC-23 |
+| 06 | Project → discussion → decision → update | Both room entry points show one thread. Only explicit posting creates an update. Cancel creates none; roll-up uses the same update ID. | AC-04, AC-24 |
+| 07 | Task → blocker → escalation → resolution | Named responsible person sees the action. Reading it does not resolve it. Closing the last blocker clears the flag, not the task status. | AC-03, AC-04 |
+| 08 | Handover → changes → acknowledgment → resume | Sender retains custody before acknowledgment. An unauthorized viewer cannot accept; a repeat acknowledgment cannot transfer twice. | AC-04 |
+| 09 | Task → ready evidence → review → changes → Done | Reviewer sign-off follows the latest revision. Stale review fails. Evidence alone does not mark a milestone complete. | AC-03, AC-05 |
+| 10 | Project → client preview → publish → revoke | Changed draft invalidates preview. Approved public output contains no internal marker; revocation blocks later page and media requests. | AC-07, AC-08, AC-09 |
+| 11 | Palette → scoped search → result → return | Preserve query, selected result and scope. Hidden records contribute no result count. Quick create opens the right form without submitting. | AC-14, AC-26, AC-28 |
+| 12 | Save → resume original → remove | Personal pointer disappears without deleting the source. Revoked source cannot reappear in favorites or recents. | AC-23, AC-28 |
+| 13 | Team → eligible person → DM → project coordination | Reopen the same pair. No automatic invitation or copied transcript. When disabled, no DM entry or callable command. | AC-21, AC-24 |
+| 14 | Offline → reconnect → reconcile | Simulate response loss and a later edit. One committed effect, preserved newer draft and no false success status. | AC-16, AC-22 |
+| 15 | Permission revoked → safe exit | Revoke during a detail view and before submit. Clear private projections and focus a safe heading. No write or leaked title. | AC-02, AC-21, AC-26 |
+| 16 | Desktop → mobile → resume context | Open a saved target and confirm server read progress after refresh. Do not expect an unsent draft or exact desktop scroll offset on mobile. | AC-23, AC-25, AC-29 |
+| 17 | Lead → workload → reassignment | Show scope, not invented capacity. Eligible reassignment updates both queues; a stale competing action conflicts. | AC-03, AC-27 |
+| 18 | Director → project risk → intervention | Trace health to underlying evidence and take a permitted action. Unsupported overrides fail; authorized overrides show reason, expiry and computed basis. | AC-05, AC-27 |
+
+### Additional workspace acceptance
+
+| ID | Primary scope | Proposed pass condition |
+|---|---|---|
+| AC-27 | FR-01 · Overview and operational attention | With a member, lead and excluded viewer, compare counts and drill-downs against scoped records before and after reassignment. One overdue task with two alerts is one obligation. Unavailable summaries are not zero. Disabled business modules leave no widget, action or leaked count. |
+| AC-28 | FR-09 · Discovery and personal navigation | With keyboard and touch, open favorites, clear recents, reset preferences and start a contextual command. A second user on the same device cannot see previous targets. A removed grant defeats cached results and direct access. No creation occurs on cancel. |
+| AC-29 | AC-17 extension · Responsive continuity | Complete the enabled journeys at 390, 1366 and 1536 px as applicable. Include tablet touch, 200% zoom, long names, reduced motion, keyboard-only interaction and session expiry. No lost focus, covered Send control, accidental submission or inaccessible destination. |
+
+### Owner scope checks
+
+Extend the existing AC-01, AC-02 and AC-27 scenarios with synthetic actors. These are expected outcomes, not recorded passes. Exercise the [owner overview](04-screen-inventory.md#owner-command-center) and [authority matrix](08-security-quality.md#owner-and-organization-authority) at desktop and mobile widths.
+
+1. Give two teams separate projects and one shared project. The workspace owner can inspect both portfolios. A scoped lead sees only eligible projects. A member on both teams must not duplicate the shared project in totals. Check counts, search and deep links against the same authorized set.
+2. Give a non-owner project accountability. Attempt organization administration through a direct request as that actor and as a team lead. Neither may change a role or suspend someone. An owner invitation cannot create another owner. Assert no domain mutation on denial.
+3. Change an assignment after the owner opens the offboarding preview. Reject stale confirmation. Verify the current impact, transfer responsibility or use the urgent hold path, then verify the removed actor loses access on the next request. Check the redacted audit trail.
+4. Confirm a strategic project cannot be published by a lead alone. A completed task never changes the public snapshot. Confirm disabled DMs are unavailable to the owner as well as staff, including through direct requests, search and notification previews.
+
+### Evidence and mobile comparison
+
+[V3 board numbers](03-design-system.md#v3-visual-handoff) identify illustrations, not journeys or pass results. For journey 03 use one root and room throughout even when comparing the team-stream and project-thread layouts. For 04 replace one audience member without changing the count; submission must still stop and invalidate confirmation. For 09 race a newer evidence revision against approval; reject the stale decision without publishing. For 13 verify denial with DMs off; only the test runner may select a DM-enabled synthetic server profile at process startup after the DM entry conditions are met. No request-level override is allowed. Do not enable DMs to test navigation.
+
+For each enabled path capture actor and grants, initial state, action, expected outcome, observed result, build revision and artifact link. For state changes include a domain assertion, not just a screenshot. Use two sessions for concurrency and an excluded viewer for disclosure tests. Keep disabled cases marked deferred. Separate automated browser evidence from human usability sessions under the existing release plan.
+
+Compare the existing tabs with the communication-first candidate using matched synthetic tasks: reply in the same enabled team room, resume a project, submit evidence and acknowledge a handover. Start each from Home. Alternate variant order, avoid hints, and record completion without help, wrong destinations, backtracks and time per job. Keep the existing navigation unless communication improves without losing project discoverability, critical task completion or accessibility. If evidence is mixed, retain the baseline. This test plan does not pre-approve a tab change.
+
 ## Proposed validation envelope and budgets
 
 These numbers are **test assumptions** for a small private-team product with headroom, not the user's actual team size. Record or revise them in Batch 00 and pin the fixture/device/network/runtime in evidence. Do not silently claim support beyond the tested envelope.

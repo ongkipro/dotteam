@@ -1,18 +1,21 @@
 # DotTeam
 
-> **Status:** Local development, `Batch 00a` (workspace scaffold landed in `TASK-019`; no product features yet) | **Repo:** [ongkipro/dotteam](https://github.com/ongkipro/dotteam)
-> **Stack (proposed):** React + Vite, Hono on Cloudflare Workers, D1, R2 | **Started:** 2026-12-15 | **Updated:** 2026-12-19
+> **Status:** [Local development](STATUS.md), Batch 04 gate pending | **Repo:** [ongkipro/dotteam](https://github.com/ongkipro/dotteam)
+> **Local stack:** React + Vite, Hono on Cloudflare Workers, D1, R2 | **Started:** 2026-12-15 | **Updated:** 2026-12-25
 
 ## Overview
 
 **Connected Teams. Clear Progress.** A private, invite-only workspace for
 project communication, tasks, progress and supporting business records across
 multiple teams, with a no-login client progress page and one business engine
-shared by Web, CLI and MCP. Hosted entirely on Cloudflare.
+intended for Web, CLI and MCP. Cloudflare is the target, not a live deployment.
 
-The repository is in local development (`Batch 00a`): `TASK-019` created the
-clean workspace monorepo (`apps/web/` Hono Worker + React/Vite placeholder shell,
-`packages/shared/`), with no product features yet. Pre-development product, UI benchmark, security,
+Read the [as-built architecture](ARCHITECTURE.md#local-development-topology)
+and [development map](CODEMAP.md#development-paths) before changing a module.
+The owner accepted the [hybrid design direction](docs/PRD.md#approved-hybrid-direction) (DEC-034). The [V3 reference](docs/spec/03-design-system.md#v3-visual-handoff) is static; DEC-033 implementation remains proposed.
+TASK-110–121 are reserved, not permission to start Messages development.
+
+Pre-development product, UI benchmark, security,
 business-logic, local foundation (`DEC-029`), and 100% local-first delivery
 sequencing (`DEC-030`, running `Batch 00a` through `Batches 01–08` locally on
 Vite + `workerd` D1/R2 while deferring all hosted Cloudflare provisioning and
@@ -52,4 +55,4 @@ python3 -B design/refs/contrast-check.py
 
 - **Production:** not provisioned (deferred to Final Post-Development Deployment Phase per [DEC-030](./DECISIONS.md))
 - **Staging:** not provisioned (deferred to Final Post-Development Deployment Phase per [DEC-030](./DECISIONS.md))
-- **Local:** `apps/web` Vite + local `workerd` D1/R2 scaffold (`TASK-019`; `pnpm install --frozen-lockfile`, then `pnpm run dev`), powering 100% local full-stack development across `Batch 00a` and `Batches 01–08` per [DEC-030](./DECISIONS.md)
+- **Local:** `apps/web` Vite + local `workerd` D1/R2 workspace (`pnpm install --frozen-lockfile`, then `pnpm run dev`), powering 100% local full-stack development across `Batch 00a` and `Batches 01–08` per [DEC-030](./DECISIONS.md)

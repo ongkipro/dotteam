@@ -28,6 +28,21 @@ Separate high-risk actions: finance correction/reversal approval, client publish
 
 Record actor, origin, action, resource, before/after redacted diff, timestamp, request/mutation ID, reason and outcome. No secret/token/full confidential content in audit. Enforce identical rules across Web, CLI, MCP, jobs, storage, reports and public endpoints. Runtime application principals cannot edit audit rows; operational administrator access to infrastructure is a separate trust boundary, not a claim of tamper-proof storage.
 
+### Owner and organization authority
+
+One private organization supports many users, teams and shared projects. Apply DEC-015 and DEC-020. “Super Admin” describes the administrative powers of the workspace `owner`, not a fifth role, a shared account or an all-data bypass. The [role contract](../../packages/shared/src/contracts/members.ts) permits invitations to Director, CTO and Staff only. An accountable project owner is not the workspace owner. Membership in two teams does not confer organization administration.
+
+| Operation | Workspace owner | Director / CTO | Staff |
+|---|---|---|---|
+| Organization invitations, role changes, suspension and offboarding | Exclusive; use the audited member flow, never target the workspace owner | Denied, including for direct reports | Denied |
+| Project portfolio and workload | Across the organization, with current actor identity | Within assigned operational scope | Eligible projects and permitted work only |
+| Assignment, review and milestone verification | Check the command and required evidence | Same checks within scope | Submit assigned work, never sign off as Done |
+| Finance and correction | Audited organization view; exclusive correction approval under the ledger rules | Authorized scoped summaries and standard approvals, never ledger correction | No financial access |
+| Client publication | Explicit action on a current, approved preview where required | Only where authorized; no unilateral strategic publication | Denied |
+| Internal conversation, when enabled | Explicit oversight under the applicable policy, not automatic subscription or DM access | Current room grants only | Current room grants only |
+
+Each cell describes an authority ceiling, not an endpoint or a positive grant. Apply the resource, action, version and lifecycle checks on the server, including search, totals, exports and direct URLs. Never infer membership, another person's Inbox, saves, local drafts or credentials from portfolio access. For optional domains, keep disabled operations unavailable even to the owner. Follow [message access](#message-access-and-disclosure) before enabling any oversight. No delegated global administrator, impersonation mode or second owner provisioning is introduced. Emergency recovery remains separate from routine member management.
+
 ## Authentication, invitation and offboarding contract
 
 | Flow | Required behavior |
@@ -78,6 +93,33 @@ Test OAuth/Access interactions, fail-closed revocation and D1 plus R2 restoratio
 Tiered retention and post-retention purge schedules are accepted in [DEC-017](../../DECISIONS.md), [DEC-021](../../DECISIONS.md), and [DEC-027](../../DECISIONS.md): (1) **Permanent append-only retention (`permanent_append_only`, zero automated cron deletion):** core business records, `IDR` financial ledgers/invoices/budgets/receipts, `AuditEvent` history, physical asset custody history, and published `PublicSnapshot` history remain retained permanently during workspace operation; manual permanent deletion (*hard purge*) of unreferenced/orphan drafts or specific requested records is **exclusive to `owner` (`Paduka`)** with a **mandatory non-empty audit reason** after automated reference checks verify zero active financial, milestone, custody, or `PublicSnapshot` dependencies (`403 FORBIDDEN` to non-owners/agents). (2) **Scheduled automated cleanup of ephemeral technical artifacts:** orphan/failed R2 upload reservations auto-purge after **`24 hours`**; expired/revoked auth sessions, expired single-use invitations, and technical idempotency/webhook delivery receipts auto-purge after **`30 days`** (after the `24`-hour idempotency replay window, while preserving committed domain records and `AuditEvent` rows); and encrypted weekly D1 export + SHA-256 checksum manifest + physical immutable copies of referenced active R2 objects in the separate private R2 backup bucket rotate at **`12 weekly generations` (~90 days)** (`RPO <= 7 days`, target `RTO <= 4 hours`) alongside 30-day D1 Time Travel on Workers Paid. Do not promise statutory accounting or privacy compliance from a generic retention number. Archive and account removal preserve needed historical attribution while minimizing personal data exposure.
 
 An initial incident runbook must name an owner and steps to contain access, disable shares/agents/jobs, rotate affected secrets, preserve redacted evidence, assess affected records, restore safely and document required follow-up. Break-glass access is time-bounded, reasoned and audited; it does not bypass financial or publication integrity. [12 Acceptance and traceability](12-acceptance-and-traceability.md) holds the accepted backup/RTO targets ([DEC-017](../../DECISIONS.md)) and remaining proposed performance/recovery targets; a restore drill, not provider durability marketing, demonstrates recovery.
+
+## Workspace visibility
+
+**Proposed UX mapping, not a new role system.** Resolve the existing DEC-015, DEC-020 and DEC-024 rules before rendering. Persona selects emphasis only. The server checks the actual operation, active membership, role, resource, field and lifecycle on every access. A broad sidebar never implies a broad grant.
+
+| Viewer | Primary experience | Scope and denial rules |
+|---|---|---|
+| Staff / member | Personal work, team coordination, eligible projects | No unrelated projects, people, financial records, management controls or permission changes by title alone. |
+| Director / CTO / delegated lead | Team priorities, blockers, reviews, scoped intervention | Operational actions only within granted divisions and projects. Check each reassignment, override and publication separately. |
+| Owner (Paduka) | Organization portfolio, exceptions and explicit oversight | Preserve audited organizational access and business integrity rules. Keep personal work separate from an explicit oversight context. |
+| Operations or finance specialist | Enabled operational queues and authorized records | A persona is not a grant. Hide even aggregate financial values outside allowed scope. |
+| Invited, suspended or signed out | Invitation, sign-in or neutral access state | No private shell data before active membership. Clear in-memory state and deny subsequent private reads and writes after removal. |
+| Client link holder | Published page and approved media only | No internal search, menu, identity lookup, private file URL, task preview or message context. |
+| Agent or integration | Explicitly exposed operations | No inherited browser session, conversational context, personal recents, approval or implicit access through a link. |
+
+**Projection rules.** A disabled feature is absent from navigation, quick actions, search providers, shortcuts, counts and direct commands. A visible but currently ineligible action may explain an unmet prerequisite only when the user can see the record. Unknown and inaccessible records share a safe unavailable presentation. Test guessed destinations through normal negative permission fixtures, including nested links and cached pages.
+
+**Shared-device boundary.** Partition private caches by actor and scope; purge on logout or identity replacement. Never persist drafts, private previews or query text in the offline shell, crash logs or analytics. Only allow known internal destinations for return navigation. Public pages never read private navigation state.
+
+## Message access and disclosure
+
+**Proposed · FR-03.** A room ID, notification, save, mention, previous membership or task link is never a credential. Enforce current permissions on reads, each page, writes, retries, search, counts, deep links and realtime subscription renewal. Fail closed if authorization cannot be established. Recheck within guarded writes, including revocation between form open and submit.
+
+- Use the [scope matrix](02-feature-specification.md#internal-messages). Team or project management does not grant DM read access. Preserve the existing audited owner rule (DEC-015). Before enabling DMs, document the exact oversight path, audit access, retention and participant-facing disclosure. If unresolved, leave DMs disabled. Do not promise end-to-end encryption or disappearing messages.
+- Check both sides of every projection. A project-only reader gets the independently authored task, not a quote, room name or source ID. A room-only reader gets no restricted task metadata, including counts. On denial clear cached rows, drafts, previews and badges; disconnect active subscriptions. Never claim to recall content already seen.
+- Treat text as untrusted plain text. No raw HTML, active embeds, unfurl fetches or automatic tool execution. Never copy conversation content to public snapshots, public media, generic exports, analytics, operational logs, service-worker caches or agent contexts. Audit identifiers and outcomes, not bodies. Apply existing origin, session, no-store and rate controls.
+- Use synthetic content locally. Before real use classify message retention under the existing policy, define offboarding, backup/restore and authorized removal for bodies and derived indexes, and test them together. Removing a personal save does not erase the source. No automatic 30-day content purge.
 
 ## Verification matrix
 

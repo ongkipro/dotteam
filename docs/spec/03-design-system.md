@@ -185,6 +185,54 @@ Deep links open a usable full detail view when no list context exists. Returning
 
 Transitions are short and non-blocking; reduced motion removes nonessential movement. Announce async save/error/status changes accessibly without repeatedly interrupting reading. Focus, pressed, selected, disabled, loading and validation states are part of every interactive component specification. Disabled controls need a discoverable reason when the action exists but a condition is unmet; confidential actions the user cannot know about are omitted.
 
+## V3 visual handoff
+
+[DEC-034](../PRD.md#approved-hybrid-direction) fixes the product choices. The 2026-12-26 V3 book refines V2; it does not replace A1a, DEC-029, the route contracts or the runtime acceptance tests. The four-dot sign is provisional, not the final logo. Keep the existing wordmark and system font stack. Do not sample colors from the JPEGs or ship the proof font.
+
+- **Reference identity:** request `Dotteam-Visual-Handoff-v3.zip` from the workspace owner via private transfer. Open `dotteam-visual-v3/Dotteam-Visual-Review.pdf` after verification. Archive SHA-256 `461b5230ab8cade69abe64e8ac9f178f9524cfd4edf9fe9ffbd1713e4d6467b5`. Confirm the archive digest before extracting, then check `SHA256SUMS` inside the extracted directory. The handoff is optional for repository checks. Never count these exports as application evidence.
+- **Reading key:** 40 pairs in `screens/NN-1440.png` and `screens/NN-390.png`, rendered at 2×. Board NN is PDF page NN + 2. Pages 43–44 cover navigation and verification. Use the board number, not a screenshot coordinate, in review notes.
+- **Shell (01–03, 07–09, 19, 29–30):** prioritize the next action; keep room counts apart from Inbox counts. In the proof, desktop rail/header are 234/64 px and headings 28/23 px on desktop/mobile. These are reference proportions, not new breakpoints. Follow “A1a component sizing and shell contract” below and let translated text wrap.
+- **Discussion (04, 06, 10, 39–40):** keep actions attached to their message. Authorized progress, next milestone and audience share one context panel. A thread replaces the panel, never the room history. On narrow screens use one pane and restore the invoking message on Back. When safe, direct members with no eligible rooms to their team lead. Never identify or offer access to a confidential destination.
+- **Commitment (11, 21, 33–35):** 33 illustrates a user-confirmed state, not default consent. 34 only applies after confirmed creation and separate assignment failure. Retry assignment on the existing ID. Unknown creation results require reconciliation, not another create.
+- **Review (12, 27, 36–38):** put the task timeline and accessible source beside the evidence instead of unrelated team statistics. Make history reachable on mobile. A stale revision returns to review. Changes requested and approved are alternatives.
+- **Recovery (22–24, 32):** distinguish a local unsent draft from a submitted message with unknown delivery. The server checks current access on the next request. On the first denial, clear restricted information, including contextual panels, before any transition. HTTP refresh does not imply instant notification.
+- **Conditional surfaces:** board 05 is disabled by default. Board 17 illustrates a later phase. Neither creates a navigation grant. Boards 13–16, 18, 20, 25–26, 28 and 31 illustrate related workflows only. No illustration creates a route, role, grant or delivery commitment.
+
+## Workspace interaction patterns
+
+**Proposed application of the existing design system.** Reuse existing tokens, shell geometry and component primitives. These rules do not add palette entries or change the contrast matrix.
+
+- **Full page:** durable destinations, direct links, long forms and multi-step work. Provide one page title, scope and primary action. A full detail opened directly must work without list history.
+- **Context drawer:** short task or record inspection from a list. Retain the selected row and filter state. On narrow screens use full-screen detail. Open a full page for extended editing rather than stacking drawers.
+- **Split pane:** conversation and thread only when the content container fits. Do not open a fourth column to create a task. Replace the secondary surface and restore the thread on return.
+- **Dialog:** short creation or confirmation that requires a decision. State the action, destination, audience and consequence. Keep focus inside, return it to the trigger and provide an explicit Cancel. Never nest confirmations.
+- **Popover or bottom sheet:** temporary filters and menus; use a touch sheet when space is constrained. Keep equivalent labeled commands for keyboard and touch. Close the smallest active layer first.
+- **Feedback:** use inline status for validation, uncertain outcomes and recoverable failures. A toast may supplement a confirmed save, not replace it. Only offer Undo when a server operation can safely reverse that exact change.
+
+### Common interaction states
+
+1. **Loading:** reserve the final layout without flashing another person's data. On slow refresh keep still-authorized content with its previous timestamp. Never show old content through an identity change.
+2. **Empty:** distinguish first use (“Create your first project” only with a grant), no assignment (“No work assigned yet”), no matches (“Clear filters”) and a completed queue (“You’re caught up”). Do not suggest creating records to someone without permission.
+3. **Stale or offline:** show last successful refresh when safe, Retry and the unavailable actions. Do not present a locally queued write as committed. Revalidate before restoring private content.
+4. **Conflict:** retain authorized unsent edits, explain what changed and offer Review latest. Never silently overwrite another edit or repeat a submission whose outcome is unknown.
+5. **Revoked or expired:** clear protected surfaces before redirect. Use neutral unavailable copy for an inaccessible record. After sign-in reopen only a validated internal destination.
+6. **Success:** show the updated record and next action. Preserve the originating list position. If the row left the filter, focus the next row, previous row or list heading, in that order.
+
+### Input, motion and reading order
+
+Start with keyboard order matching the visual hierarchy. Provide a skip path to main content and a visible focus indicator. Use native links for destinations and buttons for actions. Do not bind single-letter shortcuts in editors. Escape closes a picker before its parent and never silently discards edits. Dialog dismissal with a dirty form requires an explicit discard choice. Do not announce every background refresh. Announce a meaningful count or completed action once.
+
+Keep selected, unread, urgent and keyboard-focused states visually distinct without relying on hue. Avoid motion that shifts the reading anchor; disable animated scroll and transitions under reduced motion. Test long names, translated labels, 200% zoom, missing avatars, keyboard overlap, display cutouts and touch-only operation. The public page has no internal palette, shortcuts, recents or shell overlays.
+
+## Conversation surfaces (proposed UI-11)
+
+Use the existing shell, typography and semantic tokens for [Messages](04-screen-inventory.md#messages-and-linked-pages). Slack informs behavior, not brand or navigation. Prefer a flat chronological reading column to alternating chat bubbles. Keep the author, time and reply count legible at compact density. Use a labeled divider for unread position and a separate selected-row marker for keyboard focus. Never encode delivery failure or privacy by color alone.
+
+- **Room row.** Name first, scope second, trailing unread count. Preserve accessible full names when truncating. Mark the current destination independently of unread state.
+- **Message group.** Show author and time at each new group. Restart grouping at day and unread boundaries. Keep timestamps and actions accessible on individual messages without hover.
+- **Composer.** Sticky within its own pane, above the safe area. Keep a visible destination and Send action as text grows. Cap editor growth before it covers the conversation; scroll inside the editor thereafter.
+- **Source preview.** Visually separate restricted context from editable task fields. Label the audience in text. Never rely on a lock icon to explain who can see the title.
+
 ## Two responsive layouts
 
 | Width (proposed starting point) | Layout |

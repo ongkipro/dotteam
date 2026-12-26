@@ -240,6 +240,74 @@ Email/push are delivery adapters, not the sole storage of an invitation or decis
 
 Every summary identifies scope, period/timezone, filters, source version/watermark and computed timestamp; missing/stale/partial data is visible. Search begins with bounded authorized D1 queries; evaluate a supported index only when needed. Never leak forbidden record titles, snippets, facet counts or autocomplete hints. Derived caches/indexes are rebuildable, and source authorization is rechecked at read time. [Acceptance and traceability](12-acceptance-and-traceability.md) owns measurable cross-domain targets.
 
+## Workspace state and reconciliation
+
+**Proposed hybrid system.** Extend the existing React/Vite shell, shared schemas and Worker domain services. Keep D1 as the authoritative state for business records. R2 supplies private file bytes through authorized metadata. No duplicate project database, second user directory or chat-based progress calculation.
+
+```text
+Overview / Inbox / Projects / Messages / Search
+        │   scoped read or explicit user command
+        ▼
+Worker session → active member → domain permission → shared validation
+        ├─ read: authorized projection → bounded page → client view
+        └─ write: guarded D1 batch → outcome, audit, receipt, required outbox
+                                      │
+                              current viewer refetch
+                                      │
+                            optional refresh hints
+Public request → publication service → allowlisted snapshot and media only
+```
+
+### State ownership
+
+| State | Authority and lifetime | Reconciliation |
+|---|---|---|
+| Task, assignment, evidence, decision, handover | Existing domain records and revisions | Same ID from all entry points. Reproject lists, task detail, Inbox, workload and Overview after commit. |
+| Room, thread, receipt | D1 membership rules and ordered records | Delivery hints are optional. Dedupe by identity, not text or client timestamp. |
+| Inbox read flag and task obligation | Personal notification and current domain state respectively | Marking read updates the badge. Re-evaluate resolution against the source independently. |
+| Save and favorite | D1 stores personal message saves. Favorites are session-only in memory for TASK-120; durable favorites are deferred. One pointer per actor, kind and target. | Resolve titles at read time. Removing a pointer does not alter the source or another person's list. |
+| Recent targets, palette, return context | In-memory session per actor | Store target IDs and navigation state only; clear on identity change. Validate before resolving. |
+| Draft text | In memory per actor, surface and destination in the first slice | Never merge drafts between roots, attach them to a URL or claim cross-device recovery. |
+| Presentation preferences | Start with existing defaults. Persist only explicitly supported, bounded user settings. | Reset affects presentation only. No permission, timezone or business-rule overrides. |
+| Public content | Separate published revision and share lifecycle | Publishing invalidates public projections only through the existing publication boundary. Internal edits never update a live snapshot implicitly. |
+
+### Command and recovery flow
+
+1. Capture user intent, target, operation key, relevant version and safe origin. Restrict optimistic state to reversible presentation or clearly pending rows. Never display approval or completion before a committed response.
+2. Recheck capability and resource scope in the service and guarded write. Enforce current audience at the moment of sharing. Use the existing domain event and receipt conventions. Do not introduce unbounded synchronous notification fan-out; bound eligible recipients or use the approved outbox with idempotent delivery.
+3. Merge the committed result by ID and revision. Refresh affected collections and summaries, not the full app. A failed refresh after a successful write displays “Saved. Refresh to see the latest data.” It must not offer to repeat the write.
+4. Lost response: reconcile the existing operation before another attempt. Changed payload: new decision after reconciliation. Conflict: show the latest authorized version and preserve permissible edits. Permission failure: invalidate protected content, including any open overlay.
+5. On visibility change, reconnect or another-device activity, refetch scoped summaries and the active view. Cancel or ignore late results from a superseded actor, scope or query. Use existing pagination and measured request budgets. No per-row task, person or room fetch loops.
+
+### Example: conversation to delivery
+
+| Successful transition | Refresh together | Do not change |
+|---|---|---|
+| New reply with mention | Thread, eligible room summary, recipient Inbox | Task status, client snapshot |
+| Create linked task | Authorized chip, project tasks, assignee work and attention | Source audience, review outcome |
+| Assignee change | Old and new assignee views, workload, task timeline and notifications | Historical author or handover custody |
+| Evidence accepted by reviewer | Task, review queue and any explicitly affected progress inputs | Client-facing revision until approved publication |
+| Membership revoked | All affected lists, previews, favorites, counts, search and active subscriptions | Independently authorized records and required audit history |
+
+**Degraded operation.** If optional transport fails, HTTP remains usable. If a summary fails, isolate its error rather than blocking an authorized project. If authorization storage is unavailable, fail closed. Log request IDs, safe outcome categories and latency, not message bodies, drafts, search text, invitation URLs or public tokens.
+
+## Messages data and delivery
+
+**Proposed · FR-03.** D1 owns durable state. Reuse existing member, team, project, task, notification, audit and mutation services. Additive model below; choose migration numbers at implementation. No change to comment parent constraints or publication tables.
+
+| Logical record | Invariant and access path |
+|---|---|
+| Conversation | Exactly one scope: team + normalized channel name, project, or ordered pair of distinct people. Enforce uniqueness per scope in storage. Resolve current grants from the scope, never from a cached participant list. |
+| Message | Immutable sender, conversation, server-assigned increasing room sequence, text, optional root. Unique (room, sequence); root must be a top-level message in the same room. Index (room, root, sequence). Use sequence, not timestamps, for paging and read progress. |
+| Personal state | Unique (actor, room) for last seen top-level sequence; unique (actor, root) for follow/mute and last reply sequence. Advance monotonically through observed items only. Never use Inbox read time as either cursor. |
+| Mention, save, task source | Deduplicate recipient/message and actor/message pairs. Keep task-source references separate from task payloads. Index both lookup directions. Batch visible chip lookups; filter before returning IDs, titles or counts. |
+
+1. Validate shared command and current session. Within the guarded D1 mutation recheck active actor, scope, parent, write permission and referenced recipients. Allocate sequence and commit message, mentions, recipient notifications, receipt, audit and required outbox effects atomically. No side effects on guard failure. A lost response follows [07](07-api-cli-mcp.md#concurrency-retries-and-jobs).
+2. On task creation guard the source and destination together and commit task and reference once. Never weaken existing task invariants. If an optional later assignment fails, retain the task ID and retry only that operation.
+3. Start with bounded active-view refresh, invalidation on mutation, focus and reconnect. Fetch changes after the last synchronized sequence, merge by ID, page to the high-water mark, then refresh summaries. Sync progress is not read progress. Reject responses from a previous actor or scope generation.
+4. Measure freshness, polling cost and write latency under concurrent senders before adding a Durable Object. If justified, use an authenticated, expiring socket for generic refresh hints only; no text, identifiers, author, secret or unread counts in frames. Revalidate subscription grants, disconnect on revocation, and retain HTTP catch-up even if hints drop. No second message store.
+5. Exclude DMs from message search, including counts and snippets, even if DM conversations are enabled. Adding DM search requires a separate permission and retention review. Start with bounded, authorized history. Add message text search only after the visibility and retention tests in [08](08-security-quality.md#message-access-and-disclosure). Benchmark the existing search path against FTS5 on synthetic histories before choosing an index. Filter before snippets, pagination, ranking and counts; a stale index entry cannot confer access.
+
 ## Existing repository alignment
 
 `TASK-019` created the workspace with the [DEC-011](../../DECISIONS.md) pins, and `Batch 00a` (`TASK-002`–`TASK-009`) added Worker routing, the D1 schema and migrations, identity, private uploads and CI; [ARCHITECTURE.md](../../ARCHITECTURE.md) describes what exists. Planned directories are created on demand when their owning tasks land (no empty `.gitkeep` placeholders). Accepted workspace layout ([DEC-010](../../DECISIONS.md)): `apps/web/src/app` for React routes/shell (not a Next.js convention), `apps/web/worker/index.ts` for Worker entry and Hono routing, `apps/web/src/components/ui` for shared UI, `apps/web/src/db` for schema/migrations adapters, `apps/web/src/lib` for domain/application/integrations (subfolders after design approval), `apps/web/drizzle` for migrations metadata, `apps/web/tests/{unit,integration,helpers,e2e}`, `packages/shared` for contracts/SDK, `packages/cli` for terminal, and no additional `apps/*` service or `packages/mcp` without a new `DECISIONS.md` entry. Keep Vite, Vitest, Wrangler, TypeScript, ESLint and HTML configs inside `apps/web/`; repository root holds only `dotfiles` governance `.md` contracts, `docs/`, `design/`, `scripts/`, `.github/workflows/`, and thin workspace manifests (`package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`) created in `TASK-019`. `docs/evidence` (`TASK-019`) and `docs/adr` (`TASK-012`) exist; avoid committing generated secrets or client data.

@@ -22,7 +22,7 @@ snapshots (29 groups, 0 FAIL), `integration-all` `PASS`, `project-check`
 `46/46` `neon-delta` after `REPAIR-B04-VISUAL`). `TASK-108` speed envelope
 passed locally (`client-journey-envelope.md`). Batch 03 closed locally on
 `0bfb444` (`TASK-095`, `docs/evidence/batch-03/summary.md`); Batch 02 closed in
-`27348c4`. Batch 04 contracts archive next, then Batch 05 (CLI/MCP integration).
+`27348c4`. Batch 04 contracts are archived; next is Batch 05 (CLI/MCP integration).
 Delivery continues nonstop through Batch 08 (`DEC-031` (8)). R3/R4 reviews:
 `antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
 `9router-fantastico/cc/claude-fable-5-2` (tertiary). No OpenAI/ChatGPT models;
@@ -33,12 +33,15 @@ push only on explicit owner request.
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Nonstop local execution (`DEC-030`, `DEC-031`, `DEC-032`): Wave 0.0
-   `TASK-019` (R3) → Wave 0.1 `TASK-005`/`004`/`003`/`002` → Wave 0.2
-   `TASK-006`/`007` → Wave 0.3 `TASK-008`/`009` → Wave 0.4 `TASK-012` (local
-   `ADR-0001`, accepted automatically) → `Batches 01–08` (contract anchor →
-   lanes S/U/T → serialized gate per batch). Owner reviews UI evidence
-   asynchronously at the Batch 04 and Batch 08 summaries.
+1. `TASK-109` is closed (`PASS` on `a57d933`). Continue the existing Batch 05
+   integration plan under `DEC-030`–`032`. Owner reviews the Batch 04 and 08
+   summaries asynchronously. The earlier foundation sequence is historical.
+   [Hybrid planning](docs/PRD.md#hybrid-workspace-blueprint) reserves
+   TASK-110–121, not an active wave. READY refers to existing work only.
+   [DEC-034](docs/PRD.md#approved-hybrid-direction) accepts the product and UX constraints only.
+   DEC-033 is Proposed. Require the Wave 1 thin integration milestone and
+   [entry decisions](docs/spec/09-delivery-roadmap.md#hybrid-readiness)
+   before scheduling any hybrid implementation. No hosted work is implied.
 2. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):
    `TASK-013`–`015`, `Batch 09` production gates, `DEC-006` `PRIVATE` switch,
    `DEC-012` Billing confirmation, `--location apac` D1/R2, hosted
@@ -48,7 +51,10 @@ continue on this workstation with `resume-brief`.
 
 ## Blockers
 
-- None for local `Batch 00a` → `Batch 08`. In-scope decisions and repairable
+- Hybrid implementation is not authorized by `State: READY`. DEC-033 and
+  the Wave 1 thin integration milestone apply separately to TASK-110–121
+  (`TASK-109` closed `PASS` on `a57d933`).
+- For the existing batch plan, in-scope decisions and repairable
   obstacles never block (`DEC-031` (10)): Lane 1 technical choices come from
   `~/dotfiles` best practice; Lane 2 business-logic and UI/UX choices come from
   a Dotflow 4-part evaluation; both are logged in `DECISIONS.md` or
@@ -88,12 +94,12 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
+- 2026-12-26: [V3 handoff](docs/spec/03-design-system.md#v3-visual-handoff) records static design references, not browser evidence. Prior planning reviews cover their original file hashes only. Independent review requested changes. Corrections await verification before integration.
+
+- [Local baseline](BUILD-LOG.md#local-pre-development-baseline)
+  at `e77a89a`: typecheck, lint, unit 678/678, integration 2,614/2,614 and
+  build passed in the planning worktree. On 2026-12-26 isolated Chrome smoke passed 6/6; the previous full run was not repeated. No independent visual verdict claimed.
+
 - 2026-12-20 TASK-054 (`RUN-20261220T163626Z-ff33a2ca`, R3; first run closed `FAIL` on a premature commit): migration `0005`
   with the 13 daily-execution tables; execution-schema 87/87; R3 review
   `cc/claude-fable-5-2` `high` `APPROVE` (5 Low, 6 Info carried).
-- 2026-12-20 TASK-056 (`RUN-20261220T163936Z-60b2dbd5`, R4): shared
-  `requireSecret`, helper typecheck, TASK-034 guard nits; FK lines 1 → 1 (none
-  to remove); R4 review `cc/claude-fable-5-2` `high` `APPROVE`, both Lows fixed.
-- 2026-12-20 TASK-055 (`RUN-20261220T165308Z-0a93c365`, R2): Batch 02 routes,
-  project tabs, nav entries, `format.ts`, focus/tooltip/Retry polish; scope
-  expanded to the `project-directory-ui` peek/Back race (wait before Back).

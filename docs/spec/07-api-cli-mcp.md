@@ -57,6 +57,43 @@ Retry only transient failures with bounded exponential backoff and jitter; respe
 
 The MCP adapter maps these same domain outcomes into the selected protocol's tool-error format; authentication/transport errors retain their protocol semantics. Never report a failed tool mutation as a successful text summary.
 
+## Workspace client contracts
+
+**Proposed · Web first.** Prefer extending existing scoped readers and commands over a second dashboard or chat API. No new global boot endpoint is required merely to render navigation. A client capability list is a rendering hint, never authorization.
+
+| Consumer | Minimum response or command | Compatibility requirement |
+|---|---|---|
+| Shell and Overview | Viewer scope, enabled destinations, eligible actions, visible counts, freshness and partial failures | Preserve existing label and count meanings. A failed section is unavailable, not an empty result. |
+| Inbox | Existing tab, optional kind filter, cursor, notification identity, read state, resolution and safe target | Omitted filters keep current behavior. Introduce new kinds only after compatible readers can decode and route them. |
+| Full search and palette | Same authorized query, type and scope rules. Return bounded matches, safe label, type, target and continuation. | No hidden counts. Ignore late responses. Commands come from an allowlist, not executable server text. |
+| Favorites | TASK-120 uses in-memory actor-scoped pointers only | No endpoint or durable storage in this slice. Revalidate targets on open and clear on actor change. |
+| Contextual Create | Existing domain create command with explicit destination and the usual version or receipt rules | No generic create-anything endpoint. Task linking uses the guarded extension below. |
+| Cross-device resume | Read current server records, read cursors, saved targets and permitted preferences | Never imply synchronization of local drafts, scroll positions or clipboard contents. |
+
+For a new wire field, document its shared schema, optionality, error behavior and older-client fallback before rollout. Test list and detail serialization with the feature enabled and disabled. Do not make a client call an unavailable endpoint to discover a disabled module. API clients, CLI and MCP require separate explicit grants and a reviewed exposure contract.
+
+## Messages API proposal
+
+Proposed Web contracts under `/api/v1`, not registered routes. Use the shared result, error and retry rules above. Validate strict schemas, reject unknown fields and derive actor from the session. No implicit CLI, MCP, API-key, AI or public grant.
+
+| Method and relative path | Input → authorized result |
+|---|---|
+| GET /conversations/capabilities | Return server-derived availability for rooms, DMs, saves, linking and message search to active members. Default false for missing flags. This discovery endpoint is not a grant. |
+| GET /conversations · POST /conversations | Paged scopes with unread summary; create or resume by team + name, project or peer. Concurrent opens return the same room. |
+| GET /conversations/:id/messages | Select one window: latest, before, after or around an anchor; optional root for replies. Default 30, maximum 50. Return ordered rows, authorized task chips, high-water mark and opaque continuation. Never trust an anchor from another scope. |
+| POST /conversations/:id/messages | `text` (1–4,000 Unicode code points after trim), optional `rootId`, up to 20 unique eligible mention IDs, `Idempotency-Key` header. Return committed ID and sequence. No arbitrary sender or notification audience. |
+| POST /conversations/:id/read · POST /messages/:rootId/subscription | Advance through a visible message ID within the specified room or root. Subscription changes use explicit follow/mute and expected version. Reject unrelated or future targets. |
+| GET /messages/saved · PUT or DELETE /messages/:id/save | Paged personal references or set desired save state; repeats never toggle or change the source. |
+| GET /projects/:projectId/task-audience | Given an authorized source ID, return a safe audience description and opaque `audienceRevision` bound to actor, source and destination; never return a hidden member list. Require source read and project task-create grants. |
+| POST /projects/:projectId/tasks | Extend the existing create contract with an optional source ID and explicit audience confirmation bound to the reviewed destination revision. No source body in the receipt. A changed audience requires fresh review, not silent retry. |
+| GET /inbox · GET /search | Add a Messages filter within Updates and a separately enabled search type. Keep existing unfiltered consumer contracts and Inbox read-all semantics. |
+
+TASK-112 mounts the conversation module once at the existing API base, using full relative paths for both `/conversations/…` and later `/messages/…` handlers. TASK-115 adds audience lookup to the task module. Disable features server-side even on direct requests. Synthetic tests select server profiles at process startup only; no per-request override or live flag endpoint.
+
+The reviewed audience revision must change on every relevant membership, role, project visibility or access-policy change. Re-read after switching destination or source. Compare it in the same guarded write as current permissions and task creation. A changed but still authorized audience returns `409 VERSION_CONFLICT` with no task or reference; refresh the summary and require another confirmation. Revoked access returns neutral denial. If any audience-changing path cannot invalidate the revision atomically, leave linking off.
+
+Use the existing unavailable response for inaccessible objects. Reject blank input before sending. For malformed requests, conflicts and throttling follow the common error mapping; limit send, new room and mention fan-out per actor and scope. Never include private text in request diagnostics. Test old clients against the additive task and Inbox contracts before enabling writes.
+
 ## Authentication and capabilities
 
 Browser sessions, CLI credentials and agent grants are distinct credential surfaces with the same domain policy. Invite-only membership and **immediate next-request D1 revocation** apply uniformly across Web, CLI, and MCP (`stdio` and remote Streamable HTTP) with **zero KV cache grace period** ([DEC-004](../../DECISIONS.md), [DEC-027](../../DECISIONS.md)). Token scopes are a ceiling; each request also checks current membership, project/field grants and action policy. A remembered project ID, consent screen or token claim alone cannot grant access after offboarding.

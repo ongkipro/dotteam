@@ -9,6 +9,24 @@ This file records the system **as built**. The proposed design lives in
 When the code and those documents differ, this file describes the code and the
 spec is reconciled or superseded through `DECISIONS.md`.
 
+## Local development topology
+
+As built at `e77a89a`. This is a reading guide, not a second service layout.
+[Implementation map](CODEMAP.md#development-paths) · [proposed changes](docs/spec/06-architecture-data.md#workspace-state-and-reconciliation).
+
+| Path through the system | Current ownership | Boundary to preserve |
+|---|---|---|
+| Internal browser → Worker | TanStack file routes and feature views → app API adapters → Hono modules mounted from [worker/index.ts](apps/web/worker/index.ts) | Shell visibility is not authorization. Use the existing authenticated service and current resource grants. |
+| Task write | [Worker tasks](apps/web/worker/tasks.ts) → [task commands](apps/web/src/lib/tasks/task-commands.ts) → [guarded batch](apps/web/src/db/guarded-mutation-batch.ts) | Assignment and transition are explicit operations. Never infer either from a mention. |
+| Inbox and search | [Inbox reader](apps/web/src/lib/inbox/inbox-read.ts) and [search reader](apps/web/src/lib/search/search-read.ts) project current records | Notification read state is not obligation resolution. The search reader is not a message index. |
+| Private files and public delivery | [File service](apps/web/worker/files.ts) and [public journey](apps/web/worker/public-journey.ts) serve distinct audiences | The latter is mounted separately from internal API modules. Preserve approved publication and media checks. |
+| Persistence and tests | [Wrangler](apps/web/wrangler.jsonc) binds local DB and FILES. [Vitest](apps/web/vitest.config.ts) applies the shared migration set to local test D1. [Playwright](apps/web/playwright.config.ts) uses a separate preview. | Do not point browser fixtures at interactive dev state. The E2E preparer resets its dedicated test state. |
+
+The migration baseline ends at `0007_domain_schema_v4.sql`. There is no deployed
+Messages service implied by these paths. DEC-033 is a technical proposal; [DEC-034](docs/PRD.md#approved-hybrid-direction) constrains product and UX behavior, not technical activation. Do not create
+placeholder routes, bindings, schemas or migration numbers to make the map look
+complete. Record actual storage and transport changes here only after verification.
+
 ## Selected capabilities
 
 | Capability | Decision | Proven operational |

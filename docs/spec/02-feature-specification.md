@@ -43,6 +43,46 @@ Operational authority across roles follows [DEC-020](../../DECISIONS.md) and [DE
 
 Technical identifiers and source copy are English, with translatable UI strings. English (`en`) is the accepted initial UI locale ([DEC-009](../../DECISIONS.md)); Indonesian (`id-ID`) is a supported target localization rather than an Indonesian-only interface. Choose client-page language per project. Store timestamps in UTC and display them explicitly labeled `WIB` (`Asia/Jakarta`, `UTC+07:00`) as the single organization-wide timezone, with no per-user timezone setting ([DEC-013](../../DECISIONS.md)). Distinguish date-only deadlines from timed events; do not turn a date-only deadline into a previous-day date for another timezone. Currency is always explicit; locale does not convert money.
 
+## Daily work and attention
+
+**Proposed · FR-01–05.** The product distinguishes four things: a conversation, a notification, an obligation and a personal bookmark. None is a substitute for another. Start from the current Inbox contract in [shared contracts](../../packages/shared/src/contracts/inbox.ts). Keep the existing action and updates tabs. New message kinds require explicit schema and client compatibility work.
+
+| Event | Where it appears | What ends or changes it |
+|---|---|---|
+| Ordinary room post | Unread in Messages, no automatic Inbox row | Read through the visible position in that room |
+| New incoming DM | DM unread in Messages; no duplicate Inbox row by default | Read through that conversation |
+| Direct mention or followed reply | Updates → Messages; one row per recipient and source event even when both apply | Read notification independently of reply progress; mute stops future routine alerts |
+| Task, comment or blocker assigned | Action needed → current record | Resolution follows the current assignment and domain lifecycle, not the notification read flag |
+| Review or changes requested | Action needed → exact task | Current review transition or superseding request |
+| Handover offered, changes requested or escalated | Action needed → handover | Evaluate the current transfer state. Only acknowledgment transfers custody. |
+| Task accepted or reopened, handover acknowledged, existing mention | Updates → authorized source | Mark as read; preserve committed history |
+| Ordinary project update | Project Updates and authorized roll-up | Posting alone does not create an action for everyone |
+| Saved message, favorite, recent visit | Private shortcut for the actor | Remove pointer without notifying others or changing source state |
+
+**Counts and urgency.** Inbox badge = visible unread notifications across both tabs. Action needed can contain read but still unresolved items. The Messages badge counts distinct conversations with unseen incoming top-level messages or eligible thread replies; count a room once. Never sum the two badges into a total. Overview groups unresolved attention by obligation ID and shows deadlines separately. One task can be urgent and mentioned without appearing as two tasks. Never treat an unavailable count as zero.
+
+**Personal work views.** Keep existing task status and blocker rules. Today uses the organization's WIB date; Overdue excludes terminal work; Upcoming covers later dates; Undated is explicit. A date-only task becomes overdue after its due day ends. Waiting is an optional filter for an explicit dependency or pending review, with the reason and responsible person shown if visible. It is not a new task status. Completed and canceled work must remain distinguishable.
+
+**Personal shortcuts.** In the first slice, favorite a project or conversation for repeat access within the current session only; save a message for later reading. Recent items reflect intentional opens, not preload, hover or permission checks. Show up to five distinct recent targets, newest first, with Clear history. Users can remove favorites and reset presentation preferences. Preferences never alter access, mandatory notifications, the WIB clock or team defaults. Start with session-only recent targets; durable preferences require [state ownership](06-architecture-data.md#workspace-state-and-reconciliation).
+
+**Attention controls.** Keep mandatory work actions visible even when a conversation is muted. Do not introduce email, push or scheduled reminders as a side effect of this proposal. New alert types require an explicit recipient, triggering transition, deduplication key, resolution rule and safe destination.
+
+## Internal Messages
+
+**FR-03 extension · Proposed.** Keep the 16 domains. When work needs a deadline, evidence, review or handover, link to the existing record. A message, reply or mention never assigns work, acknowledges custody, advances progress or publishes an update. Task comments stay on tasks and update comments stay on updates. A project discussion is the single shared room. Record decision opens a blank project update draft for an authorized author only. Nothing is copied or posted automatically.
+
+| Context | Who can participate | History and change of scope |
+|---|---|---|
+| Team channel | Active members of the selected team; an authorized team manager creates it. | Current members see team history. Removal closes access. No implicit project access. |
+| Project discussion | One room for a project, opened explicitly by an authorized project manager; use current project visibility and write permissions. | A cross-team contributor can join through the project without joining its team channel. Archived projects are read-only. |
+| Direct message | Two active internal people allowed to discover one another; opening the same pair resumes one conversation. | No participant additions or conversion to a channel. Apply the owner policy in [08](08-security-quality.md#message-access-and-disclosure); do not promise secrecy from audited oversight. |
+
+The room header and creation confirmation explain the audience, including future members' history access. Start with text, explicit person mentions, one level of replies and personal saves. Replying to a reply targets its root. Authors and participants follow by default; manual mute suppresses routine reply alerts, not direct mentions. One mention and reply on the same message produce one alert per recipient; no self-alert. A saved item is a private pointer, not a copy, deadline or shared task.
+
+**Bridge to work.** Show the task destination and audience before submission. Always start with an empty title and description, even for matching audiences. Keep the source in a separate, authorized preview. Never submit a hidden quote. Require a deliberately authored title and explicit confirmation of sharing. Recheck both permissions at commit. A task link is not a grant in either direction. Allow distinct intentional tasks from one source; retries of one intent return one task.
+
+**Later, not launch requirements:** invitation-only custom rooms, group DMs, attachments, edits, reactions, presence, focus schedules, cross-device drafts, bulk undo and reminder buckets. No background sending, automatic summarization or agent access.
+
 ## Project communication operating model
 
 Project overview is the home for brief, current focus, health, owner, next milestone and unresolved actions. Tabs: Overview, Tasks, Updates, Workflow, Timeline, Files, Team, Finance, Client Journey, Activity. Hide irrelevant or unauthorized tabs server-side as well as in UI.

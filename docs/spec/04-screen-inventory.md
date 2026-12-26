@@ -70,6 +70,133 @@ Synchronization boundaries for shared destinations (derived from `docs/spec/02` 
 
 URL-driven selection and filters SHOULD survive refresh and browser Back where safe. Do not place secrets or confidential filter content in shareable query strings. Opening a detail directly uses the same component/service as opening its drawer; closing a contextual detail returns to the prior authorized list. Permission is rechecked on direct navigation and after session/membership changes, not inferred from a visible menu item.
 
+## Workspace page map
+
+**Hybrid overlay: [design direction accepted](../PRD.md#approved-hybrid-direction), implementation proposed.** See the [V3 board key](03-design-system.md#v3-visual-handoff) for paired reference views. Read together with the existing screen composition rules below. Existing route names follow the [application route tree](../../apps/web/src/app/routeTree.gen.ts); new surfaces are design targets, not evidence of enabled routes. Preserve the [shell registry](../../apps/web/src/app/features/shell/nav-registry.ts), one navigation tree and one selected destination. Home and Overview refer to the same landing page, not two destinations.
+
+### Navigation and first session
+
+- **Daily work:** keep the existing order; insert Messages after Inbox when enabled. Put Search and contextual creation within reach without duplicating global and page-level primary buttons.
+- **Personal access:** place an optional collapsible, session-only Favorites section below daily destinations. Show only authorized projects and conversations. Selecting a shortcut activates its canonical destination. Empty favorites consume no permanent rail space.
+- **Organization and business:** retain Teams, Operations, Resources, Reports, Integrations and Settings in their existing groups. Hide unsupported or disabled entries, including empty groups. Organization administration is not a team workspace.
+- **First session:** validate invite → sign in → resolve identity and grants → open a safe requested record or Overview. Expired, revoked and already-used invitations offer a safe sign-in or contact path, not registration. No memberships: explain how to request access. A permitted creator may start a project; a member sees assigned work and a route to their team. Do not force a product tour.
+- **Subsequent sessions:** restore only valid display preferences and permitted links. A changed team filter never changes identity. Explicitly show whether a list is personal, team-wide or project-specific. Provide Clear scope without bypassing access checks.
+
+### Pages and primary actions
+
+| Destination | Reading order and primary action | Detail, return and edge case |
+|---|---|---|
+| Overview · UI-01 · `/app` | Member: today's focus, assigned work, blockers, recent projects, check-in. Lead: exceptions, decisions, team commitments, upcoming deadlines. Owner: portfolio risk, decisions and trend context. | Add a compact recent-conversations link group only when enabled. No private message excerpts on shared summaries. Open the filtered source, not a duplicate dashboard. |
+| My Work · UI-05 · `/app/work` | Date groups, priority, current status, blocker and next step. Open the task to submit work or review. | Show Waiting as a filter; preserve list or board selection. A task moving out of view gets a visible confirmation and Open task. |
+| Inbox · `/app/inbox` | Action needed and Updates, then optional type filters. Start with the outstanding action and responsible person; show Resolved when the source changes. | Open the exact record. Returning preserves tab, filter and position. Reading never resolves assigned work. |
+| Projects · UI-02 · `/app/projects` | Find by name, scope, status or team. Compare owner, health reason and next milestone. Create only with permission. | Open UI-03. Retain filters and selection; distinguish no projects from no matching projects. |
+| Project · UI-03 | Project name, accountable owner, stage, health basis, next milestone, open blockers, delivery links. | Keep project identity across tabs. Show archived status and disable routine work actions. |
+| Updates · UI-04 · `/app/updates` | Personal check-in, weekly summary and authorized roll-up. A project post explicitly names the destination before submission. | Use one underlying update in both feeds. Preserve draft on failed validation. A correction follows update rules; replies stay on the update. |
+| Task · UI-06 · `/app/tasks/:id` | Status, assignee, dates, acceptance criteria, dependency, evidence and activity. Primary action depends on state and viewer. | Use drawer from a list and full detail for direct entry. Explain missing evidence before review. A rejected transition leaves the task unchanged. |
+| Teams · UI-07 · `/app/teams/:id` | People, assigned work, approaching deadlines, handovers and blockers. Drill into a person before reassigning. | Show counts with period and scope, not inferred utilization. Open an eligible DM only when enabled. Team membership editing stays in Settings. |
+| Calendar · `/app/calendar` | Date, scoped tasks and milestone context. Open the source object. | Mobile agenda retains selected date on return. Never change a deadline by accidental pointer movement. Use explicit authorized editing. |
+| Search · `/app/search` | Query, scope, type filters, results with context. Open one record. | Preserve query and keyboard selection in session. No hidden-result counts or unavailable snippets. |
+| More and Settings | Mobile More includes eligible secondary destinations plus preferences. Group profile, display, team administration and privileged settings separately. | No invisible administrative page behind a visible generic link. Confirm privilege changes against current scope. |
+| Client editor · UI-10 | Draft, allowlisted fields, version-bound preview, approval if required, publish and sharing controls. | Keep editing, publishing and link availability distinct. Changed preview requires another review. Revocation is not history deletion. |
+| Client Journey · UI-09 | Approved identity, current stage, published progress, deliverables and next action. | Independent public layout. No internal shell, Messages, search, return URL, internal identifiers or shortcuts. Invalid links use the neutral public response. |
+
+### Owner command center
+
+Use the existing Overview (UI-01, V3 board 03) as the owner landing page, not another application or a new role. This is a composition contract, not a claim that all domains ship now. The [authority matrix](08-security-quality.md#owner-and-organization-authority) controls visibility. Switching between organization overview and personal work changes the question, never the actor.
+
+- **What needs a decision?** Show strategic approvals, blocked handovers and unowned work first. Each row names its origin, responsible person or vacancy, age and next permitted step. Open the real record for review; no blanket approval or silent publication.
+- **Where is work at risk?** Open Projects or Teams from the affected count, keeping period, filters and return position. Show data freshness, distinguish unavailable from zero and never treat task counts as capacity. Keep personal Inbox and unread-room counts separate.
+- **Who has access?** Settings → Members owns invitations and member actions. Teams remains operational. Show current role and affected assignments before confirming a change, resolve open ownership or use the documented urgent suspension path. A stale version refreshes the impact review before retry.
+- **What changed?** Where available, authorized audit and security views show actor, time, reason and result, never credentials or message bodies. Finance, reports, clients, integrations and organization configuration stay in their own enabled destinations. Hide disabled destinations and their counts; do not add placeholder links.
+- **Narrow layout:** keep the same five tabs. Lead with exceptions and provide one-column drill-downs. Reach member administration through More → Settings when authorized. On lost access, remove private detail on denial and return focus to a safe destination.
+
+### Project as a workspace
+
+```text
+Project name                 Owner · Health and basis · Next milestone
+Overview | Discussion | Tasks | Updates | Timeline | Handovers | Client
+```
+
+This is the logical grouping, not a requirement to show every tab. Keep Overview and Tasks reachable; collapse secondary destinations into a labeled More menu before overflow. Current selection remains visible. Client, publishing and sharing controls require their own grants. A future Files view projects existing authorized attachments; it is not another store or permission boundary.
+
+- **Discussion vs Updates:** enter the same room from the project or Messages. Do not create a parallel feed. The project action opens UI-11 with a safe project return target. An explicit Record decision action opens the existing update form with project selected and no private quote. Cancel creates no update.
+- **Tasks vs Timeline:** tasks own execution. UI-08 shows milestone dependencies and their list equivalent. Show the reason a step cannot advance; no status change from rearranging a visual timeline.
+- **Handovers:** show sender, intended receiver, open items and custody. Offer → receiver review → request changes or acknowledge. Acknowledgment, not opening a notification, changes responsibility.
+- **Files and client delivery:** a ready internal evidence item is not automatically public. Preview and publish only through UI-10.
+
+### Search, create and return
+
+Open the command palette by a visible button or Ctrl/Cmd+K when the app owns the shortcut. Start with permitted recent targets and actions; typing reveals grouped results and a link to full search. Arrow keys move selection, Enter opens, Escape restores the trigger. Do not intercept IME composition. A command opens the canonical form, never commits a mutation by keystroke alone.
+
+| Origin | Suggested action | Required context |
+|---|---|---|
+| Overview / My Work | Create task | Explicit project; never guess from last visit |
+| Project / Tasks | Create task | Visible project preselected, checked on submit |
+| Messages index | New conversation | Eligible scope or person |
+| Room / thread | Focus composer | Exact room or root label; Create task is a separate row action |
+| Updates | Post update | Named destination; distinguish personal check-in |
+| Knowledge, when enabled | New document | Authorized parent and audience |
+
+If no action is available hide Create rather than showing an empty menu. Restore origin, selected ID, filters, scroll anchor and focus after detail. Browser Back follows actual navigation. A direct link falls back to the canonical parent via an explicit in-app Back action. Never redirect a user to an arbitrary URL supplied in a query parameter.
+
+### Responsive decisions
+
+- **390 px:** one primary surface, fixed Home / Work / Projects / Inbox / More. Shortcuts in Inbox and More expose Messages. On a project, put infrequent tabs in More. Keep the current project's name and navigation distinct from global More.
+- **Tablet:** prefer a list and one detail only if both fit; otherwise drill in. Controls work with touch and keyboard, not hover alone.
+- **1366 px:** compact shell. Prefer a contextual drawer for short inspection; do not leave a squeezed background form interactive under an overlay.
+- **1536 px:** use available space for context, not unrelated widgets. Keep reading lines constrained and align action areas.
+- **Candidate only:** compare Home / Messages / Work / Inbox / More with the fixed mobile baseline. In the candidate, Projects must be discoverable via Home and More. Do not ship a change without [comparative evidence](12-acceptance-and-traceability.md#workspace-journeys) and an explicit navigation decision.
+
+### Later business surfaces
+
+Enable each module only in its approved phase. Keep existing detailed contracts; the following describes how users enter and leave them.
+
+| Group | Entry → outcome | Boundary |
+|---|---|---|
+| Clients and requests | Directory → client → request → scoped project change | Internal client record is not a public account. No scope change from a message. |
+| Knowledge and workflows | Search or Resources → document → versioned SOP → authorized run → evidence | Pin the workflow version; a linked record does not grant document access. |
+| Finance and assets | Authorized registry → detail → reviewed correction, return or renewal | No direct approvals from a notification, shortcut or agent. Separate cash and budget views. |
+| Reports and business | Scoped period → metric basis → source records → permitted export | Carry scope and freshness through drill-down. A missing value is not zero. |
+| Integrations and AI | Authorized settings → event history or proposal → human review | No automatic chat ingestion. Rejecting a proposal leaves business records unchanged. |
+
+## Messages and linked pages
+
+**UI-11 · Proposed after Wave 1 and DEC-033 acceptance.** Keep UI-04 as the durable project update feed. Add one lazy-loaded Messages destination after Inbox in the enabled desktop sidebar. Keep the five mobile tabs: More → Messages, with a direct Messages shortcut in Inbox. More stays selected on nested Messages routes. Hide all new entry points when disabled. English copy, existing white surfaces, indigo focus and selection tokens, existing shell and control sizes. No second workspace rail or dashboard cards.
+
+### Layout and navigation
+
+```text
+Wide · within the existing shell
+Messages       + New │ #design · Team: Design       Details │ Thread        Close
+Unread    Saved      │ Earlier messages                     │ Original message
+Team channels        │ ── New since last visit ──           │ Replies in order
+Project discussions  │ Name · time · text · 3 replies       │
+Direct messages      │             New messages ↓           │ Reply to thread
+                     │ Message #design               Send   │              Send
+```
+
+At 1536 px show the index, stream and optional thread if all fit. At 1366 px collapse the index to a conversation switcher before squeezing the stream. Reserve at least 440 px for the wide stream and 320 px for an open thread; otherwise show one surface at a time. At 390 px use list → conversation → thread, each with its own heading and Back target. The software keyboard must leave the active composer and Send reachable. Only the active pane scrolls on narrow screens; no page-wide horizontal scroll.
+
+| Surface / proposed location | Main interaction | Recovery and return |
+|---|---|---|
+| Messages · `/app/messages` | Find a room or person, filter Unread, open Saved or choose New. Group by team, project and DM; label identical names with scope. Show unread text, not color alone. | With no conversations show “Start a conversation” only if a permitted choice exists. Otherwise hide New and explain “No conversations available. Ask your team lead for access.” With no filter matches offer Clear filters. Do not auto-open a DM. |
+| New · dialog or full-height sheet | Pick team channel, existing project or person. Show only permitted options, audience, history policy and Confirm. | Duplicate room opens the existing record. On permission change refresh options without disclosing hidden names. Cancel restores trigger focus. |
+| Conversation · `/app/messages/:conversationId` | Show audience and read state above a chronological stream. Anchor at first unread or latest. Row actions: Reply, Save, Create task, Copy link. In a writable project room, offer Record decision to update authors; return to the same message on Cancel or after posting. Details lists scope and permitted actions. | Prepending history preserves the first visible row. Away from bottom, incoming messages increment a jump button instead of stealing scroll or focus. Archived rooms show a reason instead of a composer. |
+| Thread · same route with `?thread=:rootId&at=:messageId` | Show the root once and replies oldest first. Label the reply destination; Follow or Mute is separate from Save. | Back or Escape closes the thread, restores root focus and position. A direct entry without a parent history item falls back to the room. An unavailable anchor never redirects to unrelated content. |
+| Saved · `/app/messages/saved` | Personal list ordered by save time. Open original or Remove from saved. Reserve the static path before the ID route. | Removing does not delete a message or close work. If access expires, remove previews and offer refresh. Empty: “Save a message to find it here.” |
+| Inbox · `/app/inbox` | Keep Action and Updates. Place mentions and followed replies in Updates, with a Messages filter. Open the exact reply; show only one notification for overlapping reasons. | Return to the same tab, filter and row. Inbox read-all affects notifications only, not room progress, saves or task obligations. Do not add an Undo control without a reversible server contract. |
+| Project overview and Updates · UI-03/04 | Open Discussion from project context. Keep Post update distinct. If uninitialized, show Start discussion only to a permitted manager. | Back returns to the original project tab. Do not copy the stream to Updates or the public timeline. |
+| Create task → UI-06 · contextual form | Pick project, inspect audience, enter title and confirm. Use the existing task fields and validation. After commit show Open task; render permitted task chips beside the source. | Failed validation keeps edits. Unknown outcome shows Checking status, not a second create. On loss of source access clear preview and block submit. Task detail shows Open source only when authorized. |
+| Search · `/app/search` | Add a Messages result type when enabled. Scope by conversation; show author, date, highlighted plain text and room. | Ignore stale responses. Open the matching anchor, then restore query, selection and scroll on Back. Never render a cached hit after denial. |
+
+### Composer and interaction states
+
+- Label each editor with its destination. Enter sends on desktop, Shift+Enter inserts a line; IME composition never sends. On touch, Return adds a line and Send submits. The mention picker consumes Enter first; Escape dismisses the innermost overlay first.
+- Keep separate in-memory drafts per actor, room and root. Switching panes never moves text between audiences. Clear only the submitted revision after acknowledgment. Warn before discarding unsent edits on a deliberate exit. Clear private state on logout or access loss.
+- Show Sending → Sent or Checking status → Retry. Retry the same intent; keep newer text intact. Offline: show a persistent connection notice and disable sending, without implying delivery. On reconnect resync before enabling Send.
+- Distinguish skeleton, empty, filtered empty, retryable error, session expired and unavailable. Do not show an empty room while authorization is pending. On denial clear prior content and move focus to the safe page heading.
+- Give every hover action a keyboard and touch equivalent. Provide visible focus, accessible names, non-color state cues and a polite new-message count, not a live reading of the entire history. Respect reduced motion and wrap long text. [Acceptance](12-acceptance-and-traceability.md#messages-acceptance).
+
 ## Screen-level composition and reference contract
 
 The [candidate UI reference library](../../design/refs/README.md) identifies exact official product pages and an original layout study. Apply these as visual research, not approved screenshots. The canonical tokens are in spec 03, interaction/business rules in specs 02, 05 and 07, and scenario IDs in spec 12. The following screen contracts specify the design job and navigation; they do not introduce a second set of requirements.
