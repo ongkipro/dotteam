@@ -305,3 +305,17 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   governance/link checks) and pushed to `origin/main` along with all prior local commits. `TASK-109` remains open in
   `TASKS.md` for the full `814`-snapshot `ui-gate.mjs` run, cross-family visual verdict, `docs/evidence/batch-04/summary.md`
   and `docs/spec/12` closure.
+
+## 2026-12-26 — TASK-109 visual audit (neon-01) rejected; REPAIR-B04-VISUAL queued
+
+- Full independent visual audit (`AGY gemini-4-neon-high`, `25` batches, `196/196` PNGs in the private `e77a89a` gallery)
+  returned `168 ACCEPT · 26 REJECT · 2 PENDING → CHANGES REQUIRED`.
+- Audit against source separated: (1) two real product/UX defects (`new-link-dialog.tsx` duplicate minute-precision radio
+  labels and active red destructive submit CTA while nothing is selected; `client-journey-document.ts` emitting live
+  `Current` / `Published` metadata in preview mode); (2) one intermittent editor invalid-field focus race
+  (`client-editor-screen.spec.ts:196` / `client-publication-page.tsx:172` using `requestAnimationFrame`); and (3) three
+  full-page screenshot framing artifacts (`MobileTabBar` `position: fixed` and Sonner toast painted mid-page at `390 px`,
+  inner `iframe[srcdoc]` scroll height clipped in editor Preview captures, and missing `window.scrollTo(0, 0)` in
+  `client-sharing-screen.spec.ts`).
+- `REPAIR-B04-VISUAL` queues the fixes without weakening app chrome, changing `client-journey-styles.ts` (CSP hash), or
+  altering public-mode HTML output; `TASK-109` re-runs after fresh captures and cross-family delta review.
