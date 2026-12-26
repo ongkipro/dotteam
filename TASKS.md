@@ -1,6 +1,6 @@
 # Tasks — dotteam
 
-Updated: 2026-12-25
+Updated: 2026-12-26
 
 Keep this file under 50 KB with open work only, listed in execution order.
 Finished contracts move to `docs/archive/TASKS-<date>.md` (see
@@ -63,256 +63,135 @@ test <f>`; `gate:<f>` → `<f>-ui-gate`, `heavy-run --lock dotteam-env -- node
 apps/web/tests/e2e/ui-gate.mjs design/compare/ui-gate/<f>`; `project-check` →
 `heavy-run --lock dotteam-env -- project-check --full .`; `codemap-check` →
 `codemap --root . --check`; `typecheck` → `pnpm typecheck`; `lint` → `pnpm
-lint`. The UI gate is `ui-audit check --surface admin --contract
+lint`; `cli:<f>` → `<f>-cli-tests`, `pnpm --dir packages/cli test <f>`. The UI gate is `ui-audit check --surface admin --contract
 design/admin-contract.json` (including geometry) on each snapshot at its own
 width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Hybrid preparation — reserved TASK-110–121, not active.** [DEC-033](DECISIONS.md)
-is Proposed. [DEC-034](docs/PRD.md#approved-hybrid-direction) accepts six product and UX constraints, not the implementation contract. Do not start these tasks from global READY alone. Require TASK-109
-closure, the Wave 1 thin integration milestone, accepted scope and a recorded
-insertion point per [readiness](docs/spec/09-delivery-roadmap.md#hybrid-readiness).
-This does not supersede Batch 05. Reserve the IDs even if ordinary batches start
-first. TASK-117 is conditional and nonblocking; if enabled it must pass before
-TASK-121. Optional transport, FTS5 rollout and durable personalization require
-separate measured decisions. Each test selector below names a required future
-fixture, not an existing pass. Use the verification shorthand above. No empty
-suite counts. All R3 tasks require an independent review before integration.
-Use the existing wave close checks and [development structure](docs/spec/09-delivery-roadmap.md#development-structure).
+**Batch 05 — Integrations (Tranche A `TASK-122`–`127` queued; awaiting owner start trigger).** Tranche B (`TASK-128`–`133`, Waves 5.4–5.5), decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries, and spec 12 mapping are staged in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md) and move verbatim into `TASKS.md` after Tranche A archives. Do **not** begin coding until the owner gives the explicit development start command.
 
-### TASK-110: Freeze conversation scope and compatibility
-- **Requirement:** FR-03
+**Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06). `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
+
+### TASK-122: Shared integration contracts, OpenAPI 3.1.2 generator and migration `0008`
+- **Requirement:** AC-11 (constraints: AC-18, AC-INT-01, AC-INT-02, `DEC-027`, `DEC-029`, `DEC-031`, `DEC-032` (9))
 - **Risk Level:** R3
 - **Job:** implementation
-- **Capability:** `testing-engineering`, `workers-best-practices`, `application-security`
-- **Execution Class:** judgment
+- **Capability:** `openapi-spec`, `workers-best-practices`, `application-security`, `testing-engineering`
+- **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `docs/spec/02-feature-specification.md`, `docs/spec/07-api-cli-mcp.md`, `docs/spec/08-security-quality.md`, `packages/shared/src/contracts/conversations.ts`, `apps/web/tests/unit/conversation-contract*.test.ts`, `docs/evidence/task-110/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`
-- **Canonical Contract Owners:** `shared.conversations`
-- **Accepted Invariants:** Signed-off history, retention, room permissions, audience revision, bounds and disabled behavior. Record fixture volume, concurrency and p95/freshness targets per spec 12; no implied DM access.
+- **Allowed Paths:** `packages/shared/src/contracts/integrations.ts`, `packages/shared/src/contracts/activity.ts`, `packages/shared/src/contracts/github-evidence.ts`, `scripts/generate-openapi.mjs`, `docs/openapi.json`, `apps/web/src/db/integrations-schema.ts`, `apps/web/src/db/schema.ts`, `apps/web/drizzle/**`, `apps/web/tests/unit/integrations-contract*.test.ts`, `apps/web/tests/integration/integrations-schema*.test.ts`, `docs/evidence/task-122/**`, `CODEMAP.md` (updated by orchestrator at integration)
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/auth.ts`, `apps/web/worker/public-journey.ts`
+- **Canonical Contract Owners:** `shared.integrations`, `db.integrations`, `api.openapi`
+- **Accepted Invariants:** Per `B05-L1-02`, `B05-L1-03`, `B05-L1-05`, `B05-L1-10`: sole migration `0008` writer (additive only, zero parent table rebuilds per `B03-L1-03`; note `audit_event.transport` CHECK in `apps/web/src/db/schema.ts:83` already allows `'web', 'cli', 'mcp', 'github'`, and `task_evidence.version` already exists in `apps/web/src/db/execution-schema.ts:283` so migration `0008` only adds `task_evidence_provenance` with nullable `accepted_at` / `accepted_by_user_id`). Creates: `personal_access_token` (unique `token_hash`, `token_prefix`, `user_id`, `created_by_user_id`, `transport_scope` `'cli'|'mcp'|'both'`, `scopes_json`, `status` `'active'|'revoked'`, mandatory `expires_at` default `30` days / `1`–`90` days max, nullable `last_used_at`, revoke stamp, `version`, `last_mutation_id`), `github_repo_mapping` (lowercased `repo_full_name` with `CHECK (repo_full_name = lower(repo_full_name))`, partial unique active index, `allowed_events_json`, `created_by_user_id`, revoke stamp, `version`, `last_mutation_id`), `integration_receipt` (unique `(provider, delivery_id)`, `attached_count`, outcome enum `'attached'|'duplicate'|'out_of_order'|'unmapped'|'ignored'`), and `task_evidence_provenance` (unique `task_evidence_id` FK `task_evidence`, `task_id` FK `task`, `provider`, `repo_full_name`, namespaced `external_id` `'pr:<num>'|'check:<id>'`, `head_sha` nullable, `event_type`, `source_actor`, `source_state` `'open'|'closed'|'merged'|'passed'|'failed'|'pending'|'cancelled'|'skipped'|'neutral'|'timed_out'|'action_required'|'stale'`, `source_updated_at`, `delivery_id`, nullable `accepted_at` / `accepted_by_user_id`, plus durable unique index `(task_id, provider, repo_full_name, external_id, source_state, source_updated_at)` surviving 30-day receipt purge). Exact PAT scope allowlist (`PAT_SCOPES`, deny-by-default exact `METHOD /path` pairs — ZERO wildcards!): `GET /api/v1/me` is allowed for any valid active PAT with `transport_scope` in `('cli', 'both')` (returning caller identity, role, scopes, and expiry only); `projects:read` (`GET /api/v1/projects`, `GET /api/v1/projects/summary`, `GET /api/v1/projects/:projectId`, `GET /api/v1/projects/:projectId/milestones`, `GET /api/v1/projects/:projectId/baselines`, `GET /api/v1/projects/:projectId/health`, `GET /api/v1/projects/:projectId/handovers`, `GET /api/v1/handovers/:handoverId`, `GET /api/v1/projects/:projectId/dependencies`, `GET /api/v1/team-workspaces`, `GET /api/v1/team-workspaces/:teamId`, `GET /api/v1/calendar`), `tasks:read` (`GET /api/v1/projects/:projectId/tasks`, `GET /api/v1/tasks/:taskId`, `GET /api/v1/tasks/:taskId/activity`, `GET /api/v1/tasks/:taskId/comments`, `GET /api/v1/projects/:projectId/blockers`, `GET /api/v1/projects/:projectId/people`, `GET /api/v1/me/work`, `GET /api/v1/search`), `updates:read` (`GET /api/v1/updates`, `GET /api/v1/updates/:updateId`, `GET /api/v1/updates/:updateId/comments`, `GET /api/v1/projects/:projectId/updates`, `GET /api/v1/projects/:projectId/updates/suggestions`, `GET /api/v1/checkins/today`, `GET /api/v1/checkins`, `GET /api/v1/inbox`, `GET /api/v1/inbox/unread-count`), `reports:read` (`GET /api/v1/weekly-summary`, `GET /api/v1/checkins/missing`), `client:preview` (`GET /api/v1/projects/:projectId/client`, `GET /api/v1/projects/:projectId/client/preview`), `tasks:write` (`POST /api/v1/projects/:projectId/tasks`, `PATCH /api/v1/tasks/:taskId`, `PUT /api/v1/tasks/:taskId/assignee`, `POST /api/v1/tasks/:taskId/transitions` excluding `done` and `canceled`, `POST /api/v1/tasks/:taskId/blockers`, `PATCH /api/v1/blockers/:blockerId`, `POST /api/v1/tasks/:taskId/comments`, `POST /api/v1/tasks/:taskId/evidence` never accept), and `updates:write` (`POST /api/v1/projects/:projectId/updates`, `PATCH /api/v1/updates/:updateId`, `POST /api/v1/updates/:updateId/post`, `PUT /api/v1/checkins/today`, `POST /api/v1/updates/:updateId/comments`). Strictly excludes `admin:*`, `members:*`, `teams:*`, `milestones:verify`, `baselines:approve`, `client:publish`, `client:revoke`, `finance:*`, `evidence:accept`, and `tasks:approve`. All timestamps use `DEC-029` `strftime` UTC ISO text checks. `scripts/generate-openapi.mjs` outputs deterministic `docs/openapi.json` (`"openapi": "3.1.2"`) using Zod `4.6.7` native `z.toJSONSchema()` with zero new npm dependencies, registering all Batch 05 integration routes including `POST /api/v1/integrations/github-mappings` (returning `{ mapping, webhookUrl, webhookSecret }` on `201`) and `POST /api/v1/integrations/github-mappings/:id/reveal-secret`; OpenAPI declares `security: []` on `/api/health` and `/p/*`, `bearerAuth` (`mcp`/`both`) on `/mcp`, and `githubHmacSignature` header scheme (`security: []` for bearer/cookie) on `/api/webhooks/github/:mappingId`.
 - **Depends On:** TASK-109
-- **Blocked by:** DEC-033 acceptance, completed Wave 1 thin integration and recorded scheduling decision. Keep blocked until the actual integration task ID is added to Depends On.
-- **Done when:** Schema fixtures reject unknown fields and prove legacy readers compatible.
-- **Verification:** unit:conversation-contract, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
+- **Regression Checks:** `integrations-contract-unit`, `integrations-schema-tests`, `openapi-check`, `typecheck`, `lint`, `project-check`
+- **Done when:** Migration `0008` applies cleanly to fresh and upgraded test D1 with every CHECK/UNIQUE/FK (including durable replay uniqueness) verified; Zod contracts accept only the 7 exact `PAT_SCOPES` and reject unknown fields, unbounded expiry, and disallowed scopes; `node scripts/generate-openapi.mjs --check` exits 0 deterministically.
+- **Verification:** `unit:integrations-contract`, `int:integrations-schema`, `node scripts/generate-openapi.mjs --check` (`openapi-check`), `typecheck`, `lint`, `project-check`
+- **Reopen Conditions:** Existing `task_evidence` or parent table is rebuilt, a disallowed scope passes schema validation, or OpenAPI output drifts across runs.
+- **Rollback/Migration State:** Additive only on local synthetic D1; deleting `apps/web/.wrangler/state` to reset local dev DB requires explicit owner approval.
+- **Non-Scope:** Guard wiring, PAT auth middleware, MCP SDK install (`TASK-125`), UI screens.
+- **Escalation Conditions:** Drizzle snapshot disagrees with partial unique index; hand-edit with header comment and pin via `sqlite_master` test (Lane 1).
 
-### TASK-111: Add guarded room and message storage
-- **Requirement:** AC-21
+### TASK-123: Guard v5, deny-by-default REST PAT auth, atomic revoke cascade and pre-mounted sub-apps
+- **Requirement:** AC-02 (constraints: AC-11, AC-INT-02, `DEC-022`, `DEC-027`, `DEC-029`, `DEC-031`, `DEC-032` (9))
 - **Risk Level:** R3
 - **Job:** implementation
-- **Capability:** `testing-engineering`, `workers-best-practices`, `application-security`
-- **Execution Class:** judgment
+- **Capability:** `application-security`, `better-auth-security`, `workers-best-practices`, `testing-engineering`
+- **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/db/**`, `apps/web/drizzle/**`, `apps/web/src/lib/conversations/**`, `apps/web/tests/integration/conversation-storage*.test.ts`, `docs/evidence/task-111/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`
-- **Canonical Contract Owners:** `db.conversations`
-- **Accepted Invariants:** Use current D1 grants, unique scope identity, monotone sequences, same-room roots and atomic receipts. No change to comment parents.
-- **Depends On:** TASK-110
-- **Done when:** Fresh and upgraded test D1 reject invalid roots and cross-scope access; two opens produce one room.
-- **Verification:** int:conversation-storage, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Additive only; disable writers and retain committed data. Verify upgrade and rollback on synthetic DB.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
+- **Allowed Paths:** `apps/web/src/db/guarded-columns.ts`, `apps/web/src/db/guarded-root-conditions.ts`, `apps/web/src/lib/auth/pat-token.ts`, `apps/web/src/lib/auth/pat-auth.ts`, `apps/web/src/lib/integrations/pat-commands.ts`, `apps/web/src/lib/integrations/github-mapping-commands.ts`, `apps/web/src/lib/integrations/github-signature.ts`, `apps/web/src/lib/offboarding/member-commands.ts`, `apps/web/src/lib/jobs/outbox-dispatch.ts`, `apps/web/src/lib/jobs/ephemeral-retention-cleanup.ts`, `apps/web/worker/auth.ts`, `apps/web/worker/index.ts`, `apps/web/worker/integrations.ts`, `apps/web/worker/activity.ts`, `apps/web/worker/github-webhook.ts`, `apps/web/worker/mcp.ts`, `apps/web/tests/helpers/isolation-routes-*.ts`, `apps/web/tests/unit/pat-token*.test.ts`, `apps/web/tests/unit/github-signature*.test.ts`, `apps/web/tests/integration/pat-auth*.test.ts`, `apps/web/tests/integration/pat-commands*.test.ts`, `apps/web/tests/integration/d1-mutation*.test.ts`, `apps/web/tests/integration/member-admin*.test.ts`, `apps/web/tests/integration/jobs-*.test.ts`, `apps/web/tests/integration/cross-team-isolation-routes*.test.ts`, `docs/evidence/task-123/**`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/drizzle/**`
+- **Canonical Contract Owners:** `identity.pat`, `data.mutation-guard-v5`
+- **Accepted Invariants:** Per `B05-L1-04`, `B05-L1-05`, `B05-L1-10`, `B05-L1-07`: `dtp_<43-char base64url>` tokens hashed with SHA-256 (malformed prefix/length fails `401 AUTH_REQUIRED` with zero D1 read; valid shape runs single primary D1 join requiring active unexpired `personal_access_token` AND active `member`). Bearer header NEVER falls back to cookie session; query-string tokens (`?token=`, `?access_token=`, `?pat=`) rejected `401` even alongside a valid cookie; non-browser Bearer without `Origin` allowed, mismatched `Origin` rejected `403 ORIGIN_MISMATCH`. **Global strict dry-run gate (`TASK-123` middleware on `/api/v1/*`, before handlers AND before `last_used_at` update):** if `?dryRun` or `X-Dotteam-Dry-Run` is present on ANY request, reject with `422 VALIDATION_FAILED` unless the value is exact `"1"` AND the `METHOD /path` matches one of the 6 allowlisted dry-run mutations (`POST /api/v1/projects/:projectId/tasks`, `PATCH /api/v1/tasks/:taskId`, `POST /api/v1/tasks/:taskId/transitions`, `POST /api/v1/projects/:projectId/updates`, `PUT /api/v1/checkins/today`, `POST /api/v1/tasks/:taskId/blockers`); valid dry-run requests set `c.set("dryRun", true)` and skip updating `personal_access_token.last_used_at`. **Deny-by-default REST scope enforcement:** middleware on `/api/v1/*` checks `principal.authKind === 'pat'` against the exact `METHOD /path` route-to-scope map (zero wildcards!) from `TASK-122`; `GET /api/v1/me` is allowed for any valid active PAT with `'cli'|'both'`. Any undeclared route, mismatched `transport_scope` (REST requires `'cli'|'both'` and audits `transport = 'cli'`; `/mcp` requires `'mcp'|'both'` and audits `transport = 'mcp'` — never trusting a client transport header), or high-risk operation (PAT/member/team/role admin, milestone verify, baseline approve, health override, client publish/revoke, archive, `jobs` run, file tombstone, hard purge, evidence accept, task transition to `done`/`canceled`) returns `403 FORBIDDEN`. PAT issuance guards target `member.status = 'active'` inside the same D1 batch. Owns shared `apps/web/src/lib/integrations/github-signature.ts` (HKDF-SHA-256 per-mapping secret derivation from `GITHUB_WEBHOOK_MASTER_SECRET` + `mapping.id`, failing closed `503` when unset, plus constant-time Web Crypto `HMAC-SHA256` verification; imported read-only by `TASK-124` and `TASK-128`); `github-mapping-commands.ts` normalizes `repo_full_name` with `.trim().toLowerCase()` before validation and insert. Member **suspend AND remove** (`member-commands.ts`) revoke ALL active PATs with ONE set-based statement (`UPDATE "personal_access_token" SET "status" = 'revoked', ... WHERE "user_id" = ? AND "status" = 'active' AND EXISTS (SELECT 1 FROM "member" WHERE "id" = ? AND "last_mutation_id" = ?)`) — PAT count never blocks offboarding! Update `READY_EVIDENCE_PREDICATE` (`apps/web/src/db/guarded-root-conditions.ts:1044`) to exclude any `task_evidence` row whose `task_evidence_provenance.accepted_at IS NULL` so unaccepted GitHub candidate evidence cannot satisfy the `In review` gate (`DEC-022`). Guard v5 allowlists `personal_access_token` and `github_repo_mapping` roots; `outbox-dispatch.ts` classifies `personal_access_token` (`owner`) and `github_repo_mapping` (`project`). `ephemeral-retention-cleanup.ts` deletes `integration_receipt` older than `30 days` without touching `task_evidence_provenance` or `audit_event`. Pre-mounts empty `integrationsApi`, `activityApi`, `githubWebhookApp`, and `mcpApp` once in `worker/index.ts` (note `apps/web/wrangler.jsonc` `run_worker_first` already includes `"/mcp"` and `"/mcp/*"`).
+- **Depends On:** TASK-122
+- **Regression Checks:** `pat-token-unit`, `github-signature-unit`, `pat-auth-tests`, `pat-commands-tests`, `d1-mutation-tests`, `member-admin-tests`, `jobs-outbox-dispatch-tests`, `cross-team-isolation-routes-tests`, `typecheck`, `lint`
+- **Done when:** Unit/integration tests verify: malformed token does zero D1 queries (query-spy = 0); `?token=dtp_...` returns `401` with and without a valid cookie; invalid Bearer never falls back to cookie; foreign `Origin` returns `403`; `projects:read`-only PAT calling `GET /api/v1/projects/:id/client/preview` or `GET /api/v1/projects/:id/tasks` returns `403`; `GET /api/v1/me` succeeds for any valid `'cli'|'both'` PAT; `?dryRun=true` and `POST /api/v1/projects/:id/client/publish?dryRun=1` (cookie or PAT) return `422` with zero writes and unchanged `last_used_at`; undeclared REST route, `mcp`-only PAT on REST, and `tasks:write` PAT transitioning to `done` all return `403`; `pat-commands` / `github-mapping-commands` reject inactive target users and duplicate active repos neutrally (`409` without hidden project details); `github-signature` unit tests prove deterministic per-mapping HKDF derivation, cross-mapping secret mismatch, constant-time HMAC verification, and fail-closed behavior when master secret is unset; member suspend AND soft-remove revoke 60+ active PATs atomically in one batch (asserting `personal_access_token.status = 'revoked'` rows in D1); unaccepted `task_evidence_provenance` (`accepted_at IS NULL`) blocks `In progress → In review` (`422`); 31d `integration_receipt` purges cleanly; all four empty sub-apps mount behind Worker-first routing.
+- **Verification:** `unit:pat-token`, `unit:github-signature`, `int:pat-auth`, `int:pat-commands`, `int:d1-mutation`, `int:member-admin`, `int:jobs-outbox-dispatch`, `int:cross-team-isolation-routes`, `typecheck`, `lint`
+- **Reopen Conditions:** Any route accepts a query-string token, skips PAT scope checks, falls back from invalid Bearer to cookie, fails to suspend with >50 PATs, or lets unaccepted webhook evidence satisfy `In review`.
+- **Rollback/Migration State:** Revoke all PAT rows; disable Bearer branch in `worker/auth.ts`.
+- **Non-Scope:** Tool handlers (`TASK-125`), webhook parsing (`TASK-128`), CLI (`TASK-126`), UI (`TASK-130`–`131`).
+- **Escalation Conditions:** `member` composite batch statement count exceeds D1 limits; keep the single set-based PAT `UPDATE` statement (Lane 1).
 
-### TASK-112: Expose scoped history and retry-safe send
-- **Requirement:** AC-22
+### TASK-124: Integrations API, Activity Audit Log API and strict side-effect-free `--dry-run`
+- **Requirement:** AC-11 (constraints: AC-INT-01, AC-INT-03, AC-INT-08, AC-INT-12, `DEC-027`, `DEC-029`, `DEC-031`)
 - **Risk Level:** R3
 - **Job:** implementation
-- **Capability:** `testing-engineering`, `workers-best-practices`, `application-security`
-- **Execution Class:** judgment
+- **Capability:** `workers-best-practices`, `application-security`, `testing-engineering`
+- **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/playwright.config.ts`, `apps/web/tests/e2e/helpers/conversation-profile.ts`, `apps/web/worker/conversations.ts`, `apps/web/worker/index.ts`, `apps/web/src/lib/conversations/**`, `apps/web/tests/integration/conversation-api*.test.ts`, `docs/evidence/task-112/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`
-- **Canonical Contract Owners:** `api.conversations`
-- **Accepted Invariants:** Guard writes at commit. Bound history, mentions and sender rates. Mount the shared API-base module and capability reader per spec 07. Provide default-off synthetic startup profiles. Emit no new Inbox kinds until TASK-113 readers ship.
-- **Depends On:** TASK-111
-- **Done when:** Parallel replay yields one effect, conflicting key fails, revoked sender gets no success receipt.
-- **Verification:** int:conversation-api, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
+- **Allowed Paths:** `apps/web/worker/integrations.ts`, `apps/web/worker/activity.ts`, `apps/web/worker/tasks.ts`, `apps/web/worker/blockers.ts`, `apps/web/worker/updates.ts`, `apps/web/src/lib/integrations/dry-run.ts`, `apps/web/src/lib/integrations/activity-read.ts`, `apps/web/src/lib/integrations/github-mapping-read.ts`, `apps/web/src/lib/integrations/pat-commands.ts`, `apps/web/src/lib/integrations/github-mapping-commands.ts`, `apps/web/tests/integration/integrations-api*.test.ts`, `apps/web/tests/integration/activity-api*.test.ts`, `apps/web/tests/integration/dry-run*.test.ts`, `docs/evidence/task-124/**`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/auth.ts`, `apps/web/worker/index.ts`, `apps/web/worker/public-journey.ts`, `apps/web/drizzle/**`
+- **Canonical Contract Owners:** `api.integrations`, `api.activity`, `api.dry-run`
+- **Accepted Invariants:** Per `B05-L1-06`, `B05-L2-01`, `B05-L2-03`: `integrationsApi` exposes `owner`-only PAT list/create/revoke (returning plaintext `dtp_...` once on `201`, never in list/audit) and `owner` + scoped `Director`/`CTO` GitHub repo mapping list/create/revoke (`Staff` `403`, hidden project `404`, active-repo collision returns neutral `409 VERSION_CONFLICT` without revealing another project's ID/name). `POST /api/v1/integrations/github-mappings` and `POST /api/v1/integrations/github-mappings/:id/reveal-secret` share the **exact same role + project scoping as create/revoke** (`owner` + scoped `Director`/`CTO`; `Staff` returns `403 FORBIDDEN`; hidden or absent mapping returns `404 NOT_FOUND` **before** checking revoked state; ALL PAT actors return `403 FORBIDDEN` via the deny-by-default PAT middleware). On a visible mapping whose `status === 'revoked'`, `POST /api/v1/integrations/github-mappings/:id/reveal-secret` returns `422 VALIDATION_FAILED` with zero secret returned and zero reveal audit row. Creating a GitHub mapping returns `{ mapping, webhookUrl, webhookSecret }` once on `201`: `POST /api/v1/integrations/github-mappings` checks `GITHUB_WEBHOOK_MASTER_SECRET` **before any D1 write** (if unset, returns `503` with zero `github_repo_mapping` or `audit_event` rows written), and both create and `reveal-secret` call the shared `TASK-123` HKDF helper (`apps/web/src/lib/integrations/github-signature.ts`, read-only import), return `503` when `GITHUB_WEBHOOK_MASTER_SECRET` is unset, send `Cache-Control: private, no-store`, never store/log the secret, and never include `webhookSecret` in list responses; `reveal-secret` writes exactly one `audit_event` (`github_mapping.secret_revealed`, zero secret value) and implements the OpenAPI contract registered in `TASK-122`. `activityApi` exposes cursor-paginated `audit_event` rows scoped strictly to visible records (`owner` org-wide; `Director`/`CTO` visible projects only — org-level non-project events such as `personal_access_token`, `member`, and `team` are `owner`-only; `Staff` `403`), applying **server-side per-action field allowlists** (never passing raw `payload_json` through, zero secrets/tokens/hashes/raw bodies), filters (`transport`, `resourceType`, WIB date range), and signed cursors bound to actor/role/filters. **Strict dry-run guard:** `?dryRun=1` or `X-Dotteam-Dry-Run: 1` runs full auth, scope ceiling, validation, transition rules, and `expectedVersion` checks on the 6 supported mutations (`POST /projects/:id/tasks`, `PATCH /tasks/:id`, `POST /tasks/:id/transitions`, `POST /projects/:id/updates`, `PUT /checkins/today` in `worker/updates.ts`, `POST /tasks/:id/blockers`) with **strictly ZERO D1 writes** (including NOT updating `personal_access_token.last_used_at`, `audit_event`, `outbox_event`, `mutation_receipt`, `notification`, or domain rows). Sending `?dryRun` / `X-Dotteam-Dry-Run` with ANY value other than `"1"` (e.g. `true`, `0`) OR on ANY unsupported mutating route (enforced globally by the `TASK-123` `/api/v1/*` middleware before handlers and before `last_used_at`) returns **`422 VALIDATION_FAILED`** with zero writes!
+- **Depends On:** TASK-123
+- **Regression Checks:** `integrations-api-tests`, `activity-api-tests`, `dry-run-tests`, `openapi-check`, `typecheck`, `lint`
+- **Done when:** Integration tests prove `owner`-only PAT issuance, Director/CTO scoping, neutral `409` on hidden repo mapping collision, Staff `403`, `owner` and scoped `Director`/`CTO` mapping create returning `{ mapping, webhookUrl, webhookSecret }` with `Cache-Control: private, no-store`, `webhookSecret` absent from mapping list responses and audit rows, mapping create when `GITHUB_WEBHOOK_MASTER_SECRET` is unset returning `503` with zero `github_repo_mapping` or `audit_event` rows written, `POST /api/v1/integrations/github-mappings/:id/reveal-secret` returning `Staff` `403`, hidden/absent mapping `404`, PAT `403`, visible revoked mapping `422` (no secret, no audit row), unset `GITHUB_WEBHOOK_MASTER_SECRET` `503`, and for active visible mappings returning `{ webhookSecret }` with `private, no-store` and exactly one `github_mapping.secret_revealed` audit row containing zero secret bytes, server-side allowlisted JSON responses on `GET /api/v1/activity` (zero secret/hash keys in raw JSON, org-level events hidden from Director/CTO), cursor scope binding, zero-row D1 side effects (and unchanged `last_used_at`) across every supported dry-run route, `422` refusal on `?dryRun=true` or `?dryRun=1` sent to unsupported mutations (e.g. mapping create), and `node scripts/generate-openapi.mjs --check` passing.
+- **Verification:** `int:integrations-api`, `int:activity-api`, `int:dry-run`, `node scripts/generate-openapi.mjs --check` (`openapi-check`), `typecheck`, `lint`
+- **Reopen Conditions:** A dry-run writes any row or updates `last_used_at`, an unknown dry-run parameter commits a write, or Activity JSON leaks a hash/secret/org-only event.
+- **Rollback/Migration State:** Return `404` from handlers; keep stored rows intact.
+- **Non-Scope:** `/mcp` (`TASK-125`), GitHub webhook POST (`TASK-128`), `packages/cli` (`TASK-126`), UI (`TASK-130`–`131`).
+- **Escalation Conditions:** Dry-run validator diverges from real mutation guard; share pure precondition helpers instead of duplicating logic (Lane 1).
 
-### TASK-113: Separate read progress and Inbox delivery
-- **Requirement:** AC-23
+### TASK-125: Stateless Worker `/mcp` endpoint (`@modelcontextprotocol/server@2.6.0`, MCP `2026-07-28`)
+- **Requirement:** AC-11 (constraints: AC-18, AC-INT-02, AC-INT-06, AC-INT-07, AC-INT-09, `DEC-027`, `DEC-031`, `DEC-032` (9))
 - **Risk Level:** R3
 - **Job:** implementation
-- **Capability:** `admin-product-ux`, `ui-validation`, `application-security`, `testing-engineering`, `workers-best-practices`
-- **Execution Class:** judgment
+- **Capability:** `workers-best-practices`, `application-security`, `testing-engineering`
+- **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `packages/shared/src/contracts/inbox.ts`, `apps/web/src/lib/inbox/**`, `apps/web/src/lib/conversations/**`, `apps/web/worker/inbox.ts`, `apps/web/worker/conversations.ts`, `apps/web/src/app/api/inbox.ts`, `apps/web/src/app/features/inbox/**`, `apps/web/tests/integration/conversation-inbox*.test.ts`, `apps/web/tests/e2e/inbox-screen*.spec.ts`, `docs/evidence/task-113/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`
-- **Canonical Contract Owners:** `api.inbox`
-- **Accepted Invariants:** Ship compatible readers before new event kinds. Deduplicate mentions; mute is not revocation.
-- **Depends On:** TASK-112
-- **Visual Contract:** 390/1366/1536 px, keyboard and touch; no overflow, lost focus or stale private content. Save rendered states and geometry verdict.
-- **Done when:** Read-all leaves thread progress intact; one alert per event; stale device cannot rewind progress.
-- **Verification:** int:conversation-inbox, e2e:inbox-screen, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
+- **Allowed Paths:** `apps/web/package.json`, `pnpm-lock.yaml`, `apps/web/tsconfig.worker.json`, `apps/web/worker/mcp.ts`, `apps/web/src/lib/mcp/**`, `apps/web/tests/integration/mcp-endpoint*.test.ts`, `docs/evidence/task-125/**`, `CODEMAP.md` (updated by orchestrator at integration)
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/auth.ts`, `apps/web/worker/index.ts`, `apps/web/worker/public-journey.ts`, `apps/web/drizzle/**`
+- **Canonical Contract Owners:** `integration.mcp-local`
+- **Accepted Invariants:** Per `B05-L1-01`, `B05-L1-08`, `B05-L1-10`: sole lockfile writer in Wave 5.2; exact-pin `@modelcontextprotocol/server@2.6.0` and `@modelcontextprotocol/core@2.6.0` (devDep `@modelcontextprotocol/client@2.6.0`); do NOT install `@modelcontextprotocol/sdk` v1 or `@modelcontextprotocol/hono` (`hono@^4` peer conflicts with `hono@5.0.3`). Mount **`createMcpHandler(factory, { legacy: "reject" })`** (verified in `@modelcontextprotocol/server@2.6.0/dist/index.mjs:1138` to serve the exact `2026-07-28` revision without falling back to 2025-era serving; no sessions, no standalone GET SSE stream, no Durable Objects) on pre-mounted `mcpApp`. Require Bearer PAT with `transport_scope` in `('mcp', 'both')` (audit `transport = 'mcp'`; reject `cli`-only PAT with `403`). Filter `tools/list` AND enforce `tools/call` against live D1 membership + `PAT_SCOPES` ceiling (`projects:read`, `tasks:read`, `updates:read`, `reports:read`, `tasks:write`, `updates:write`). Wrap returned text fields in structured data marking `untrustedContent: true` and provenance metadata. High-risk operations (`Done`/`canceled` transition, milestone verify, baseline approve, health override, client publish/revoke, archive, PAT/role/member admin, hard purge) are excluded from `tools/list` and refused if invoked. Errors return MCP `isError: true` with domain code + `requestId`.
+- **Depends On:** TASK-123
+- **Regression Checks:** `mcp-endpoint-tests`, `typecheck`, `lint`, `project-check`
+- **Done when:** `@modelcontextprotocol/client@2.6.0` asserts negotiated protocol revision is exactly `2026-07-28` against local `workerd` `/mcp`, confirms legacy 2025-era requests are rejected, lists only scope-permitted tools, reads/creates/updates with `expectedVersion` and `idempotencyKey`, maps domain errors to `isError: true`, refuses `cli`-only/revoked PATs and high-risk actions, and passes `pnpm build` with zero Express/Node-only bundle errors.
+- **Verification:** `int:mcp-endpoint`, `typecheck`, `lint`, `project-check`
+- **Reopen Conditions:** Negotiated protocol is not `2026-07-28`, bundle pulls Node-only `express`/`@hono/node-server`, or a revoked/scoped-out PAT executes any tool call.
+- **Rollback/Migration State:** Disable `/mcp` route handler (`404`); no schema change.
+- **Non-Scope:** Remote OAuth/PKCE/`/.well-known/oauth-protected-resource` (`TASK-014`, Batch 09), Finance/Assets/Knowledge/Workflow/Messages tools.
+- **Escalation Conditions:** `workerd` compatibility issue with `@modelcontextprotocol/server@2.6.0` `./_shims`; report and verify with official v2 docs (Lane 1).
 
-### TASK-114: Connect shell, rooms and threads
-- **Requirement:** UI-11
+### TASK-126: `packages/cli` (`@dotteam/cli`, `dotteam` binary and `mcp serve --stdio` proxy)
+- **Requirement:** AC-INT-08 (constraints: AC-INT-01, AC-INT-09, `DEC-010`, `DEC-027`, `DEC-031`, `DEC-032` (9))
+- **Risk Level:** R3
+- **Job:** implementation
+- **Capability:** `testing-engineering`, `application-security`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `packages/cli/**`, `pnpm-lock.yaml`, `package.json`, `docs/evidence/task-126/**`, `CODEMAP.md` (updated by orchestrator at integration)
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/drizzle/**`
+- **Canonical Contract Owners:** `integration.cli`
+- **Accepted Invariants:** Per `B05-L1-01`, `B05-L1-09`, `B05-L1-10`: serialized lockfile writer after `TASK-125`; uses native Node `>= 24` `util.parseArgs`, `fetch`, `@dotteam/shared`, and `@modelcontextprotocol/server@2.6.0` (`./stdio` `serveStdio`). Reads `DOTTEAM_TOKEN` and `DOTTEAM_API_URL` strictly from env (never CLI args, never echoed in parse-error stderr); **requires `https:` on `DOTTEAM_API_URL` except loopback (`localhost`, `127.0.0.1`, `[::1]`)** so PATs never traverse plaintext HTTP. **`dotteam mcp serve --stdio` is strictly a thin authenticated JSON-RPC proxy to `${DOTTEAM_API_URL}/mcp`** (single tool registry on Worker `/mcp` — zero duplicated tool registry or REST translation inside CLI, preserving identical scope filter, `untrustedContent: true`, high-risk exclusions, and `2026-07-28` revision). Stdout carries machine-readable JSON/Markdown/table only (or JSON-RPC only for `mcp serve --stdio`); logs/errors go to stderr. Stable exit codes: `0` ok, `1` transient/network/5xx, `2` usage/validation, `3` auth/forbidden, `4` not found/conflict. Zero interactive prompts/hangs. REST commands: `whoami`, `today`, `inbox`, `priorities`, `blockers`, `project list|show`, `task list|show|create|start|submit`, `update create`, `checkin`, `summary --weekly`, with `--dry-run` forwarding to `?dryRun=1` and `--format json|markdown|table`.
+- **Depends On:** TASK-124, TASK-125
+- **Regression Checks:** `dotteam-cli-tests`, `typecheck`, `lint`, `project-check`
+- **Done when:** CLI tests (`packages/cli/tests/dotteam-cli.test.ts`) verify exit codes `0`–`4`, refusal of non-loopback `http://` `DOTTEAM_API_URL`, noninteractive missing-token refusal (no hang, no secret echo), `--dry-run` forwarding, JSON stdout purity, and `mcp serve --stdio` proxying cleanly to `/mcp` with `2026-07-28` negotiation and zero stdout contamination.
+- **Verification:** `cli:dotteam`, `typecheck`, `lint`, `project-check`
+- **Reopen Conditions:** Any diagnostic prints to stdout during `--json` or `mcp serve --stdio`, a token appears in stderr/args, non-loopback HTTP is accepted, or CLI defines a second tool registry.
+- **Rollback/Migration State:** Remove `packages/cli` entry from root scripts; no DB change.
+- **Non-Scope:** OS keychain helper (uses env via `secrets-env run` per `DEC-032` (9)), browser PKCE login (`TASK-014`).
+- **Escalation Conditions:** Root `typecheck` needs a `packages/cli` project reference; add cleanly to root `typecheck` script without touching `apps/web/tsconfig*.json` (Lane 1).
+
+### TASK-127: Wave 1 thin CLI/MCP parity, revocation and `2026-07-28` client matrix
+- **Requirement:** AC-INT-01 (constraints: AC-02, AC-11, AC-INT-02, AC-INT-03, AC-INT-04, AC-INT-08, AC-INT-09, `DEC-018`, `DEC-031`, `DEC-032` (9))
 - **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `ui-validation`
-- **Execution Class:** judgment
+- **Job:** validation
+- **Capability:** `testing-engineering`, `application-security`
+- **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/project-updates/**`, `apps/web/src/app/features/shell/**`, `apps/web/src/app/features/messages/**`, `apps/web/src/app/features/project-tabs/**`, `apps/web/src/app/features/inbox/**`, `apps/web/src/app/api/conversations.ts`, `apps/web/src/app/routes/app.messages*.tsx`, `apps/web/src/app/routeTree.gen.ts`, `apps/web/tests/e2e/messages-shell*.spec.ts`, `docs/evidence/task-114/**`
-- **Canonical Contract Owners:** `ui.messages`
-- **Accepted Invariants:** Use the capability reader. Project tab links to the same Messages route; Record decision opens the blank Updates form. Default off, five existing mobile tabs, independent draft per destination.
-- **Depends On:** TASK-113
-- **Visual Contract:** 390/1366/1536 px, keyboard and touch; no overflow, lost focus or stale private content. Save rendered states and geometry verdict.
-- **Done when:** Open from project and Inbox, reply once, return to the selected row. Retry preserves newer edits; denial clears previews.
-- **Verification:** e2e:messages-shell, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
-
-### TASK-115: Link tasks and personal saves safely
-- **Requirement:** AC-24
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `testing-engineering`, `workers-best-practices`, `application-security`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/lib/permissions/**`, `apps/web/src/lib/projects/**`, `packages/shared/src/contracts/tasks.ts`, `packages/shared/src/contracts/conversations.ts`, `apps/web/src/lib/tasks/**`, `apps/web/src/lib/conversations/**`, `apps/web/worker/tasks.ts`, `apps/web/worker/conversations.ts`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `apps/web/tests/integration/message-task-bridge*.test.ts`, `docs/evidence/task-115/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`
-- **Canonical Contract Owners:** `domain.task-source`
-- **Accepted Invariants:** Implement GET task-audience and compare the exact canonical grant set inside guarded creation; independent title, current source and destination checks. Saves are private references.
-- **Depends On:** TASK-114
-- **Done when:** Permission change stops commit. A replay returns one task. No title, count or preview leaks in either direction.
-- **Verification:** int:message-task-bridge, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Additive only; disable writers and retain committed data. Verify upgrade and rollback on synthetic DB.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
-
-### TASK-116: Complete task, save and return surfaces
-- **Requirement:** AC-25
-- **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `ui-validation`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/messages/**`, `apps/web/src/app/features/task-detail/**`, `apps/web/src/app/api/tasks.ts`, `apps/web/src/app/api/conversations.ts`, `apps/web/tests/e2e/message-task-bridge*.spec.ts`, `docs/evidence/task-116/**`
-- **Canonical Contract Owners:** `ui.task-source`
-- **Accepted Invariants:** Fetch task-audience on destination change and require fresh confirmation on conflict. No hidden quote, cross-device draft promise or double submission.
-- **Depends On:** TASK-115
-- **Visual Contract:** 390/1366/1536 px, keyboard and touch; no overflow, lost focus or stale private content. Save rendered states and geometry verdict.
-- **Done when:** Journey 04 and 12 pass including lost response, blocked submit, save removal and focus return.
-- **Verification:** e2e:message-task-bridge, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
-
-### TASK-117: Verify DM disclosure before extending rooms
-- **Requirement:** AC-21
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `ui-validation`, `application-security`, `testing-engineering`, `workers-best-practices`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/team-workspace/**`, `packages/shared/src/contracts/conversations.ts`, `apps/web/src/lib/conversations/**`, `apps/web/worker/conversations.ts`, `apps/web/src/app/features/messages/**`, `apps/web/src/app/api/conversations.ts`, `apps/web/tests/integration/conversation-dm*.test.ts`, `apps/web/tests/e2e/messages-dm*.spec.ts`, `docs/evidence/task-117/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`
-- **Canonical Contract Owners:** `domain.dm`
-- **Accepted Invariants:** Conditional on documented audited owner oversight and retention. No extra participants or inferred grants.
-- **Depends On:** TASK-116
-- **Visual Contract:** 390/1366/1536 px, keyboard and touch; no overflow, lost focus or stale private content. Save rendered states and geometry verdict.
-- **Done when:** Pair is unique and unrelated members see nothing. If deferred, leave TASK-117 open; TASK-121 checks only the disabled path.
-- **Verification:** int:conversation-dm, e2e:messages-dm, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
-
-### TASK-118: Align personal work and attention projections
-- **Requirement:** AC-27
-- **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `ui-validation`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/workspace-overview/**`, `apps/web/src/app/features/my-work/**`, `apps/web/src/app/features/team-workspace/**`, `apps/web/src/app/features/inbox/**`, `apps/web/src/app/api/inbox.ts`, `apps/web/tests/e2e/workspace-attention*.spec.ts`, `docs/evidence/task-118/**`
-- **Canonical Contract Owners:** `ui.attention`
-- **Accepted Invariants:** Use existing scoped readers. No fabricated capacity, hidden financial widgets or duplicate obligations.
-- **Depends On:** TASK-116
-- **Visual Contract:** 390/1366/1536 px, keyboard and touch; no overflow, lost focus or stale private content. Save rendered states and geometry verdict.
-- **Done when:** Journeys 02, 17 and 18 preserve scope and show partial failure separately from zero.
-- **Verification:** e2e:workspace-attention, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
-
-### TASK-119: Measure and scope message discovery
-- **Requirement:** AC-26
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `ui-validation`, `application-security`, `testing-engineering`, `workers-best-practices`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/lib/conversations/**`, `apps/web/tests/integration/message-retention*.test.ts`, `packages/shared/src/contracts/search.ts`, `apps/web/src/lib/search/**`, `apps/web/worker/search.ts`, `apps/web/src/app/features/search/**`, `apps/web/src/app/api/search.ts`, `apps/web/tests/integration/message-search*.test.ts`, `apps/web/tests/e2e/message-search*.spec.ts`, `docs/evidence/task-119/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`
-- **Canonical Contract Owners:** `api.search`
-- **Accepted Invariants:** Exclude DMs. Gate search on scoped retention, offboarding, restore and removal tests. Compare existing scoped search vs FTS5 locally; separately measure HTTP delivery against TASK-110. No live index or socket.
-- **Depends On:** TASK-116
-- **Visual Contract:** 390/1366/1536 px, keyboard and touch; no overflow, lost focus or stale private content. Save rendered states and geometry verdict.
-- **Done when:** Excluded users get no hits or counts. Record plan, p95, freshness, load and failures against agreed budgets.
-- **Verification:** int:message-retention, int:message-search, e2e:message-search, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
-
-### TASK-120: Add personal shortcuts and contextual create
-- **Requirement:** AC-28
-- **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `ui-validation`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/shell/**`, `apps/web/src/app/features/search/**`, `apps/web/src/app/features/messages/**`, `apps/web/tests/e2e/workspace-shortcuts*.spec.ts`, `docs/evidence/task-120/**`
-- **Canonical Contract Owners:** `ui.shortcuts`
-- **Accepted Invariants:** Actor-scoped session recents and shortcuts only. No persisted preference store without a separately reviewed contract.
-- **Depends On:** TASK-118, TASK-119
-- **Visual Contract:** 390/1366/1536 px, keyboard and touch; no overflow, lost focus or stale private content. Save rendered states and geometry verdict.
-- **Done when:** Clear, revoke and switch identities without stale titles; command cancellation causes no write.
-- **Verification:** e2e:workspace-shortcuts, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
-
-### TASK-121: Prove hybrid continuity and fallback
-- **Requirement:** AC-29
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `ui-validation`, `application-security`, `testing-engineering`, `workers-best-practices`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `docs/spec/12-acceptance-and-traceability.md`, `docs/spec/09-delivery-roadmap.md`, `ARCHITECTURE.md`, `CODEMAP.md`, `apps/web/tests/e2e/hybrid-continuity*.spec.ts`, `docs/evidence/task-121/**`
-- **Protected Paths:** `apps/web/worker/**`, `apps/web/wrangler.jsonc`, `.github/**`
-- **Canonical Contract Owners:** `delivery.hybrid`
-- **Accepted Invariants:** Record optional scope explicitly. Require TASK-117 evidence if DMs are enabled; otherwise prove no DM entry or callable command and mark DM journeys deferred. No navigation replacement or hosted resources.
-- **Depends On:** TASK-120, TASK-117 (mandatory when DM enabled)
-- **Visual Contract:** 390/1366/1536 px, keyboard and touch; no overflow, lost focus or stale private content. Save rendered states and geometry verdict.
-- **Done when:** All enabled journeys and rollback pass with local evidence and required visual verdict. List each of the 18 journeys once with its result, fixture, revision and artifact or deferral reason. Compare HTTP freshness and local p95 with TASK-110 targets and TASK-119 results; require independent approval.
-- **Verification:** e2e:hybrid-continuity, project-check, codemap-check, ci-local, typecheck, lint
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes or agent access.
-- **Escalation Conditions:** Conflicting grant, destructive migration or scope change.
+- **Allowed Paths:** `apps/web/tests/integration/cli-mcp-parity*.test.ts`, `docs/evidence/batch-05/mcp-client-matrix.md`, `docs/evidence/task-127/**`
+- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `apps/web/wrangler.jsonc`, `.github/**`
+- **Canonical Contract Owners:** `delivery.wave-1-integration`
+- **Accepted Invariants:** Exercises real Web HTTP, real `dotteam` CLI, real `mcp serve --stdio` proxy, and `@modelcontextprotocol/client@2.6.0` against local `workerd`: identical resource version and validation across transports; `--dry-run` leaves all D1 table counts and `last_used_at` identical; `24h` idempotency replay & `IDEMPOTENCY_CONFLICT`; stale `expectedVersion` conflict (`409`); immediate next-request denial after PAT revoke AND member suspend; `stdio` stdout JSON-RPC purity; asserts negotiated protocol revision `2026-07-28` and records exact tested client/SDK/protocol versions and results in `docs/evidence/batch-05/mcp-client-matrix.md`. Closes the Wave 1 thin CLI/MCP milestone (`DEC-018`).
+- **Depends On:** TASK-126
+- **Regression Checks:** `cli-mcp-parity-tests`, `typecheck`, `lint`
+- **Done when:** All cross-transport parity, dry-run, idempotency, conflict, revocation, `2026-07-28` negotiation, and stdio-purity assertions pass locally and `mcp-client-matrix.md` records actual tested versions and outcomes (marking unexercised external clients `Not tested`).
+- **Verification:** `int:cli-mcp-parity`, `typecheck`, `lint`
+- **Reopen Conditions:** Web, CLI, and MCP return divergent versions/errors for the same command, or negotiated MCP revision is not `2026-07-28`.
+- **Rollback/Migration State:** Not applicable (validation task).
+- **Non-Scope:** Remote OAuth staging clients (`TASK-014`), GitHub webhook (`TASK-128`), UI pages (`TASK-130`–`131`).
+- **Escalation Conditions:** A parity mismatch surfaces a bug in `TASK-124`–`126`; queue targeted repair task before `TASK-133` (Lane 1).
 
 **Deferred hosted work (unchanged).**
 

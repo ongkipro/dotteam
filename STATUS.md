@@ -22,9 +22,16 @@ snapshots (29 groups, 0 FAIL), `integration-all` `PASS`, `project-check`
 `46/46` `neon-delta` after `REPAIR-B04-VISUAL`). `TASK-108` speed envelope
 passed locally (`client-journey-envelope.md`). Batch 03 closed locally on
 `0bfb444` (`TASK-095`, `docs/evidence/batch-03/summary.md`); Batch 02 closed in
-`27348c4`. Batch 04 contracts are archived; next is Batch 05 (CLI/MCP integration).
-Delivery continues nonstop through Batch 08 (`DEC-031` (8)). R3/R4 reviews:
-`antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
+`27348c4`. Batch 04 contracts are archived, `docs/hybrid-messages` (`b7d18d2`)
+is merged into `main`, all six V3 preflight review polish items are applied,
+`DEC-033` technical entry is `Accepted` (staged after `TASK-133` and before
+Batch 06), and Batch 05 contracts (`TASK-122`–`133`) are authored. Waiting for
+explicit owner trigger before starting development (`TASK-122`).
+Delivery continues nonstop through Batch 05 (`TASK-133`) once started; pause
+after `TASK-133` for the separate Hybrid Messages authorization (`DEC-033`) unless
+explicitly included in the Batch 05 start command, and do not skip ahead to
+Batch 06 while Hybrid Messages awaits that decision (`DEC-031` (8)).
+R3/R4 reviews: `antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
 `9router-fantastico/cc/claude-fable-5-2` (tertiary). No OpenAI/ChatGPT models;
 push only on explicit owner request.
 
@@ -33,27 +40,35 @@ push only on explicit owner request.
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. `TASK-109` is closed (`PASS` on `a57d933`). Continue the existing Batch 05
-   integration plan under `DEC-030`–`032`. Owner reviews the Batch 04 and 08
-   summaries asynchronously. The earlier foundation sequence is historical.
-   [Hybrid planning](docs/PRD.md#hybrid-workspace-blueprint) reserves
-   TASK-110–121, not an active wave. READY refers to existing work only.
-   [DEC-034](docs/PRD.md#approved-hybrid-direction) accepts the product and UX constraints only.
-   DEC-033 is Proposed. Require the Wave 1 thin integration milestone and
-   [entry decisions](docs/spec/09-delivery-roadmap.md#hybrid-readiness)
-   before scheduling any hybrid implementation. No hosted work is implied.
-2. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):
+1. Await the owner's explicit development start command, then execute Batch 05
+   in [`TASKS.md`](TASKS.md) (`TASK-122`–`127` Tranche A closing Wave 1 thin
+   CLI/MCP at `TASK-127`, then staged Tranche B `TASK-128`–`133` in
+   [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md)).
+2. After `TASK-133` closes `PASS` and Batch 05 archives, promote accepted
+   [`DEC-033`](DECISIONS.md) / [`DEC-034`](DECISIONS.md) Hybrid Messages
+   (`TASK-110`–`121` in
+   [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md),
+   with `TASK-117` DMs `DEFERRED` unless separately authorized with oversight,
+   disclosure, and retention evidence) into `TASKS.md`; start `TASK-110` only on
+   explicit owner authorization (separate go-ahead after `TASK-133` unless
+   explicitly covered by the Batch 05 start command), before Batch 06, then
+   continue Batches 06–08.
+3. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):
    `TASK-013`–`015`, `Batch 09` production gates, `DEC-006` `PRIVATE` switch,
    `DEC-012` Billing confirmation, `--location apac` D1/R2, hosted
    observability (first turn off or redact Cloudflare invocation logs for `/p/*`:
    they record the URL, which holds the client's link token), Cloudflare Email Service check, MFA/passkeys, human usability
-   sessions, live Workers AI and Wise re-verification, final logo, `git push`.
+   sessions, live Workers AI and Wise re-verification, final logo.
 
 ## Blockers
 
-- Hybrid implementation is not authorized by `State: READY`. DEC-033 and
-  the Wave 1 thin integration milestone apply separately to TASK-110–121
-  (`TASK-109` closed `PASS` on `a57d933`).
+- Development start for Batch 05 (`TASK-122`–`133`) awaits explicit owner go-ahead
+  (pre-development contracts reviewed APPROVE 4/4; ready for development).
+- Hybrid Messages (`TASK-110`–`121`, `DEC-033`/`DEC-034` Accepted) wait strictly on
+  `TASK-133` closure (`PASS`) and explicit owner authorization (separate go-ahead
+  unless included in the Batch 05 start command). DMs (`TASK-117`), FTS5, and
+  Durable Objects/WebSockets stay `DEFERRED` / off by default; enabling any
+  requires a separate decision and evidence.
 - For the existing batch plan, in-scope decisions and repairable
   obstacles never block (`DEC-031` (10)): Lane 1 technical choices come from
   `~/dotfiles` best practice; Lane 2 business-logic and UI/UX choices come from
@@ -94,12 +109,15 @@ Use `BLOCKED` only as an interruption state. Record the blocker and exact state 
 
 ## Verification evidence
 
-- 2026-12-26: [V3 handoff](docs/spec/03-design-system.md#v3-visual-handoff) records static design references, not browser evidence. Prior planning reviews cover their original file hashes only. Independent review requested changes. Corrections await verification before integration.
-
-- [Local baseline](BUILD-LOG.md#local-pre-development-baseline)
-  at `e77a89a`: typecheck, lint, unit 678/678, integration 2,614/2,614 and
-  build passed in the planning worktree. On 2026-12-26 isolated Chrome smoke passed 6/6; the previous full run was not repeated. No independent visual verdict claimed.
-
-- 2026-12-20 TASK-054 (`RUN-20261220T163626Z-ff33a2ca`, R3; first run closed `FAIL` on a premature commit): migration `0005`
-  with the 13 daily-execution tables; execution-schema 87/87; R3 review
-  `cc/claude-fable-5-2` `high` `APPROVE` (5 Low, 6 Info carried).
+- 2026-12-26 `TASK-109` (`RUN-20261226T114240Z-ec83bb35`, R2 gate on `a57d933`):
+  Batch 04 closed locally `PASS` (`client-journey-loop` 10/10, Playwright 327/327,
+  UI gate 814 snapshots / 0 FAIL, `integration-all` `PASS`, `project-check` 4/4,
+  `ci-local` `PASS`, cross-family visual verdict `196/196 ACCEPT`); evidence in
+  [`docs/evidence/batch-04/summary.md`](docs/evidence/batch-04/summary.md).
+- 2026-12-26 V3 preflight review (`owner-preflight-review.txt`, Claude Sonnet 5.6):
+  `APPROVE` (preceded the six polish edits applied to `docs/spec/03`, `08`, and
+  `12`, which are checked by the Batch 05 / `DEC-033` review). [V3 handoff](docs/spec/03-design-system.md#v3-visual-handoff)
+  remains a static design reference, not browser evidence.
+- 2026-12-26 Batch 05 & `DEC-033` pre-development cold review (`ai-ask review gemini`,
+  Claude Sonnet): 4/4 `APPROVE` across targeted delta passes (`p3-review-1a`,
+  `p3-review-2b`, `p4-review-1b`, `p5-review-2a`); all blockers resolved before commit.

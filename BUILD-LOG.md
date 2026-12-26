@@ -415,3 +415,20 @@ Use the following checklist for final-revision verification or recovery.
 5. Keep independent visual review separate from automated geometry checks.
    Record the real verdict on fresh PNGs and remaining TASK-109 checks before
    changing Batch 04 status. Neither this note nor prior screenshots close it.
+
+### Pre-development preparation — 2026-12-26
+
+Fast-forwarded `main` to `b7d18d2` (`docs/hybrid-messages`), applied the six V3
+preflight polish edits (`docs/spec/03`, `08`, `12`), marked `DEC-033` technical
+entry `Accepted` with staged contracts `TASK-110`–`121` in
+[`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md)
+(gated on `TASK-133` closure plus explicit owner authorization; `TASK-117` DMs
+`DEFERRED`), and authored Batch 05 Integrations contracts (`TASK-122`–`127` in
+[`TASKS.md`](TASKS.md), `TASK-128`–`133` plus `B05-L1-01`–`10` /
+`B05-L2-01`–`06` in
+[`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md)).
+Independent cross-family cold review (`ai-ask review gemini`, Claude Sonnet)
+closed **4/4 `APPROVE`** across targeted delta passes (`p3-review-1a`,
+`p3-review-2b`, `p4-review-1b`, `p5-review-2a`). Zero application code,
+migrations, or packages were modified; waiting on explicit owner trigger before
+starting `TASK-122`.

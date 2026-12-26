@@ -36,7 +36,7 @@ One private organization supports many users, teams and shared projects. Apply D
 |---|---|---|---|
 | Organization invitations, role changes, suspension and offboarding | Exclusive; use the audited member flow, never target the workspace owner | Denied, including for direct reports | Denied |
 | Project portfolio and workload | Across the organization, with current actor identity | Within assigned operational scope | Eligible projects and permitted work only |
-| Assignment, review and milestone verification | Check the command and required evidence | Same checks within scope | Submit assigned work, never sign off as Done |
+| Assignment, review and milestone verification | Authorized across scope; enforce command, evidence and blocker rules | Authorized within assigned scope; enforce command, evidence and blocker rules | Denied on assignment, milestone verification and Done sign-off; may submit own assigned work for review with ready evidence |
 | Finance and correction | Audited organization view; exclusive correction approval under the ledger rules | Authorized scoped summaries and standard approvals, never ledger correction | No financial access |
 | Client publication | Explicit action on a current, approved preview where required | Only where authorized; no unilateral strategic publication | Denied |
 | Internal conversation, when enabled | Explicit oversight under the applicable policy, not automatic subscription or DM access | Current room grants only | Current room grants only |
