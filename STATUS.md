@@ -1,6 +1,6 @@
 # Status — dotteam
 
-Updated: 2026-12-25
+Updated: 2026-12-26
 Status: Active
 State: READY
 Review-Risk: R2
@@ -11,29 +11,22 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 03 (team coordination) closed locally: `TASK-095` gate `PASS` on
-`0bfb444` (attempt 3; evidence
-[`docs/evidence/batch-03/summary.md`](docs/evidence/batch-03/summary.md)).
-Exit scenario `coordination-loop` 10/10, Playwright 220/220, UI gate 611
-snapshots with 0 FAIL, `ci-local` `PASS`; cross-family visual verdict 290/290
-after `REPAIR-B03-VISUAL` and `REPAIR-B03-TIMELINE-DIALOG` fixed the 23 PNGs
-rejected in attempts 1 and 2. Batch 02 closed in `27348c4`. Batch 03 contracts
-archived; Batch 04 (Client Project Journey, `TASK-096`–`109`, Waves 4.0–4.5)
-in progress: Tranches A and B1 archived, Tranche B2 (`TASK-106`–`109`) in `TASKS.md`.
-Waves 4.0 and 4.1 (`TASK-096`–`099`) are done; the Wave 4.1 gate passed on `cad26d0`
-(Playwright 265/265, `ci-local` `PASS`). Wave 4.2 (`TASK-100`–`102`) is
-done; its gate passed on `2c1bd4d` (Playwright 266/266 on `4866753`, before a
-test-only fix; `ci-local` `PASS`). Wave 4.3 (`TASK-103`–`105`) is
-done; its gate passed on `071e6a9` (Playwright 311/311, `ci-local` `PASS`).
-Wave 4.4 (`TASK-106`–`108`), `REPAIR-B04-SNAPSHOT` (`927d37d`) and the
-`TASK-109` `client-journey-loop` exit scenario (`326/326` Playwright `PASS`,
-25 PNGs) are committed and pushed to `origin/main` per explicit owner request
-(2026-12-25); remaining `TASK-109` full `ui-gate.mjs` (`814` snapshots) and
-cross-family visual verdict run next to close Batch 04.
-Delivery continues nonstop through Batch 08
-(`DEC-031` (8)). R3/R4 reviews: `antigravity/gemini-4-neon` →
-`gemini-4-hydrogen` → `9router-fantastico/cc/claude-fable-5-2` (tertiary). No
-OpenAI/ChatGPT models; push only on explicit owner request.
+Batch 04 (Client Project Journey, `TASK-096`–`109`, `REPAIR-B04-SNAPSHOT`,
+`REPAIR-B04-VISUAL`) closed locally: `TASK-109` gate `PASS` on `a57d933`
+(`RUN-20261226T114240Z-ec83bb35`; evidence
+[`docs/evidence/batch-04/summary.md`](docs/evidence/batch-04/summary.md)).
+Exit scenario `client-journey-loop` 10/10, Playwright 327/327, UI gate 814
+snapshots (29 groups, 0 FAIL), `integration-all` `PASS`, `project-check`
+`VERIFIED` 4/4, `ci-local` `PASS` on `a57d933`; cross-family visual verdict
+(`AGY gemini-4-neon-high`) **196/196 `ACCEPT`** (`150` unchanged `neon-01` +
+`46/46` `neon-delta` after `REPAIR-B04-VISUAL`). `TASK-108` speed envelope
+passed locally (`client-journey-envelope.md`). Batch 03 closed locally on
+`0bfb444` (`TASK-095`, `docs/evidence/batch-03/summary.md`); Batch 02 closed in
+`27348c4`. Batch 04 contracts archive next, then Batch 05 (CLI/MCP integration).
+Delivery continues nonstop through Batch 08 (`DEC-031` (8)). R3/R4 reviews:
+`antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
+`9router-fantastico/cc/claude-fable-5-2` (tertiary). No OpenAI/ChatGPT models;
+push only on explicit owner request.
 
 ## Next
 

@@ -338,3 +338,17 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - Unit revert probes: `fix-a-suffix` and `fix-b-preview-status` both failed as expected and restored byte-exact.
   `client-journey-loop-exit.spec.ts` splits the two intentional preview/public status lines (`splitPublicationStatus`) while
   keeping all remaining content equal.
+
+## 2026-12-26 — TASK-109: Batch 04 gate closed PASS on `a57d933`
+
+- `RUN-20261226T114240Z-ec83bb35` (R2, `p1` on `main`, code commit `a57d933`): all `9/9` required checks passed on one
+  frozen surface digest (`100f008a55e4`): `client-journey-loop-e2e` `10 passed`, `e2e-all` `327 passed`, `ui-gate-all`
+  `814` snapshots across `29` groups (`0 FAIL`), `integration-all` `PASS`, `project-check` `VERIFIED (4/4)`, `ci-local`
+  `PASS a57d93381c3d3226249e5365f145eebc9695a59f`, `codemap-check` `PASS` (`856/856`), `md-links` `PASS` (`1,394` links,
+  `0` broken), `ledger-verify` `VERIFIED`; `check-boundary` `PASS` (`effectiveRisk=R2`).
+- Cross-family visual verdict (`AGY gemini-4-neon-high`, `ai-ask review claude --png-manifest`): `46/46 ACCEPT` on
+  `neon-delta` (`28` prior non-ACCEPT + `18` UI-changed companions) combined with `150` unchanged `ACCEPT` screens from
+  `neon-01` → **`196/196 ACCEPT` (`APPROVE`)**.
+- Evidence: `docs/evidence/batch-04/summary.md`, 25 refreshed PNGs in `docs/evidence/batch-04/screens/client-journey-loop/`,
+  and `docs/spec/12-acceptance-and-traceability.md` `## Batch 04 scenario status`. (Earlier `RUN-20261226T114240Z-ec83bb35`
+  first pass changed `summary.md` afterwards, so all 9 checks were cleanly re-run against the frozen final `summary.md`.)
