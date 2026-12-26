@@ -177,6 +177,16 @@ test("preview mode shows the draft banner, runs no script and renders pdf and li
     await expect(page.getByText("Draft preview — not published")).toBeVisible();
     await expect(page.locator("script")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Print PDF" })).toHaveCount(0);
+    // A draft claims neither freshness nor a publication date.
+    const status = page.locator("[data-cj-freshness]");
+    await expect(status).toHaveAttribute("data-cj-freshness", "preview");
+    await expect(status.locator(".cj-badge")).toHaveText("Not published yet");
+    await expect(status).toContainText("Preview of Version 3");
+    await expect(page.locator(".cj-badge--current, .cj-badge--awaiting")).toHaveCount(0);
+    await expect(page.locator(".cj-badge").filter({ hasText: /^Current$/ })).toHaveCount(0);
+    const facts = page.locator("[data-cj-print-facts]");
+    await expect(facts.locator("dt")).toHaveText(["Version", "Status", "Reporting period", "Time zone", "Generated"]);
+    await expect(facts.locator("div", { has: page.getByText("Status", { exact: true }) }).locator("dd")).toHaveText("Not published yet");
     for (const kind of ["pdf", "link"]) {
       const card = page.locator(`[data-cj-deliverable="${kind}"]`);
       await expect(card).toHaveCount(1);

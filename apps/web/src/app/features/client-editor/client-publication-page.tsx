@@ -131,6 +131,7 @@ function PublicationEditor({ project, journey }: { project: ProjectDetail; journ
   const [changeNote, setChangeNote] = useState("");
   const [staleSignature, setStaleSignature] = useState<string | null>(null);
   const [publishKeys] = useState(() => new IntentKeys());
+  const [focusInvalidSeq, setFocusInvalidSeq] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
   const publishRef = useRef<HTMLButtonElement>(null);
   const focusRefusal = useRef(false);
@@ -167,9 +168,15 @@ function PublicationEditor({ project, journey }: { project: ProjectDetail; journ
     if (refusedDraft) showFirstInvalid();
   }, [preview.isFetching, refusedDraft]);
 
+  // Focus moves after the render that marks the fields: a fixed frame can come before it on a slow device.
+  useEffect(() => {
+    if (focusInvalidSeq === 0) return;
+    formRef.current?.querySelector<HTMLElement>(INVALID_FIELD)?.focus();
+  }, [focusInvalidSeq]);
+
   function showFirstInvalid() {
     setPanel("edit");
-    requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>(INVALID_FIELD)?.focus());
+    setFocusInvalidSeq((n) => n + 1);
   }
 
   async function save() {

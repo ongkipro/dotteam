@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "../../api/client";
 import { createShareLink, useRevokeShareLink } from "../../api/client-sharing";
-import { formatWibInstant } from "../../lib/format";
+import { formatWibInstantWithSeconds } from "../../lib/format";
 import { OneTimeLink } from "../member-admin/one-time-link";
 import { DIALOG_BUTTON, DIALOG_FIELD, FieldError, overviewWriteError } from "../project-overview/overview-dialog";
 import { handleSessionBoundaryError } from "../session/session-boundary";
@@ -23,6 +23,7 @@ import {
   attemptFor,
   createdLinkCandidates,
   createFailure,
+  formatLostLinkChoice,
   parseDays,
   remainingExpiryDays,
   sharingRejectionMessage,
@@ -271,10 +272,12 @@ export function NewLinkDialog({
   }
 
   const lostStep = step.kind === "already-created" ? step : null;
-  const revokesLost = lostStep !== null && lostStep.candidates.length > 0 && chosenId !== REVOKE_NONE;
+  /** Nothing is preselected when the lost link is uncertain: until a choice is made the button revokes nothing. */
+  const needsChoice = lostStep !== null && !lostStep.certain && lostStep.candidates.length > 0 && chosenId === "";
+  const revokesLost = lostStep !== null && lostStep.candidates.length > 0 && chosenId !== "" && chosenId !== REVOKE_NONE;
   const locked = step.kind !== "form" || pending;
   let submitLabel = "Create link";
-  if (lostStep) submitLabel = revokesLost ? "Revoke it and create a new link" : "Create a new link";
+  if (lostStep) submitLabel = needsChoice ? "Continue" : revokesLost ? "Revoke it and create a new link" : "Create a new link";
   else if (step.kind === "retry" || revokedLabel !== null) submitLabel = "Retry create";
   else if (toRevoke !== null) submitLabel = "Revoke and create new link";
 
@@ -367,6 +370,7 @@ export function NewLinkDialog({
           pending={pending}
           closeLabel={step.kind === "form" && revokedLabel === null ? "Cancel" : "Close"}
           destructive={lostStep ? revokesLost : toRevoke !== null}
+          submitDisabled={needsChoice}
         />
       </form>
     </SharingDialog>
@@ -397,7 +401,7 @@ function LostLink({
   const choices = [
     ...step.candidates.map((link) => ({
       id: link.id,
-      text: `${link.label}, created ${formatWibInstant(link.createdAt)}`,
+      text: formatLostLinkChoice(link, step.candidates),
     })),
     { id: REVOKE_NONE, text: "Revoke none of them" },
   ];
@@ -411,8 +415,8 @@ function LostLink({
             <p>It is not among the links that still work, so there is nothing to revoke. You can create a new one.</p>
           ) : step.certain ? (
             <p className="[overflow-wrap:anywhere]">
-              It is {only.label}, created {formatWibInstant(only.createdAt)}. Revoke it and create a new link with the
-              same settings.
+              It is {only.label}, created {formatWibInstantWithSeconds(only.createdAt)}. Revoke it and create a new link
+              with the same settings.
             </p>
           ) : null}
         </AlertDescription>

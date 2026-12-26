@@ -75,6 +75,7 @@ export function SharingDialogFooter({
   pendingLabel,
   pending,
   destructive = false,
+  submitDisabled = false,
   closeLabel = "Cancel",
 }: {
   /** Label of the submit button; absent when only closing is left. */
@@ -82,6 +83,8 @@ export function SharingDialogFooter({
   pendingLabel?: string;
   pending: boolean;
   destructive?: boolean;
+  /** Disables the submit button while a required choice is still open. */
+  submitDisabled?: boolean;
   closeLabel?: string;
 }) {
   return (
@@ -96,7 +99,7 @@ export function SharingDialogFooter({
           type="submit"
           variant={destructive ? "destructive" : "default"}
           className={DIALOG_BUTTON}
-          disabled={pending}
+          disabled={pending || submitDisabled}
         >
           {pending ? pendingLabel : submit}
         </Button>

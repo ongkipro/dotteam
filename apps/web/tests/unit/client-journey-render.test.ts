@@ -349,9 +349,32 @@ describe("renderClientJourneyDocument preview mode (B04-L1-05)", () => {
     expect([...document.matchAll(/\shref="/g)]).toHaveLength(1);
   });
 
+  it("says Not published yet instead of a freshness badge and a publication date", () => {
+    const document = render(finite, { mode: "preview" });
+    const status = sectionOf(document, "cj-status");
+    expect(status).toContain(
+      '<p class="cj-freshness" data-cj-freshness="preview"><span class="cj-badge cj-badge--unknown">Not published yet</span><span>Preview of Version 3</span></p>',
+    );
+    expect(status).not.toContain(">Current<");
+    expect(status).not.toContain("cj-badge--current");
+    expect(status).not.toContain("Published ");
+    // A stale `publishedAt` on the draft's snapshot claims no "Awaiting update" either.
+    const stale = sectionOf(render(renderFixture("awaiting-update").snapshot, { mode: "preview" }), "cj-status");
+    expect(stale).toContain('data-cj-freshness="preview"');
+    expect(stale).not.toContain("Awaiting update");
+    const footer = /<footer[\s\S]*<\/footer>/.exec(document)![0];
+    expect(footer).toContain("<div><dt>Version</dt><dd>Version 3</dd></div>\n<div><dt>Status</dt><dd>Not published yet</dd></div>");
+    expect(footer).not.toContain("<dt>Published</dt>");
+    expect(footer).not.toContain("23 Dec 2026, 14:05 WIB");
+    expect(markupOnly(document)).not.toContain(">Current<");
+  });
+
   it("never shows the banner or loses the print script in public mode", () => {
     const document = render(finite);
     expect(document).not.toContain(CLIENT_JOURNEY_DRAFT_BANNER);
+    expect(document).not.toContain("Not published yet");
+    expect(document).not.toContain('data-cj-freshness="preview"');
+    expect(document).not.toContain("<dt>Status</dt>");
     expect(document.match(/<script>/g)).toHaveLength(1);
   });
 });

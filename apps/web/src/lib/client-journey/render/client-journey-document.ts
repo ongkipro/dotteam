@@ -50,6 +50,8 @@ export interface ClientJourneyRenderOptions {
 
 /** Fixed banner of the preview mode (`B04-L1-05`). */
 export const CLIENT_JOURNEY_DRAFT_BANNER = "Draft preview — not published";
+/** Status of the preview mode, in place of the freshness badge and the publication date. */
+const CLIENT_JOURNEY_NOT_PUBLISHED_LABEL = "Not published yet";
 /** Generic document title: link unfurlers and print headers see no project wording. */
 export const CLIENT_JOURNEY_DOCUMENT_TITLE = "Project journey · DotTeam";
 export const CLIENT_JOURNEY_NO_ACTION_LABEL = "No action needed";
@@ -148,10 +150,13 @@ function healthBadge(health: NonNullable<ClientSnapshot["health"]>): Markup {
 function statusSection(snapshot: ClientSnapshot, options: ClientJourneyRenderOptions): Markup {
   const freshness = computePublicationFreshness(snapshot.publishedAt, epochMsToInstant(options.now), options.cadenceDays);
   const published = formatWibDateTime(snapshot.publishedAt);
+  // A preview is a draft: its `publishedAt` is no publication, so it claims neither a date nor freshness.
   const freshnessLine =
-    freshness.state === "awaiting_update"
-      ? markup`<p class="cj-freshness" data-cj-freshness="awaiting_update"><span class="cj-badge cj-badge--awaiting">${AWAITING_UPDATE_LABEL}</span><span>Last published ${published} · Version ${snapshot.pubVersion}</span></p>`
-      : markup`<p class="cj-freshness" data-cj-freshness="current"><span class="cj-badge cj-badge--current">Current</span><span>Published ${published} · Version ${snapshot.pubVersion}</span></p>`;
+    options.mode === "preview"
+      ? markup`<p class="cj-freshness" data-cj-freshness="preview"><span class="cj-badge cj-badge--unknown">${CLIENT_JOURNEY_NOT_PUBLISHED_LABEL}</span><span>Preview of Version ${snapshot.pubVersion}</span></p>`
+      : freshness.state === "awaiting_update"
+        ? markup`<p class="cj-freshness" data-cj-freshness="awaiting_update"><span class="cj-badge cj-badge--awaiting">${AWAITING_UPDATE_LABEL}</span><span>Last published ${published} · Version ${snapshot.pubVersion}</span></p>`
+        : markup`<p class="cj-freshness" data-cj-freshness="current"><span class="cj-badge cj-badge--current">Current</span><span>Published ${published} · Version ${snapshot.pubVersion}</span></p>`;
   const objective = snapshot.objective.trim() === "" ? "" : markup`<p class="cj-objective">${snapshot.objective}</p>`;
   const health = snapshot.health
     ? markup`<div><dt>Health</dt><dd data-cj-health="${snapshot.health.state}">${healthBadge(snapshot.health)}</dd></div>`
@@ -316,10 +321,14 @@ function footer(snapshot: ClientSnapshot, options: ClientJourneyRenderOptions): 
     options.mode === "public"
       ? markup`<button type="button" class="cj-print" id="${CLIENT_JOURNEY_PRINT_BUTTON_ID}" hidden>Print PDF</button>`
       : "";
+  const published =
+    options.mode === "preview"
+      ? markup`<div><dt>Status</dt><dd>${CLIENT_JOURNEY_NOT_PUBLISHED_LABEL}</dd></div>`
+      : markup`<div><dt>Published</dt><dd>${formatWibDateTime(snapshot.publishedAt)}</dd></div>`;
   return markup`<footer class="cj-footer"><div class="cj-wrap">
 <dl class="cj-footer-facts" data-cj-print-facts>
 <div><dt>Version</dt><dd>Version ${snapshot.pubVersion}</dd></div>
-<div><dt>Published</dt><dd>${formatWibDateTime(snapshot.publishedAt)}</dd></div>
+${published}
 <div><dt>Reporting period</dt><dd>${period}</dd></div>
 <div><dt>Time zone</dt><dd>${WIB_TIME_ZONE_LABEL}</dd></div>
 <div><dt>Generated</dt><dd>${formatWibDateTime(epochMsToInstant(options.now))}</dd></div>

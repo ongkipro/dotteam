@@ -7,6 +7,7 @@ import {
   createdLinkCandidates,
   createFailure,
   expiryCountdown,
+  formatLostLinkChoice,
   linkSlots,
   parseDays,
   remainingExpiryDays,
@@ -134,6 +135,37 @@ describe("client-sharing create attempt", () => {
       certain: false,
     });
     expect(createdLinkCandidates(attempt, others, ME)).toEqual({ links: [], certain: false });
+  });
+});
+
+describe("client-sharing lost link choice", () => {
+  const CREATED = "created Mar 1, 2027, 10:00:00 WIB";
+
+  it("names a single candidate by label and creation time to the second", () => {
+    const only = link({ id: "link-0123456789" });
+    expect(formatLostLinkChoice(only, [only])).toBe(`Client team, ${CREATED}`);
+    expect(formatLostLinkChoice(only, [])).toBe(`Client team, ${CREATED}`);
+  });
+
+  it("tells twin links of the same second apart by the end of their ids", () => {
+    const twins = [link({ id: "link-aaaa-111111" }), link({ id: "link-bbbb-222222" })];
+    const texts = twins.map((twin) => formatLostLinkChoice(twin, twins));
+    expect(texts).toEqual([`Client team (ID …111111), ${CREATED}`, `Client team (ID …222222), ${CREATED}`]);
+    expect(new Set(texts).size).toBe(2);
+  });
+
+  it("shows the whole id when two candidates end alike, or when an id is no longer than the suffix", () => {
+    const colliding = [link({ id: "link-aaaa-999999" }), link({ id: "link-bbbb-999999" }), link({ id: "link-cccc-333333" })];
+    expect(colliding.map((twin) => formatLostLinkChoice(twin, colliding))).toEqual([
+      `Client team (ID link-aaaa-999999), ${CREATED}`,
+      `Client team (ID link-bbbb-999999), ${CREATED}`,
+      `Client team (ID link-cccc-333333), ${CREATED}`,
+    ]);
+    const short = [link({ id: "abc123" }), link({ id: "link-dddd-444444" })];
+    expect(short.map((twin) => formatLostLinkChoice(twin, short))).toEqual([
+      `Client team (ID abc123), ${CREATED}`,
+      `Client team (ID …444444), ${CREATED}`,
+    ]);
   });
 });
 

@@ -5,7 +5,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { E2E_ORIGIN } from "../../playwright.config";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
 import { createInvitedMember, OWNER_PERSONA, openPersonaApi, type Persona } from "./helpers/session-personas";
-import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { captureEvidenceScreenshot, saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 import {
   addTeamMember,
   createProject,
@@ -116,11 +116,14 @@ async function openAs(page: Page, persona: Persona, appPath: string, viewport: V
 async function snapshot(page: Page, name: string): Promise<void> {
   for (const viewport of GATE_VIEWPORTS) {
     await page.setViewportSize(viewport);
+    await page.evaluate(() => window.scrollTo(0, 0));
     await settle(page);
     await saveUiGateSnapshot(page, GATE_GROUP, name);
     if (EVIDENCE_DIR) {
       await mkdir(EVIDENCE_DIR, { recursive: true });
-      await page.screenshot({ path: path.join(EVIDENCE_DIR, `client-layout-${name}-${viewport.width}.png`), fullPage: true });
+      await captureEvidenceScreenshot(page, path.join(EVIDENCE_DIR, `client-layout-${name}-${viewport.width}.png`), {
+        fullPage: true,
+      });
     }
   }
 }

@@ -21,6 +21,13 @@ const wibInstantFormat = new Intl.DateTimeFormat(UI_LOCALE, {
   timeZone: WIB_TIME_ZONE,
 });
 
+const wibInstantWithSecondsFormat = new Intl.DateTimeFormat(UI_LOCALE, {
+  dateStyle: "medium",
+  timeStyle: "medium",
+  hourCycle: "h23",
+  timeZone: WIB_TIME_ZONE,
+});
+
 /** `2027-01-11` → `Jan 11, 2027`. Throws `RangeError` unless `date` is a real `YYYY-MM-DD` day. */
 export function formatCalendarDate(date: string): string {
   if (!isCalendarDate(date)) {
@@ -35,4 +42,12 @@ export function formatWibInstant(instant: string): string {
     throw new RangeError(`Invalid UTC instant: ${instant}`);
   }
   return `${wibInstantFormat.format(new Date(instant))} WIB`;
+}
+
+/** `formatWibInstant` with seconds, to tell apart records made in the same minute: `Jan 11, 2027, 09:30:05 WIB`. */
+export function formatWibInstantWithSeconds(instant: string): string {
+  if (!isInstant(instant)) {
+    throw new RangeError(`Invalid UTC instant: ${instant}`);
+  }
+  return `${wibInstantWithSecondsFormat.format(new Date(instant))} WIB`;
 }

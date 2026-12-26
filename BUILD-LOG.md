@@ -319,3 +319,22 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
   `client-sharing-screen.spec.ts`).
 - `REPAIR-B04-VISUAL` queues the fixes without weakening app chrome, changing `client-journey-styles.ts` (CSP hash), or
   altering public-mode HTML output; `TASK-109` re-runs after fresh captures and cross-family delta review.
+
+## 2026-12-26 — REPAIR-B04-VISUAL: Batch 04 visual defects, editor focus race and full-page capture framing
+
+- `RUN-20261226T111658Z-a4a59365` (R2, `claude-cli` worker in linked worktree, integrated by conductor on `main`);
+  12/12 required checks `PASS` (`format-display`, `format-usage`, `client-sharing-logic`, `client-journey-render`,
+  `client-journey-styles`, `project-check --full .`, 5 Batch 04 E2E specs, `codemap-check`); `check-boundary` `PASS`
+  (`effectiveRisk=R2`).
+- Fixes: (1) `formatWibInstantWithSeconds` + `formatLostLinkChoice` (opaque ID suffix, full ID on suffix collision) +
+  `submitDisabled` neutral `"Continue"` button until an ambiguous lost-link radio is chosen (defense-in-depth form guard
+  kept); (2) `client-journey-document.ts` preview mode renders `data-cj-freshness="preview"` (`"Not published yet"` /
+  `"Preview of Version N"`) and footer `Status: Not published yet` (reusing `.cj-badge--unknown`; `client-journey-styles.ts`
+  and public-mode HTML untouched); (3) `client-publication-page.tsx` moves invalid-field focus in a committed `useEffect`
+  (`focusInvalidSeq`), verified under `delayRenders(page)`; (4) `captureEvidenceScreenshot` temporarily anchors
+  `[data-slot="mobile-tab-bar"]` at bottom and expands accessible `iframe[srcdoc]` height inside `try / finally` strictly
+  after `saveUiGateSnapshot`, plus toast wait and `window.scrollTo(0, 0)` in `client-sharing-screen.spec.ts` /
+  `client-layout-tabs.spec.ts`.
+- Unit revert probes: `fix-a-suffix` and `fix-b-preview-status` both failed as expected and restored byte-exact.
+  `client-journey-loop-exit.spec.ts` splits the two intentional preview/public status lines (`splitPublicationStatus`) while
+  keeping all remaining content equal.

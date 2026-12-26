@@ -29,7 +29,7 @@ import {
 import { createLink, sharingPath } from "./client-sharing-fixture";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
 import { OWNER_PERSONA, type Persona } from "./helpers/session-personas";
-import { REPO_ROOT, saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { captureEvidenceScreenshot, REPO_ROOT, saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 import { commandHeaders, DESKTOP, settle, signIn, TABS, WIDE, type Viewport } from "./member-admin-fixture";
 import {
   addDeliverableFiles,
@@ -263,7 +263,9 @@ async function snapshot(page: Page, name: string, options: { panel?: "Draft" | "
       `${name} fits ${viewport.width} px`,
     ).toBeLessThanOrEqual(0);
     await saveUiGateSnapshot(page, GATE_GROUP, name);
-    if (EVIDENCE_DIR) await page.screenshot({ path: shot(`${name}-${viewport.width}`), fullPage: options.dialog !== true });
+    if (EVIDENCE_DIR) {
+      await captureEvidenceScreenshot(page, shot(`${name}-${viewport.width}`), { fullPage: options.dialog !== true });
+    }
   }
   await page.setViewportSize(DESKTOP);
 }
@@ -301,6 +303,19 @@ async function publicScreens(address: string, name: string, inspect: (page: Page
 async function expectVersion(page: Page, version: number, headline: string): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(headline);
   await expect(page.locator("[data-cj-freshness=current]")).toContainText(`Version ${version}`);
+}
+
+/**
+ * `readableJourney` lines split at the two places where a draft and a
+ * publication differ by design: the status line under the hidden `Status`
+ * heading, and the footer fact after `Version` (`Status` on a draft,
+ * `Published` on the client page). `content` is everything else.
+ */
+function splitPublicationStatus(lines: readonly string[], footerTerm: "Status" | "Published") {
+  const content = [...lines];
+  const footer = content.splice(content.lastIndexOf(footerTerm), 2);
+  const status = content.splice(content.indexOf("Status") + 1, 2);
+  return { content, status, footer };
 }
 
 /** Saves private text into the shared draft, on top of what is published. */
@@ -358,7 +373,10 @@ test("1. the Director drafts, previews and publishes v1 at 50 % and shares it; t
 
   const frame = editor(page).frameLocator("iframe");
   await expect(frame.locator("[data-cj-percent]")).toHaveText("50%");
-  const previewed = await frame.locator("body").evaluate(readableJourney);
+  const previewedLines = await frame.locator("body").evaluate(readableJourney);
+  // A draft never claims to be published or current.
+  const { content: previewed, ...draftStatus } = splitPublicationStatus(previewedLines, "Status");
+  expect(draftStatus).toEqual({ status: ["Not published yet", "Preview of Version 1"], footer: ["Status", "Not published yet"] });
   const previewHash = (await readPreview(cast.director, finite.id)).contentHash;
   await snapshot(page, "editor-preview-director", { panel: "Preview" });
 
@@ -373,7 +391,11 @@ test("1. the Director drafts, previews and publishes v1 at 50 % and shares it; t
   await snapshot(page, "sharing-active-director");
 
   await reader.open(finite.link, DESKTOP, async (client) => {
-    expect(await client.locator("body").evaluate(readableJourney)).toEqual(previewed);
+    const shown = splitPublicationStatus(await client.locator("body").evaluate(readableJourney), "Published");
+    // Everything but the publication status is what the preview showed.
+    expect(shown.content).toEqual(previewed);
+    expect(shown.status).toEqual(["Current", "Published <time> WIB · Version 1"]);
+    expect(shown.footer).toEqual(["Published", "<time> WIB"]);
     for (const text of [V1.headline, V1.objective, V1.summary, V1.details, ...MILESTONE_TITLES, IMAGE_TITLE, PDF_TITLE]) {
       expect(previewed, "the preview shows what was typed").toContain(text);
     }

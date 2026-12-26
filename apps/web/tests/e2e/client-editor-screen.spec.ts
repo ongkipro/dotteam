@@ -21,7 +21,8 @@ import {
 } from "./client-editor-fixture";
 import { collectUnexpectedPageErrors, holdNextRequest } from "./helpers/session-page-checks";
 import { OWNER_PERSONA, type Persona } from "./helpers/session-personas";
-import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { delayRenders } from "./helpers/late-renders";
+import { captureEvidenceScreenshot, saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 import { DESKTOP, settle, signIn, TABS, WIDE, type Viewport } from "./member-admin-fixture";
 import { addDays, wibToday } from "./task-detail-fixture";
 
@@ -137,8 +138,7 @@ async function snapshot(page: Page, name: string, options: { panel?: "Draft" | "
     await expectPageFits(page);
     await saveUiGateSnapshot(page, GATE_GROUP, name);
     if (EVIDENCE_DIR) {
-      await page.screenshot({
-        path: path.join(EVIDENCE_DIR, `client-editor-${name}-${viewport.width}.png`),
+      await captureEvidenceScreenshot(page, path.join(EVIDENCE_DIR, `client-editor-${name}-${viewport.width}.png`), {
         fullPage: options.dialog !== true,
       });
     }
@@ -673,4 +673,23 @@ test("loading, error with retry, awaiting update, and Staff get the neutral not-
   await expect(page.getByText("This page is not available.")).toBeVisible();
   await expect(main(page)).toHaveCount(0);
   expect(clientReads).toEqual([]);
+});
+
+// Last in the file: the delayed renders slow every later step of a page, and the snapshot flows above stay fast.
+test("a refused save focuses the first invalid field even when its render comes late", async ({ page }) => {
+  // No version of the finite project is published, whether the tests above ran or not.
+  await openEditor(page, fixture.director, fixture.finite.id);
+  await expect(strip(page)).toHaveText("Not published");
+  const form = main(page).getByRole("form", { name: "Client draft" });
+  const periodEnd = form.getByLabel("Reporting period end");
+  await form.getByLabel("Headline").fill("A headline typed before a refused save");
+  await form.getByLabel("Reporting period start").fill(wibToday());
+  // A start without an end is what the save refuses; the tests above may have saved an end.
+  await periodEnd.fill("");
+  // The render that marks the field now comes long after the next animation frame.
+  await delayRenders(page);
+  await saveButton(page).click();
+  await expect(periodEnd).toBeFocused();
+  await expect(periodEnd).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByLabel("Headline")).toHaveValue("A headline typed before a refused save");
 });

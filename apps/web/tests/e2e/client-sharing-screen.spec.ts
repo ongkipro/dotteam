@@ -21,7 +21,7 @@ import {
 import { DESKTOP, recordRequests, recordTraffic, settle, signIn, TABS, WIDE, type Viewport } from "./member-admin-fixture";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
 import { OWNER_PERSONA, type Persona } from "./helpers/session-personas";
-import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { captureEvidenceScreenshot, saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 
 // TASK-104 (`ui.client-sharing`, UI-10): share links with a one-time address,
 // revoke, rotate and lost answers, cadence, archive with Final Handover, the
@@ -56,8 +56,13 @@ async function openSharing(page: Page, projectId: string, persona: Persona = OWN
 }
 
 async function snapshot(page: Page, name: string): Promise<void> {
+  // A toast would cover the page in the capture: Sonner dismisses it on its own.
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 15_000 });
+  // A dialog fills the viewport; a page is captured whole, from its top.
+  const fullPage = (await page.getByRole("dialog").count()) === 0;
   for (const viewport of [TABS, DESKTOP, WIDE]) {
     await page.setViewportSize(viewport);
+    if (fullPage) await page.evaluate(() => window.scrollTo(0, 0));
     await settle(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), name).toBeLessThanOrEqual(0);
     // A dialog scrolls on its own, so the page check above does not see it.
@@ -66,9 +71,7 @@ async function snapshot(page: Page, name: string): Promise<void> {
     }
     await saveUiGateSnapshot(page, GATE_GROUP, name);
     if (EVIDENCE_DIR) {
-      // A dialog fills the viewport; a page is captured whole.
-      const fullPage = (await page.getByRole("dialog").count()) === 0;
-      await page.screenshot({ path: path.join(EVIDENCE_DIR, `client-sharing-${name}-${viewport.width}.png`), fullPage });
+      await captureEvidenceScreenshot(page, path.join(EVIDENCE_DIR, `client-sharing-${name}-${viewport.width}.png`), { fullPage });
     }
   }
   await page.setViewportSize(DESKTOP);
@@ -292,13 +295,25 @@ test("a create whose answer is lost leaves one link and offers to revoke it; an 
   const choice = dialog.getByRole("group", { name: /Choose the one to revoke/ });
   await expect(choice.getByRole("radio")).toHaveCount(3);
   await expect(choice.getByRole("radio", { checked: true })).toHaveCount(0);
+  // The twins share label and may share their second of creation: every choice still reads differently.
+  const labels = await choice.locator("label").allInnerTexts();
+  expect(labels).toHaveLength(3);
+  expect(labels[2]).toBe("Revoke none of them");
+  expect(new Set(labels).size, labels.join(" | ")).toBe(labels.length);
+  // Until a choice is made the button revokes nothing, so it neither says so nor can be pressed.
+  const proceed = dialog.getByRole("button", { name: "Continue" });
+  await expect(proceed).toBeDisabled();
+  await expect(proceed).not.toHaveClass(/(?:^|\s)bg-destructive(?:\s|$)/);
+  await expect(dialog.getByRole("button", { name: "Revoke it and create a new link" })).toHaveCount(0);
   await snapshot(page, "address-lost-choice");
   revokes.length = 0;
-  await dialog.getByRole("button", { name: "Revoke it and create a new link" }).click();
+  // A submit that gets past the disabled button is still refused.
+  await dialog.locator("form").evaluate((form: HTMLFormElement) => form.requestSubmit());
   await expect(dialog.getByText("Choose which of these links to revoke.")).toBeVisible();
   expect(revokes).toHaveLength(0);
   const chosen = await choice.getByRole("radio").nth(1).getAttribute("value");
   await choice.getByRole("radio").nth(1).check();
+  await expect(dialog.getByRole("button", { name: "Revoke it and create a new link" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Revoke it and create a new link" }).click();
   await shownAddress(page);
   expect(revokes.map((request) => request.pathname)).toEqual([apiPath(project.id, `/share-links/${chosen}/revoke`)]);

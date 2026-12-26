@@ -8,6 +8,7 @@ import {
   type ShareLinkView,
 } from "@dotteam/shared/contracts/client-journey";
 import { ApiError } from "../../api/client";
+import { formatWibInstantWithSeconds } from "../../lib/format";
 
 // Pure rules of the Client Sharing page (`ui.client-sharing`, TASK-104).
 
@@ -144,4 +145,20 @@ export function createdLinkCandidates(
       (link.expiresAt === null) === (attempt.input.expiryDays === undefined),
   );
   return { links: matches.filter((link) => link.status !== "revoked"), certain: matches.length === 1 };
+}
+
+const LOST_LINK_ID_SUFFIX_LENGTH = 6;
+
+/**
+ * Text of one lost-link candidate. Candidates share their label and may be
+ * created in the same second, so with more than one the end of the id is
+ * added, or the whole id when two of them end alike.
+ */
+export function formatLostLinkChoice(link: ShareLinkView, candidates: readonly ShareLinkView[]): string {
+  const created = `created ${formatWibInstantWithSeconds(link.createdAt)}`;
+  if (candidates.length <= 1) return `${link.label}, ${created}`;
+  const suffixes = candidates.map((candidate) => candidate.id.slice(-LOST_LINK_ID_SUFFIX_LENGTH));
+  const short = link.id.length > LOST_LINK_ID_SUFFIX_LENGTH && new Set(suffixes).size === suffixes.length;
+  const id = short ? `…${link.id.slice(-LOST_LINK_ID_SUFFIX_LENGTH)}` : link.id;
+  return `${link.label} (ID ${id}), ${created}`;
 }
