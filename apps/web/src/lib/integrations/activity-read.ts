@@ -22,7 +22,9 @@ import { projectVisibility } from "../permissions/project-visibility";
 // the page statement itself with the TASK-050 predicate, so a hidden event can
 // neither fill a page nor move a cursor. `member.*` events stay the owner's
 // even on a project row: a transfer made while a member is suspended or
-// removed is member administration.
+// removed is member administration. Events of rooms and messages are the
+// owner's too, and `message` events are listed only when the reader filters by
+// that type, because one row per message would hide every other event (DEC-037).
 //
 // Content: a payload never leaves this module. `ACTIVITY_FIELDS` lists, per
 // action, the fields a row may show; every other key, a value of another type
@@ -312,6 +314,9 @@ function mentionedIds(value: unknown): string[] {
   return typeof value === "object" && value !== null ? Object.values(value).flatMap(mentionedIds) : [];
 }
 
+/** The types of a list without a type filter (DEC-037). */
+const UNFILTERED_TYPES = JSON.stringify(ACTIVITY_RESOURCE_TYPES.filter((type) => type !== "message"));
+
 const EVENT_TYPE = `"dispatch_event"."resource_type"`;
 const EVENT_ID = `"dispatch_event"."resource_id"`;
 
@@ -365,6 +370,8 @@ const EVENT_LABEL = byResourceType([
   ],
   ["user", columnOf("user", `NULLIF("labelled"."name", '')`)],
   ["personal_access_token", columnOf("personal_access_token", `"labelled"."label"`)],
+  // The channel name; a project discussion has none, and a message never has one.
+  ["conversation", columnOf("conversation", `"labelled"."name"`)],
 ]);
 
 interface ActivityRow {
@@ -400,7 +407,9 @@ export interface ActivityPageInput {
 export function activityPageSql(scope: ActorScope, { query, after, fetchLimit }: ActivityPageInput): SQL {
   const event = sql.raw(`"dispatch_event"`);
   const conditions: SQL[] = [
-    sql`${event}."resource_type" IN (SELECT "value" FROM json_each(${JSON.stringify(ACTIVITY_RESOURCE_TYPES)}))`,
+    query.resourceType === undefined
+      ? sql`${event}."resource_type" IN (SELECT "value" FROM json_each(${UNFILTERED_TYPES}))`
+      : sql`${event}."resource_type" = ${query.resourceType}`,
   ];
   if (scope.role !== "owner") {
     conditions.push(
@@ -410,9 +419,6 @@ export function activityPageSql(scope: ActorScope, { query, after, fetchLimit }:
   }
   if (query.transport !== undefined) {
     conditions.push(sql`${event}."transport" = ${query.transport}`);
-  }
-  if (query.resourceType !== undefined) {
-    conditions.push(sql`${event}."resource_type" = ${query.resourceType}`);
   }
   if (query.from !== undefined) {
     conditions.push(sql`${event}."occurred_at" >= ${wibStartOfDay(query.from)}`);

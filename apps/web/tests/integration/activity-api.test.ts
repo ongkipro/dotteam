@@ -29,6 +29,7 @@ import {
   COORD_USERS,
   type CoordinationApiMember,
 } from "../helpers/coordination-fixture";
+import { resetConversationTables } from "../helpers/db-conversation-reset";
 import { resetIntegrationTables } from "../helpers/db-integrations-reset";
 import {
   ISOLATION_IDS,
@@ -50,12 +51,14 @@ const JOURNEYS = "DELETE FROM client_journey";
 let fixture: IsolationFixture;
 
 beforeAll(async () => {
+  await resetConversationTables();
   await resetIntegrationTables();
   fixture = await setupIsolationFixture();
 }, 60_000);
 
 beforeEach(async () => {
   await env.DB.batch([env.DB.prepare(LINKS), env.DB.prepare(JOURNEYS)]);
+  await resetConversationTables();
   await resetIntegrationTables();
   await resetIsolationRows(fixture);
 });
@@ -145,6 +148,25 @@ async function seedProjectRecords(): Promise<Record<"shared" | "design", Record<
   };
 }
 
+/** A team channel and the discussion of the Shared project, one message in each. */
+async function seedRooms(): Promise<void> {
+  const owner = fixture.owner.userId;
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO conversation (id, kind, team_id, name, name_normalized, created_by_user_id) VALUES ('room-team', 'team', ?, 'Launch channel', 'launch channel', ?)",
+    ).bind(COORD_TEAMS.delivery, owner),
+    env.DB.prepare(
+      "INSERT INTO conversation (id, kind, project_id, created_by_user_id) VALUES ('room-project', 'project', ?, ?)",
+    ).bind(COORD_PROJECTS.shared, owner),
+    ...["team", "project"].map((room) =>
+      env.DB.prepare(
+        `INSERT INTO message (id, conversation_id, sequence, sender_user_id, body, body_normalized)
+         VALUES (?, ?, 1, ?, 'Orbit message text', 'orbit message text')`,
+      ).bind(`message-${room}`, `room-${room}`, owner),
+    ),
+  ]);
+}
+
 describe("who sees which events", () => {
   it("classifies every audited table with the contract's lists and one project map", () => {
     for (const table of Object.keys(GUARDED_RESOURCE_TABLES)) {
@@ -160,6 +182,7 @@ describe("who sees which events", () => {
 
   it("shows leaders the events of their projects only and the owner everything", async () => {
     const records = await seedProjectRecords();
+    await seedRooms();
     const pat = await insertPat({ userId: COORD_USERS.dualStaff });
     const member = await env.DB.prepare("SELECT id FROM member WHERE user_id = ?").bind(COORD_USERS.deliveryDirector).first<string>("id");
     await env.DB.prepare(
@@ -176,6 +199,8 @@ describe("who sees which events", () => {
       personal_access_token: pat.id,
       daily_checkin: ISOLATION_IDS.dualCheckin,
       file_object: fixture.files.shared.fileId,
+      conversation: "room-team",
+      message: "message-team",
     };
     const projectEvents = (key: "shared" | "design") =>
       ACTIVITY_PROJECT_RESOURCE_TYPES.map((type) => ({ id: `${key}:${type}`, type, resourceId: records[key][type] ?? "" }));
@@ -189,7 +214,8 @@ describe("who sees which events", () => {
 
     const shared = projectEvents("shared").map(({ id }) => id);
     const design = projectEvents("design").map(({ id }) => id);
-    const org = ownerEvents.map(({ id }) => id);
+    // Without a type filter the list leaves out the message event (DEC-037).
+    const org = ownerEvents.map(({ id }) => id).filter((id) => id !== "org:message");
     const director = await read(fixture.deliveryDirector, "?limit=100");
     expect(ids(director.items).sort()).toEqual([...shared].sort());
     expect(ids((await read(fixture.designCto, "?limit=100")).items).sort()).toEqual([...shared, ...design].sort());
@@ -203,7 +229,9 @@ describe("who sees which events", () => {
     // A leader's filter for an owner-only type finds nothing rather than an error.
     expect((await read(fixture.deliveryDirector, "?resourceType=personal_access_token")).items).toEqual([]);
 
-    const byId = new Map(all.items.map((item) => [item.id, item]));
+    const messages = await read(fixture.owner, "?resourceType=message");
+    expect(ids(messages.items)).toEqual(["org:message"]);
+    const byId = new Map([...all.items, ...messages.items].map((item) => [item.id, item]));
     const refs = (type: ActivityResourceType) => {
       const item = byId.get(`shared:${type}`) ?? byId.get(`org:${type}`);
       return { label: item?.resource.label, project: item?.project?.id ?? null, task: item?.task?.id ?? null };
@@ -232,8 +260,45 @@ describe("who sees which events", () => {
       personal_access_token: { label: "Synthetic token", project: null, task: null },
       daily_checkin: { label: null, project: null, task: null },
       file_object: { label: null, project: null, task: null },
+      conversation: { label: "Launch channel", project: null, task: null },
+      message: { label: null, project: null, task: null },
     });
     expect(byId.get("gone")).toMatchObject({ resource: { label: null }, project: null, task: null });
+  });
+
+  it("keeps room and message events with the owner, and messages behind their filter (DEC-037)", async () => {
+    await seedRooms();
+    // The rooms and messages are of a team and a project the leaders do belong to.
+    await seedEvents([
+      { id: "task", type: "task", resourceId: COORD_TASKS.shared, at: "2026-12-10T03:00:00Z" },
+      { id: "room-1", type: "conversation", resourceId: "room-team", at: "2026-12-10T03:01:00Z" },
+      { id: "room-2", type: "conversation", resourceId: "room-project", at: "2026-12-10T03:02:00Z" },
+      { id: "message-1", type: "message", resourceId: "message-team", at: "2026-12-10T03:03:00Z", payload: { values: { body: "Orbit message text" } } },
+      { id: "message-2", type: "message", resourceId: "message-project", at: "2026-12-10T03:04:00Z", transport: "cli" },
+    ]);
+    for (const [query, expected] of [
+      ["", ["room-2", "room-1", "task"]],
+      ["?transport=web", ["room-2", "room-1", "task"]],
+      ["?transport=cli", []],
+      ["?from=2026-12-10&to=2026-12-10", ["room-2", "room-1", "task"]],
+      ["?resourceType=conversation", ["room-2", "room-1"]],
+      ["?resourceType=message", ["message-2", "message-1"]],
+      ["?resourceType=message&transport=cli", ["message-2"]],
+    ] as const) {
+      const { items, text } = await read(fixture.owner, query);
+      expect(ids(items), query).toEqual(expected);
+      expect(text, query).not.toContain("Orbit message text");
+    }
+    const rooms = await read(fixture.owner, "?resourceType=conversation");
+    expect(rooms.items.map(({ resource, project }) => [resource.label, project])).toEqual([[null, null], ["Launch channel", null]]);
+    for (const leader of [fixture.deliveryDirector, fixture.designCto]) {
+      const list = await read(leader);
+      expect(ids(list.items)).toEqual(["task"]);
+      for (const query of ["?resourceType=conversation", "?resourceType=message"]) {
+        const { items, nextCursor } = await read(leader, query);
+        expect({ items, nextCursor }, query).toEqual({ items: [], nextCursor: null });
+      }
+    }
   });
 
   it("keeps a project transfer made by a suspension or removal with the owner", async () => {
@@ -504,6 +569,34 @@ describe("paging and filters", () => {
       cursor = page.nextCursor;
     } while (cursor !== null && seen.length < 9);
     expect(seen).toEqual([["e6", "e5"], ["e3", "e2"], ["e1"]]);
+  });
+
+  it("fills the owner's pages without the messages between other events (DEC-037)", async () => {
+    await seedPages();
+    // Messages before, between and after the other events: dropped after the read, they would leave short pages.
+    await seedEvents(
+      ["10T18:00:00", "10T17:30:00", "10T16:59:59", "10T10:00:00", "09T17:00:00", "09T16:00:00"].map((at, index) => ({
+        id: `z${index}`,
+        type: "message",
+        resourceId: `message-${index}`,
+        at: `2026-12-${at}Z`,
+      })),
+    );
+    const pagesOf = async (query: string) => {
+      const pages: string[][] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Awaited<ReturnType<typeof read>> = await read(
+          fixture.owner,
+          `?limit=2${query}${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`,
+        );
+        pages.push(ids(page.items));
+        cursor = page.nextCursor;
+      } while (cursor !== null && pages.length < 9);
+      return pages;
+    };
+    expect(await pagesOf("")).toEqual([["e6", "e5"], ["e4", "e3"], ["e2", "e1"]]);
+    expect(await pagesOf("&resourceType=message")).toEqual([["z0", "z1"], ["z2", "z3"], ["z4", "z5"]]);
   });
 
   it("filters by transport, type and inclusive WIB dates", async () => {

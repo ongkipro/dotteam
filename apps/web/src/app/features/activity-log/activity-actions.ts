@@ -236,6 +236,8 @@ const RESOURCE_PHRASES: Readonly<Record<ActivityResourceType, string>> = {
   personal_access_token: "an access token",
   daily_checkin: "a daily check-in",
   file_object: "a file",
+  conversation: "a conversation",
+  message: "a message",
 };
 
 /** Sentence template matching the row's record type; unknown actions never leak raw names. */

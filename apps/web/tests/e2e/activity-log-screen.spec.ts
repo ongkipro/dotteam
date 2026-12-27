@@ -18,6 +18,7 @@ import {
   edgeActivityItemsFixture,
   fulfillActivityError,
   fulfillActivityPage,
+  insertAuditEvent,
   insertOldTaskEvent,
   makeActivityItem,
   STRESS_HTML_AND_URL,
@@ -939,6 +940,8 @@ test("real API: owner sees token and member events; Director and CTO see neither
       await expect(dirPage.getByRole("menuitemradio", { name: "Access token" })).toHaveCount(0);
       await expect(dirPage.getByRole("menuitemradio", { name: "Member" })).toHaveCount(0);
       await expect(dirPage.getByRole("menuitemradio", { name: "Team" })).toHaveCount(0);
+      await expect(dirPage.getByRole("menuitemradio", { name: "Conversation" })).toHaveCount(0);
+      await expect(dirPage.getByRole("menuitemradio", { name: "Message" })).toHaveCount(0);
       await dirPage.keyboard.press("Escape");
       await captureState(dirPage, "director-scoped");
       await dirPage.setViewportSize(DESKTOP);
@@ -968,6 +971,75 @@ test("real API: owner sees token and member events; Director and CTO see neither
   } finally {
     if (pat) await revokePatApi(owner, pat.id, pat.version);
     await owner.dispose();
+  }
+  expect(errors).toEqual([]);
+});
+
+test("real API: only the owner finds room and message events, and messages only through their filter (TASK-191)", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const errors = collectUnexpectedPageErrors(page);
+  const uid = shortId();
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  const leaders = [
+    await openPersonaApi(SEED_E2E_PERSONAS.directorDelivery),
+    await openPersonaApi(SEED_E2E_PERSONAS.ctoEngineering),
+  ];
+  try {
+    // No route writes these events yet, so the audit rows are planted without their records.
+    const actorId = await getOwnerUserId(owner);
+    const roomEvent = `evt-room-${uid}`;
+    const messageEvent = `evt-message-${uid}`;
+    for (const [id, resourceType] of [[roomEvent, "conversation"], [messageEvent, "message"]] as const) {
+      await insertAuditEvent({ id, actorId, action: `${resourceType}.synthetic`, resourceType, resourceId: `${resourceType}-${uid}`, occurredAt: utcNow() });
+    }
+    for (const api of leaders) {
+      for (const query of ["?limit=100", "?resourceType=conversation", "?resourceType=message"]) {
+        const response = await api.get(`${ACTIVITY_API}${query}`);
+        expect(response.status(), query).toBe(200);
+        const { items } = activityListResponseSchema.parse(await response.json());
+        expect(items.filter(({ resource }) => ["conversation", "message"].includes(resource.type)), query).toEqual([]);
+      }
+    }
+
+    await signIn(page, OWNER_PERSONA);
+    await page.setViewportSize(DESKTOP);
+    await page.goto(ACTIVITY_PAGE);
+    const roomRow = page.locator(`[data-activity-row="${roomEvent}"]`);
+    const messageRow = page.locator(`[data-activity-row="${messageEvent}"]`);
+    await expect(roomRow).toContainText("made a change to a conversation");
+    await expect(messageRow).toHaveCount(0);
+
+    for (const viewport of [DESKTOP, WIDE]) {
+      await page.setViewportSize(viewport);
+      await page.getByRole("button", { name: /^Record type:/ }).click();
+      const message = page.getByRole("menuitemradio", { name: "Message", exact: true });
+      await message.scrollIntoViewIfNeeded();
+      await expect(message).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole("menuitemradio", { name: "Conversation", exact: true })).toBeInViewport({ ratio: 1 });
+      await captureState(page, "owner-record-types", { fullPage: false, widths: [viewport] });
+      await page.keyboard.press("Escape");
+    }
+    await page.setViewportSize(MOBILE);
+    await page.getByRole("button", { name: /^Filters/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Filter activity" });
+    const messageChoice = sheet.getByText("Message", { exact: true });
+    await messageChoice.scrollIntoViewIfNeeded();
+    await expect(messageChoice).toBeInViewport({ ratio: 1 });
+    await expect(sheet.getByText("Conversation", { exact: true })).toBeInViewport({ ratio: 1 });
+    await captureState(page, "owner-record-types", { fullPage: false, widths: [MOBILE] });
+    await page.keyboard.press("Escape");
+
+    await page.setViewportSize(DESKTOP);
+    await page.getByRole("button", { name: /^Record type:/ }).click();
+    await page.getByRole("menuitemradio", { name: "Message", exact: true }).click();
+    await expect(page).toHaveURL(`${E2E_ORIGIN}${ACTIVITY_PAGE}?resourceType=message`);
+    await expect(messageRow).toContainText("made a change to a message");
+    await expect(roomRow).toHaveCount(0);
+    await captureState(page, "owner-message-filter");
+  } finally {
+    for (const api of [owner, ...leaders]) await api.dispose();
   }
   expect(errors).toEqual([]);
 });

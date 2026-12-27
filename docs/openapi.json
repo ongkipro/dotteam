@@ -8236,7 +8236,9 @@
                 "user",
                 "personal_access_token",
                 "daily_checkin",
-                "file_object"
+                "file_object",
+                "conversation",
+                "message"
               ]
             }
           },
@@ -8840,7 +8842,9 @@
                   "user",
                   "personal_access_token",
                   "daily_checkin",
-                  "file_object"
+                  "file_object",
+                  "conversation",
+                  "message"
                 ]
               },
               "id": {
@@ -12120,7 +12124,9 @@
                   "user",
                   "personal_access_token",
                   "daily_checkin",
-                  "file_object"
+                  "file_object",
+                  "conversation",
+                  "message"
                 ]
               },
               "resourceId": {

@@ -247,3 +247,7 @@ starting `TASK-122`.
   lengthen a text; caps of the rate limit are guard conditions, not a `CHECK`. The
   upgrade test compares with a fresh database of the same slice, so a later
   migration does not break it. Lists and limits come from the shared contract.
+- `TASK-191` (`RUN-20261227T152831Z-61484d5a`, R3, `PASS`): Activity knows the
+  resource types `conversation` and `message`, owner-only, before anything writes
+  them. `gemini-4-neon` `APPROVE` in the first round. A list without a type filter
+  leaves `message` out in the page SQL, so limits and cursors never count such rows.

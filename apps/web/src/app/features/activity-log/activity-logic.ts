@@ -72,6 +72,8 @@ export const ACTIVITY_RESOURCE_LABELS: Readonly<Record<ActivityResourceType, str
   personal_access_token: "Access token",
   daily_checkin: "Daily check-in",
   file_object: "File",
+  conversation: "Conversation",
+  message: "Message",
 };
 
 /** Record types whose events a role can actually receive from `GET /api/v1/activity`. */
@@ -408,7 +410,14 @@ const TASK_PARENT_LABEL_TYPES = new Set<ActivityResourceType>([
   "task_evidence",
 ]);
 const PROJECT_PARENT_LABEL_TYPES = new Set<ActivityResourceType>(["project_update", "client_journey"]);
-const UNLABELLED_TYPES = new Set<ActivityResourceType>(["invitation", "daily_checkin", "file_object"]);
+/** Types that may have no name while they exist, so a missing one does not mean deleted; only a team channel has a name. */
+const UNLABELLED_TYPES = new Set<ActivityResourceType>([
+  "invitation",
+  "daily_checkin",
+  "file_object",
+  "conversation",
+  "message",
+]);
 
 export interface RecordDisplay {
   /** Name to show; `null` when this kind of record never has one. */
@@ -553,6 +562,8 @@ export function recordLink(item: ActivityItem, role: ActivityRole): ActivityReco
     case "user":
     case "daily_checkin":
     case "file_object":
+    case "conversation":
+    case "message":
       return null;
   }
 }

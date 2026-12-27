@@ -83,7 +83,7 @@ and browser suites never run together (A7).
 - **Allowed Paths:** `apps/web/src/app/features/daily-checkin/**`, `apps/web/tests/unit/checkin-model.test.ts`, `apps/web/tests/e2e/repair-ui-screens.spec.ts`
 - **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `packages/**`
 - **Canonical Contract Owners:** `ui.daily-checkin-card`
-- **Accepted Invariants:** (1) A refused save (`refused`, `reload-failed`) is still unanswered when a later refetch finds this window's own earlier save: the text stays and the card says that the earlier save went through and this note is not saved. (2) One rule for focus: when any load removes the focused control of the card, also Cancel, focus goes to the receipt, or to the Open/Hide button when there is no check-in. It replaces the special cases. Focus outside the card never moves.
+- **Accepted Invariants:** (1) A refused save (`refused`, `reload-failed`) is still unanswered when a later refetch finds this window's own earlier save: the text stays and the card says that the earlier save went through and this note is not saved. (2) One rule for focus: when any load removes the focused control of the card, also Cancel, focus goes to the receipt, or to the Open/Hide button when there is no check-in, or to the note field while the card must stay open and that button is disabled. It replaces the special cases. Focus outside the card never moves.
 - **Depends On:** REPAIR-UI-LOWS
 - **Regression Checks:** `checkin-model-unit`, `repair-ui-screens-e2e`, `typecheck`, `lint`
 - **Done when:** Reducer tests cover both forms after `429` and after a failed reload; browser tests cover a prompt that ends, a new day over the submitted view and a new day under Cancel, each failing on the old code.
@@ -114,27 +114,6 @@ and browser suites never run together (A7).
 - **Escalation Conditions:** A valid body of a present contract is above the limit.
 
 **Hybrid Messages, part 1 of 2 (waves H.1 and H.2).**
-
-### TASK-191: Add room and message events to Activity
-- **Requirement:** AC-21
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `application-security`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `packages/shared/src/contracts/activity.ts`, `apps/web/src/lib/integrations/activity-read.ts`, `apps/web/tests/integration/activity-api.test.ts`, `docs/openapi.json`, `apps/web/src/app/features/activity-log/**`, `apps/web/tests/unit/integrations-contract*.test.ts`, `apps/web/tests/e2e/activity-log-screen*.spec.ts`, `docs/evidence/task-191/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`, `apps/web/src/db/**`
-- **Canonical Contract Owners:** `api.activity`
-- **Accepted Invariants:** Adds the resource types `conversation` and `message` before `TASK-188` makes them guarded roots. Both are owner-only. `message` events appear only when the reader filters by that type, and the list without a type filter leaves them out (`DEC-037`). The Activity page of `TASK-131` gets the two labels and nothing else. A later task registers its own audit actions in `ACTIVITY_FIELDS`, never with message text.
-- **Depends On:** TASK-111
-- **Visual Contract:** The Activity page keeps its layout at 390/1366/1536 px; the only change is two entries in the resource type filter. Anything else is rejected.
-- **Done when:** A message event is absent from the list without a type filter, present with `resourceType=message` for the owner; a room event is in the owner's list; both are absent for a Director and a CTO, without a filter and with `resourceType=conversation` or `resourceType=message`; the owner's type filter shows both labels at the three widths, and the UI gate passes over the Activity snapshot folder that `TASK-131` writes; the 50,000-event Activity budget test still passes.
-- **Verification:** int:activity-api, unit:integrations-contract, e2e:activity-log-screen, gate:activity-log, openapi-check, typecheck, lint
-- **Regression Checks:** `activity-api-tests`, `integrations-contract-unit`, `activity-log-screen-e2e`, `activity-log-ui-gate`, `openapi-check`, `typecheck`, `lint`
-- **Reopen Conditions:** A `conversation` or `message` event is visible to a non-owner, or a `message` event appears without the filter.
-- **Rollback/Migration State:** Remove the two types; audit rows stay.
-- **Non-Scope:** Guard, routes of rooms and messages, migrations.
-- **Escalation Conditions:** The Activity budget is exceeded.
 
 ### TASK-188: Extend the guarded mutation for rooms, messages and audience equality
 - **Requirement:** AC-22

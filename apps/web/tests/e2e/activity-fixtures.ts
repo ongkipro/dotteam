@@ -189,22 +189,34 @@ const execFileAsync = promisify(execFile);
 const WEB_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const WRANGLER_BIN = path.join(WEB_ROOT, "node_modules", "wrangler", "bin", "wrangler.js");
 
-/**
- * Adds one old audit row for a task the test created, straight into the local
- * e2e D1 (as `coordination-loop-fixture.ts` does): no API can write the past.
- */
-export async function insertOldTaskEvent(taskId: string, actorId: string, occurredAt: string): Promise<string> {
-  const id = `evt-old-${taskId}`;
-  for (const value of [taskId, actorId, occurredAt]) {
+interface AuditEventRow {
+  id: string;
+  actorId: string;
+  action: string;
+  resourceType: ActivityItem["resource"]["type"];
+  resourceId: string;
+  occurredAt: string;
+}
+
+/** Adds one audit row straight into the local e2e D1 (as `coordination-loop-fixture.ts` does). */
+export async function insertAuditEvent(row: AuditEventRow): Promise<void> {
+  const { id, actorId, action, resourceType, resourceId, occurredAt } = row;
+  for (const value of Object.values(row)) {
     if (!/^[A-Za-z0-9._:-]+$/.test(value)) throw new Error(`activity fixture: refusing SQL value ${value}`);
   }
   const sql = `INSERT INTO audit_event (id, actor_id, transport, action, resource_type, resource_id, resource_version, mutation_id, payload_json, occurred_at)
-    VALUES ('${id}', '${actorId}', 'web', 'task.updated', 'task', '${taskId}', 1, 'mut-${id}', '{}', '${occurredAt}')`;
+    VALUES ('${id}', '${actorId}', 'web', '${action}', '${resourceType}', '${resourceId}', 1, 'mut-${id}', '{}', '${occurredAt}')`;
   await execFileAsync(
     process.execPath,
     [WRANGLER_BIN, "d1", "execute", "DB", "--local", "--persist-to", path.join(WEB_ROOT, E2E_STATE_PATH), "--command", sql],
     { cwd: WEB_ROOT },
   );
+}
+
+/** One old audit row for a task the test created: no API can write the past. */
+export async function insertOldTaskEvent(taskId: string, actorId: string, occurredAt: string): Promise<string> {
+  const id = `evt-old-${taskId}`;
+  await insertAuditEvent({ id, actorId, action: "task.updated", resourceType: "task", resourceId: taskId, occurredAt });
   return id;
 }
 

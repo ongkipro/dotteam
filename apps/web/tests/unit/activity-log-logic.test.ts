@@ -81,6 +81,8 @@ const RESOURCE_NOUN_PATTERNS: Readonly<Record<ActivityResourceType, RegExp>> = {
   personal_access_token: /\baccess token\b/i,
   daily_checkin: /\bdaily check-in\b/i,
   file_object: /\bfile\b/i,
+  conversation: /\bconversation\b/i,
+  message: /\bmessage\b/i,
 };
 
 describe("activity action sentences, resource-type nouns, and field labels", () => {
@@ -270,6 +272,11 @@ describe("activity filtering, grouping, formatting and links", () => {
     expect(resourceTypesForRole("owner")).toContain("member");
     expect(resourceTypesForRole("director")).not.toContain("personal_access_token");
     expect(resourceTypesForRole("cto")).not.toContain("member");
+    for (const type of ["conversation", "message"] as const) {
+      expect(resourceTypesForRole("owner")).toContain(type);
+      expect(resourceTypesForRole("director")).not.toContain(type);
+      expect(resourceTypesForRole("cto")).not.toContain(type);
+    }
   });
 
   it("shows honest deleted copy with parent task context when sent (V9)", () => {
@@ -323,6 +330,20 @@ describe("activity filtering, grouping, formatting and links", () => {
       deleted: false,
     });
     expect(recordLink(invite, "owner")).toBeNull();
+
+    // A project discussion and a message have no name of their own, which does not mean they are gone.
+    for (const type of ["conversation", "message"] as const) {
+      const unnamed = makeItem({ resource: { type, id: "r-1", label: null, version: 1 }, project: null, task: null });
+      expect(recordDisplay(unnamed), type).toEqual({ name: null, source: "record", context: null, deleted: false });
+      expect(recordLink(unnamed, "owner"), type).toBeNull();
+    }
+    const channel = makeItem({
+      resource: { type: "conversation", id: "r-2", label: "Launch channel", version: 1 },
+      project: null,
+      task: null,
+    });
+    expect(recordDisplay(channel)).toMatchObject({ name: "Launch channel", source: "record", deleted: false });
+    expect(recordLink(channel, "owner")).toBeNull();
   });
 
   it("formats null as Not set and formats values strictly by field name with canonical enum labels (A4, A6, V3)", () => {

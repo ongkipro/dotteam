@@ -29,7 +29,10 @@ export const ACTIVITY_PROJECT_RESOURCE_TYPES = [
   "share_link",
   "github_repo_mapping",
 ] as const;
-/** Records without a project of their own: only the `owner` sees their events. */
+/**
+ * Records whose events only the `owner` sees: those without a project of their
+ * own, and rooms and messages, also of a project discussion (DEC-037).
+ */
 export const ACTIVITY_OWNER_RESOURCE_TYPES = [
   "member",
   "team",
@@ -38,6 +41,8 @@ export const ACTIVITY_OWNER_RESOURCE_TYPES = [
   "personal_access_token",
   "daily_checkin",
   "file_object",
+  "conversation",
+  "message",
 ] as const;
 /** Every `audit_event.resource_type`; a new guarded root table must be added to one of the lists above. */
 export const ACTIVITY_RESOURCE_TYPES = [...ACTIVITY_PROJECT_RESOURCE_TYPES, ...ACTIVITY_OWNER_RESOURCE_TYPES] as const;
@@ -69,7 +74,8 @@ export const activityChangeSchema = z.strictObject({
 
 /**
  * `GET /api/v1/activity?transport&resourceType&from&to&cursor&limit`: `from`
- * and `to` are inclusive WIB dates and each may be left out.
+ * and `to` are inclusive WIB dates and each may be left out. Events of type
+ * `message` are listed only with `resourceType=message` (DEC-037).
  */
 export const activityListQuerySchema = z
   .strictObject({

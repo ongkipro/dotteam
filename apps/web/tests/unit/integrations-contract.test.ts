@@ -635,8 +635,8 @@ describe("activity log", () => {
     );
   });
 
-  it("keeps organization events with the owner (B05-L2-01)", () => {
-    for (const type of ["personal_access_token", "member", "team", "invitation", "user"]) {
+  it("keeps organization, room and message events with the owner (B05-L2-01, DEC-037)", () => {
+    for (const type of ["personal_access_token", "member", "team", "invitation", "user", "conversation", "message"]) {
       expect(ACTIVITY_OWNER_RESOURCE_TYPES).toContain(type);
       expect(ACTIVITY_PROJECT_RESOURCE_TYPES).not.toContain(type);
     }
@@ -653,6 +653,7 @@ describe("activity log", () => {
     expect(activityListQuerySchema.parse(query)).toEqual(query);
     expect(activityListQuerySchema.parse({})).toEqual({});
     expect(activityListQuerySchema.parse({ from: "2026-12-01" })).toEqual({ from: "2026-12-01" });
+    expect(activityListQuerySchema.parse({ resourceType: "message" })).toEqual({ resourceType: "message" });
     for (const invalid of [
       { transport: "api" },
       { resourceType: "mutation_receipt" },
