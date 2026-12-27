@@ -69,29 +69,9 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-126`, `127`, `129`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
+**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-127`, `129`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
-
-### TASK-126: `packages/cli` (`@dotteam/cli`, `dotteam` binary and `mcp serve --stdio` proxy)
-- **Requirement:** AC-INT-08 (constraints: AC-INT-01, AC-INT-09, `DEC-010`, `DEC-027`, `DEC-031`, `DEC-032` (9))
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `testing-engineering`, `application-security`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `packages/cli/**`, `pnpm-lock.yaml`, `package.json`, `docs/evidence/task-126/**`, `CODEMAP.md` (updated by orchestrator at integration)
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/drizzle/**`
-- **Canonical Contract Owners:** `integration.cli`
-- **Accepted Invariants:** Per `B05-L1-01`, `B05-L1-09`, `B05-L1-10`: serialized lockfile writer after `TASK-125`; uses native Node `>= 24` `util.parseArgs`, `fetch`, `@dotteam/shared`, and `@modelcontextprotocol/server@2.6.0` (`./stdio` `serveStdio`). Reads `DOTTEAM_TOKEN` and `DOTTEAM_API_URL` strictly from env (never CLI args, never echoed in parse-error stderr); **requires `https:` on `DOTTEAM_API_URL` except loopback (`localhost`, `127.0.0.1`, `[::1]`)** so PATs never traverse plaintext HTTP. **`dotteam mcp serve --stdio` is strictly a thin authenticated JSON-RPC proxy to `${DOTTEAM_API_URL}/mcp`** (single tool registry on Worker `/mcp` — zero duplicated tool registry or REST translation inside CLI, preserving identical scope filter, `untrustedContent: true`, high-risk exclusions, and `2026-07-28` revision). Stdout carries machine-readable JSON/Markdown/table only (or JSON-RPC only for `mcp serve --stdio`); logs/errors go to stderr. Stable exit codes: `0` ok, `1` transient/network/5xx, `2` usage/validation, `3` auth/forbidden, `4` not found/conflict. Zero interactive prompts/hangs. REST commands: `whoami`, `today`, `inbox`, `priorities`, `blockers`, `project list|show`, `task list|show|create|start|submit`, `update create`, `checkin`, `summary --weekly`, with `--dry-run` forwarding to `?dryRun=1` and `--format json|markdown|table`.
-- **Depends On:** TASK-124, TASK-125
-- **Regression Checks:** `dotteam-cli-tests`, `typecheck`, `lint`, `project-check`
-- **Done when:** CLI tests (`packages/cli/tests/dotteam-cli.test.ts`) verify exit codes `0`–`4`, refusal of non-loopback `http://` `DOTTEAM_API_URL`, noninteractive missing-token refusal (no hang, no secret echo), `--dry-run` forwarding, JSON stdout purity, and `mcp serve --stdio` proxying cleanly to `/mcp` with `2026-07-28` negotiation and zero stdout contamination.
-- **Verification:** `cli:dotteam`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** Any diagnostic prints to stdout during `--json` or `mcp serve --stdio`, a token appears in stderr/args, non-loopback HTTP is accepted, or CLI defines a second tool registry.
-- **Rollback/Migration State:** Remove `packages/cli` entry from root scripts; no DB change.
-- **Non-Scope:** OS keychain helper (uses env via `secrets-env run` per `DEC-032` (9)), browser PKCE login (`TASK-014`).
-- **Escalation Conditions:** Root `typecheck` needs a `packages/cli` project reference; add cleanly to root `typecheck` script without touching `apps/web/tsconfig*.json` (Lane 1).
 
 ### TASK-127: Wave 1 thin CLI/MCP parity, revocation and `2026-07-28` client matrix
 - **Requirement:** AC-INT-01 (constraints: AC-02, AC-11, AC-INT-02, AC-INT-03, AC-INT-04, AC-INT-08, AC-INT-09, `DEC-018`, `DEC-031`, `DEC-032` (9))

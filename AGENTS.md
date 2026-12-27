@@ -76,6 +76,7 @@ Present in the local workspace (see [development paths](CODEMAP.md#development-p
 | `apps/web/worker/` | Cloudflare Worker entry (`apps/web/worker/index.ts`), Hono routing, Worker-first routes |
 | `apps/web/tests/unit`, `apps/web/tests/integration` | Node and `workerd` Vitest test layers (per `docs/spec/08`) |
 | `packages/shared/` | Shared domain logic, contract types and validation schemas. A shared schema does not grant a transport access. |
+| `packages/cli/` | `@dotteam/cli`: the `dotteam` terminal client and local stdio MCP proxy (`TASK-126`); Node runs its TypeScript directly, no build |
 
 Supporting paths already present ([DEC-010](DECISIONS.md)):
 
@@ -90,8 +91,7 @@ Supporting paths already present ([DEC-010](DECISIONS.md)):
 | `apps/web/tests/helpers`, `apps/web/tests/e2e` | Prefix-split test helpers (from `TASK-003`, `DEC-031`) and browser E2E suites (feature batches) |
 | `.github/workflows/` | CI workflows with no production bindings for untrusted PRs (created in `TASK-002`) |
 
-Planned, not present: `packages/cli/` for the Batch 05 terminal client and local
-stdio MCP bridge. Proposed Messages paths belong to [the development structure](docs/spec/09-delivery-roadmap.md#development-structure), not this inventory.
+Proposed Messages paths belong to [the development structure](docs/spec/09-delivery-roadmap.md#development-structure), not this inventory.
 
 Create a new top-level directory, additional `apps/*` workspace or `packages/mcp` only through a
 `DECISIONS.md` entry ([DEC-010](DECISIONS.md)). Create planned directories only when their first real file
@@ -149,7 +149,8 @@ pnpm run preview                      # build and preview local Worker bundle
 pnpm run cf-typegen                   # regenerate apps/web/worker-configuration.d.ts from apps/web/wrangler.jsonc
 pnpm run typecheck                    # strict tsc --noEmit across apps/web and packages/*
 pnpm run lint                         # ESLint flat config (typescript-eslint)
-pnpm test                             # Vitest run in apps/web across unit (Node) and integration (workerd) projects
+pnpm test                             # CLI suite, then Vitest in apps/web (unit on Node, integration on workerd); any argument runs apps/web only
+pnpm --dir packages/cli test          # CLI and stdio MCP proxy suite (the real binary against a local HTTP server)
 pnpm test --project unit              # pure Node unit tests in apps/web
 pnpm test --project integration       # Workers runtime integration tests (local D1/R2, no .dev.vars)
 heavy-run --lock dotteam-env -- project-check --full .  # typecheck + lint + test + build gate

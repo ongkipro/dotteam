@@ -513,3 +513,13 @@ starting `TASK-122`.
   `project-check` failed under parallel load with its output not kept; the
   unchanged tree then passed all 4,323 tests and the repeated check. Keep the log
   of every `project-check`.
+- `TASK-126` (`RUN-20261227T095303Z-6bab4c31`, R3, `PASS`): `packages/cli`, the
+  `dotteam` client and the stdio MCP proxy, run by Node without a build. The
+  token comes from the environment only and never reaches arguments, output or a
+  redirect; an unknown write outcome names its idempotency key. Two review rounds
+  (`gemini-4-neon`) found lost answers after a signal, success codes for failed
+  output and tests that relied on timing; all corrected, the last fix confirmed.
+  Specification `2026-07-28` has no handshake, so a request without its version in
+  `_meta` is refused by `/mcp` with or without the header. Root `pnpm test` now
+  goes through `scripts/test.sh`: the CLI suite (about 30 s) runs only without
+  arguments. Start the ledger run before a patch is applied, never after.

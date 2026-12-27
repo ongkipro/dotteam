@@ -13,8 +13,11 @@
     "build": "pnpm --dir apps/web run build",
     "preview": "pnpm --dir apps/web run preview",
     "cf-typegen": "pnpm --dir apps/web run cf-typegen",
-    "typecheck": "pnpm --dir apps/web run typecheck && pnpm --dir packages/shared run typecheck",
-    "lint": "pnpm --dir apps/web run lint",
-    "test": "pnpm --dir apps/web exec vitest run"
+    "typecheck": "pnpm --dir apps/web run typecheck && pnpm --dir packages/shared run typecheck && pnpm --dir packages/cli run typecheck",
+    "lint": "pnpm --dir apps/web run lint && pnpm --dir packages/cli run lint",
+    "test": "sh scripts/test.sh"
+  },
+  "devDependencies": {
+    "@dotteam/cli": "workspace:*"
   }
 }
