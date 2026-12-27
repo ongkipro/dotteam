@@ -116,5 +116,12 @@ sequence, move it into a script and name the script.
 - Rollback: remove the flag; links and saves stay stored.
 - Escalation: owner.
 
+### message-search (message search is slow or finds nothing)
+- Symptom and impact: searches for messages take long or answer 404 or 503. The other search types are not affected.
+- Check: 404 for everyone means that `messageSearch` is missing from `HYBRID_MESSAGES`. 503 means that the D1 batch failed: find `unhandled worker error <requestId>`. When it is slow, run `apps/web/scripts/benchmark-message-search.mjs` locally and compare plans and p95 with `docs/evidence/task-119/message-search.json`.
+- Mitigation: remove `messageSearch` from `HYBRID_MESSAGES`; rooms and messages keep working.
+- Rollback: the same. After a restore apply the revocations before traffic opens; there is no search index to rebuild.
+- Escalation: owner.
+
 After user-visible downtime, data loss, or a manual rollback, add a short
 blameless note to `BUILD-LOG.md`: impact, cause, fix, and the check that now catches it.

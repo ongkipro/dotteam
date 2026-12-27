@@ -1,0 +1,224 @@
+{
+  "task": "TASK-119",
+  "measured": "GET /api/v1/search?type=message over HTTP: the built Worker in local workerd with local D1, client on the same machine",
+  "versions": {
+    "node": "v24.22.3",
+    "wrangler": "4.173.1"
+  },
+  "people": {
+    "everyRoom": "member of every team",
+    "oneTeam": "member of one team",
+    "owner": "owner in no team: project discussions only"
+  },
+  "terms": {
+    "common": "in every message",
+    "rare": "at the end of one message in 51",
+    "absent": "in no message"
+  },
+  "volume": {
+    "people": 50,
+    "teams": 10,
+    "projects": 100,
+    "rooms": {
+      "teamChannels": 30,
+      "projectDiscussions": 100
+    },
+    "messages": 50000,
+    "replies": 9960,
+    "averageCharacters": 322,
+    "longestCharacters": 3906
+  },
+  "virtualTables": 0,
+  "foreignKeyViolations": 0,
+  "queryPlans": {
+    "page": {
+      "boundParameters": 6,
+      "steps": [
+        "MATERIALIZE hit",
+        "MATERIALIZE member_room",
+        "COMPOUND QUERY",
+        "LEFT-MOST SUBQUERY",
+        "SEARCH own USING INDEX team_membership_user_id_idx (user_id=?)",
+        "SEARCH channel USING INDEX conversation_team_id_name_normalized_uq (team_id=?)",
+        "CORRELATED SCALAR SUBQUERY 6",
+        "SEARCH actor_room USING INDEX sqlite_autoindex_conversation_1 (id=?)",
+        "CORRELATED SCALAR SUBQUERY 3",
+        "SEARCH actor_room_team USING COVERING INDEX sqlite_autoindex_team_membership_1 (team_id=? AND user_id=?)",
+        "CORRELATED SCALAR SUBQUERY 5",
+        "SEARCH actor_visible_project USING INDEX sqlite_autoindex_project_1 (id=?)",
+        "SEARCH actor_visible_member USING INDEX member_user_id_unique (user_id=?)",
+        "CORRELATED SCALAR SUBQUERY 4",
+        "SEARCH actor_visible_project_team USING COVERING INDEX sqlite_autoindex_project_team_1 (project_id=?)",
+        "SEARCH actor_visible_team_membership USING COVERING INDEX sqlite_autoindex_team_membership_1 (team_id=? AND user_id=?)",
+        "SEARCH actor_person USING INDEX member_user_id_unique (user_id=?)",
+        "UNION ALL",
+        "SEARCH discussion USING INDEX conversation_project_id_uq (project_id>?)",
+        "CORRELATED SCALAR SUBQUERY 6",
+        "SEARCH actor_room USING INDEX sqlite_autoindex_conversation_1 (id=?)",
+        "CORRELATED SCALAR SUBQUERY 3",
+        "SEARCH actor_room_team USING COVERING INDEX sqlite_autoindex_team_membership_1 (team_id=? AND user_id=?)",
+        "CORRELATED SCALAR SUBQUERY 5",
+        "SEARCH actor_visible_project USING INDEX sqlite_autoindex_project_1 (id=?)",
+        "SEARCH actor_visible_member USING INDEX member_user_id_unique (user_id=?)",
+        "CORRELATED SCALAR SUBQUERY 4",
+        "SEARCH actor_visible_project_team USING COVERING INDEX sqlite_autoindex_project_team_1 (project_id=?)",
+        "SEARCH actor_visible_team_membership USING COVERING INDEX sqlite_autoindex_team_membership_1 (team_id=? AND user_id=?)",
+        "SEARCH actor_person USING INDEX member_user_id_unique (user_id=?)",
+        "SCAN member_room",
+        "SEARCH found USING INDEX message_conversation_id_sequence_uq (conversation_id=?)",
+        "USE TEMP B-TREE FOR ORDER BY",
+        "SCAN hit",
+        "SEARCH message USING INDEX sqlite_autoindex_message_1 (id=?)",
+        "SEARCH sender USING INDEX sqlite_autoindex_user_1 (id=?)",
+        "SEARCH room USING INDEX sqlite_autoindex_conversation_1 (id=?)",
+        "SEARCH room_project USING INDEX sqlite_autoindex_project_1 (id=?) LEFT-JOIN",
+        "USE TEMP B-TREE FOR ORDER BY"
+      ]
+    },
+    "count": {
+      "boundParameters": 3,
+      "steps": [
+        "MATERIALIZE member_room",
+        "COMPOUND QUERY",
+        "LEFT-MOST SUBQUERY",
+        "SEARCH own USING INDEX team_membership_user_id_idx (user_id=?)",
+        "SEARCH channel USING INDEX conversation_team_id_name_normalized_uq (team_id=?)",
+        "CORRELATED SCALAR SUBQUERY 6",
+        "SEARCH actor_room USING INDEX sqlite_autoindex_conversation_1 (id=?)",
+        "CORRELATED SCALAR SUBQUERY 3",
+        "SEARCH actor_room_team USING COVERING INDEX sqlite_autoindex_team_membership_1 (team_id=? AND user_id=?)",
+        "CORRELATED SCALAR SUBQUERY 5",
+        "SEARCH actor_visible_project USING INDEX sqlite_autoindex_project_1 (id=?)",
+        "SEARCH actor_visible_member USING INDEX member_user_id_unique (user_id=?)",
+        "CORRELATED SCALAR SUBQUERY 4",
+        "SEARCH actor_visible_project_team USING COVERING INDEX sqlite_autoindex_project_team_1 (project_id=?)",
+        "SEARCH actor_visible_team_membership USING COVERING INDEX sqlite_autoindex_team_membership_1 (team_id=? AND user_id=?)",
+        "SEARCH actor_person USING INDEX member_user_id_unique (user_id=?)",
+        "UNION ALL",
+        "SEARCH discussion USING INDEX conversation_project_id_uq (project_id>?)",
+        "CORRELATED SCALAR SUBQUERY 6",
+        "SEARCH actor_room USING INDEX sqlite_autoindex_conversation_1 (id=?)",
+        "CORRELATED SCALAR SUBQUERY 3",
+        "SEARCH actor_room_team USING COVERING INDEX sqlite_autoindex_team_membership_1 (team_id=? AND user_id=?)",
+        "CORRELATED SCALAR SUBQUERY 5",
+        "SEARCH actor_visible_project USING INDEX sqlite_autoindex_project_1 (id=?)",
+        "SEARCH actor_visible_member USING INDEX member_user_id_unique (user_id=?)",
+        "CORRELATED SCALAR SUBQUERY 4",
+        "SEARCH actor_visible_project_team USING COVERING INDEX sqlite_autoindex_project_team_1 (project_id=?)",
+        "SEARCH actor_visible_team_membership USING COVERING INDEX sqlite_autoindex_team_membership_1 (team_id=? AND user_id=?)",
+        "SEARCH actor_person USING INDEX member_user_id_unique (user_id=?)",
+        "SCAN member_room",
+        "SEARCH found USING INDEX message_conversation_id_sequence_uq (conversation_id=?)"
+      ]
+    }
+  },
+  "oneAtATime": [
+    {
+      "person": "everyRoom",
+      "term": "common",
+      "hits": 50000,
+      "runs": 200,
+      "failures": 0,
+      "p50Ms": 48.3,
+      "p95Ms": 51.5,
+      "maxMs": 56.1,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    {
+      "person": "everyRoom",
+      "term": "rare",
+      "hits": 981,
+      "runs": 200,
+      "failures": 0,
+      "p50Ms": 57.8,
+      "p95Ms": 59.9,
+      "maxMs": 66.1,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    {
+      "person": "everyRoom",
+      "term": "absent",
+      "hits": 0,
+      "runs": 200,
+      "failures": 0,
+      "p50Ms": 53.3,
+      "p95Ms": 55.1,
+      "maxMs": 56.5,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    {
+      "person": "oneTeam",
+      "term": "rare",
+      "hits": 98,
+      "runs": 200,
+      "failures": 0,
+      "p50Ms": 13.7,
+      "p95Ms": 15.4,
+      "maxMs": 18.7,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    {
+      "person": "owner",
+      "term": "rare",
+      "hits": 754,
+      "runs": 200,
+      "failures": 0,
+      "p50Ms": 38.3,
+      "p95Ms": 40.2,
+      "maxMs": 42.8,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    }
+  ],
+  "load": {
+    "everyone": {
+      "sessions": 20,
+      "thinkMs": 1000,
+      "requestsPerSecond": 20,
+      "runs": 400,
+      "failures": 0,
+      "p50Ms": 22.8,
+      "p95Ms": 71,
+      "maxMs": 116.1,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "everyRoomWithoutPause": {
+      "sessions": 20,
+      "thinkMs": 0,
+      "requestsPerSecond": 21.9,
+      "runs": 200,
+      "failures": 0,
+      "p50Ms": 911.6,
+      "p95Ms": 921.7,
+      "maxMs": 925.1,
+      "budgetP95Ms": 750,
+      "withinBudget": false
+    }
+  },
+  "freshness": {
+    "send": {
+      "runs": 50,
+      "failures": 0,
+      "p50Ms": 7.8,
+      "p95Ms": 9.1,
+      "maxMs": 23.8,
+      "budgetP95Ms": 1500,
+      "withinBudget": true
+    },
+    "sentToFound": {
+      "runs": 50,
+      "failures": 0,
+      "p50Ms": 55.8,
+      "p95Ms": 59.6,
+      "maxMs": 72.8,
+      "budgetP95Ms": 30000,
+      "withinBudget": true,
+      "foundByFirstSearch": 50
+    }
+  }
+}

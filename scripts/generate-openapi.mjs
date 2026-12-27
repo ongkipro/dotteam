@@ -42,6 +42,7 @@ for (const file of readdirSync(CONTRACTS_URL).filter((name) => name.endsWith(".t
 // contract schema without `Schema`, or an OpenAPI object. Options:
 //   status        success status or statuses (200)
 //   query, pick   query schema, and which of its fields the route reads
+//   variant       second query and success body of the same route, chosen by a constant that joins the enum of a shared field
 //   page          takes `cursor` and `limit`
 //   parameters    parameters without a contract
 //   security      replaces the member session (plus a token where a scope opens the route)
@@ -235,7 +236,7 @@ const ROUTES = {
     "POST /api/v1/handovers/:handoverId/cancel": write("cancelHandover", "Cancel a handover.", "CancelHandoverRequest", "HandoverCommandResponse"),
   },
   Coordination: {
-    "GET /api/v1/search": read("search", "Projects, tasks, milestones, updates and handovers that match a text.", "SearchResponse", { query: "SearchQuery", ...PAGE }),
+    "GET /api/v1/search": read("search", "Projects, tasks, milestones, updates and handovers that match a text.", "SearchResponse", { query: "SearchQuery", variant: { query: "MessageSearchQuery", ok: "MessageSearchResponse" }, ...PAGE, description: "With `type=message`: messages of the rooms the caller belongs to now, newest first, with their own `count`. It takes only `q`, `cursor` and `limit` besides, answers `403` to a token and `404` while the feature is off; `all` never includes it." }),
     "GET /api/v1/team-workspaces": read("listTeamWorkspaces", "Teams whose workspace the caller can open.", "TeamWorkspaceListResponse"),
     "GET /api/v1/team-workspaces/:teamId": read("getTeamWorkspace", "Projects, workload, handovers and updates of a team.", "TeamWorkspaceResponse"),
     "GET /api/v1/calendar": read("getCalendar", "Dated work of at most 93 days.", "CalendarResponse", { query: "CalendarQuery" }),
@@ -393,10 +394,13 @@ function schemaRef(name, io) {
 const contentOf = (body, io) => (typeof body === "string" ? json(schemaRef(body, io)) : body);
 
 /** The fields of a query schema as parameters; the object itself is not a component. */
-function queryParameters({ query, pick }) {
+function queryParameters({ query, pick, variant }) {
   const id = schemaRef(query, "input").$ref.split("/").at(-1);
   const { properties, required = [] } = schemas[id];
   delete schemas[id];
+  for (const { name, schema } of variant ? queryParameters({ query: variant.query }) : []) {
+    if ("const" in schema) properties[name] = { ...properties[name], enum: [...properties[name].enum, schema.const] };
+  }
   return Object.entries(properties)
     .filter(([name]) => !pick || pick.includes(name))
     .map(([name, schema]) => ({ name, in: "query", ...(required.includes(name) && { required: true }), schema }));
@@ -430,7 +434,10 @@ function parametersOf(path, entry, dryRun) {
 function successResponses(entry, dryRun) {
   const responses = {};
   for (const status of [entry.status ?? 200].flat()) {
-    responses[status] = { description: status === 201 ? "Created." : "Success.", content: contentOf(entry.ok, "output") };
+    const content = entry.variant
+      ? json({ anyOf: [schemaRef(entry.ok, "output"), schemaRef(entry.variant.ok, "output")] })
+      : contentOf(entry.ok, "output");
+    responses[status] = { description: status === 201 ? "Created." : "Success.", content };
   }
   if (dryRun) {
     const result = schemaRef("DryRunResponse", "output");

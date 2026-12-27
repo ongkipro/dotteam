@@ -29,6 +29,7 @@ import {
   setupIsolationFixture,
   type IsolationFixture,
 } from "../helpers/isolation-fixture";
+import { messageOf, seedIsolationRooms } from "../helpers/isolation-routes-conversations";
 import { ZERO_SEARCH_COUNTS, searchAs } from "../helpers/search-fixture";
 
 // TASK-087 discovery denial (AC-01, AC-14, DEC-020, `B03-L1-05`, `B03-L2-01`,
@@ -43,6 +44,7 @@ let fixture: IsolationFixture;
 
 beforeAll(async () => {
   fixture = await setupIsolationFixture();
+  await seedIsolationRooms(fixture.owner.userId);
 }, 60_000);
 
 /** A past Monday holding the seeded creations, offer and posts (2026-12-01). */
@@ -57,6 +59,7 @@ function opsForbiddenTokens(): string[] {
     COORD_PROJECTS.delivery,
     COORD_PROJECTS.designPrivate,
     COORD_PROJECTS.archive,
+    messageOf(fixture.shared),
     ...designForbiddenTokens(),
     COORD_TASKS.shared,
     COORD_TASKS.delivery,
@@ -93,6 +96,7 @@ function opsForbiddenTokens(): string[] {
 function designForbiddenTokens(): string[] {
   return [
     COORD_PROJECTS.designPrivate,
+    messageOf(fixture.design),
     COORD_TASKS.designPrivate,
     COORD_MILESTONES.designPrivate,
     COORD_UPDATES.designPosted,
@@ -130,6 +134,8 @@ function collectionReads(): string[] {
     "/api/v1/search?q=orbit&includeClosed=true",
     "/api/v1/search?q=secret&includeClosed=true",
     "/api/v1/search?q=isolation&includeClosed=true",
+    "/api/v1/search?type=message&q=isolation",
+    "/api/v1/search?type=message&q=message",
     `/api/v1/search?q=orbit&includeClosed=true&teamId=${COORD_TEAMS.design}`,
     `/api/v1/search?q=orbit&includeClosed=true&projectId=${COORD_PROJECTS.designPrivate}`,
     "/api/v1/calendar?from=2099-06-01&to=2099-06-30",
@@ -178,6 +184,13 @@ describe("Ops Staff outside Delivery and Design", () => {
       expect(page.items).toEqual([]);
       expect(page.counts).toEqual(ZERO_SEARCH_COUNTS);
     }
+  });
+
+  it("gets zero message hits and a zero count, where a member of the discussions gets theirs", async () => {
+    const messages = (member: CoordinationApiMember) => isolationRead(member, "/api/v1/search?type=message&q=isolation");
+    expect(await messages(fixture.opsStaff)).toEqual({ ok: true, items: [], nextCursor: null, count: 0 });
+    expect(await messages(fixture.deliveryStaff)).toMatchObject({ items: [{ messageId: messageOf(fixture.shared) }], count: 1 });
+    expect(await messages(fixture.dualStaff)).toMatchObject({ count: 2 });
   });
 
   it("gets a calendar and weekly summary of the Ops project only", async () => {

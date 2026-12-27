@@ -325,3 +325,13 @@ starting `TASK-122`.
   unread route. Lane 1: readiness gates use settled results (`errorUpdateCount`,
   `isFetchedAfterMount`), never `failureCount`; evidence images are written only when
   an environment variable names the folder, or a recorded check voids itself.
+- `TASK-119` (`RUN-20261227T203025Z-d3e149c4`, R3, `PASS`): message search with `instr()`
+  inside the rooms of the reader, session only and off by default; no FTS5. Items and
+  count are one batch, so a lost membership empties both. `gemini-4-neon` `APPROVE` on
+  the source, then on the delta after nine findings in tests and measuring script.
+  Lane 1: integrated before its screen dependency `TASK-116`, because nothing in it
+  touches the screen. Measured locally with 50,000 messages: p95 52 to 60 ms, over the
+  750 ms budget only when 20 members of every room search without a pause, so
+  `TASK-192` debounces. The first `project-check` failed on two tests that this change
+  does not touch: a page compared across a minute change (repair follows with
+  `TASK-190`), and one stdio parity test whose cause is open; the second run passed.

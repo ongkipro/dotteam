@@ -1,10 +1,12 @@
 import type { FieldErrors } from "@dotteam/shared/contracts/common";
+import { messageSearchQuerySchema, type MessageSearchResponse } from "@dotteam/shared/contracts/conversations";
 import { searchQuerySchema, type SearchResponse } from "@dotteam/shared/contracts/search";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { createDb } from "../src/db/client";
 import { readPageRequest } from "../src/lib/api/page-request";
 import { loadActorScope } from "../src/lib/permissions/actor-scope";
+import { MESSAGE_SEARCH_RESOURCE, MESSAGE_SEARCH_SORT, searchMessages } from "../src/lib/search/message-search";
 import {
   SEARCH_RESOURCE,
   SEARCH_SORT,
@@ -15,6 +17,8 @@ import {
 } from "../src/lib/search/search-read";
 import { apiError } from "./api-error";
 import type { WorkerEnv } from "./auth";
+import { whileFlagOn } from "./conversations";
+import { readTextKeyedPage } from "./teams";
 
 // Global search route (`api.search`, TASK-084, AC-01, AC-14, `B03-L1-05`,
 // `B03-L2-12`): `GET /api/v1/search?q&type&projectId&teamId&includeClosed&cursor&limit`.
@@ -26,7 +30,10 @@ import type { WorkerEnv } from "./auth";
 // through to the TASK-035 `/api/*` 404 envelope. Results, counts and snippets
 // come only from projects the caller sees now (`search-read.ts`); the cursor
 // binds the actor, the query and the actor's role and teams, so it is refused
-// (422) after a team removal or role change.
+// (422) after a team removal or role change. `type=message` (TASK-119, AC-26)
+// is a search of its own with its own schemas: web session only, behind the
+// `messageSearch` flag, over the rooms the actor belongs to now
+// (`message-search.ts`). `all` never includes it.
 
 export const searchApi = new Hono<WorkerEnv>();
 
@@ -74,4 +81,39 @@ export async function handleSearch(c: Context<WorkerEnv>): Promise<Response> {
   return c.json(body, 200);
 }
 
-searchApi.get(SEARCH_PATH, handleSearch);
+const searchMessagesWhileOn = whileFlagOn("messageSearch", async (c) => {
+  // `readTextKeyedPage` reads these two; every other field is judged by the strict schema.
+  const filters = { ...c.req.query() };
+  delete filters.limit;
+  delete filters.cursor;
+  const parsed = messageSearchQuerySchema.safeParse(filters);
+  if (!parsed.success) {
+    return apiError(c, "VALIDATION_FAILED", {
+      fieldErrors: z.flattenError(parsed.error).fieldErrors as FieldErrors,
+    });
+  }
+  const { q } = parsed.data;
+  const actorId = c.get("principal").user.id;
+  const page = await readTextKeyedPage(c, {
+    actorId,
+    resource: MESSAGE_SEARCH_RESOURCE,
+    filters: { q },
+    sort: MESSAGE_SEARCH_SORT,
+  });
+  if (!page.ok) {
+    return page.response;
+  }
+  const { items, count } = await searchMessages(c.env.DB, actorId, { q, after: page.after, fetchLimit: page.page.fetchLimit });
+  const body: MessageSearchResponse = {
+    ...(await page.page.toPage(items, ({ createdAt, messageId }) => ({ sortValue: createdAt, id: messageId }))),
+    count,
+  };
+  return c.json(body, 200);
+});
+
+/** `GET /api/v1/search?type=message&q&cursor&limit`: a token gets `403` before the flag is read (`HM-R2`). */
+async function handleMessageSearch(c: Context<WorkerEnv>): Promise<Response> {
+  return c.get("principal").authKind === "session" ? searchMessagesWhileOn(c) : apiError(c, "FORBIDDEN");
+}
+
+searchApi.get(SEARCH_PATH, (c) => (c.req.query("type") === "message" ? handleMessageSearch(c) : handleSearch(c)));

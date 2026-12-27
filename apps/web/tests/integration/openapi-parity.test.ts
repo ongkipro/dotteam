@@ -4,6 +4,7 @@ import { API_BODY_MAX_BYTES } from "@dotteam/shared/contracts/common";
 import { messageHistoryQuerySchema } from "@dotteam/shared/contracts/conversations";
 import { GITHUB_WEBHOOK_BODY_MAX_BYTES } from "@dotteam/shared/contracts/github-evidence";
 import { DRY_RUN_ROUTES, PAT_SCOPES, type PatScope, type PatTransportScope } from "@dotteam/shared/contracts/integrations";
+import { SEARCH_TYPES } from "@dotteam/shared/contracts/search";
 import { toWibCalendarDate } from "@dotteam/shared";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/client/validators/cf-worker";
 import { env } from "cloudflare:workers";
@@ -766,6 +767,26 @@ describe("success", () => {
     const route = "POST /api/v1/conversations";
     expect(await mismatches(route, await callWorker("/api/v1/conversations", await successRequest(route)), 201)).toEqual([]);
     expect(await mismatches(route, await callWorker("/api/v1/conversations", await successRequest(route)), 200)).toEqual([]);
+  });
+
+  it("GET /api/v1/search answers its second body to type=message, 403 to a token and 404 while the feature is off", async () => {
+    const route = "GET /api/v1/search";
+    await seedRooms();
+    const path = "/api/v1/search?type=message&q=isolation";
+    const headers = { Cookie: fixture.owner.cookie };
+    const response = await callWorker(path, { headers });
+    const copy = response.clone();
+    expect(await mismatches(route, response, 200)).toEqual([]);
+    const body = await copy.json<Schema>();
+    expect(emptyLists(body)).toEqual([]);
+    // It is the message body that fits, not the one of the other types.
+    expect(validatorOf({ $ref: `${REFERENCE}MessageSearchResponse` })(body)).toBeNull();
+    expect(validatorOf({ $ref: `${REFERENCE}SearchResponse` })(body)).not.toBeNull();
+    const type = (operationOf(route).parameters ?? []).find(({ name }) => name === "type")?.schema as Schema;
+    expect(type).toEqual({ type: "string", default: "all", enum: [...SEARCH_TYPES, "message"] });
+    const { token } = await insertPat({ userId: fixture.owner.userId });
+    expect(await mismatches(route, await callWorker(path, { headers: bearer(token) }), 403)).toEqual([]);
+    expect(await mismatches(route, await callWorker(path, { headers, workerEnv: { ...env, HYBRID_MESSAGES: "" } }), 404)).toEqual([]);
   });
 
   it("PUT /api/v1/checkins/today answers 200 to an amendment", async () => {
