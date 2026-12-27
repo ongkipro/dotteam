@@ -1,38 +1,40 @@
 import { useState, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import {
+  DIALOG_BODY,
+  DIALOG_BUTTON,
+  DIALOG_FIELD,
+  DIALOG_FORM,
+  PINNED_FOOTER_MOBILE_RULE,
+  PINNED_FOOTER_RULE,
+  responsiveDialogClass,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+} from "@/components/ui/responsive-dialog";
 import { CONFLICT_RELOADED_MESSAGE, newTimelineIdempotencyKey, type TimelineWriteError } from "./timeline-logic";
 
 // Shared dialog frame of the Timeline writes (`ui.project-timeline`,
-// TASK-089): full screen below 768 px, centered from `md`; one
-// Idempotency-Key per opened dialog (the body is mounted only while open, so
-// each opening starts a new session) reused by every retry; a `409` reloads
-// the plan and starts a new session on the version just loaded. The content
-// never scrolls as a whole: each form scrolls its own bounded body and keeps
-// its errors and footer pinned below it, so a long form never pushes the
-// submit, `Cancel` or a refusal out of view (REPAIR-B03-TIMELINE-DIALOG).
-// `Cancel`, Escape and the kit's corner close button (44 px below 640 px,
-// 32 px from `sm`, TASK-099) close it.
+// TASK-089): full screen below 768 px, centered from `md`, built on the shared
+// `ui/responsive-dialog` frame; one Idempotency-Key per opened dialog (the
+// body is mounted only while open, so each opening starts a new session)
+// reused by every retry; a `409` reloads the plan and starts a new session on
+// the version just loaded. The content never scrolls as a whole: each form
+// scrolls its own bounded body and keeps its errors and footer pinned below
+// it, so a long form never pushes the submit, `Cancel` or a refusal out of
+// view (REPAIR-B03-TIMELINE-DIALOG). `Cancel`, Escape and the kit's corner
+// close button (44 px below 640 px, 32 px from `sm`, TASK-099) close it.
 
-/** Full screen below 768 px, the centered dialog from `md` (docs/spec/03 "Detail / composer"). */
-const FULL_SCREEN_BELOW_MD =
-  "inset-0 flex h-dvh max-w-full translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none border-0 sm:max-w-full md:inset-auto md:top-[50%] md:left-[50%] md:h-auto md:max-h-[calc(100dvh-4rem)] md:max-w-lg md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-lg md:border";
-
-/** The form of a `TimelineDialog`: as tall as its content, shrinking to the dialog height. */
-export const DIALOG_FORM = "flex min-h-0 flex-col text-sm";
-/**
- * The bounded body of a `TimelineDialog` form, the only part that scrolls;
- * `-m-1 p-1` keep the fields' focus rings inside the scroll clip without moving them.
- */
-export const DIALOG_BODY = "-m-1 flex min-h-0 flex-col overflow-y-auto p-1";
-/** The rule between a body that scrolls in common use and the pinned errors and footer below it. */
-export const PINNED_FOOTER_RULE = "-mx-6 border-t border-border px-6 pt-4";
-
-/** 44 px touch targets below 768 px; the contract's 36 px buttons from `md`. */
-export const DIALOG_BUTTON = "h-11 md:h-9";
-/** 44 px fields below 768 px with the 16 px mobile font; 36 px and 14 px from `md`. */
-export const DIALOG_FIELD = "h-11 text-base md:h-9 md:text-sm";
+export {
+  DIALOG_BODY,
+  DIALOG_BUTTON,
+  DIALOG_FIELD,
+  DIALOG_FORM,
+  PINNED_FOOTER_MOBILE_RULE,
+  PINNED_FOOTER_RULE,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+};
 
 export function TimelineDialog({
   open,
@@ -63,7 +65,7 @@ export function TimelineDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-timeline-dialog={slot}
-        className={cn(FULL_SCREEN_BELOW_MD, wide && "md:max-w-2xl")}
+        className={responsiveDialogClass({ wide })}
         onCloseAutoFocus={(event) => {
           if (returnFocus === undefined) return;
           event.preventDefault();

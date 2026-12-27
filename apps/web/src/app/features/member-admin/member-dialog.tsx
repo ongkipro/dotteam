@@ -12,20 +12,25 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  RESPONSIVE_DIALOG_FRAME,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+} from "@/components/ui/responsive-dialog";
 import { MEMBER_COMMAND_FORBIDDEN_MESSAGE } from "./member-command-failure";
 
 // Shell and notices of every Members settings dialog (TASK-047): full-screen
 // below 768 px (docs/spec/03 "mobile full-screen"), a centered 512 px dialog
-// from 768 px. The page mounts a dialog only while it is open, so closing it
-// unmounts its state, including any one-time URL it held. Closing returns
-// focus to the control that opened it, also when that control was a row's
-// actions menu, which Radix cannot track on its own.
+// from 768 px, built on the shared `ui/responsive-dialog` frame so only the
+// body scrolls and title, errors and footer stay pinned. The page mounts a
+// dialog only while it is open, so closing it unmounts its state, including
+// any one-time URL it held. Closing returns focus to the control that opened
+// it, also when that control was a row's actions menu, which Radix cannot
+// track on its own.
 
-const RESPONSIVE_DIALOG_CLASS =
-  "inset-0 top-0 left-0 h-dvh max-w-none translate-x-0 translate-y-0 grid-cols-1 content-start overflow-y-auto rounded-none border-0 p-4 sm:max-w-none md:inset-auto md:top-[50%] md:left-[50%] md:h-auto md:max-h-[calc(100dvh-4rem)] md:max-w-lg md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-lg md:border md:p-6";
-
-/** 44 px touch targets below 768 px; 36 px desktop buttons from `md`. */
-export const DIALOG_BUTTON = "h-11 md:h-9";
+export { DIALOG_BUTTON, DIALOG_FORM, ResponsiveDialogBody, ResponsiveDialogPinned };
 
 /**
  * Loading skeletons of this feature stay still: an endless pulse is moving
@@ -40,15 +45,19 @@ export const STILL_LOADING_STATE = "[&_[data-slot=skeleton]]:animate-none";
  */
 export function NotOwnerState() {
   return (
-    <div className="flex flex-col gap-4">
-      <DataState state="not-available" title={MEMBER_COMMAND_FORBIDDEN_MESSAGE} />
-      <DialogFooter>
-        <DialogClose asChild>
-          <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-            Close
-          </Button>
-        </DialogClose>
-      </DialogFooter>
+    <div className={`${DIALOG_FORM} gap-4`}>
+      <ResponsiveDialogBody className="gap-4">
+        <DataState state="not-available" title={MEMBER_COMMAND_FORBIDDEN_MESSAGE} />
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned rule="mobile">
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+              Close
+            </Button>
+          </DialogClose>
+        </DialogFooter>
+      </ResponsiveDialogPinned>
     </div>
   );
 }
@@ -87,7 +96,7 @@ export function MemberDialog({ title, description, returnFocusRef, onClose, chil
     >
       <DialogContent
         showCloseButton={false}
-        className={RESPONSIVE_DIALOG_CLASS}
+        className={RESPONSIVE_DIALOG_FRAME}
         onCloseAutoFocus={(event) => {
           const target = returnFocusRef.current;
           if (target?.isConnected) {

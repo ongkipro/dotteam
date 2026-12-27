@@ -12,11 +12,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useCreateTaskDependency, useDeleteTaskDependency, useProjectDependencies, useProjectTasks } from "../../api/tasks";
 import { newTimelineIdempotencyKey, timelineWriteError, type TimelineWriteError } from "./timeline-logic";
 import {
-  DIALOG_BODY,
   DIALOG_BUTTON,
   DIALOG_FORM,
   FieldError,
   focusTriggerOr,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   TimelineDialog,
   useDialogSession,
   WriteErrorAlert,
@@ -234,7 +235,7 @@ function AddDependencyForm({ projectId, onAdded }: { projectId: string; onAdded:
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
-      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+      <ResponsiveDialogBody data-slot="timeline-dialog-body" className="gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <Label htmlFor={`${ids}-successor`}>Task that waits</Label>
           <Select
@@ -247,7 +248,7 @@ function AddDependencyForm({ projectId, onAdded }: { projectId: string; onAdded:
           >
             <SelectTrigger
               id={`${ids}-successor`}
-              className="h-11 w-full min-w-0 md:h-9"
+              className="w-full min-w-0"
               aria-invalid={fieldErrors.successor ? true : undefined}
               aria-describedby={fieldErrors.successor ? `${ids}-successor-error` : undefined}
             >
@@ -275,7 +276,7 @@ function AddDependencyForm({ projectId, onAdded }: { projectId: string; onAdded:
           >
             <SelectTrigger
               id={`${ids}-predecessor`}
-              className="h-11 w-full min-w-0 md:h-9"
+              className="w-full min-w-0"
               aria-invalid={fieldErrors.predecessorTaskId ? true : undefined}
               aria-describedby={fieldErrors.predecessorTaskId ? `${ids}-predecessor-error` : undefined}
             >
@@ -304,8 +305,8 @@ function AddDependencyForm({ projectId, onAdded }: { projectId: string; onAdded:
             {tasks.isFetchingNextPage ? "Loading more…" : "Load more tasks"}
           </Button>
         ) : null}
-      </div>
-      <div data-slot="timeline-dialog-pinned" className="flex flex-col gap-4">
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned data-slot="timeline-dialog-pinned">
         <WriteErrorAlert error={error} reloaded={reloaded} />
         <DialogFooter className="gap-2">
           <DialogClose asChild>
@@ -317,7 +318,7 @@ function AddDependencyForm({ projectId, onAdded }: { projectId: string; onAdded:
             {create.isPending ? "Adding…" : "Add dependency"}
           </Button>
         </DialogFooter>
-      </div>
+      </ResponsiveDialogPinned>
     </form>
   );
 }
@@ -365,13 +366,13 @@ function RemoveDependencyForm({
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
-      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+      <ResponsiveDialogBody data-slot="timeline-dialog-body" className="gap-4">
         <p className="break-words text-foreground [overflow-wrap:anywhere]">
           <span className="font-medium">{item.successor.title}</span> will no longer wait for{" "}
           <span className="font-medium">{item.predecessor.title}</span>.
         </p>
-      </div>
-      <div data-slot="timeline-dialog-pinned" className="flex flex-col gap-4">
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned data-slot="timeline-dialog-pinned">
         <WriteErrorAlert error={error} reloaded={reloaded} />
         <DialogFooter className="gap-2">
           <DialogClose asChild>
@@ -383,7 +384,7 @@ function RemoveDependencyForm({
             {remove.isPending ? "Removing…" : "Remove dependency"}
           </Button>
         </DialogFooter>
-      </div>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

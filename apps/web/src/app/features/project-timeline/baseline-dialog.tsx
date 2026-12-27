@@ -24,13 +24,13 @@ import {
   type TimelineWriteError,
 } from "./timeline-logic";
 import {
-  DIALOG_BODY,
   DIALOG_BUTTON,
   DIALOG_FIELD,
   DIALOG_FORM,
   FieldError,
   focusFirstInvalid,
-  PINNED_FOOTER_RULE,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   TimelineDialog,
   useDialogSession,
   WriteErrorAlert,
@@ -257,7 +257,7 @@ function BaselineForm({
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-5`}>
-      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-5`}>
+      <ResponsiveDialogBody data-slot="timeline-dialog-body" className="gap-5">
         {mode === "revision" ? (
           <fieldset className="flex min-w-0 flex-col gap-2">
             <legend className="mb-2 font-medium text-foreground">Exclude milestones (optional)</legend>
@@ -439,8 +439,8 @@ function BaselineForm({
             <FieldError id={`${ids}-reason-error`} message={reasonError} />
           </div>
         ) : null}
-      </div>
-      <div data-slot="timeline-dialog-pinned" className={`flex flex-col gap-4 ${PINNED_FOOTER_RULE}`}>
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned data-slot="timeline-dialog-pinned" rule="always">
         <p data-slot="baseline-preview" className="text-text-secondary tabular-nums">
           {totalWeight > 0
             ? `Progress with this ${mode === "initial" ? "baseline" : "revision"}: ${formatProgressPercent((100 * verifiedWeight) / totalWeight)} (verified weight ${verifiedWeight} of ${totalWeight}).`
@@ -462,7 +462,7 @@ function BaselineForm({
             {create.isPending ? "Saving…" : mode === "initial" ? "Create baseline" : "Save revision"}
           </Button>
         </DialogFooter>
-      </div>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

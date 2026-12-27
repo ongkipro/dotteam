@@ -16,12 +16,13 @@ import { useCreatePeriodKpi, useUpdatePeriodKpi } from "../../api/milestones";
 import type { ReloadPlan } from "./milestone-dialogs";
 import { parseKpiNumber, timelineWriteError, type TimelineWriteError } from "./timeline-logic";
 import {
-  DIALOG_BODY,
   DIALOG_BUTTON,
   DIALOG_FIELD,
   DIALOG_FORM,
   FieldError,
   focusFirstInvalid,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   TimelineDialog,
   useDialogSession,
   WriteErrorAlert,
@@ -230,7 +231,7 @@ function PeriodKpiForm({
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
-      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+      <ResponsiveDialogBody data-slot="timeline-dialog-body" className="gap-4">
         {field("name", "KPI name", { maxLength: PERIOD_KPI_NAME_MAX_LENGTH })}
         <div className="grid gap-4 md:grid-cols-2">
           {field("periodStart", "Period start", { type: "date" })}
@@ -242,12 +243,9 @@ function PeriodKpiForm({
           {field("unit", "Unit (optional)", { maxLength: PERIOD_KPI_UNIT_MAX_LENGTH })}
         </div>
         {field("measurementSource", "Measurement source (optional)", { maxLength: PERIOD_KPI_SOURCE_MAX_LENGTH })}
-      </div>
+      </ResponsiveDialogBody>
       {/* Seven stacked fields fill a phone screen, so the rule shows below 768 px only; from `md` the form is short. */}
-      <div
-        data-slot="timeline-dialog-pinned"
-        className="flex flex-col gap-4 max-md:-mx-6 max-md:border-t max-md:border-border max-md:px-6 max-md:pt-4"
-      >
+      <ResponsiveDialogPinned data-slot="timeline-dialog-pinned" rule="mobile">
         {formMessage !== null ? (
           <p role="alert" data-slot="field-error" className="text-danger-text">
             {formMessage}
@@ -264,7 +262,7 @@ function PeriodKpiForm({
             {pending ? "Saving…" : kpi === null ? "Add KPI" : "Save KPI"}
           </Button>
         </DialogFooter>
-      </div>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

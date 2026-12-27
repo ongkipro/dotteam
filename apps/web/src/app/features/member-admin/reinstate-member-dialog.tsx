@@ -9,11 +9,14 @@ import { memberCommandFailure } from "./member-command-failure";
 import {
   conflictNotice,
   DIALOG_BUTTON,
+  DIALOG_FORM,
   errorNotice,
   MemberCommandNotice,
   MemberDialog,
   NO_NEWER_VERSION_REASON,
   refusalNotice,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   SubmitBlockedReason,
   type MemberNotice,
 } from "./member-dialog";
@@ -83,29 +86,32 @@ export function ReinstateMemberDialog({ member: openedMember, returnFocusRef, on
       returnFocusRef={returnFocusRef}
       onClose={onClose}
     >
-      <div className="flex flex-col gap-4">
-        {notice ? <MemberCommandNotice notice={notice} /> : null}
-        {!refused && noNewerVersion ? (
-          <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
-        ) : null}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-              {refused ? "Close" : "Cancel"}
-            </Button>
-          </DialogClose>
-          {refused ? null : (
-            <Button
-              type="button"
-              disabled={reinstate.isPending || noNewerVersion}
-              aria-describedby={noNewerVersion ? blockedReasonId : undefined}
-              className={DIALOG_BUTTON}
-              onClick={() => void confirmReinstatement()}
-            >
-              {reinstate.isPending ? "Reinstating…" : "Reinstate member"}
-            </Button>
-          )}
-        </DialogFooter>
+      <div className={`${DIALOG_FORM} gap-4`}>
+        <ResponsiveDialogBody className="gap-4" />
+        <ResponsiveDialogPinned rule="mobile">
+          {notice ? <MemberCommandNotice notice={notice} /> : null}
+          {!refused && noNewerVersion ? (
+            <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
+          ) : null}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                {refused ? "Close" : "Cancel"}
+              </Button>
+            </DialogClose>
+            {refused ? null : (
+              <Button
+                type="button"
+                disabled={reinstate.isPending || noNewerVersion}
+                aria-describedby={noNewerVersion ? blockedReasonId : undefined}
+                className={DIALOG_BUTTON}
+                onClick={() => void confirmReinstatement()}
+              >
+                {reinstate.isPending ? "Reinstating…" : "Reinstate member"}
+              </Button>
+            )}
+          </DialogFooter>
+        </ResponsiveDialogPinned>
       </div>
     </MemberDialog>
   );

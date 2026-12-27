@@ -21,7 +21,13 @@ import {
   versionConflictNotice,
   type TeamNotice,
 } from "./team-command-notice";
-import { TeamDialog } from "./team-dialog";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+  TeamDialog,
+} from "./team-dialog";
 
 const CHOOSE_MEMBER_MESSAGE = "Choose a member.";
 
@@ -116,67 +122,75 @@ export function AddTeamMemberDialog({ team: openedTeam, returnFocusRef, onClose 
         <DataState state="not-available" title="Only the workspace owner can manage teams." />
       ) : null}
       {directory.status === "ready" && candidates.length === 0 ? (
-        <>
-          <DataState
-            state="empty"
-            title="No one to add"
-            description="Every active member is already in this team."
-          />
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className="h-11 md:h-9">
-                Close
-              </Button>
-            </DialogClose>
-          </DialogFooter>
-        </>
+        <div className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <DataState
+              state="empty"
+              title="No one to add"
+              description="Every active member is already in this team."
+            />
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="mobile">
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                  Close
+                </Button>
+              </DialogClose>
+            </DialogFooter>
+          </ResponsiveDialogPinned>
+        </div>
       ) : null}
       {directory.status === "ready" && candidates.length > 0 ? (
-        <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-          {notice ? <TeamCommandNotice notice={notice} /> : null}
-          <div className="grid gap-2">
-            <Label htmlFor={selectId} className={fieldError ? "text-destructive" : undefined}>
-              Member
-            </Label>
-            <Select
-              value={userId}
-              onValueChange={(value) => {
-                setUserId(value);
-                setFieldError(null);
-              }}
-            >
-              <SelectTrigger
-                id={selectId}
-                aria-invalid={fieldError !== null}
-                aria-describedby={fieldError ? errorId : undefined}
-                className="h-11 w-full md:h-9"
+        <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor={selectId} className={fieldError ? "text-destructive" : undefined}>
+                Member
+              </Label>
+              <Select
+                value={userId}
+                onValueChange={(value) => {
+                  setUserId(value);
+                  setFieldError(null);
+                }}
               >
-                <SelectValue placeholder="Choose a member" />
-              </SelectTrigger>
-              <SelectContent>
-                {candidates.map((member) => (
-                  <SelectItem key={member.id} value={member.id}>
-                    {memberDisplayName(member)} · {ROLE_LABELS[member.role]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {fieldError ? (
-              <p id={errorId} role="alert" className="text-sm text-destructive">
-                {fieldError}
-              </p>
-            ) : null}
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className="h-11 md:h-9">
-                Cancel
+                <SelectTrigger
+                  id={selectId}
+                  aria-invalid={fieldError !== null}
+                  aria-describedby={fieldError ? errorId : undefined}
+                  className="w-full"
+                >
+                  <SelectValue placeholder="Choose a member" />
+                </SelectTrigger>
+                <SelectContent>
+                  {candidates.map((member) => (
+                    <SelectItem key={member.id} value={member.id}>
+                      {memberDisplayName(member)} · {ROLE_LABELS[member.role]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {fieldError ? (
+                <p id={errorId} role="alert" className="text-sm text-destructive">
+                  {fieldError}
+                </p>
+              ) : null}
+            </div>
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="mobile">
+            {notice ? <TeamCommandNotice notice={notice} /> : null}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button type="submit" disabled={addMember.isPending} className={DIALOG_BUTTON}>
+                {addMember.isPending ? "Adding…" : "Add member"}
               </Button>
-            </DialogClose>
-            <Button type="submit" disabled={addMember.isPending} className="h-11 md:h-9">
-              {addMember.isPending ? "Adding…" : "Add member"}
-            </Button>
-          </DialogFooter>
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </form>
       ) : null}
     </TeamDialog>

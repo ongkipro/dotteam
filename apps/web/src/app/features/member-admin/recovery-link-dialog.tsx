@@ -7,10 +7,13 @@ import { identityRefusal, issueRecoveryLink } from "./identity-request";
 import { memberDisplayName, useMemberCommandFollowUp } from "./member-admin-queries";
 import {
   DIALOG_BUTTON,
+  DIALOG_FORM,
   errorNotice,
   MemberCommandNotice,
   MemberDialog,
   refusalNotice,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   type MemberNotice,
 } from "./member-dialog";
 import { OneTimeLink } from "./one-time-link";
@@ -82,20 +85,24 @@ export function RecoveryLinkDialog({ member, returnFocusRef, onClose }: Recovery
         returnFocusRef={returnFocusRef}
         onClose={onClose}
       >
-        <div className="flex flex-col gap-4">
-          <OneTimeLink
-            label="Recovery link"
-            url={issued.resetUrl}
-            copyButtonRef={copyButtonRef}
-            note={`Shown only once: it disappears when you close this dialog. It sets a new password once and expires in ${expiryText(issued.expiresInSeconds)}.`}
-          />
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" className={DIALOG_BUTTON}>
-                Done
-              </Button>
-            </DialogClose>
-          </DialogFooter>
+        <div className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <OneTimeLink
+              label="Recovery link"
+              url={issued.resetUrl}
+              copyButtonRef={copyButtonRef}
+              note={`Shown only once: it disappears when you close this dialog. It sets a new password once and expires in ${expiryText(issued.expiresInSeconds)}.`}
+            />
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="mobile">
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" className={DIALOG_BUTTON}>
+                  Done
+                </Button>
+              </DialogClose>
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </div>
       </MemberDialog>
     );
@@ -114,20 +121,23 @@ export function RecoveryLinkDialog({ member, returnFocusRef, onClose }: Recovery
       returnFocusRef={returnFocusRef}
       onClose={onClose}
     >
-      <div className="flex flex-col gap-4">
-        {notice ? <MemberCommandNotice notice={notice} /> : null}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-              {refused ? "Close" : "Cancel"}
-            </Button>
-          </DialogClose>
-          {refused ? null : (
-            <Button type="button" disabled={pending} className={DIALOG_BUTTON} onClick={() => void issue()}>
-              {pending ? "Issuing…" : "Issue recovery link"}
-            </Button>
-          )}
-        </DialogFooter>
+      <div className={`${DIALOG_FORM} gap-4`}>
+        <ResponsiveDialogBody className="gap-4" />
+        <ResponsiveDialogPinned rule="mobile">
+          {notice ? <MemberCommandNotice notice={notice} /> : null}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                {refused ? "Close" : "Cancel"}
+              </Button>
+            </DialogClose>
+            {refused ? null : (
+              <Button type="button" disabled={pending} className={DIALOG_BUTTON} onClick={() => void issue()}>
+                {pending ? "Issuing…" : "Issue recovery link"}
+              </Button>
+            )}
+          </DialogFooter>
+        </ResponsiveDialogPinned>
       </div>
     </MemberDialog>
   );

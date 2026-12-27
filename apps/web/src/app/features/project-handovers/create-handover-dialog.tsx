@@ -25,12 +25,18 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  RESPONSIVE_DIALOG_FRAME,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+} from "@/components/ui/responsive-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "../../api/client";
 import { useCreateHandover } from "../../api/handovers";
 import { useProjectTasks } from "../../api/tasks";
-import { FULL_SCREEN_BELOW_MD, TOUCH_BUTTON } from "../task-detail/task-command-dialog";
 
 // "New handover" (`ui.project-handovers`, TASK-090, `B03-L2-08`): any
 // member who sees the project drafts a handover between two participating
@@ -182,7 +188,7 @@ function TeamSelect({
       <Select value={value === "" ? undefined : value} disabled={disabled} onValueChange={onChange}>
         <SelectTrigger
           id={id}
-          className="h-11 w-full md:h-9"
+          className="w-full"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
         >
@@ -379,100 +385,103 @@ export function CreateHandoverDialog({
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button type="button" className={TOUCH_BUTTON}>
+        <Button type="button" className={DIALOG_BUTTON}>
           <Plus aria-hidden="true" />
           New handover
         </Button>
       </DialogTrigger>
-      <DialogContent data-handover-dialog="create" className={FULL_SCREEN_BELOW_MD}>
+      <DialogContent data-handover-dialog="create" className={RESPONSIVE_DIALOG_FRAME}>
         <DialogHeader className="text-start">
           <DialogTitle>New handover</DialogTitle>
           <DialogDescription>
             Saved as a draft. The sending team keeps custody until the receiving team acknowledges it.
           </DialogDescription>
         </DialogHeader>
-        <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={titleId}>Title</Label>
-            <Input
-              id={titleId}
-              value={values.title}
-              maxLength={HANDOVER_TITLE_MAX_LENGTH}
+        <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor={titleId}>Title</Label>
+              <Input
+                id={titleId}
+                value={values.title}
+                maxLength={HANDOVER_TITLE_MAX_LENGTH}
+                disabled={pending}
+                autoComplete="off"
+                aria-invalid={errors.title ? true : undefined}
+                aria-describedby={errors.title ? titleErrorId : undefined}
+                onChange={(event) => change({ title: event.target.value })}
+              />
+              <FieldError id={titleErrorId} message={errors.title} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TeamSelect
+                label="Sending team"
+                value={values.sendingTeamId}
+                teams={teams}
+                excludeId=""
+                error={errors.sendingTeamId}
+                disabled={pending}
+                onChange={(sendingTeamId) => change({ sendingTeamId })}
+              />
+              <TeamSelect
+                label="Receiving team"
+                value={values.receivingTeamId}
+                teams={teams}
+                excludeId={values.sendingTeamId}
+                error={errors.receivingTeamId}
+                disabled={pending}
+                onChange={(receivingTeamId) => change({ receivingTeamId })}
+              />
+            </div>
+            <TextField
+              label="Deliverables (optional)"
+              value={values.deliverables}
+              error={errors.deliverables}
               disabled={pending}
-              autoComplete="off"
-              aria-invalid={errors.title ? true : undefined}
-              aria-describedby={errors.title ? titleErrorId : undefined}
-              onChange={(event) => change({ title: event.target.value })}
-              className="h-11 md:h-9"
+              onChange={(deliverables) => change({ deliverables })}
             />
-            <FieldError id={titleErrorId} message={errors.title} />
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <TeamSelect
-              label="Sending team"
-              value={values.sendingTeamId}
-              teams={teams}
-              excludeId=""
-              error={errors.sendingTeamId}
+            <TextField
+              label="Acceptance criteria (optional)"
+              value={values.acceptanceCriteria}
+              error={errors.acceptanceCriteria}
               disabled={pending}
-              onChange={(sendingTeamId) => change({ sendingTeamId })}
+              onChange={(acceptanceCriteria) => change({ acceptanceCriteria })}
             />
-            <TeamSelect
-              label="Receiving team"
-              value={values.receivingTeamId}
-              teams={teams}
-              excludeId={values.sendingTeamId}
-              error={errors.receivingTeamId}
+            <TextField
+              label="Pending items (optional)"
+              value={values.pendingItems}
+              error={errors.pendingItems}
               disabled={pending}
-              onChange={(receivingTeamId) => change({ receivingTeamId })}
+              onChange={(pendingItems) => change({ pendingItems })}
             />
-          </div>
-          <TextField
-            label="Deliverables (optional)"
-            value={values.deliverables}
-            error={errors.deliverables}
-            disabled={pending}
-            onChange={(deliverables) => change({ deliverables })}
-          />
-          <TextField
-            label="Acceptance criteria (optional)"
-            value={values.acceptanceCriteria}
-            error={errors.acceptanceCriteria}
-            disabled={pending}
-            onChange={(acceptanceCriteria) => change({ acceptanceCriteria })}
-          />
-          <TextField
-            label="Pending items (optional)"
-            value={values.pendingItems}
-            error={errors.pendingItems}
-            disabled={pending}
-            onChange={(pendingItems) => change({ pendingItems })}
-          />
-          <TaskChoices
-            projectId={projectId}
-            selected={values.taskIds}
-            error={errors.taskIds}
-            disabled={pending}
-            onChange={(taskIds) => change({ taskIds })}
-          />
-          {alert !== null ? (
-            <Alert variant="destructive" data-create-handover-alert="">
-              <AlertTitle>{alert.title}</AlertTitle>
-              <AlertDescription>
-                <p>{alert.text}</p>
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className={TOUCH_BUTTON} disabled={pending}>
-                Close
+            <TaskChoices
+              projectId={projectId}
+              selected={values.taskIds}
+              error={errors.taskIds}
+              disabled={pending}
+              onChange={(taskIds) => change({ taskIds })}
+            />
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="always">
+            {alert !== null ? (
+              <Alert variant="destructive" data-create-handover-alert="">
+                <AlertTitle>{alert.title}</AlertTitle>
+                <AlertDescription>
+                  <p>{alert.text}</p>
+                </AlertDescription>
+              </Alert>
+            ) : null}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON} disabled={pending}>
+                  Close
+                </Button>
+              </DialogClose>
+              <Button type="submit" className={DIALOG_BUTTON} disabled={pending}>
+                {pending ? "Saving…" : "Save draft"}
               </Button>
-            </DialogClose>
-            <Button type="submit" className={TOUCH_BUTTON} disabled={pending}>
-              {pending ? "Saving…" : "Save draft"}
-            </Button>
-          </div>
+            </div>
+          </ResponsiveDialogPinned>
         </form>
       </DialogContent>
     </Dialog>

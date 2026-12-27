@@ -12,6 +12,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  RESPONSIVE_DIALOG_FRAME,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+} from "@/components/ui/responsive-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { personName } from "../execution/logic/task-labels";
 import type { AssignedCommentThread } from "./logic/assigned-comment";
@@ -84,13 +91,6 @@ export interface AssignCommentDialogProps {
   onCloseAutoFocus?: (event: Event) => void;
 }
 
-/** Full screen below 768 px, the centered dialog from `md` (docs/spec/03 "Detail / composer"). */
-const FULL_SCREEN_BELOW_MD =
-  "inset-0 h-dvh max-w-full translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none border-0 sm:max-w-full md:inset-auto md:top-[50%] md:left-[50%] md:h-auto md:max-h-[calc(100dvh-4rem)] md:max-w-lg md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-lg md:border";
-
-/** 44 px touch targets below 768 px; 36 px from `md`. */
-const TOUCH_BUTTON = "h-11 md:h-9";
-
 /** One key per dialog opening; the Worker accepts `[A-Za-z0-9._:-]{1,128}`. */
 function newIdempotencyKey(kind: AssignCommentDialogKind): string {
   return `web-comment-${kind}:${crypto.randomUUID()}`;
@@ -116,7 +116,7 @@ export function AssignCommentDialog({
   };
   return (
     <Dialog open={kind !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent {...dataAttributes?.(shown)} className={FULL_SCREEN_BELOW_MD} onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent {...dataAttributes?.(shown)} className={RESPONSIVE_DIALOG_FRAME} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader className="text-start">
           <DialogTitle>{shown === "reopen" ? copy.reopenTitle : copy.assignTitle}</DialogTitle>
           <DialogDescription>{shown === "reopen" ? copy.reopenDescription : copy.assignDescription}</DialogDescription>
@@ -179,11 +179,11 @@ function FormFooter({ submitLabel, pendingLabel, pending, allowed }: {
   return (
     <DialogFooter className="gap-2">
       <DialogClose asChild>
-        <Button type="button" variant="outline" className={TOUCH_BUTTON}>
+        <Button type="button" variant="outline" className={DIALOG_BUTTON}>
           Close
         </Button>
       </DialogClose>
-      <Button type="submit" className={TOUCH_BUTTON} disabled={pending || !allowed}>
+      <Button type="submit" className={DIALOG_BUTTON} disabled={pending || !allowed}>
         {pending ? pendingLabel : submitLabel}
       </Button>
     </DialogFooter>
@@ -232,8 +232,8 @@ function AssignForm({
   }
 
   return (
-    <form noValidate onSubmit={(event) => void send(event)} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
+    <form noValidate onSubmit={(event) => void send(event)} className={`${DIALOG_FORM} gap-4`}>
+      <ResponsiveDialogBody className="min-h-64 gap-1.5">
         {renderAssigneePicker({
           disabled: pending,
           selected: assignee,
@@ -255,9 +255,11 @@ function AssignForm({
             {failure.message}
           </p>
         ) : null}
-      </div>
-      <FailureNotice failure={failure} />
-      <FormFooter submitLabel="Assign" pendingLabel="Assigning…" pending={pending} allowed={allowed} />
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned rule="mobile">
+        <FailureNotice failure={failure} />
+        <FormFooter submitLabel="Assign" pendingLabel="Assigning…" pending={pending} allowed={allowed} />
+      </ResponsiveDialogPinned>
     </form>
   );
 }
@@ -314,8 +316,8 @@ function ReopenForm({
 
   const fieldError = failure?.kind === "field" ? failure.message : undefined;
   return (
-    <form noValidate onSubmit={(event) => void send(event)} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1.5">
+    <form noValidate onSubmit={(event) => void send(event)} className={`${DIALOG_FORM} gap-4`}>
+      <ResponsiveDialogBody className="gap-1.5">
         <Label htmlFor={reasonId}>Reason</Label>
         <Textarea
           id={reasonId}
@@ -336,9 +338,11 @@ function ReopenForm({
             {fieldError}
           </p>
         ) : null}
-      </div>
-      <FailureNotice failure={failure} />
-      <FormFooter submitLabel="Reopen" pendingLabel="Reopening…" pending={pending} allowed={allowed} />
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned rule="mobile">
+        <FailureNotice failure={failure} />
+        <FormFooter submitLabel="Reopen" pendingLabel="Reopening…" pending={pending} allowed={allowed} />
+      </ResponsiveDialogPinned>
     </form>
   );
 }

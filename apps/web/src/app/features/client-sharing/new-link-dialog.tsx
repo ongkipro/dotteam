@@ -15,7 +15,7 @@ import { ApiError } from "../../api/client";
 import { createShareLink, useRevokeShareLink } from "../../api/client-sharing";
 import { formatWibInstantWithSeconds } from "../../lib/format";
 import { OneTimeLink } from "../member-admin/one-time-link";
-import { DIALOG_BUTTON, DIALOG_FIELD, FieldError, overviewWriteError } from "../project-overview/overview-dialog";
+import { DIALOG_BUTTON, FieldError, overviewWriteError } from "../project-overview/overview-dialog";
 import { handleSessionBoundaryError } from "../session/session-boundary";
 import { useShellMe } from "../shell/use-shell-me";
 import { REVOKE_LIMIT_NOTE } from "./revoke-dialogs";
@@ -29,7 +29,14 @@ import {
   sharingRejectionMessage,
   type CreateAttempt,
 } from "./sharing-logic";
-import { SharingDialog, SharingDialogFooter, type SharingDialogProps } from "./sharing-dialog";
+import {
+  DIALOG_FORM,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+  SharingDialog,
+  SharingDialogFooter,
+  type SharingDialogProps,
+} from "./sharing-dialog";
 
 // Create and Rotate (`B04-L2-08`). The full `/p/<token>` address is a secret
 // shown once: it lives only in this dialog's `url` state, reaches no query or
@@ -251,21 +258,25 @@ export function NewLinkDialog({
         returnFocus={returnFocus}
         onClose={close}
       >
-        <div className="flex flex-col gap-4">
-          <OneTimeLink
-            label="Link address"
-            url={url}
-            copyButtonRef={copyButtonRef}
-            note="Anyone with this address can open the client page. It disappears when you close this dialog."
-          />
-          {published ? null : <NothingPublishedNote />}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" className={DIALOG_BUTTON}>
-                Done
-              </Button>
-            </DialogClose>
-          </DialogFooter>
+        <div className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <OneTimeLink
+              label="Link address"
+              url={url}
+              copyButtonRef={copyButtonRef}
+              note="Anyone with this address can open the client page. It disappears when you close this dialog."
+            />
+            {published ? null : <NothingPublishedNote />}
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="mobile">
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" className={DIALOG_BUTTON}>
+                  Done
+                </Button>
+              </DialogClose>
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </div>
       </SharingDialog>
     );
@@ -299,79 +310,83 @@ export function NewLinkDialog({
       returnFocus={returnFocus}
       onClose={close}
     >
-      <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={labelId}>Label</Label>
-          <Input
-            id={labelId}
-            value={label}
-            maxLength={SHARE_LINK_LABEL_MAX_LENGTH}
-            autoComplete="off"
-            placeholder="Who is this link for?"
-            readOnly={locked}
-            aria-invalid={fieldErrors.label ? true : undefined}
-            aria-describedby={fieldErrors.label ? labelErrorId : undefined}
-            onChange={(event) => {
-              setLabel(event.target.value);
-              setFieldErrors((current) => ({ ...current, label: undefined }));
-            }}
-            className={`${DIALOG_FIELD} read-only:bg-muted`}
+      <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+        <ResponsiveDialogBody className="gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={labelId}>Label</Label>
+            <Input
+              id={labelId}
+              value={label}
+              maxLength={SHARE_LINK_LABEL_MAX_LENGTH}
+              autoComplete="off"
+              placeholder="Who is this link for?"
+              readOnly={locked}
+              aria-invalid={fieldErrors.label ? true : undefined}
+              aria-describedby={fieldErrors.label ? labelErrorId : undefined}
+              onChange={(event) => {
+                setLabel(event.target.value);
+                setFieldErrors((current) => ({ ...current, label: undefined }));
+              }}
+              className="read-only:bg-muted"
+            />
+            <FieldError id={labelErrorId} message={fieldErrors.label} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={daysId}>Expires after (days, optional)</Label>
+            <Input
+              id={daysId}
+              inputMode="numeric"
+              autoComplete="off"
+              value={days}
+              readOnly={locked}
+              aria-invalid={fieldErrors.expiryDays ? true : undefined}
+              aria-describedby={fieldErrors.expiryDays ? `${daysHintId} ${daysErrorId}` : daysHintId}
+              onChange={(event) => {
+                setDays(event.target.value);
+                setFieldErrors((current) => ({ ...current, expiryDays: undefined }));
+              }}
+              className="read-only:bg-muted"
+            />
+            <p id={daysHintId} className="text-sm text-text-secondary">
+              1 to {SHARE_LINK_EXPIRY_DAYS_MAX} days. Leave empty for no expiry.
+            </p>
+            <FieldError id={daysErrorId} message={fieldErrors.expiryDays} />
+          </div>
+          {rotated && revokedLabel === null ? <p className="text-sm text-text-secondary">{REVOKE_LIMIT_NOTE}</p> : null}
+          {published ? null : <NothingPublishedNote />}
+          {lostStep ? (
+            <LostLink step={lostStep} chosenId={chosenId} onChoose={setChosenId} disabled={pending} />
+          ) : null}
+        </ResponsiveDialogBody>
+        <ResponsiveDialogPinned rule="mobile">
+          {revokedLabel !== null && !pending ? (
+            <Alert data-sharing-alert="already-revoked">
+              <AlertTitle>The old link is already revoked</AlertTitle>
+              <AlertDescription className="text-text-secondary">
+                <p className="[overflow-wrap:anywhere]">
+                  {revokedLabel} no longer works, and no new address was shown yet.
+                  {lostStep ? null : " Retry create to finish."}
+                </p>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {notice ? (
+            <Alert variant="destructive" data-sharing-alert="create-failed">
+              <AlertTitle>{notice.title}</AlertTitle>
+              <AlertDescription>
+                <p>{notice.message}</p>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <SharingDialogFooter
+            submit={submitLabel}
+            pendingLabel="Working…"
+            pending={pending}
+            closeLabel={step.kind === "form" && revokedLabel === null ? "Cancel" : "Close"}
+            destructive={lostStep ? revokesLost : toRevoke !== null}
+            submitDisabled={needsChoice}
           />
-          <FieldError id={labelErrorId} message={fieldErrors.label} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={daysId}>Expires after (days, optional)</Label>
-          <Input
-            id={daysId}
-            inputMode="numeric"
-            autoComplete="off"
-            value={days}
-            readOnly={locked}
-            aria-invalid={fieldErrors.expiryDays ? true : undefined}
-            aria-describedby={fieldErrors.expiryDays ? `${daysHintId} ${daysErrorId}` : daysHintId}
-            onChange={(event) => {
-              setDays(event.target.value);
-              setFieldErrors((current) => ({ ...current, expiryDays: undefined }));
-            }}
-            className={`${DIALOG_FIELD} read-only:bg-muted`}
-          />
-          <p id={daysHintId} className="text-sm text-text-secondary">
-            1 to {SHARE_LINK_EXPIRY_DAYS_MAX} days. Leave empty for no expiry.
-          </p>
-          <FieldError id={daysErrorId} message={fieldErrors.expiryDays} />
-        </div>
-        {rotated && revokedLabel === null ? <p className="text-sm text-text-secondary">{REVOKE_LIMIT_NOTE}</p> : null}
-        {published ? null : <NothingPublishedNote />}
-        {revokedLabel !== null && !pending ? (
-          <Alert data-sharing-alert="already-revoked">
-            <AlertTitle>The old link is already revoked</AlertTitle>
-            <AlertDescription className="text-text-secondary">
-              <p className="[overflow-wrap:anywhere]">
-                {revokedLabel} no longer works, and no new address was shown yet.
-                {lostStep ? null : " Retry create to finish."}
-              </p>
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        {lostStep ? (
-          <LostLink step={lostStep} chosenId={chosenId} onChoose={setChosenId} disabled={pending} />
-        ) : null}
-        {notice ? (
-          <Alert variant="destructive" data-sharing-alert="create-failed">
-            <AlertTitle>{notice.title}</AlertTitle>
-            <AlertDescription>
-              <p>{notice.message}</p>
-            </AlertDescription>
-          </Alert>
-        ) : null}
-        <SharingDialogFooter
-          submit={submitLabel}
-          pendingLabel="Working…"
-          pending={pending}
-          closeLabel={step.kind === "form" && revokedLabel === null ? "Cancel" : "Close"}
-          destructive={lostStep ? revokesLost : toRevoke !== null}
-          submitDisabled={needsChoice}
-        />
+        </ResponsiveDialogPinned>
       </form>
     </SharingDialog>
   );

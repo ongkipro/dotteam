@@ -11,9 +11,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { useChangeProjectLifecycle } from "../../api/projects";
 import {
   DIALOG_BUTTON,
-  DIALOG_FIELD,
+  DIALOG_FORM,
   FieldError,
   OverviewDialog,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   useOverviewWrite,
   WriteErrorAlert,
   type ReloadProject,
@@ -192,95 +194,98 @@ function LifecycleForm({
   }
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      {askReason ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={reasonId}>Reason</Label>
-          <Textarea
-            id={reasonId}
-            value={reason}
-            maxLength={PLAN_REASON_MAX_LENGTH}
-            rows={3}
-            aria-invalid={errorOf("reason") ? true : undefined}
-            aria-describedby={errorOf("reason") ? reasonErrorId : undefined}
-            onChange={(event) => {
-              setReason(event.target.value);
-              setMissing((previous) => ({ ...previous, reason: undefined }));
-            }}
-            className="text-base md:text-sm"
-          />
-          <FieldError id={reasonErrorId} message={errorOf("reason")} />
-        </div>
-      ) : null}
-      {askDate ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={dateId}>Review date (WIB)</Label>
-          <Input
-            id={dateId}
-            type="date"
-            value={reviewDate}
-            min={today}
-            aria-invalid={errorOf("nextReviewDate") ? true : undefined}
-            aria-describedby={errorOf("nextReviewDate") ? dateErrorId : undefined}
-            onChange={(event) => {
-              setReviewDate(event.target.value);
-              setMissing((previous) => ({ ...previous, nextReviewDate: undefined }));
-            }}
-            className={DIALOG_FIELD}
-          />
-          <FieldError id={dateErrorId} message={errorOf("nextReviewDate")} />
-        </div>
-      ) : null}
-      {askAcceptance ? (
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={acceptId} className="flex min-h-11 items-center gap-3 text-foreground">
-            <input
-              id={acceptId}
-              type="checkbox"
-              checked={accepted}
-              aria-invalid={errorOf("deliverablesAccepted") ? true : undefined}
-              aria-describedby={errorOf("deliverablesAccepted") ? acceptErrorId : undefined}
+    <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+      <ResponsiveDialogBody className="gap-4">
+        {askReason ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={reasonId}>Reason</Label>
+            <Textarea
+              id={reasonId}
+              value={reason}
+              maxLength={PLAN_REASON_MAX_LENGTH}
+              rows={3}
+              aria-invalid={errorOf("reason") ? true : undefined}
+              aria-describedby={errorOf("reason") ? reasonErrorId : undefined}
               onChange={(event) => {
-                setAccepted(event.target.checked);
-                setMissing((previous) => ({ ...previous, deliverablesAccepted: undefined }));
+                setReason(event.target.value);
+                setMissing((previous) => ({ ...previous, reason: undefined }));
               }}
-              className="size-4 shrink-0 accent-brand"
+              className="text-base md:text-sm"
             />
-            The retainer deliverables are accepted
-          </label>
-          <FieldError id={acceptErrorId} message={errorOf("deliverablesAccepted")} />
-        </div>
-      ) : null}
-      {stillAllowed ? null : (
-        <p role="status" className="text-sm text-text-secondary">
-          This action is no longer available for the project&apos;s current lifecycle.
-        </p>
-      )}
-      <WriteErrorAlert
-        error={write.error}
-        reloaded={write.reloaded}
-        shownFields={["reason", "nextReviewDate", "deliverablesAccepted"].filter(
-          (field) =>
-            (field === "reason" && askReason) ||
-            (field === "nextReviewDate" && askDate) ||
-            (field === "deliverablesAccepted" && askAcceptance),
+            <FieldError id={reasonErrorId} message={errorOf("reason")} />
+          </div>
+        ) : null}
+        {askDate ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={dateId}>Review date (WIB)</Label>
+            <Input
+              id={dateId}
+              type="date"
+              value={reviewDate}
+              min={today}
+              aria-invalid={errorOf("nextReviewDate") ? true : undefined}
+              aria-describedby={errorOf("nextReviewDate") ? dateErrorId : undefined}
+              onChange={(event) => {
+                setReviewDate(event.target.value);
+                setMissing((previous) => ({ ...previous, nextReviewDate: undefined }));
+              }}
+            />
+            <FieldError id={dateErrorId} message={errorOf("nextReviewDate")} />
+          </div>
+        ) : null}
+        {askAcceptance ? (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={acceptId} className="flex min-h-11 items-center gap-3 text-foreground">
+              <input
+                id={acceptId}
+                type="checkbox"
+                checked={accepted}
+                aria-invalid={errorOf("deliverablesAccepted") ? true : undefined}
+                aria-describedby={errorOf("deliverablesAccepted") ? acceptErrorId : undefined}
+                onChange={(event) => {
+                  setAccepted(event.target.checked);
+                  setMissing((previous) => ({ ...previous, deliverablesAccepted: undefined }));
+                }}
+                className="size-4 shrink-0 accent-brand"
+              />
+              The retainer deliverables are accepted
+            </label>
+            <FieldError id={acceptErrorId} message={errorOf("deliverablesAccepted")} />
+          </div>
+        ) : null}
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned rule="mobile">
+        {stillAllowed ? null : (
+          <p role="status" className="text-sm text-text-secondary">
+            This action is no longer available for the project&apos;s current lifecycle.
+          </p>
         )}
-      />
-      <DialogFooter className="gap-2">
-        <DialogClose asChild>
-          <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-            {action === "cancel" ? "Keep project" : "Cancel"}
+        <WriteErrorAlert
+          error={write.error}
+          reloaded={write.reloaded}
+          shownFields={["reason", "nextReviewDate", "deliverablesAccepted"].filter(
+            (field) =>
+              (field === "reason" && askReason) ||
+              (field === "nextReviewDate" && askDate) ||
+              (field === "deliverablesAccepted" && askAcceptance),
+          )}
+        />
+        <DialogFooter className="gap-2">
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+              {action === "cancel" ? "Keep project" : "Cancel"}
+            </Button>
+          </DialogClose>
+          <Button
+            type="submit"
+            variant={action === "cancel" ? "destructive" : "default"}
+            className={DIALOG_BUTTON}
+            disabled={change.isPending || !stillAllowed}
+          >
+            {change.isPending ? copy.pending : copy.submit}
           </Button>
-        </DialogClose>
-        <Button
-          type="submit"
-          variant={action === "cancel" ? "destructive" : "default"}
-          className={DIALOG_BUTTON}
-          disabled={change.isPending || !stillAllowed}
-        >
-          {change.isPending ? copy.pending : copy.submit}
-        </Button>
-      </DialogFooter>
+        </DialogFooter>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

@@ -20,7 +20,13 @@ import {
   versionConflictNotice,
   type TeamNotice,
 } from "./team-command-notice";
-import { TeamDialog } from "./team-dialog";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+  TeamDialog,
+} from "./team-dialog";
 
 const STATUS_LABELS: Readonly<Record<OwnerMemberDirectoryItem["status"], string | null>> = {
   active: null,
@@ -131,74 +137,82 @@ export function RemoveTeamMemberDialog({ team: openedTeam, returnFocusRef, onClo
         <DataState state="not-available" title="Only the workspace owner can manage teams." />
       ) : null}
       {directory.status === "ready" && chosen === null ? (
-        <div className="flex flex-col gap-4">
-          <p ref={stepHeadingRef} tabIndex={-1} className="font-medium text-foreground outline-none">
-            {members.length === 0 ? "This team has no members." : "Choose the member to remove."}
-          </p>
-          {members.length > 0 ? (
-            <ul aria-label={`Members of ${team.name}`} className="divide-y divide-border rounded-lg border border-border">
-              {members.map((member) => (
-                <li key={member.id} className="flex items-center gap-3 px-3 py-2">
-                  <div className="grid min-w-0 flex-1 gap-0.5">
-                    <span className="break-words text-foreground">{memberDisplayName(member)}</span>
-                    <span className="text-sm text-text-secondary">{memberDetail(member)}</span>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11 md:h-8"
-                    aria-label={`Remove ${memberDisplayName(member)}`}
-                    onClick={() => choose(member)}
-                  >
-                    Remove
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className="h-11 md:h-9">
-                Close
-              </Button>
-            </DialogClose>
-          </DialogFooter>
+        <div className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <p ref={stepHeadingRef} tabIndex={-1} className="font-medium text-foreground outline-none">
+              {members.length === 0 ? "This team has no members." : "Choose the member to remove."}
+            </p>
+            {members.length > 0 ? (
+              <ul aria-label={`Members of ${team.name}`} className="divide-y divide-border rounded-lg border border-border">
+                {members.map((member) => (
+                  <li key={member.id} className="flex items-center gap-3 px-3 py-2">
+                    <div className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="break-words text-foreground">{memberDisplayName(member)}</span>
+                      <span className="text-sm text-text-secondary">{memberDetail(member)}</span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 md:h-8"
+                      aria-label={`Remove ${memberDisplayName(member)}`}
+                      onClick={() => choose(member)}
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule={members.length > 0 ? "always" : "mobile"}>
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                  Close
+                </Button>
+              </DialogClose>
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </div>
       ) : null}
       {directory.status === "ready" && chosen !== null ? (
-        <div className="flex flex-col gap-4">
-          {/* After a refusal the question is gone: the lead line states the outcome above the notice. */}
-          <p ref={stepHeadingRef} tabIndex={-1} className="text-foreground outline-none">
-            {refused ? (
-              <>
-                <strong className="font-semibold">{memberDisplayName(chosen)}</strong> stays in{" "}
-                <strong className="font-semibold">{team.name}</strong>.
-              </>
-            ) : (
-              <>
-                Remove <strong className="font-semibold">{memberDisplayName(chosen)}</strong> from{" "}
-                <strong className="font-semibold">{team.name}</strong>? They lose access to projects they see only
-                through this team.
-              </>
-            )}
-          </p>
-          {notice ? <TeamCommandNotice notice={notice} /> : null}
-          <DialogFooter>
-            <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => choose(null)}>
-              Back
-            </Button>
-            {refused ? null : (
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={removeMember.isPending}
-                className="h-11 md:h-9"
-                onClick={() => void confirmRemoval(chosen)}
-              >
-                {removeMember.isPending ? "Removing…" : "Remove member"}
+        <div className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            {/* After a refusal the question is gone: the lead line states the outcome above the notice. */}
+            <p ref={stepHeadingRef} tabIndex={-1} className="text-foreground outline-none">
+              {refused ? (
+                <>
+                  <strong className="font-semibold">{memberDisplayName(chosen)}</strong> stays in{" "}
+                  <strong className="font-semibold">{team.name}</strong>.
+                </>
+              ) : (
+                <>
+                  Remove <strong className="font-semibold">{memberDisplayName(chosen)}</strong> from{" "}
+                  <strong className="font-semibold">{team.name}</strong>? They lose access to projects they see only
+                  through this team.
+                </>
+              )}
+            </p>
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="mobile">
+            {notice ? <TeamCommandNotice notice={notice} /> : null}
+            <DialogFooter>
+              <Button type="button" variant="outline" className={DIALOG_BUTTON} onClick={() => choose(null)}>
+                Back
               </Button>
-            )}
-          </DialogFooter>
+              {refused ? null : (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={removeMember.isPending}
+                  className={DIALOG_BUTTON}
+                  onClick={() => void confirmRemoval(chosen)}
+                >
+                  {removeMember.isPending ? "Removing…" : "Remove member"}
+                </Button>
+              )}
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </div>
       ) : null}
     </TeamDialog>

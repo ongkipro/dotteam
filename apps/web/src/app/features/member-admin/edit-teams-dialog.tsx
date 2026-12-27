@@ -16,10 +16,13 @@ import {
 import { memberCommandFailure } from "./member-command-failure";
 import {
   DIALOG_BUTTON,
+  DIALOG_FORM,
   STILL_LOADING_STATE,
   MemberCommandNotice,
   MemberDialog,
   refusalNotice,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   type MemberNotice,
 } from "./member-dialog";
 
@@ -162,44 +165,48 @@ export function EditTeamsDialog({ member: openedMember, returnFocusRef, onClose 
         </>
       ) : null}
       {teams.status === "ready" && directory.status === "ready" && teams.items.length > 0 ? (
-        <form noValidate onSubmit={(event) => void save(event)} className="flex flex-col gap-4">
-          <fieldset aria-labelledby={legendId} className="flex min-w-0 flex-col gap-2">
-            <legend id={legendId} className="mb-1 font-medium text-foreground">
-              Teams
-            </legend>
-            <ul className="divide-y divide-border rounded-lg border border-border">
-              {teams.items.map((team) => {
-                const checkboxId = `${legendId}-${team.id}`;
-                return (
-                  <li key={team.id}>
-                    <label
-                      htmlFor={checkboxId}
-                      className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 md:min-h-9"
-                    >
-                      <Checkbox
-                        id={checkboxId}
-                        checked={selected.has(team.id)}
-                        disabled={saving}
-                        onCheckedChange={(checked) => toggle(team.id, checked === true)}
-                      />
-                      <span className="break-words text-foreground">{team.name}</span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          </fieldset>
-          {notice ? <MemberCommandNotice notice={notice} /> : null}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-                Cancel
+        <form noValidate onSubmit={(event) => void save(event)} className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <fieldset aria-labelledby={legendId} className="flex min-w-0 flex-col gap-2">
+              <legend id={legendId} className="mb-1 font-medium text-foreground">
+                Teams
+              </legend>
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {teams.items.map((team) => {
+                  const checkboxId = `${legendId}-${team.id}`;
+                  return (
+                    <li key={team.id}>
+                      <label
+                        htmlFor={checkboxId}
+                        className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 md:min-h-9"
+                      >
+                        <Checkbox
+                          id={checkboxId}
+                          checked={selected.has(team.id)}
+                          disabled={saving}
+                          onCheckedChange={(checked) => toggle(team.id, checked === true)}
+                        />
+                        <span className="break-words text-foreground">{team.name}</span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </fieldset>
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="always">
+            {notice ? <MemberCommandNotice notice={notice} /> : null}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button type="submit" disabled={saving} className={DIALOG_BUTTON}>
+                {saving ? "Saving…" : "Save teams"}
               </Button>
-            </DialogClose>
-            <Button type="submit" disabled={saving} className={DIALOG_BUTTON}>
-              {saving ? "Saving…" : "Save teams"}
-            </Button>
-          </DialogFooter>
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </form>
       ) : null}
     </MemberDialog>

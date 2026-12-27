@@ -13,6 +13,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  PINNED_FOOTER_MOBILE_RULE,
+  PINNED_FOOTER_RULE,
+  RESPONSIVE_DIALOG_FRAME,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+} from "@/components/ui/responsive-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { ApiError } from "../../api/client";
@@ -26,14 +35,7 @@ import { displayName } from "./project-format";
 // `PUT /api/v1/projects/:projectId/owner` (TASK-051) with one idempotency key
 // per open dialog, reused on every retry, and the project version the dialog
 // loaded. `409` and `422` stay inline and the dialog stays open; a `422` on
-// the choice refreshes the eligible list.
-
-/** Full screen below 768 px, the centered dialog from `md` (docs/spec/03 "Detail / composer"). */
-export const FULL_SCREEN_BELOW_MD =
-  "inset-0 h-dvh max-w-full translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none border-0 sm:max-w-full md:inset-auto md:top-[50%] md:left-[50%] md:h-auto md:max-h-[calc(100dvh-4rem)] md:max-w-lg md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-lg md:border";
-
-/** 44 px touch targets below 768 px; the contract's 36 px desktop buttons from `md`. */
-const DIALOG_BUTTON = "h-11 md:h-9";
+// the choice refreshes the eligible list. Built on `ui/responsive-dialog`.
 
 const CHOICE_REQUIRED = "Choose a new accountable owner.";
 const CONFLICT_MESSAGE =
@@ -99,7 +101,7 @@ export function AssignOwnerDialog({
         // Cancel and Escape close it; the kit's 16 px corner X is below the 24 px target floor
         // beside the TASK-092 leader actions (the same frame as `OverviewDialog`).
         showCloseButton={false}
-        className={FULL_SCREEN_BELOW_MD}
+        className={RESPONSIVE_DIALOG_FRAME}
         onCloseAutoFocus={(event) => {
           // The dialog is opened by a plain button, so focus returns here: to
           // that button, or, once the project has an owner and the button left
@@ -205,93 +207,108 @@ function AssignOwnerForm({ project, reloadProject, onAssigned }: AssignOwnerForm
   }
 
   const choiceError = inlineError?.kind === "choice" ? inlineError.message : null;
+  const hasChoices = eligible.status === "ready" && eligible.owners.length > 0;
 
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+    <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
       {eligible.status === "pending" ? (
-        <div data-slot="data-state" data-status="loading" aria-busy="true" className="flex flex-col gap-2">
-          <span role="status" className="sr-only">
-            Loading eligible owners…
-          </span>
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={index} aria-hidden="true" className="h-11 w-full animate-none" />
-          ))}
-        </div>
+        <ResponsiveDialogBody className="gap-4">
+          <div data-slot="data-state" data-status="loading" aria-busy="true" className="flex flex-col gap-2">
+            <span role="status" className="sr-only">
+              Loading eligible owners…
+            </span>
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} aria-hidden="true" className="h-11 w-full animate-none" />
+            ))}
+          </div>
+        </ResponsiveDialogBody>
       ) : eligible.status === "error" ? (
-        <div role="alert" className="flex flex-col items-start gap-2">
-          <p className="font-medium text-foreground">Eligible owners could not be loaded.</p>
-          <Button type="button" variant="outline" className={DIALOG_BUTTON} onClick={eligible.retry}>
-            Retry
-          </Button>
-        </div>
+        <ResponsiveDialogBody className="gap-4">
+          <div role="alert" className="flex flex-col items-start gap-2">
+            <p className="font-medium text-foreground">Eligible owners could not be loaded.</p>
+            <Button type="button" variant="outline" className={DIALOG_BUTTON} onClick={eligible.retry}>
+              Retry
+            </Button>
+          </div>
+        </ResponsiveDialogBody>
       ) : (
-        <fieldset
+        <div
+          role="group"
           aria-labelledby={legendId}
           aria-describedby={choiceError ? choiceErrorId : undefined}
           aria-invalid={choiceError ? true : undefined}
-          className="flex min-w-0 flex-col gap-2"
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex-initial"
         >
-          <legend id={legendId} className="mb-2 font-medium text-foreground">
+          <p id={legendId} className="shrink-0 font-medium text-foreground">
             New accountable owner
-          </legend>
-          {eligible.owners.length === 0 ? (
-            <p className="text-text-secondary">No member is eligible to own this project.</p>
-          ) : (
-            eligible.owners.map((owner) => (
-              <OwnerChoice
-                key={owner.id}
-                owner={owner}
-                checked={owner.id === selected}
-                disabled={reassign.isPending}
-                onSelect={() => {
-                  setSelected(owner.id);
-                  if (inlineError?.kind === "choice") setInlineError(null);
-                }}
-              />
-            ))
-          )}
+          </p>
+          <ResponsiveDialogBody className="gap-2">
+            {eligible.owners.length === 0 ? (
+              <p className="text-text-secondary">No member is eligible to own this project.</p>
+            ) : (
+              eligible.owners.map((owner) => (
+                <OwnerChoice
+                  key={owner.id}
+                  owner={owner}
+                  checked={owner.id === selected}
+                  disabled={reassign.isPending}
+                  onSelect={() => {
+                    setSelected(owner.id);
+                    if (inlineError?.kind === "choice") setInlineError(null);
+                  }}
+                />
+              ))
+            )}
+          </ResponsiveDialogBody>
           {choiceError ? (
-            <p id={choiceErrorId} className="text-danger-text">
+            <p
+              id={choiceErrorId}
+              className={cn(
+                "shrink-0 text-danger-text",
+                hasChoices ? PINNED_FOOTER_RULE : PINNED_FOOTER_MOBILE_RULE,
+              )}
+            >
               {choiceError}
             </p>
           ) : null}
-        </fieldset>
-      )}
-
-      {inlineError?.kind === "conflict" ? (
-        <div role="alert" className="flex flex-col items-start gap-2 rounded-md border border-border p-3">
-          <p className="text-foreground">{CONFLICT_MESSAGE}</p>
-          <Button
-            type="button"
-            variant="outline"
-            className={DIALOG_BUTTON}
-            onClick={() => void reload()}
-            disabled={reloading}
-          >
-            {reloading ? "Reloading…" : "Reload project"}
-          </Button>
         </div>
-      ) : null}
-      {inlineError?.kind === "form" ? (
-        <p role="alert" className="text-danger-text">
-          {inlineError.message}
-        </p>
-      ) : null}
+      )}
+      <ResponsiveDialogPinned rule={choiceError ? "none" : hasChoices ? "always" : "mobile"}>
+        {inlineError?.kind === "conflict" ? (
+          <div role="alert" className="flex flex-col items-start gap-2 rounded-md border border-border p-3">
+            <p className="text-foreground">{CONFLICT_MESSAGE}</p>
+            <Button
+              type="button"
+              variant="outline"
+              className={DIALOG_BUTTON}
+              onClick={() => void reload()}
+              disabled={reloading}
+            >
+              {reloading ? "Reloading…" : "Reload project"}
+            </Button>
+          </div>
+        ) : null}
+        {inlineError?.kind === "form" ? (
+          <p role="alert" className="text-danger-text">
+            {inlineError.message}
+          </p>
+        ) : null}
 
-      <DialogFooter className="gap-2">
-        <DialogClose asChild>
-          <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-            Cancel
+        <DialogFooter className="gap-2">
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+              Cancel
+            </Button>
+          </DialogClose>
+          <Button
+            type="submit"
+            className={DIALOG_BUTTON}
+            disabled={reassign.isPending || eligible.status !== "ready" || inlineError?.kind === "conflict"}
+          >
+            {reassign.isPending ? "Assigning…" : "Assign owner"}
           </Button>
-        </DialogClose>
-        <Button
-          type="submit"
-          className={DIALOG_BUTTON}
-          disabled={reassign.isPending || eligible.status !== "ready" || inlineError?.kind === "conflict"}
-        >
-          {reassign.isPending ? "Assigning…" : "Assign owner"}
-        </Button>
-      </DialogFooter>
+        </DialogFooter>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

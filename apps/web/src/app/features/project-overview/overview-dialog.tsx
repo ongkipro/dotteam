@@ -2,22 +2,26 @@ import { PROJECT_REJECTION_REASONS, type ProjectDetail } from "@dotteam/shared/c
 import { useState, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { cn } from "@/lib/utils";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FIELD,
+  DIALOG_FORM,
+  RESPONSIVE_DIALOG_FRAME,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+} from "@/components/ui/responsive-dialog";
 import { ApiError } from "../../api/client";
-import { FULL_SCREEN_BELOW_MD } from "./assign-owner-dialog";
 
 // Shared frame of the UI-03 leader writes (`ui.project-overview`, TASK-092):
 // health override, lifecycle and participating teams. Full screen below
-// 768 px, centered from `md`; the body is mounted only while open, so each
-// opening starts a new session with one Idempotency-Key, reused by every
-// retry of that session. A `409` reloads the project and starts a new
-// session on the version just loaded; a `422` stays inline with its reason or
-// field errors, and the dialog keeps what was typed.
+// 768 px, centered from `md`, built on `ui/responsive-dialog` so only the body
+// scrolls and title, errors and footer stay pinned. The body is mounted only
+// while open, so each opening starts a new session with one Idempotency-Key,
+// reused by every retry of that session. A `409` reloads the project and
+// starts a new session on the version just loaded; a `422` stays inline with
+// its reason or field errors, and the dialog keeps what was typed.
 
-/** 44 px touch targets below 768 px; the contract's 36 px buttons from `md`. */
-export const DIALOG_BUTTON = "h-11 md:h-9";
-/** 44 px fields below 768 px with the 16 px mobile font; 36 px and 14 px from `md`. */
-export const DIALOG_FIELD = "h-11 text-base md:h-9 md:text-sm";
+export { DIALOG_BUTTON, DIALOG_FIELD, DIALOG_FORM, ResponsiveDialogBody, ResponsiveDialogPinned };
 
 /** Reloads the project detail (`409` recovery); resolves with the fresh project, if any. */
 export type ReloadProject = () => Promise<ProjectDetail | undefined>;
@@ -29,7 +33,6 @@ export function OverviewDialog({
   description,
   slot,
   returnFocus,
-  pinnedFooter = false,
   children,
 }: {
   open: boolean;
@@ -40,11 +43,6 @@ export function OverviewDialog({
   slot: string;
   /** Takes focus back when the dialog closes (it opens from state, not a Radix trigger). */
   returnFocus: () => void;
-  /**
-   * The content does not scroll as a whole: the child form scrolls its own
-   * bounded body and keeps its errors and footer pinned below it.
-   */
-  pinnedFooter?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -53,7 +51,7 @@ export function OverviewDialog({
         data-overview-dialog={slot}
         // Cancel and Escape close it; the kit's 16 px corner X is below the 24 px target floor.
         showCloseButton={false}
-        className={cn(FULL_SCREEN_BELOW_MD, pinnedFooter && "flex flex-col overflow-hidden")}
+        className={RESPONSIVE_DIALOG_FRAME}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocus();

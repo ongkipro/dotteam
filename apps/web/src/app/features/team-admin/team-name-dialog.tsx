@@ -17,7 +17,13 @@ import {
   versionConflictNotice,
   type TeamNotice,
 } from "./team-command-notice";
-import { TeamDialog } from "./team-dialog";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+  TeamDialog,
+} from "./team-dialog";
 
 /** The create body is exactly the team name; rename reuses its rules. */
 const teamNameFormSchema = createTeamRequestSchema;
@@ -100,31 +106,35 @@ export function TeamNameDialog(props: TeamNameDialogProps) {
       onClose={props.onClose}
     >
       <Form {...form}>
-        <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
-          {notice ? <TeamCommandNotice notice={notice} /> : null}
-          <FormField
-            control={form.control}
-            name="name"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Team name</FormLabel>
-                <FormControl>
-                  <Input autoComplete="off" className="h-11 md:h-9" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className="h-11 md:h-9">
-                Cancel
+        <form noValidate onSubmit={form.handleSubmit(onSubmit)} className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Team name</FormLabel>
+                  <FormControl>
+                    <Input autoComplete="off" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="mobile">
+            {notice ? <TeamCommandNotice notice={notice} /> : null}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button type="submit" disabled={pending} className={DIALOG_BUTTON}>
+                {isCreate ? (pending ? "Creating…" : "Create team") : pending ? "Saving…" : "Save name"}
               </Button>
-            </DialogClose>
-            <Button type="submit" disabled={pending} className="h-11 md:h-9">
-              {isCreate ? (pending ? "Creating…" : "Create team") : pending ? "Saving…" : "Save name"}
-            </Button>
-          </DialogFooter>
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </form>
       </Form>
     </TeamDialog>

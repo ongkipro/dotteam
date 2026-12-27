@@ -88,6 +88,13 @@ export function TaskEditDialog({
       submitLabel="Save changes"
       pendingLabel="Saving…"
       returnFocus={returnFocus}
+      footerNotice={
+        formError !== null ? (
+          <p role="alert" className="text-sm text-danger-text">
+            {formError}
+          </p>
+        ) : null
+      }
       blockedReason={(current) => (current.allowedActions.edit.length > 0 ? null : "You can no longer edit this task.")}
       validate={() => {
         if (fields.includes("title") && draft.title.trim() === "") {
@@ -125,7 +132,6 @@ export function TaskEditDialog({
                 maxLength={TASK_TITLE_MAX_LENGTH}
                 disabled={pending}
                 onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-                className="h-11 md:h-9"
               />
             </div>
           ) : null}
@@ -150,7 +156,7 @@ export function TaskEditDialog({
                 disabled={pending}
                 onValueChange={(value) => setDraft({ ...draft, priority: Number.parseInt(value, 10) as TaskPriority })}
               >
-                <SelectTrigger id={ids.priority} className="h-11 w-full md:h-9">
+                <SelectTrigger id={ids.priority} className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -174,7 +180,6 @@ export function TaskEditDialog({
                     value={draft.startDate}
                     disabled={pending}
                     onChange={(event) => setDraft({ ...draft, startDate: event.target.value })}
-                    className="h-11 md:h-9"
                   />
                 </div>
               ) : null}
@@ -187,7 +192,6 @@ export function TaskEditDialog({
                     value={draft.dueDate}
                     disabled={pending}
                     onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })}
-                    className="h-11 md:h-9"
                   />
                 </div>
               ) : null}
@@ -223,11 +227,6 @@ export function TaskEditDialog({
                 </Button>
               ) : null}
             </div>
-          ) : null}
-          {formError !== null ? (
-            <p role="alert" className="text-sm text-danger-text">
-              {formError}
-            </p>
           ) : null}
         </>
       )}

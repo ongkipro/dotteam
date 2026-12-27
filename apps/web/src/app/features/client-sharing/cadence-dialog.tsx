@@ -4,9 +4,17 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSetPublicationCadence } from "../../api/client-sharing";
-import { DIALOG_FIELD, FieldError, useOverviewWrite } from "../project-overview/overview-dialog";
+import { FieldError, useOverviewWrite } from "../project-overview/overview-dialog";
 import { parseDays } from "./sharing-logic";
-import { SharingDialog, SharingDialogFooter, SharingWriteError, type SharingDialogProps } from "./sharing-dialog";
+import {
+  DIALOG_FORM,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+  SharingDialog,
+  SharingDialogFooter,
+  SharingWriteError,
+  type SharingDialogProps,
+} from "./sharing-dialog";
 
 const FORBIDDEN_MESSAGE = "Only the owner, or a Director or CTO in one of this project's teams, can change the cadence.";
 
@@ -48,29 +56,32 @@ export function CadenceDialog({ project, reload, refresh, returnFocus, onClose }
       returnFocus={returnFocus}
       onClose={onClose}
     >
-      <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={fieldId}>Days between updates</Label>
-          <Input
-            id={fieldId}
-            inputMode="numeric"
-            autoComplete="off"
-            value={days}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? `${hintId} ${errorId}` : hintId}
-            onChange={(event) => {
-              setDays(event.target.value);
-              setInvalid(undefined);
-            }}
-            className={DIALOG_FIELD}
-          />
-          <p id={hintId} className="text-sm text-text-secondary">
-            1 to {PUBLICATION_CADENCE_DAYS_MAX} days.
-          </p>
-          <FieldError id={errorId} message={error} />
-        </div>
-        <SharingWriteError error={write.error} reloaded={write.reloaded} shownFields={["cadenceDays"]} />
-        <SharingDialogFooter submit="Save cadence" pendingLabel="Saving…" pending={setCadence.isPending} />
+      <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+        <ResponsiveDialogBody className="gap-4">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={fieldId}>Days between updates</Label>
+            <Input
+              id={fieldId}
+              inputMode="numeric"
+              autoComplete="off"
+              value={days}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${hintId} ${errorId}` : hintId}
+              onChange={(event) => {
+                setDays(event.target.value);
+                setInvalid(undefined);
+              }}
+            />
+            <p id={hintId} className="text-sm text-text-secondary">
+              1 to {PUBLICATION_CADENCE_DAYS_MAX} days.
+            </p>
+            <FieldError id={errorId} message={error} />
+          </div>
+        </ResponsiveDialogBody>
+        <ResponsiveDialogPinned rule="mobile">
+          <SharingWriteError error={write.error} reloaded={write.reloaded} shownFields={["cadenceDays"]} />
+          <SharingDialogFooter submit="Save cadence" pendingLabel="Saving…" pending={setCadence.isPending} />
+        </ResponsiveDialogPinned>
       </form>
     </SharingDialog>
   );

@@ -14,7 +14,13 @@ import { ApiError } from "../../api/client";
 import { usePublishClientJourney } from "../../api/client-publications";
 import { useProjectMilestones } from "../../api/milestones";
 import { useProjectHealth } from "../../api/projects";
-import { DIALOG_BODY, DIALOG_BUTTON, DIALOG_FORM, TimelineDialog } from "../project-timeline/timeline-dialog";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+  TimelineDialog,
+} from "../project-timeline/timeline-dialog";
 import {
   DRAFT_CHANGED_TITLE,
   isSourcesChanged,
@@ -119,7 +125,7 @@ function PublishForm({
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
-      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+      <ResponsiveDialogBody data-slot="timeline-dialog-body" className="gap-4">
         <PublishFacts projectId={projectId} nextVersion={nextVersion} deliverableCount={deliverableCount} />
         {refusal === null ? (
           <div className="flex flex-col gap-1.5">
@@ -137,8 +143,8 @@ function PublishForm({
             </p>
           </div>
         ) : null}
-      </div>
-      <div data-slot="timeline-dialog-pinned" className="flex flex-col gap-4">
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned data-slot="timeline-dialog-pinned">
         <StopAlert stop={stop} />
         {refusal === null ? null : (
           <p id={`${id}-refusal`} data-slot="publish-refusal" className="font-medium text-foreground">
@@ -166,7 +172,7 @@ function PublishForm({
             </Button>
           )}
         </DialogFooter>
-      </div>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

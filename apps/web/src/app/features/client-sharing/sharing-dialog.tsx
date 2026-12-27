@@ -4,12 +4,17 @@ import { Button } from "@/components/ui/button";
 import { DialogClose, DialogFooter } from "@/components/ui/dialog";
 import {
   DIALOG_BUTTON,
+  DIALOG_FORM,
   OverviewDialog,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   WriteErrorAlert,
   type OverviewWriteError,
   type ReloadProject,
 } from "../project-overview/overview-dialog";
 import { sharingRejectionMessage } from "./sharing-logic";
+
+export { DIALOG_FORM, ResponsiveDialogBody, ResponsiveDialogPinned };
 
 // Parts shared by the Client Sharing dialogs (TASK-104) on top of the UI-03
 // dialog frame. The page mounts a dialog only while it is open, so closing it,
@@ -47,8 +52,7 @@ export function SharingDialog({
       slot={slot}
       returnFocus={returnFocus}
     >
-      {/* The dialog is a grid: without `min-w-0` a long select value would widen it past 390 px. */}
-      <div className="min-w-0">{children}</div>
+      {children}
     </OverviewDialog>
   );
 }

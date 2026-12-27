@@ -17,10 +17,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  RESPONSIVE_DIALOG_FRAME,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+} from "@/components/ui/responsive-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "../../api/client";
 import { useHandover, useHandoverTransition, type HandoverTransitionVariables } from "../../api/handovers";
-import { FULL_SCREEN_BELOW_MD, TOUCH_BUTTON } from "../task-detail/task-command-dialog";
 import { allowedTransitions, HANDOVER_TRANSITION_COPY, type HandoverTransition } from "./handover-display";
 
 // One handover transition dialog (`ui.project-handovers`, TASK-090,
@@ -97,7 +103,7 @@ export function HandoverTransitionDialog({ handover, action, onClose, onCommitte
   const copy = shownAction === null ? null : HANDOVER_TRANSITION_COPY[shownAction];
   return (
     <Dialog open={action !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent data-handover-dialog={shownAction ?? ""} className={FULL_SCREEN_BELOW_MD}>
+      <DialogContent data-handover-dialog={shownAction ?? ""} className={RESPONSIVE_DIALOG_FRAME}>
         <DialogHeader className="text-start">
           <DialogTitle>{copy?.title ?? "Handover"}</DialogTitle>
           <DialogDescription>{copy?.description ?? ""}</DialogDescription>
@@ -186,81 +192,85 @@ function TransitionForm({
 
   const reasonError = failure?.kind === "reason" ? failure.message : undefined;
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      {copy.reason !== "none" ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={reasonId}>{copy.reason === "required" ? "Reason" : "Reason (optional)"}</Label>
-          <Textarea
-            id={reasonId}
-            value={reason}
-            maxLength={HANDOVER_REASON_MAX_LENGTH}
-            disabled={pending}
-            required={copy.reason === "required"}
-            aria-invalid={reasonError ? true : undefined}
-            aria-describedby={reasonError ? reasonErrorId : undefined}
-            onChange={(event) => {
-              setReason(event.target.value);
-              if (failure?.kind === "reason") setFailure(null);
-            }}
-            className="min-h-24"
-          />
-          {reasonError ? (
-            <p id={reasonErrorId} className="text-sm text-danger-text">
-              {reasonError}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-      {failure?.kind === "conflict" ? (
-        <div role="alert" data-handover-conflict="" className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
-          <p className="font-medium text-foreground">This handover changed after you opened this dialog.</p>
-          {reloaded === null ? (
-            <p className="text-text-secondary">Reloading the handover…</p>
-          ) : (
-            <>
-              {reloaded.before.status !== reloaded.after.status ? (
-                <p className="text-text-secondary">
-                  Status: {handoverStatusLabel(reloaded.before.status)} → {handoverStatusLabel(reloaded.after.status)}
-                </p>
-              ) : null}
-              <p className="text-text-secondary">
-                It has been reloaded.{" "}
-                {stillAllowed ? "Check it, then confirm again." : "This action is no longer available."}
+    <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+      <ResponsiveDialogBody className="gap-4">
+        {copy.reason !== "none" ? (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={reasonId}>{copy.reason === "required" ? "Reason" : "Reason (optional)"}</Label>
+            <Textarea
+              id={reasonId}
+              value={reason}
+              maxLength={HANDOVER_REASON_MAX_LENGTH}
+              disabled={pending}
+              required={copy.reason === "required"}
+              aria-invalid={reasonError ? true : undefined}
+              aria-describedby={reasonError ? reasonErrorId : undefined}
+              onChange={(event) => {
+                setReason(event.target.value);
+                if (failure?.kind === "reason") setFailure(null);
+              }}
+              className="min-h-24"
+            />
+            {reasonError ? (
+              <p id={reasonErrorId} className="text-sm text-danger-text">
+                {reasonError}
               </p>
-            </>
-          )}
-        </div>
-      ) : null}
-      {failure?.kind === "message" ? (
-        <p role="alert" className="text-sm text-danger-text">
-          {failure.message}
-        </p>
-      ) : null}
-      {failure?.kind === "not-found" ? (
-        <p role="alert" className="text-sm text-danger-text">
-          This handover is not available any more.
-        </p>
-      ) : null}
-      {failure?.kind !== "conflict" ? (
-        <p className="flex flex-wrap items-center gap-x-2 text-sm text-text-secondary">
-          Now: <HandoverStatusBadge status={session.handover.status} />
-        </p>
-      ) : null}
-      <DialogFooter className="gap-2">
-        <DialogClose asChild>
-          <Button type="button" variant="outline" className={TOUCH_BUTTON}>
-            Close
+            ) : null}
+          </div>
+        ) : null}
+        {failure?.kind !== "conflict" ? (
+          <p className="flex flex-wrap items-center gap-x-2 text-sm text-text-secondary">
+            Now: <HandoverStatusBadge status={session.handover.status} />
+          </p>
+        ) : null}
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned rule="mobile">
+        {failure?.kind === "conflict" ? (
+          <div role="alert" data-handover-conflict="" className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">
+            <p className="font-medium text-foreground">This handover changed after you opened this dialog.</p>
+            {reloaded === null ? (
+              <p className="text-text-secondary">Reloading the handover…</p>
+            ) : (
+              <>
+                {reloaded.before.status !== reloaded.after.status ? (
+                  <p className="text-text-secondary">
+                    Status: {handoverStatusLabel(reloaded.before.status)} → {handoverStatusLabel(reloaded.after.status)}
+                  </p>
+                ) : null}
+                <p className="text-text-secondary">
+                  It has been reloaded.{" "}
+                  {stillAllowed ? "Check it, then confirm again." : "This action is no longer available."}
+                </p>
+              </>
+            )}
+          </div>
+        ) : null}
+        {failure?.kind === "message" ? (
+          <p role="alert" className="text-sm text-danger-text">
+            {failure.message}
+          </p>
+        ) : null}
+        {failure?.kind === "not-found" ? (
+          <p role="alert" className="text-sm text-danger-text">
+            This handover is not available any more.
+          </p>
+        ) : null}
+        <DialogFooter className="gap-2">
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+              Close
+            </Button>
+          </DialogClose>
+          <Button
+            type="submit"
+            variant={copy.destructive ? "destructive" : "default"}
+            className={DIALOG_BUTTON}
+            disabled={pending || !stillAllowed || failure?.kind === "not-found"}
+          >
+            {pending ? copy.pendingLabel : copy.label}
           </Button>
-        </DialogClose>
-        <Button
-          type="submit"
-          variant={copy.destructive ? "destructive" : "default"}
-          className={TOUCH_BUTTON}
-          disabled={pending || !stillAllowed || failure?.kind === "not-found"}
-        >
-          {pending ? copy.pendingLabel : copy.label}
-        </Button>
-      </DialogFooter>
+        </DialogFooter>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

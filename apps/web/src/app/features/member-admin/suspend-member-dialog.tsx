@@ -11,6 +11,7 @@ import { memberCommandFailure } from "./member-command-failure";
 import {
   conflictNotice,
   DIALOG_BUTTON,
+  DIALOG_FORM,
   STILL_LOADING_STATE,
   errorNotice,
   MemberCommandNotice,
@@ -18,6 +19,8 @@ import {
   NO_NEWER_VERSION_REASON,
   NotOwnerState,
   refusalNotice,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   SubmitBlockedReason,
   type MemberNotice,
 } from "./member-dialog";
@@ -118,62 +121,66 @@ export function SuspendMemberDialog({ member: openedMember, returnFocusRef, onCl
         />
       ) : null}
       {owned.isSuccess ? (
-        <div className="flex flex-col gap-4">
-          {projects.length === 0 ? (
-            <p className="text-foreground">{name} owns no open projects.</p>
-          ) : (
-            <div className="grid gap-2">
-              <p className="text-foreground">
-                {projects.length === 1
-                  ? "This project they own will need a new owner. If it is active, it goes on hold."
-                  : `These ${projects.length} projects they own will need a new owner. Active ones go on hold.`}
-              </p>
-              <OwnedProjectList projects={projects} label={`Projects ${name} owns`} />
-            </div>
-          )}
-          {tooMany ? (
-            <MemberCommandNotice
-              notice={refusalNotice(
-                "Too many projects for one suspension",
-                `${name} owns more than ${MEMBER_OWNED_PROJECTS_MAX} open projects. Reassign some on their project pages first.`,
-              )}
-            />
-          ) : null}
-          {refused ? null : (
-            <ReasonField
-              value={reason}
-              onChange={(value) => {
-                setReason(value);
-                if (reasonMessage !== null) setReasonMessage(reasonError(value));
-              }}
-              error={reasonMessage}
-              disabled={suspend.isPending}
-              hint="Recorded in the audit log with the suspension."
-            />
-          )}
-          {notice ? <MemberCommandNotice notice={notice} /> : null}
-          {!refused && noNewerVersion ? (
-            <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
-          ) : null}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-                {refused ? "Close" : "Cancel"}
-              </Button>
-            </DialogClose>
-            {refused ? null : (
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={suspend.isPending || owned.isFetching || noNewerVersion}
-                aria-describedby={noNewerVersion ? blockedReasonId : undefined}
-                className={DIALOG_BUTTON}
-                onClick={() => void confirmSuspension()}
-              >
-                {suspend.isPending ? "Suspending…" : "Suspend member"}
-              </Button>
+        <div className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            {projects.length === 0 ? (
+              <p className="text-foreground">{name} owns no open projects.</p>
+            ) : (
+              <div className="grid gap-2">
+                <p className="text-foreground">
+                  {projects.length === 1
+                    ? "This project they own will need a new owner. If it is active, it goes on hold."
+                    : `These ${projects.length} projects they own will need a new owner. Active ones go on hold.`}
+                </p>
+                <OwnedProjectList projects={projects} label={`Projects ${name} owns`} />
+              </div>
             )}
-          </DialogFooter>
+            {refused ? null : (
+              <ReasonField
+                value={reason}
+                onChange={(value) => {
+                  setReason(value);
+                  if (reasonMessage !== null) setReasonMessage(reasonError(value));
+                }}
+                error={reasonMessage}
+                disabled={suspend.isPending}
+                hint="Recorded in the audit log with the suspension."
+              />
+            )}
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule={projects.length > 0 ? "always" : "mobile"}>
+            {tooMany ? (
+              <MemberCommandNotice
+                notice={refusalNotice(
+                  "Too many projects for one suspension",
+                  `${name} owns more than ${MEMBER_OWNED_PROJECTS_MAX} open projects. Reassign some on their project pages first.`,
+                )}
+              />
+            ) : null}
+            {notice ? <MemberCommandNotice notice={notice} /> : null}
+            {!refused && noNewerVersion ? (
+              <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
+            ) : null}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                  {refused ? "Close" : "Cancel"}
+                </Button>
+              </DialogClose>
+              {refused ? null : (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={suspend.isPending || owned.isFetching || noNewerVersion}
+                  aria-describedby={noNewerVersion ? blockedReasonId : undefined}
+                  className={DIALOG_BUTTON}
+                  onClick={() => void confirmSuspension()}
+                >
+                  {suspend.isPending ? "Suspending…" : "Suspend member"}
+                </Button>
+              )}
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </div>
       ) : null}
     </MemberDialog>

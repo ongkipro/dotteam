@@ -15,9 +15,12 @@ import { formatWibInstant } from "../../lib/format";
 import { useMemberCommandFollowUp } from "./member-admin-queries";
 import {
   DIALOG_BUTTON,
+  DIALOG_FORM,
   errorNotice,
   MemberCommandNotice,
   MemberDialog,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   type MemberNotice,
 } from "./member-dialog";
 import { OneTimeLink } from "./one-time-link";
@@ -107,20 +110,24 @@ export function InviteDialog({ returnFocusRef, onClose }: InviteDialogProps) {
         returnFocusRef={returnFocusRef}
         onClose={onClose}
       >
-        <div className="flex flex-col gap-4">
-          <OneTimeLink
-            label="Invitation link"
-            url={issued.acceptUrl}
-            copyButtonRef={copyButtonRef}
-            note={`Shown only once: it disappears when you close this dialog. It works once and expires ${formatWibInstant(issued.expiresAt)}.`}
-          />
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" className={DIALOG_BUTTON}>
-                Done
-              </Button>
-            </DialogClose>
-          </DialogFooter>
+        <div className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <OneTimeLink
+              label="Invitation link"
+              url={issued.acceptUrl}
+              copyButtonRef={copyButtonRef}
+              note={`Shown only once: it disappears when you close this dialog. It works once and expires ${formatWibInstant(issued.expiresAt)}.`}
+            />
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="mobile">
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" className={DIALOG_BUTTON}>
+                  Done
+                </Button>
+              </DialogClose>
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </div>
       </MemberDialog>
     );
@@ -134,59 +141,59 @@ export function InviteDialog({ returnFocusRef, onClose }: InviteDialogProps) {
       onClose={onClose}
     >
       <Form {...form}>
-        <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
-          {notice ? <MemberCommandNotice notice={notice} /> : null}
-          <FormField
-            control={form.control}
-            name="email"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Email</FormLabel>
-                <FormControl>
-                  <Input type="email" inputMode="email" autoComplete="off" className="h-11 md:h-9" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="role"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Role</FormLabel>
-                <Select value={field.value} onValueChange={field.onChange}>
+        <form noValidate onSubmit={form.handleSubmit(onSubmit)} className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email</FormLabel>
                   <FormControl>
-                    <SelectTrigger
-                      ref={field.ref}
-                      onBlur={field.onBlur}
-                      className="w-full data-[size=default]:h-11 md:data-[size=default]:h-9"
-                    >
-                      <SelectValue placeholder="Choose a role" />
-                    </SelectTrigger>
+                    <Input type="email" inputMode="email" autoComplete="off" {...field} />
                   </FormControl>
-                  <SelectContent>
-                    {INVITABLE_ROLES.map((role) => (
-                      <SelectItem key={role} value={role}>
-                        {ROLE_LABELS[role]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-                Cancel
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="role"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Role</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <FormControl>
+                      <SelectTrigger ref={field.ref} onBlur={field.onBlur} className="w-full">
+                        <SelectValue placeholder="Choose a role" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {INVITABLE_ROLES.map((role) => (
+                        <SelectItem key={role} value={role}>
+                          {ROLE_LABELS[role]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule="mobile">
+            {notice ? <MemberCommandNotice notice={notice} /> : null}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                  Cancel
+                </Button>
+              </DialogClose>
+              <Button type="submit" disabled={submitting} className={DIALOG_BUTTON}>
+                {submitting ? "Creating link…" : "Create invitation link"}
               </Button>
-            </DialogClose>
-            <Button type="submit" disabled={submitting} className={DIALOG_BUTTON}>
-              {submitting ? "Creating link…" : "Create invitation link"}
-            </Button>
-          </DialogFooter>
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </form>
       </Form>
     </MemberDialog>

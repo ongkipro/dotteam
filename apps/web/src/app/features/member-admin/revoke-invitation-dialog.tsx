@@ -8,10 +8,13 @@ import { identityRefusal, revokeInvitation } from "./identity-request";
 import { useMemberCommandFollowUp } from "./member-admin-queries";
 import {
   DIALOG_BUTTON,
+  DIALOG_FORM,
   errorNotice,
   MemberCommandNotice,
   MemberDialog,
   refusalNotice,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   type MemberNotice,
 } from "./member-dialog";
 
@@ -67,26 +70,29 @@ export function RevokeInvitationDialog({ invitation, returnFocusRef, onClose }: 
       returnFocusRef={returnFocusRef}
       onClose={onClose}
     >
-      <div className="flex flex-col gap-4">
-        {notice ? <MemberCommandNotice notice={notice} /> : null}
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-              {refused ? "Close" : "Cancel"}
-            </Button>
-          </DialogClose>
-          {refused ? null : (
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={pending}
-              className={DIALOG_BUTTON}
-              onClick={() => void confirmRevoke()}
-            >
-              {pending ? "Revoking…" : "Revoke invitation"}
-            </Button>
-          )}
-        </DialogFooter>
+      <div className={`${DIALOG_FORM} gap-4`}>
+        <ResponsiveDialogBody className="gap-4" />
+        <ResponsiveDialogPinned rule="mobile">
+          {notice ? <MemberCommandNotice notice={notice} /> : null}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                {refused ? "Close" : "Cancel"}
+              </Button>
+            </DialogClose>
+            {refused ? null : (
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={pending}
+                className={DIALOG_BUTTON}
+                onClick={() => void confirmRevoke()}
+              >
+                {pending ? "Revoking…" : "Revoke invitation"}
+              </Button>
+            )}
+          </DialogFooter>
+        </ResponsiveDialogPinned>
       </div>
     </MemberDialog>
   );

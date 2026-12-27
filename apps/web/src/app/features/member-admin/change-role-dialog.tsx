@@ -25,6 +25,7 @@ import { memberCommandFailure } from "./member-command-failure";
 import {
   conflictNotice,
   DIALOG_BUTTON,
+  DIALOG_FORM,
   STILL_LOADING_STATE,
   errorNotice,
   MemberCommandNotice,
@@ -32,6 +33,8 @@ import {
   NO_NEWER_VERSION_REASON,
   NotOwnerState,
   refusalNotice,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   SubmitBlockedReason,
   type MemberNotice,
 } from "./member-dialog";
@@ -185,106 +188,110 @@ export function ChangeRoleDialog({ member: openedMember, returnFocusRef, onClose
       {notOwner ? (
         <NotOwnerState />
       ) : (
-        <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-          {blocked ? null : (
-            <div className="grid gap-2">
-              <Label htmlFor={selectId} className={roleMessage ? "text-destructive" : undefined}>
-                New role
-              </Label>
-              <Select
-                value={role}
-                disabled={changeRole.isPending}
-                onValueChange={(value) => {
-                  setRole(value);
-                  setRoleMessage(null);
-                  setShowMissing(false);
-                  setNotice(null);
-                }}
-              >
-                <SelectTrigger
-                  id={selectId}
-                  aria-invalid={roleMessage !== null}
-                  aria-describedby={roleMessage ? roleErrorId : undefined}
-                  className="w-full data-[size=default]:h-11 md:data-[size=default]:h-9"
-                >
-                  <SelectValue placeholder="Choose a role" />
-                </SelectTrigger>
-                <SelectContent>
-                  {roleChoices.map((candidate) => (
-                    <SelectItem key={candidate} value={candidate}>
-                      {ROLE_LABELS[candidate]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {roleMessage ? (
-                <p id={roleErrorId} role="alert" className="text-sm text-destructive">
-                  {roleMessage}
-                </p>
-              ) : null}
-            </div>
-          )}
-          {!blocked && transfersError ? (
-            <DataState
-              state="error"
-              title="The projects and possible new owners could not be loaded."
-              onRetry={retryTransfers}
-              retrying={owned.isFetching}
-            />
-          ) : null}
-          {!blocked && !transfersError && transfersLoading ? (
-            <DataState state="loading" className={STILL_LOADING_STATE} label="Loading owned projects…" rows={2} />
-          ) : null}
-          {!blocked && tooMany ? (
-            <MemberCommandNotice
-              notice={refusalNotice(
-                "Too many projects for one role change",
-                `${name} owns more than ${MEMBER_OWNED_PROJECTS_MAX} open projects. Reassign some on their project pages first.`,
-              )}
-            />
-          ) : null}
-          {!blocked && demotes && !transfersLoading && !transfersError && !tooMany && projects.length > 0 ? (
-            <>
-              <p className="text-foreground">Choose who takes over each open project {name} owns.</p>
-              <ProjectTransferFields
-                projects={projects}
-                candidatesOf={candidatesOf}
-                choices={choices}
-                onChoose={(projectId, ownerUserId) => setChoices((current) => ({ ...current, [projectId]: ownerUserId }))}
-                showMissing={showMissing}
-                disabled={changeRole.isPending}
-              />
-            </>
-          ) : null}
-          {notice ? <MemberCommandNotice notice={notice} /> : null}
-          {!blocked && noNewerVersion ? (
-            <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
-          ) : null}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-                {blocked ? "Close" : "Cancel"}
-              </Button>
-            </DialogClose>
+        <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
             {blocked ? null : (
-              <Button
-                type="submit"
-                disabled={
-                  changeRole.isPending ||
-                  transfersLoading ||
-                  transfersError ||
-                  tooMany ||
-                  noCandidate ||
-                  noNewerVersion ||
-                  (demotes && owned.isFetching)
-                }
-                aria-describedby={noNewerVersion ? blockedReasonId : undefined}
-                className={DIALOG_BUTTON}
-              >
-                {changeRole.isPending ? "Saving…" : "Save role"}
-              </Button>
+              <div className="grid gap-2">
+                <Label htmlFor={selectId} className={roleMessage ? "text-destructive" : undefined}>
+                  New role
+                </Label>
+                <Select
+                  value={role}
+                  disabled={changeRole.isPending}
+                  onValueChange={(value) => {
+                    setRole(value);
+                    setRoleMessage(null);
+                    setShowMissing(false);
+                    setNotice(null);
+                  }}
+                >
+                  <SelectTrigger
+                    id={selectId}
+                    aria-invalid={roleMessage !== null}
+                    aria-describedby={roleMessage ? roleErrorId : undefined}
+                    className="w-full"
+                  >
+                    <SelectValue placeholder="Choose a role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {roleChoices.map((candidate) => (
+                      <SelectItem key={candidate} value={candidate}>
+                        {ROLE_LABELS[candidate]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {roleMessage ? (
+                  <p id={roleErrorId} role="alert" className="text-sm text-destructive">
+                    {roleMessage}
+                  </p>
+                ) : null}
+              </div>
             )}
-          </DialogFooter>
+            {!blocked && transfersError ? (
+              <DataState
+                state="error"
+                title="The projects and possible new owners could not be loaded."
+                onRetry={retryTransfers}
+                retrying={owned.isFetching}
+              />
+            ) : null}
+            {!blocked && !transfersError && transfersLoading ? (
+              <DataState state="loading" className={STILL_LOADING_STATE} label="Loading owned projects…" rows={2} />
+            ) : null}
+            {!blocked && demotes && !transfersLoading && !transfersError && !tooMany && projects.length > 0 ? (
+              <>
+                <p className="text-foreground">Choose who takes over each open project {name} owns.</p>
+                <ProjectTransferFields
+                  projects={projects}
+                  candidatesOf={candidatesOf}
+                  choices={choices}
+                  onChoose={(projectId, ownerUserId) => setChoices((current) => ({ ...current, [projectId]: ownerUserId }))}
+                  showMissing={showMissing}
+                  disabled={changeRole.isPending}
+                />
+              </>
+            ) : null}
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule={demotes && projects.length > 0 && !blocked ? "always" : "mobile"}>
+            {!blocked && tooMany ? (
+              <MemberCommandNotice
+                notice={refusalNotice(
+                  "Too many projects for one role change",
+                  `${name} owns more than ${MEMBER_OWNED_PROJECTS_MAX} open projects. Reassign some on their project pages first.`,
+                )}
+              />
+            ) : null}
+            {notice ? <MemberCommandNotice notice={notice} /> : null}
+            {!blocked && noNewerVersion ? (
+              <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
+            ) : null}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                  {blocked ? "Close" : "Cancel"}
+                </Button>
+              </DialogClose>
+              {blocked ? null : (
+                <Button
+                  type="submit"
+                  disabled={
+                    changeRole.isPending ||
+                    transfersLoading ||
+                    transfersError ||
+                    tooMany ||
+                    noCandidate ||
+                    noNewerVersion ||
+                    (demotes && owned.isFetching)
+                  }
+                  aria-describedby={noNewerVersion ? blockedReasonId : undefined}
+                  className={DIALOG_BUTTON}
+                >
+                  {changeRole.isPending ? "Saving…" : "Save role"}
+                </Button>
+              )}
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </form>
       )}
     </MemberDialog>

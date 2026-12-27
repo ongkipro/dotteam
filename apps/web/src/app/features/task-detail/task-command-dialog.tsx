@@ -10,25 +10,29 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DIALOG_BUTTON,
+  DIALOG_FORM,
+  RESPONSIVE_DIALOG_FRAME,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+} from "@/components/ui/responsive-dialog";
 import { cn } from "@/lib/utils";
 import type { ApiError } from "../../api/client";
 import { useTask } from "../../api/tasks";
 import { commandFailureOf, describeTaskChanges, type CommandFailure, type TaskChange } from "./task-detail-model";
 
 // One UI-06 command dialog (`ui.task-detail`): every task write opens one,
-// and the dialog session holds one idempotency key, reused on every retry,
-// plus the task as the dialog loaded it (its version is `expectedVersion`).
-// A `409` reloads the task and lists what changed; the new version is then
-// used. A `422 TRANSITION_REJECTED` gate shows inline. Nothing is applied
-// before the API answers (no optimistic success); the caller's mutation
-// stores the committed task.
-
-/** Full screen below 768 px, the centered dialog from `md` (docs/spec/03 "Detail / composer"). */
-export const FULL_SCREEN_BELOW_MD =
-  "inset-0 h-dvh max-w-full translate-x-0 translate-y-0 content-start overflow-y-auto rounded-none border-0 sm:max-w-full md:inset-auto md:top-[50%] md:left-[50%] md:h-auto md:max-h-[calc(100dvh-4rem)] md:max-w-lg md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-lg md:border";
+// built on `ui/responsive-dialog` so only the body scrolls and title, errors
+// and footer stay pinned. The dialog session holds one idempotency key, reused
+// on every retry, plus the task as the dialog loaded it (its version is
+// `expectedVersion`). A `409` reloads the task and lists what changed; the
+// new version is then used. A `422 TRANSITION_REJECTED` gate shows inline.
+// Nothing is applied before the API answers (no optimistic success); the
+// caller's mutation stores the committed task.
 
 /** 44 px touch targets below 768 px; 36 px from `md`. */
-export const TOUCH_BUTTON = "h-11 md:h-9";
+export const TOUCH_BUTTON = DIALOG_BUTTON;
 
 /** Thrown by `run` after it showed its own message (e.g. on a form field); the dialog adds nothing. */
 export class HandledCommandError extends Error {
@@ -67,6 +71,8 @@ export interface TaskCommandDialogProps {
   onCommitted?: () => void;
   /** Request fields whose errors the form fields show themselves; other field errors show below the form. */
   fieldNames?: readonly string[];
+  /** Optional form-level error notice pinned beside the footer. */
+  footerNotice?: ReactNode;
   /** `data-task-dialog` hook. */
   name: string;
 }
@@ -79,7 +85,7 @@ export function TaskCommandDialog(props: TaskCommandDialogProps) {
         data-task-dialog={name}
         // The footer Close and Escape close it; the kit's 16 px corner X is below the 24 px target floor.
         showCloseButton={false}
-        className={FULL_SCREEN_BELOW_MD}
+        className={RESPONSIVE_DIALOG_FRAME}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocus();
@@ -107,6 +113,7 @@ function CommandForm({
   children,
   onCommitted,
   fieldNames = [],
+  footerNotice,
   validate,
 }: TaskCommandDialogProps) {
   const [session, setSession] = useState<CommandSession>(() => ({
@@ -156,73 +163,77 @@ function CommandForm({
     onOpenChange(false);
   }
 
+  const bodyContent = children?.({ session, failure, pending });
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-      {children?.({ session, failure, pending })}
-      {failure?.kind === "conflict" ? (
-        <div role="alert" data-task-conflict="" className="flex flex-col gap-2 rounded-md border border-border p-3">
-          <p className="font-medium text-foreground">This task changed after you opened this dialog.</p>
-          {changes === null ? (
-            <p className="text-text-secondary">Reloading the task…</p>
-          ) : changes.length === 0 ? (
-            <p className="text-text-secondary">It has been reloaded. Check it, then confirm again.</p>
-          ) : (
-            <>
-              <ul className="flex flex-col gap-1 text-sm">
-                {changes.map((change) => (
-                  <li key={change.label} className="[overflow-wrap:anywhere]">
-                    <span className="font-medium text-foreground">{change.label}:</span>{" "}
-                    <span className="text-text-secondary">
-                      {change.before} → {change.after}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+    <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+      <ResponsiveDialogBody className="gap-4">{bodyContent}</ResponsiveDialogBody>
+      <ResponsiveDialogPinned rule="mobile">
+        {footerNotice}
+        {failure?.kind === "conflict" ? (
+          <div role="alert" data-task-conflict="" className="flex flex-col gap-2 rounded-md border border-border p-3">
+            <p className="font-medium text-foreground">This task changed after you opened this dialog.</p>
+            {changes === null ? (
+              <p className="text-text-secondary">Reloading the task…</p>
+            ) : changes.length === 0 ? (
               <p className="text-text-secondary">It has been reloaded. Check it, then confirm again.</p>
-            </>
-          )}
-        </div>
-      ) : null}
-      {failure?.kind === "gate" ? (
-        <p role="alert" data-task-gate="" className="rounded-md border border-border p-3 text-danger-text">
-          {failure.message}
-        </p>
-      ) : null}
-      {failure?.kind === "field" && !fieldNames.includes(failure.field) ? (
-        <p role="alert" className="text-danger-text">
-          {failure.message}
-        </p>
-      ) : null}
-      {failure?.kind === "form" ? (
-        <p role="alert" className="text-danger-text">
-          {failure.message}
-        </p>
-      ) : null}
-      {failure?.kind === "not-found" ? (
-        <p role="alert" className="text-danger-text">
-          This task is not available any more.
-        </p>
-      ) : null}
-      {blocked !== null ? (
-        <p data-task-blocked-reason="" className="text-text-secondary">
-          {blocked}
-        </p>
-      ) : null}
-      <DialogFooter className="gap-2">
-        <DialogClose asChild>
-          <Button type="button" variant="outline" className={TOUCH_BUTTON}>
-            Close
+            ) : (
+              <>
+                <ul className="flex flex-col gap-1 text-sm">
+                  {changes.map((change) => (
+                    <li key={change.label} className="[overflow-wrap:anywhere]">
+                      <span className="font-medium text-foreground">{change.label}:</span>{" "}
+                      <span className="text-text-secondary">
+                        {change.before} → {change.after}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-text-secondary">It has been reloaded. Check it, then confirm again.</p>
+              </>
+            )}
+          </div>
+        ) : null}
+        {failure?.kind === "gate" ? (
+          <p role="alert" data-task-gate="" className="rounded-md border border-border p-3 text-danger-text">
+            {failure.message}
+          </p>
+        ) : null}
+        {failure?.kind === "field" && !fieldNames.includes(failure.field) ? (
+          <p role="alert" className="text-danger-text">
+            {failure.message}
+          </p>
+        ) : null}
+        {failure?.kind === "form" ? (
+          <p role="alert" className="text-danger-text">
+            {failure.message}
+          </p>
+        ) : null}
+        {failure?.kind === "not-found" ? (
+          <p role="alert" className="text-danger-text">
+            This task is not available any more.
+          </p>
+        ) : null}
+        {blocked !== null ? (
+          <p data-task-blocked-reason="" className="text-text-secondary">
+            {blocked}
+          </p>
+        ) : null}
+        <DialogFooter className="gap-2">
+          <DialogClose asChild>
+            <Button type="button" variant="outline" className={TOUCH_BUTTON}>
+              Close
+            </Button>
+          </DialogClose>
+          <Button
+            type="submit"
+            variant={destructive ? "destructive" : "default"}
+            className={cn(TOUCH_BUTTON)}
+            disabled={pending || blocked !== null || failure?.kind === "not-found"}
+          >
+            {pending ? pendingLabel : submitLabel}
           </Button>
-        </DialogClose>
-        <Button
-          type="submit"
-          variant={destructive ? "destructive" : "default"}
-          className={cn(TOUCH_BUTTON)}
-          disabled={pending || blocked !== null || failure?.kind === "not-found"}
-        >
-          {pending ? pendingLabel : submitLabel}
-        </Button>
-      </DialogFooter>
+        </DialogFooter>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

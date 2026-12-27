@@ -453,3 +453,11 @@ starting `TASK-122`.
   reviewer's objections to approved scope routes and to secret reveal were not
   taken: the accepted contract lists both. New error code `PAYLOAD_TOO_LARGE`
   (`413`). No route accepts a token before `TASK-123`.
+- `REPAIR-UI-DIALOG-CONTROLS` (`RUN-20261227T051553Z-c95cfd46`, R2, `PASS`,
+  built by `agy`): a UI audit found that on phones the Suspend dialog pushed its
+  buttons below the screen when the member owned many projects. All command
+  dialogs now share `ui/responsive-dialog.tsx`: only the body scrolls. Inputs,
+  selects, tabs, checkboxes and the sheet close button are at least 44 px below
+  768 px; primary buttons use the brand hover and pressed tokens. The full
+  browser suite and the UI gate passed on `main`. The smaller audit findings
+  (project table at tablet width, search tabs, task project name) are still open.

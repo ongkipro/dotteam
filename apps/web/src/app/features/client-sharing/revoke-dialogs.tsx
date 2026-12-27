@@ -4,7 +4,15 @@ import { toast } from "sonner";
 import { useRevokeAllShareLinks, useRevokeShareLink } from "../../api/client-sharing";
 import { useOverviewWrite } from "../project-overview/overview-dialog";
 import { countLinks } from "./sharing-logic";
-import { SharingDialog, SharingDialogFooter, SharingWriteError, type SharingDialogProps } from "./sharing-dialog";
+import {
+  DIALOG_FORM,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
+  SharingDialog,
+  SharingDialogFooter,
+  SharingWriteError,
+  type SharingDialogProps,
+} from "./sharing-dialog";
 
 // Confirmed revocation of one link or of all of them (AC-CJ-05). Revoking is
 // never owner-gated and stays possible while the project is archived.
@@ -59,22 +67,26 @@ export function RevokeLinkDialog({
       returnFocus={returnFocus}
       onClose={onClose}
     >
-      <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-        <p className="text-sm text-text-secondary">{REVOKE_LIMIT_NOTE}</p>
-        {alreadyRevoked ? (
-          <p role="status" className="text-sm text-foreground">
-            This link is already revoked.
-          </p>
-        ) : (
-          <SharingWriteError error={write.error} reloaded={write.reloaded} />
-        )}
-        <SharingDialogFooter
-          submit={alreadyRevoked ? undefined : "Revoke link"}
-          pendingLabel="Revoking…"
-          pending={revoke.isPending}
-          destructive
-          closeLabel={alreadyRevoked ? "Close" : "Cancel"}
-        />
+      <form onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+        <ResponsiveDialogBody className="gap-4">
+          <p className="text-sm text-text-secondary">{REVOKE_LIMIT_NOTE}</p>
+        </ResponsiveDialogBody>
+        <ResponsiveDialogPinned rule="mobile">
+          {alreadyRevoked ? (
+            <p role="status" className="text-sm text-foreground">
+              This link is already revoked.
+            </p>
+          ) : (
+            <SharingWriteError error={write.error} reloaded={write.reloaded} />
+          )}
+          <SharingDialogFooter
+            submit={alreadyRevoked ? undefined : "Revoke link"}
+            pendingLabel="Revoking…"
+            pending={revoke.isPending}
+            destructive
+            closeLabel={alreadyRevoked ? "Close" : "Cancel"}
+          />
+        </ResponsiveDialogPinned>
       </form>
     </SharingDialog>
   );
@@ -117,15 +129,19 @@ export function RevokeAllDialog({
       returnFocus={returnFocus}
       onClose={onClose}
     >
-      <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
-        <p className="text-sm text-text-secondary">{REVOKE_LIMIT_NOTE}</p>
-        <SharingWriteError error={write.error} reloaded={write.reloaded} />
-        <SharingDialogFooter
-          submit="Revoke all links"
-          pendingLabel="Revoking…"
-          pending={revokeAll.isPending}
-          destructive
-        />
+      <form onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
+        <ResponsiveDialogBody className="gap-4">
+          <p className="text-sm text-text-secondary">{REVOKE_LIMIT_NOTE}</p>
+        </ResponsiveDialogBody>
+        <ResponsiveDialogPinned rule="mobile">
+          <SharingWriteError error={write.error} reloaded={write.reloaded} />
+          <SharingDialogFooter
+            submit="Revoke all links"
+            pendingLabel="Revoking…"
+            pending={revokeAll.isPending}
+            destructive
+          />
+        </ResponsiveDialogPinned>
       </form>
     </SharingDialog>
   );

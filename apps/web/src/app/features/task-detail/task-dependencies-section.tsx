@@ -307,7 +307,7 @@ function AddPredecessorDialog({
               <SelectTrigger
                 id={selectId}
                 data-dependency-choice=""
-                className="h-11 w-full min-w-0 md:h-9"
+                className="w-full min-w-0"
                 aria-invalid={message !== null || undefined}
                 aria-describedby={message !== null ? errorId : undefined}
               >

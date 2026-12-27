@@ -17,13 +17,12 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useRecordExternalApproval, useWithdrawClientPublication } from "../../api/client-publications";
 import {
-  DIALOG_BODY,
   DIALOG_BUTTON,
-  DIALOG_FIELD,
   DIALOG_FORM,
   FieldError,
   focusFirstInvalid,
-  PINNED_FOOTER_RULE,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   TimelineDialog,
   useDialogSession,
   WriteErrorAlert,
@@ -131,7 +130,7 @@ function WithdrawForm({ target, projectId, journeyVersion, reloadVersion, onOpen
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
-      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+      <ResponsiveDialogBody data-slot="timeline-dialog-body" className="gap-4">
         <EditorField
           id={`${id}-reason`}
           label="Reason"
@@ -146,8 +145,8 @@ function WithdrawForm({ target, projectId, journeyVersion, reloadVersion, onOpen
             setFieldError(undefined);
           }}
         />
-      </div>
-      <div data-slot="timeline-dialog-pinned" className="flex flex-col gap-4">
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned data-slot="timeline-dialog-pinned">
         <WriteErrorAlert error={error} reloaded={reloaded} />
         <DialogFooter className="gap-2">
           <DialogClose asChild>
@@ -159,7 +158,7 @@ function WithdrawForm({ target, projectId, journeyVersion, reloadVersion, onOpen
             {withdraw.isPending ? "Withdrawing…" : deliverable === null ? "Withdraw version" : "Withdraw deliverable"}
           </Button>
         </DialogFooter>
-      </div>
+      </ResponsiveDialogPinned>
     </form>
   );
 }
@@ -295,13 +294,13 @@ function ApprovalForm({
           id={`${id}-${name}`}
           aria-invalid={errors[name] === undefined ? undefined : true}
           aria-describedby={errors[name] === undefined ? undefined : `${id}-${name}-error`}
-          className={`${DIALOG_FIELD} w-full min-w-0 data-[size=default]:h-11 md:data-[size=default]:h-9`}
+          className="w-full min-w-0"
         >
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent className="max-w-[calc(100vw-2rem)]">
           {options.map((option) => (
-            <SelectItem key={option.value} value={option.value} className="min-h-11 md:min-h-8">
+            <SelectItem key={option.value} value={option.value}>
               {option.label}
             </SelectItem>
           ))}
@@ -313,7 +312,7 @@ function ApprovalForm({
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
-      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+      <ResponsiveDialogBody data-slot="timeline-dialog-body" className="gap-4">
         {field("approverName", "Approved by", { maxLength: EXTERNAL_APPROVER_NAME_MAX_LENGTH })}
         <div className="grid gap-4 md:grid-cols-2">
           {choice(
@@ -335,8 +334,8 @@ function ApprovalForm({
               ...publication.deliverables.map((deliverable) => ({ value: deliverable.assetId, label: deliverable.title })),
             ])}
         {field("note", "Note (optional)", { multiline: true, maxLength: EXTERNAL_APPROVAL_NOTE_MAX_LENGTH })}
-      </div>
-      <div data-slot="timeline-dialog-pinned" className={`flex flex-col gap-4 ${PINNED_FOOTER_RULE}`}>
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned data-slot="timeline-dialog-pinned" rule="always">
         <WriteErrorAlert error={error} reloaded={reloaded} />
         <DialogFooter className="gap-2">
           <DialogClose asChild>
@@ -348,7 +347,7 @@ function ApprovalForm({
             {disabled ? "Recording…" : "Record approval"}
           </Button>
         </DialogFooter>
-      </div>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

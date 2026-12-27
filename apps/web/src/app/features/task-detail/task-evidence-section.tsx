@@ -317,7 +317,6 @@ function AddLinkDialog({
                   setUrl(event.target.value);
                   if (urlError !== null) setUrlError(null);
                 }}
-                className="h-11 md:h-9"
               />
               {message !== null ? (
                 <p id={urlErrorId} className="text-sm text-danger-text">
@@ -333,7 +332,6 @@ function AddLinkDialog({
                 maxLength={TASK_EVIDENCE_LABEL_MAX_LENGTH}
                 disabled={pending}
                 onChange={(event) => setLabel(event.target.value)}
-                className="h-11 md:h-9"
               />
             </div>
           </>
@@ -440,7 +438,6 @@ function UploadFileDialog({
                   setFileAttempt((attempt) => attempt + 1);
                   setFileError(null);
                 }}
-                className="h-11 md:h-9"
               />
               {message !== null ? (
                 <p id={fileErrorId} role="alert" data-upload-error="" className="text-sm text-danger-text">
@@ -456,7 +453,6 @@ function UploadFileDialog({
                 maxLength={TASK_EVIDENCE_LABEL_MAX_LENGTH}
                 disabled={pending}
                 onChange={(event) => setLabel(event.target.value)}
-                className="h-11 md:h-9"
               />
             </div>
           </>

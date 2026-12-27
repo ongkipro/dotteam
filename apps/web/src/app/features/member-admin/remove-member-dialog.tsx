@@ -17,6 +17,7 @@ import { memberCommandFailure } from "./member-command-failure";
 import {
   conflictNotice,
   DIALOG_BUTTON,
+  DIALOG_FORM,
   STILL_LOADING_STATE,
   errorNotice,
   MemberCommandNotice,
@@ -24,6 +25,8 @@ import {
   NO_NEWER_VERSION_REASON,
   NotOwnerState,
   refusalNotice,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   SubmitBlockedReason,
   type MemberNotice,
 } from "./member-dialog";
@@ -183,62 +186,66 @@ export function RemoveMemberDialog({ member: openedMember, returnFocusRef, onClo
         <DataState state="loading" className={STILL_LOADING_STATE} label="Loading owned projects…" rows={2} />
       ) : null}
       {!notOwner && !loadError && !loading ? (
-        <div className="flex flex-col gap-4">
-          {projects.length === 0 ? (
-            <p className="text-foreground">{name} owns no open projects.</p>
-          ) : refused ? null : (
-            <ProjectTransferFields
-              projects={projects}
-              candidatesOf={candidatesOf}
-              choices={choices}
-              onChoose={(projectId, ownerUserId) => setChoices((current) => ({ ...current, [projectId]: ownerUserId }))}
-              showMissing={showMissing}
-              disabled={removeMember.isPending}
-            />
-          )}
-          {tooMany ? (
-            <MemberCommandNotice
-              notice={refusalNotice(
-                "Too many projects for one removal",
-                `${name} owns more than ${MEMBER_OWNED_PROJECTS_MAX} open projects. Reassign some on their project pages first.`,
-              )}
-            />
-          ) : null}
-          {refused ? null : (
-            <ReasonField
-              value={reason}
-              onChange={(value) => {
-                setReason(value);
-                if (reasonMessage !== null) setReasonMessage(reasonError(value));
-              }}
-              error={reasonMessage}
-              disabled={removeMember.isPending}
-              hint="Recorded in the audit log with the removal."
-            />
-          )}
-          {notice ? <MemberCommandNotice notice={notice} /> : null}
-          {!refused && noNewerVersion ? (
-            <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
-          ) : null}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" className={DIALOG_BUTTON}>
-                {refused ? "Close" : "Cancel"}
-              </Button>
-            </DialogClose>
-            {refused ? null : (
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={removeMember.isPending || owned.isFetching || noCandidate || noNewerVersion}
-                aria-describedby={noNewerVersion ? blockedReasonId : undefined}
-                className={DIALOG_BUTTON}
-                onClick={() => void confirmRemoval()}
-              >
-                {removeMember.isPending ? "Removing…" : "Remove member"}
-              </Button>
+        <div className={`${DIALOG_FORM} gap-4`}>
+          <ResponsiveDialogBody className="gap-4">
+            {projects.length === 0 ? (
+              <p className="text-foreground">{name} owns no open projects.</p>
+            ) : refused ? null : (
+              <ProjectTransferFields
+                projects={projects}
+                candidatesOf={candidatesOf}
+                choices={choices}
+                onChoose={(projectId, ownerUserId) => setChoices((current) => ({ ...current, [projectId]: ownerUserId }))}
+                showMissing={showMissing}
+                disabled={removeMember.isPending}
+              />
             )}
-          </DialogFooter>
+            {refused ? null : (
+              <ReasonField
+                value={reason}
+                onChange={(value) => {
+                  setReason(value);
+                  if (reasonMessage !== null) setReasonMessage(reasonError(value));
+                }}
+                error={reasonMessage}
+                disabled={removeMember.isPending}
+                hint="Recorded in the audit log with the removal."
+              />
+            )}
+          </ResponsiveDialogBody>
+          <ResponsiveDialogPinned rule={projects.length > 0 && !refused ? "always" : "mobile"}>
+            {tooMany ? (
+              <MemberCommandNotice
+                notice={refusalNotice(
+                  "Too many projects for one removal",
+                  `${name} owns more than ${MEMBER_OWNED_PROJECTS_MAX} open projects. Reassign some on their project pages first.`,
+                )}
+              />
+            ) : null}
+            {notice ? <MemberCommandNotice notice={notice} /> : null}
+            {!refused && noNewerVersion ? (
+              <SubmitBlockedReason id={blockedReasonId}>{NO_NEWER_VERSION_REASON}</SubmitBlockedReason>
+            ) : null}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" className={DIALOG_BUTTON}>
+                  {refused ? "Close" : "Cancel"}
+                </Button>
+              </DialogClose>
+              {refused ? null : (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={removeMember.isPending || owned.isFetching || noCandidate || noNewerVersion}
+                  aria-describedby={noNewerVersion ? blockedReasonId : undefined}
+                  className={DIALOG_BUTTON}
+                  onClick={() => void confirmRemoval()}
+                >
+                  {removeMember.isPending ? "Removing…" : "Remove member"}
+                </Button>
+              )}
+            </DialogFooter>
+          </ResponsiveDialogPinned>
         </div>
       ) : null}
     </MemberDialog>

@@ -14,10 +14,10 @@ import { useUpdateMilestoneTasks, useVerifyMilestone } from "../../api/milestone
 import { useProjectTasks } from "../../api/tasks";
 import { isTaskStatus, timelineWriteError, unfinishedRequiredTasks, type TimelineWriteError } from "./timeline-logic";
 import {
-  DIALOG_BODY,
   DIALOG_BUTTON,
   DIALOG_FORM,
-  PINNED_FOOTER_RULE,
+  ResponsiveDialogBody,
+  ResponsiveDialogPinned,
   TimelineDialog,
   useDialogSession,
   WriteErrorAlert,
@@ -128,7 +128,7 @@ function VerifyForm({
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
-      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+      <ResponsiveDialogBody data-slot="timeline-dialog-body" className="gap-4">
         <p className="text-foreground">
           Verify <span className="font-medium">{milestone.name}</span> (weight {milestone.weight})? Every linked required task
           must be done with no open required blocker.
@@ -146,8 +146,8 @@ function VerifyForm({
             </ul>
           </div>
         ) : null}
-      </div>
-      <div data-slot="timeline-dialog-pinned" className="flex flex-col gap-4">
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned data-slot="timeline-dialog-pinned">
         <WriteErrorAlert error={error} reloaded={reloaded} />
         <DialogFooter className="gap-2">
           <DialogClose asChild>
@@ -159,7 +159,7 @@ function VerifyForm({
             {verify.isPending ? "Verifying…" : "Verify milestone"}
           </Button>
         </DialogFooter>
-      </div>
+      </ResponsiveDialogPinned>
     </form>
   );
 }
@@ -288,7 +288,7 @@ function MilestoneTasksForm({
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} className={`${DIALOG_FORM} gap-4`}>
-      <div data-slot="timeline-dialog-body" className={`${DIALOG_BODY} gap-4`}>
+      <ResponsiveDialogBody data-slot="timeline-dialog-body" className="gap-4">
         <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-2 font-medium text-foreground">Linked now</legend>
           {milestone.tasks.length === 0 ? (
@@ -401,8 +401,8 @@ function MilestoneTasksForm({
             </Button>
           ) : null}
         </fieldset>
-      </div>
-      <div data-slot="timeline-dialog-pinned" className={`flex flex-col gap-4 ${PINNED_FOOTER_RULE}`}>
+      </ResponsiveDialogBody>
+      <ResponsiveDialogPinned data-slot="timeline-dialog-pinned" rule="always">
         {fieldMessage !== null ? (
           <p role="alert" data-slot="field-error" className="text-danger-text">
             {fieldMessage}
@@ -419,7 +419,7 @@ function MilestoneTasksForm({
             {update.isPending ? "Saving…" : "Save linked tasks"}
           </Button>
         </DialogFooter>
-      </div>
+      </ResponsiveDialogPinned>
     </form>
   );
 }

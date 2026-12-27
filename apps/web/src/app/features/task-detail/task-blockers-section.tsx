@@ -507,7 +507,6 @@ function RaiseBlockerDialog({
                 aria-invalid={nextActionError !== null || undefined}
                 aria-describedby={nextActionError !== null ? `${ids.nextAction}-error` : undefined}
                 onChange={(event) => setNextAction(event.target.value)}
-                className="h-11 md:h-9"
               />
               <FieldError id={`${ids.nextAction}-error`} message={nextActionError} />
             </div>
@@ -547,7 +546,6 @@ function RaiseBlockerDialog({
                 aria-invalid={dateError !== null || undefined}
                 aria-describedby={dateError !== null ? `${ids.followUpDate}-error` : undefined}
                 onChange={(event) => setFollowUpDate(event.target.value)}
-                className="h-11 md:h-9"
               />
               <FieldError id={`${ids.followUpDate}-error`} message={dateError} />
             </div>
@@ -558,7 +556,6 @@ function RaiseBlockerDialog({
                   checked={required || critical}
                   disabled={pending || critical}
                   onCheckedChange={(next) => setRequired(next === true)}
-                  className="size-5 md:size-4"
                 />
                 <Label htmlFor={ids.required}>Required (blocks acceptance until resolved)</Label>
               </div>
@@ -568,7 +565,6 @@ function RaiseBlockerDialog({
                   checked={critical}
                   disabled={pending}
                   onCheckedChange={(next) => setCritical(next === true)}
-                  className="size-5 md:size-4"
                 />
                 <Label htmlFor={ids.critical}>Critical</Label>
               </div>

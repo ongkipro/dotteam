@@ -237,7 +237,6 @@ function AddChecklistItemDialog({
                   setLabel(event.target.value);
                   if (labelError !== null) setLabelError(null);
                 }}
-                className="h-11 md:h-9"
               />
               {message !== null ? (
                 <p id={errorId} className="text-sm text-danger-text">
@@ -251,7 +250,6 @@ function AddChecklistItemDialog({
                 checked={required}
                 disabled={pending}
                 onCheckedChange={(next) => setRequired(next === true)}
-                className="size-6 md:size-4"
               />
               <Label htmlFor={requiredId}>Required (acceptance criterion)</Label>
             </div>
