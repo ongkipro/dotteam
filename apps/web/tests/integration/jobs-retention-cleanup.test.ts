@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { JOB_BATCH_LIMIT } from "@dotteam/shared/contracts/jobs";
+import { resetConversationTables } from "../helpers/db-conversation-reset";
 import { resetIntegrationTables } from "../helpers/db-integrations-reset";
 import { countJobsRows, insertJobsProject, insertJobsTask, insertJobsUser, readJobsRuns, resetJobsState, runJobsScheduledTick } from "../helpers/jobs-fixture";
 
@@ -60,6 +61,7 @@ async function ids(table: string): Promise<string[]> {
 }
 
 beforeEach(async () => {
+  await resetConversationTables();
   await resetIntegrationTables();
   await resetJobsState();
   await insertJobsUser(OWNER, "owner");
@@ -145,6 +147,37 @@ describe("ephemeral_retention_cleanup", () => {
       await insertDeliveries("old", 31, JOB_BATCH_LIMIT + 1);
       await runJobsScheduledTick();
       expect(await countJobsRows("integration_receipt")).toBe(1);
+    });
+  });
+
+  describe("conversation rate windows (TASK-188)", () => {
+    const insertWindows = (scope: string, endsIn: string, total = 1) =>
+      env.DB.prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+         INSERT INTO conversation_rate_limit (bucket_kind, actor_id, scope_id, window_start, request_count, expires_at)
+         SELECT 'message_send', ?, ? || '-' || i, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 day'), 30,
+           strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) FROM n`,
+      )
+        .bind(total, OWNER, scope, endsIn)
+        .run();
+    const scopes = async () => {
+      const { results } = await env.DB.prepare("SELECT scope_id FROM conversation_rate_limit ORDER BY scope_id").all<{ scope_id: string }>();
+      return results.map((row) => row.scope_id);
+    };
+
+    it("deletes the ended ones and keeps an active one", async () => {
+      await insertWindows("ended", "-1 seconds");
+      await insertWindows("active", "+1 hour");
+      await runJobsScheduledTick();
+      expect(await scopes()).toEqual(["active-1"]);
+      expect((await readJobsRuns("ephemeral_retention_cleanup")).map((run) => run.processedCount)).toEqual([1]);
+    });
+
+    it("deletes at most one bounded batch per run, oldest first", async () => {
+      await insertWindows("newer", "-1 minutes");
+      await insertWindows("older", "-2 hours", JOB_BATCH_LIMIT);
+      await runJobsScheduledTick();
+      expect(await scopes()).toEqual(["newer-1"]);
     });
   });
 

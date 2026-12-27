@@ -1,9 +1,12 @@
 import { asc, eq } from "drizzle-orm";
-import type { DotteamDb } from "../../db/client";
+import type { DrizzleD1Database } from "drizzle-orm/d1";
+import type * as schema from "../../db/schema";
 import { member, teamMembership, type MemberRole } from "../../db/schema";
 
 // TASK-050 actor scope (DEC-020, docs/spec/06 §Permissions): the role and team
-// ids that decide what a signed-in member may see and do on this request.
+// ids that decide what a signed-in member may see and do on this request. The
+// database type is spelled out instead of imported from `db/client`, whose
+// Worker globals the Node unit tests that load the guard's tables do not have.
 
 /** Authority of one active member for the current request. */
 export interface ActorScope {
@@ -22,7 +25,7 @@ export interface ActorScope {
  * a non-active member has no scope.
  */
 export async function loadActorScope(
-  db: DotteamDb,
+  db: DrizzleD1Database<typeof schema>,
   userId: string,
 ): Promise<ActorScope | null> {
   const [memberRows, teamRows] = await db.batch([

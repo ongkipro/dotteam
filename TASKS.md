@@ -95,26 +95,6 @@ and browser suites never run together (A7).
 
 **Hybrid Messages, part 1 of 2 (waves H.1 and H.2).**
 
-### TASK-188: Extend the guarded mutation for rooms, messages and audience equality
-- **Requirement:** AC-22
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `application-security`, `workers-best-practices`, `testing-engineering`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/db/guarded-*.ts`, `apps/web/src/lib/guarded-mutation.ts`, `apps/web/src/lib/permissions/**`, `apps/web/src/lib/jobs/outbox-dispatch.ts`, `apps/web/src/lib/jobs/ephemeral-retention-cleanup.ts`, `apps/web/tests/unit/guard-*.test.ts`, `apps/web/tests/integration/d1-mutation*.test.ts`, `apps/web/tests/integration/guard-column-checks.test.ts`, `apps/web/tests/integration/jobs-outbox-dispatch.test.ts`, `apps/web/tests/integration/jobs-retention-cleanup.test.ts`, `apps/web/tests/helpers/db-mutation-*.ts`, `docs/evidence/task-188/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`
-- **Canonical Contract Owners:** `db.guarded-mutation`
-- **Accepted Invariants:** The only guard change of Hybrid Messages. (1) Roots `conversation` and `message`; `message` is append-only, leaves `body` and `body_normalized` out of audit and outbox (`unauditedColumns`), and takes `sequence` as `MAX + 1` inside the insert. (2) New root conditions, ranked and answered as in `HM-R2`: room reader; room member; room administrator; room writable; the reply target is a root of this room; every mentioned user is a room member, as one JSON array of at most 20 IDs; the rate window has room; the source message is in a room the actor is a member of; audience unchanged, with both ID lists as JSON of at most 250 IDs. No condition holds for a `dm` room. Creating a room has its own conditions, because no room exists yet: the team exists and the actor may administer its rooms; the project is visible, the actor has the authority, and the project is open; the rate window has room. Conditions of steps 4 and 5 outrank a stale version, as the present visibility kinds do; `expectedVersion` ranks after them and the receipt, before room writable. (3) `message_mention` as a child of `message`, and one fixed set-based child kind, not free SQL, for the rate-limit upsert, the notifications and the author's follow of `HM-R4`; it may write zero or more rows and applies the recipient rules in the same statement. The upsert writes `expires_at` as the end of the window in the `DEC-029` format: one minute after `window_start` for sends, one hour for team rooms. (4) `message_task_source` as a child of `task` creation. (5) `OUTBOX_AUTHORITY` re-checks the initiating actor: room administrator for `conversation`, room member for `message`. (6) `ephemeral_retention_cleanup` deletes rate windows by `expires_at`, at most `JOB_BATCH_LIMIT` per pass. Existing roots, conditions, digests and limits keep their behavior. `conversation_read_state`, `thread_subscription` and `message_save` never become roots.
-- **Depends On:** TASK-191
-- **Done when:** 40 parallel sends through the guard commit exactly 30, and a replay adds no count and still returns its receipt when the window is full; the failed condition, not the upsert, stops the batch; two concurrent project-room opens leave one row; for each pair of failing conditions the earlier step of `HM-R2` is reported; a mention of an `owner` outside the team fails; a follower who is also mentioned gets one row, the sender and a muted follower none, a muted person who is mentioned one; a reply keeps an existing mute; every condition refuses a `dm` room; each create condition fails with its answer in `HM-R2`, and the 11th new team room in an hour is refused; more than 250 viewer or source-member IDs fail with `422`; the cleanup deletes ended rate windows up to `JOB_BATCH_LIMIT` and keeps active ones; a progress-only row becomes a follow; a same-count member swap between snapshot and commit writes nothing; 20 mentions plus 49 followers commit in one batch within 50 children and 100 parameters per statement; no audit, outbox or receipt row contains the body; a suspended sender's event is `skipped_unauthorized`; every existing guard test passes with only its pinned lists extended.
-- **Verification:** int:d1-mutation, int:guard-column-checks, unit:guard, unit:integrations-contract, int:activity-api, int:jobs-outbox-dispatch, int:jobs-retention-cleanup, openapi-check, typecheck, lint, project-check
-- **Regression Checks:** `d1-mutation-tests`, `guard-column-checks-tests`, `guard-unit`, `integrations-contract-unit`, `activity-api-tests`, `jobs-outbox-dispatch-tests`, `jobs-retention-cleanup-tests`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** A write bypasses a condition, or a burst passes the cap.
-- **Rollback/Migration State:** Code only; roots stay unused while flags are off.
-- **Non-Scope:** Routes, services, UI, Activity, migrations.
-- **Escalation Conditions:** An existing guard test needs a changed expectation other than a pinned list.
-
 ### TASK-112: Expose scoped room reads, startup flags and recorded oversight
 - **Requirement:** AC-21
 - **Risk Level:** R3

@@ -38,7 +38,8 @@ function placeholderCount(text: string): number {
   return text.split("?").length - 1;
 }
 
-function quoteName(name: string): string {
+/** Double-quotes a table alias; anything but a plain lowercase name throws. */
+export function quoteName(name: string): string {
   if (!SQL_NAME_PATTERN.test(name)) {
     throw new TypeError(`${JSON.stringify(name)} is not a plain SQL name`);
   }
@@ -68,6 +69,23 @@ export function projectVisibleToUserSql(projectAlias: string, userIdSql: string,
 }
 
 /**
+ * `user.sql` is `?` or a qualified column, `rowId.sql` a qualified column or
+ * text that binds its value, and each binds exactly as many parameters as it
+ * has `?`, so raw text can never stand in for a bound value.
+ */
+export function assertScopeSql(user: RenderedVisibilitySql, rowId: RenderedVisibilitySql): void {
+  if (!USER_ID_SQL_PATTERN.test(user.sql)) {
+    throw new TypeError(`${JSON.stringify(user.sql)} is not a user id placeholder or column`);
+  }
+  if (rowId.params.length === 0 && !USER_ID_SQL_PATTERN.test(rowId.sql)) {
+    throw new TypeError(`${JSON.stringify(rowId.sql)} is not a row id column`);
+  }
+  if (placeholderCount(user.sql) !== user.params.length || placeholderCount(rowId.sql) !== rowId.params.length) {
+    throw new TypeError("visibility SQL placeholders and parameters differ");
+  }
+}
+
+/**
  * The whole predicate resolved inside one statement: `user` is an active
  * `member` (status read now) who sees the project whose id is `projectId`.
  * An absent project or member never holds. `aliasPrefix` names every table
@@ -83,15 +101,7 @@ export function activeMemberSeesProjectSql(
   projectId: RenderedVisibilitySql,
   aliasPrefix: string,
 ): RenderedVisibilitySql {
-  if (!USER_ID_SQL_PATTERN.test(user.sql)) {
-    throw new TypeError(`${JSON.stringify(user.sql)} is not a user id placeholder or column`);
-  }
-  if (projectId.params.length === 0 && !USER_ID_SQL_PATTERN.test(projectId.sql)) {
-    throw new TypeError(`${JSON.stringify(projectId.sql)} is not a project id column`);
-  }
-  if (placeholderCount(user.sql) !== user.params.length || placeholderCount(projectId.sql) !== projectId.params.length) {
-    throw new TypeError("visibility SQL placeholders and parameters differ");
-  }
+  assertScopeSql(user, projectId);
   const projectRow = quoteName(`${aliasPrefix}_project`);
   const memberRow = quoteName(`${aliasPrefix}_member`);
   return {

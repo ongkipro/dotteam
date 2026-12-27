@@ -262,3 +262,12 @@ starting `TASK-122`.
   text, and a `Feature paths` table leads from each screen to its adapter, Worker
   route, service, contract and tests. `codemap --find` now names the module
   instead of the folder. New modules get their own entry and table row.
+- `TASK-188` (`RUN-20261227T155137Z-363eb24f`, R3, `PASS`): the guarded mutation
+  knows rooms, messages and tasks from messages. Every rule of `HM-R2` is a
+  condition inside the write itself, and the rate count, notifications and follow
+  are fixed set-based statements. `gemini-4-neon` asked for one source change
+  (`message_mention` is `createOnly`) and 19 test additions; the delta round was
+  `APPROVE`. Lane 1: room access has one SQL text (`conversation-access-sql.ts`)
+  that reads, guard and outbox recheck share. Open observation: the broad
+  integration run logs one untraced `workerd` FOREIGN KEY message while every test
+  passes.

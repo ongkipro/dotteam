@@ -1,6 +1,6 @@
 import { JOB_BATCH_LIMIT } from "@dotteam/shared/contracts/jobs";
 import { purgeExpiredMutationReceipts } from "../../db/guarded-mutation-batch";
-import { UTC_ISO_FORMAT_SQL_TEXT } from "../../db/utc-timestamp";
+import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "../../db/utc-timestamp";
 import { purgeExpiredAuthRows } from "../auth/session-purge";
 import type { JobContext, JobOutcome } from "./job-run";
 
@@ -10,7 +10,8 @@ import type { JobContext, JobOutcome } from "./job-run";
 // days (`purgeExpiredMutationReceipts`), and at most `JOB_BATCH_LIMIT`
 // `pending` invitations whose expiry passed over 30 days ago, and webhook
 // delivery receipts (`integration_receipt`, TASK-123) received over 30 days
-// ago. The durable `task_evidence_provenance`, `audit_event`,
+// ago, and rate windows of messages and rooms (`conversation_rate_limit`,
+// TASK-188) that ended. The durable `task_evidence_provenance`, `audit_event`,
 // accepted and revoked invitations, and every business row are never
 // touched.
 
@@ -43,13 +44,23 @@ export async function runEphemeralRetentionCleanup({ d1 }: JobContext): Promise<
     )
     .bind(INTEGRATION_RECEIPT_RETENTION_MODIFIER, JOB_BATCH_LIMIT)
     .run();
+  const conversationWindows = await d1
+    .prepare(
+      `DELETE FROM "conversation_rate_limit" WHERE "rowid" IN (
+         SELECT "rowid" FROM "conversation_rate_limit"
+         WHERE "expires_at" <= ${UTC_ISO_NOW_SQL_TEXT}
+         ORDER BY "expires_at", "rowid" LIMIT ?)`,
+    )
+    .bind(JOB_BATCH_LIMIT)
+    .run();
   return {
     processedCount:
       auth.sessionsDeleted +
       auth.rateLimitWindowsDeleted +
       receipts +
       invitations.meta.changes +
-      deliveries.meta.changes,
+      deliveries.meta.changes +
+      conversationWindows.meta.changes,
     failedCount: 0,
   };
 }

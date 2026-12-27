@@ -1,6 +1,7 @@
 import { JOB_BATCH_LIMIT, OUTBOX_MAX_ATTEMPTS } from "@dotteam/shared/contracts/jobs";
 import { isGuardedResourceTable, type GuardedResourceTable } from "../../db/guarded-columns";
 import { UTC_ISO_NOW_SQL_TEXT } from "../../db/utc-timestamp";
+import { roomAccessSql } from "../permissions/conversation-access-sql";
 import { activeMemberSeesProjectSql } from "../permissions/project-visibility-sql";
 import type { JobContext, JobOutcome } from "./job-run";
 
@@ -37,6 +38,8 @@ export const IN_APP_CONSUMER = "in_app";
 type OutboxAuthority =
   /** Active member who sees the project `projectIdColumn` (`project-visibility-sql.ts`). */
   | { kind: "project"; joins: string; projectIdColumn: string }
+  /** Administrator or member (`HM-R1`) of the room `roomIdColumn` (`conversation-access-sql.ts`). */
+  | { kind: "room"; access: "administrator" | "member"; joins: string; roomIdColumn: string }
   /** Active workspace `owner` (team and member administration). */
   | { kind: "owner" }
   /** Any active member (the actor's own daily check-in). */
@@ -89,6 +92,15 @@ const OUTBOX_AUTHORITY: Readonly<Record<GuardedResourceTable, OutboxAuthority>> 
   member: { kind: "owner" },
   personal_access_token: { kind: "owner" },
   daily_checkin: { kind: "active_member" },
+  // TASK-188: whoever opened, renamed or archived a room still administers it,
+  // and the sender of a message still belongs to its room.
+  conversation: { kind: "room", access: "administrator", joins: "", roomIdColumn: `${EVENT}."resource_id"` },
+  message: {
+    kind: "room",
+    access: "member",
+    joins: `LEFT JOIN "message" AS ${RESOURCE} ON ${RESOURCE}."id" = ${EVENT}."resource_id"`,
+    roomIdColumn: `${RESOURCE}."conversation_id"`,
+  },
 };
 
 /**
@@ -120,6 +132,16 @@ function authorizedSql(authority: OutboxAuthority): { joins: string; predicate: 
         predicate: activeMemberSeesProjectSql(
           { sql: ACTOR, params: [] },
           { sql: authority.projectIdColumn, params: [] },
+          "dispatch",
+        ).sql,
+      };
+    case "room":
+      return {
+        joins: authority.joins,
+        predicate: roomAccessSql(
+          authority.access,
+          { sql: ACTOR, params: [] },
+          { sql: authority.roomIdColumn, params: [] },
           "dispatch",
         ).sql,
       };

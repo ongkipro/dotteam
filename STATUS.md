@@ -18,8 +18,8 @@ and the splits `TASK-188`–`194`, [`DEC-033`](DECISIONS.md),
 up to the local Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`. `git push`,
 hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
-- Active wave: H.1 in [`TASKS.md`](TASKS.md). `TASK-110`, `TASK-111` and
-  `TASK-191` are `PASS`; `TASK-188` (guard) is in review, `TASK-112` in work.
+- Active wave: H.1 in [`TASKS.md`](TASKS.md). `TASK-110`, `TASK-111`,
+  `TASK-191` and `TASK-188` are `PASS`; `TASK-112` is in review, `TASK-194` in work.
 - Open small repair, blocking nothing: `REPAIR-BODY-LIMIT`.
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may

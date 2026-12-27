@@ -2,6 +2,7 @@ import { JOB_BATCH_LIMIT, OUTBOX_MAX_ATTEMPTS } from "@dotteam/shared/contracts/
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetClientJourneyTables } from "../helpers/db-client-journey-reset";
+import { resetConversationTables } from "../helpers/db-conversation-reset";
 import { resetIntegrationTables } from "../helpers/db-integrations-reset";
 import {
   countJobsRows,
@@ -45,6 +46,7 @@ async function effectCounts(): Promise<Record<string, number>> {
 }
 
 beforeEach(async () => {
+  await resetConversationTables();
   // Client-journey rows reference the project and users `resetJobsState()` deletes.
   await resetClientJourneyTables();
   await resetIntegrationTables();
@@ -243,6 +245,63 @@ describe("outbox_dispatch authorization recheck", () => {
     expect(await outcomes(allowed)).toEqual([["dispatched"], ["dispatched"]]);
     expect(await outcomes(denied)).toEqual([["skipped_unauthorized"], ["skipped_unauthorized"]]);
     expect(await effectCounts()).toEqual(before);
+  });
+
+  it("re-checks room administration and room membership for conversation and message events (TASK-188)", async () => {
+    const room = "INSERT INTO conversation (id, kind, team_id, name, name_normalized, project_id, dm_first_user_id, dm_second_user_id, created_by_user_id) VALUES ";
+    await env.DB.batch([
+      env.DB.prepare(`${room} ('channel', 'team', ?, 'General', 'general', NULL, NULL, NULL, ?)`).bind(TEAM_A, DIRECTOR),
+      env.DB.prepare(`${room} ('discussion', 'project', NULL, NULL, NULL, ?, NULL, NULL, ?)`).bind(PROJECT, DIRECTOR),
+      env.DB.prepare(`${room} ('direct', 'dm', NULL, NULL, NULL, NULL, ?, ?, ?)`).bind(DIRECTOR, STAFF, STAFF),
+      ...["channel", "discussion", "direct"].map((id) =>
+        env.DB.prepare(
+          "INSERT INTO message (id, conversation_id, sequence, sender_user_id, body, body_normalized) VALUES (?, ?, 1, ?, 'x', 'x')",
+        ).bind(`in-${id}`, id, STAFF),
+      ),
+    ]);
+    // A leader of another team: right role, no membership.
+    const OTHER_CTO = "jobs-other-cto";
+    await insertJobsUser(OTHER_CTO, "cto");
+    await env.DB.prepare("INSERT INTO team_membership (team_id, user_id) VALUES (?, ?)").bind(TEAM_B, OTHER_CTO).run();
+    const outcomes = async (events: [resourceType: string, resourceId: string, actorId: string][]) => {
+      const ids: string[] = [];
+      for (const [resourceType, resourceId, actorId] of events) {
+        ids.push(await insertJobsOutboxEvent({ resourceType, resourceId, actorId }));
+      }
+      const before = await effectCounts();
+      await runJobsScheduledTick();
+      expect(await effectCounts()).toEqual(before);
+      return (await Promise.all(ids.map(readJobsOutboxState))).map((state) => state.receipts.map((receipt) => receipt.outcome).join());
+    };
+    const allowed: [string, string, string][] = [
+      ["conversation", "channel", OWNER],
+      ["conversation", "channel", DIRECTOR],
+      ["conversation", "discussion", OWNER],
+      ["conversation", "discussion", DIRECTOR],
+      ["message", "in-channel", STAFF],
+      ["message", "in-discussion", STAFF],
+    ];
+    expect(await outcomes(allowed)).toEqual(Array(allowed.length).fill("dispatched"));
+    const denied: [string, string, string][] = [
+      ["conversation", "channel", STAFF],
+      ["conversation", "channel", OUTSIDER],
+      ["conversation", "channel", OTHER_CTO],
+      ["conversation", "discussion", STAFF],
+      ["conversation", "discussion", OUTSIDER],
+      ["conversation", "discussion", OTHER_CTO],
+      ["conversation", "absent", OWNER],
+      ["conversation", "direct", OWNER],
+      ["message", "in-channel", OUTSIDER],
+      ["message", "in-channel", OWNER],
+      ["message", "in-discussion", OUTSIDER],
+      ["message", "in-discussion", OTHER_CTO],
+      ["message", "in-direct", STAFF],
+      ["message", "absent", STAFF],
+    ];
+    expect(await outcomes(denied)).toEqual(Array(denied.length).fill("skipped_unauthorized"));
+    // Everyone is suspended after the write.
+    await env.DB.prepare("UPDATE member SET status = 'suspended'").run();
+    expect(await outcomes(allowed)).toEqual(Array(allowed.length).fill("skipped_unauthorized"));
   });
 
   it("skips an event without an initiating audit event", async () => {

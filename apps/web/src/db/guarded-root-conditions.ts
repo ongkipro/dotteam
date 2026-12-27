@@ -1,4 +1,5 @@
 import { CLIENT_DELIVERABLES_MAX, SHARE_LINK_ACTIVE_MAX } from "@dotteam/shared/contracts/client-journey";
+import { MESSAGE_MENTIONS_MAX } from "@dotteam/shared/contracts/conversations";
 import { ARCHIVABLE_PROJECT_LIFECYCLES, CLIENT_JOURNEY_LEADER_ROLES } from "../lib/permissions/project-authority";
 import { activeMemberSeesProjectSql } from "../lib/permissions/project-visibility-sql";
 import { HANDOVER_STATUSES, MILESTONE_STATUSES } from "./coordination-schema";
@@ -8,6 +9,17 @@ import {
   validateClientSourceSignature,
   type ClientSourceSignature,
 } from "./guarded-client-conditions";
+import {
+  CONVERSATION_ACCESS_CONDITION_KINDS,
+  CONVERSATION_CONDITION_KEYS,
+  CONVERSATION_CONDITION_KINDS,
+  CONVERSATION_CONDITION_TARGETS,
+  CONVERSATION_STATE_CONDITION_KINDS,
+  isConversationCondition,
+  renderConversationCondition,
+  validateTaskAudience,
+  type ConversationRootCondition,
+} from "./guarded-conversation-conditions";
 import {
   MAX_CHILD_STATEMENTS,
   MAX_IDENTIFIER_LENGTH,
@@ -106,6 +118,10 @@ import {
 // TASK-129 adds `evidence_is_candidate` (`B05-L1-07`) on `task_evidence`
 // updates, whose actor is checked by `task_actor_eligible`: the first
 // acceptance of GitHub evidence is never written over.
+//
+// TASK-188 adds the kinds of rooms, messages and tasks created from a message,
+// defined and rendered in `guarded-conversation-conditions.ts`. Their access
+// kinds are reported before a stored receipt; the others rank last.
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
@@ -134,6 +150,7 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "owns_only_listed_projects",
   "actor_sees_project",
   "actor_sees_handover",
+  ...CONVERSATION_ACCESS_CONDITION_KINDS,
   "comment_parent_open",
   "comment_assignment_actor_eligible",
   "comment_assignable",
@@ -169,6 +186,7 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "publication_is_current",
   "project_active_share_links_listed",
   "client_sources_unchanged",
+  ...CONVERSATION_STATE_CONDITION_KINDS,
 ] as const;
 
 /**
@@ -207,6 +225,7 @@ export const MAX_ELIGIBLE_TASK_MEMBERS = 20;
 export type GuardedRootConditionShape = "create" | "update" | "composite";
 
 export type GuardedRootCondition =
+  | ConversationRootCondition
   /** The acting user is an active `owner`, read at write time. */
   | { kind: "actor_is_owner" }
   /** The acting user is an active `owner`, or belongs to every listed team. */
@@ -526,6 +545,7 @@ const ROOT_CONDITION_TARGETS: Readonly<
   publication_is_current: { update: ["share_link"], composite: ["share_link"] },
   project_active_share_links_listed: { update: ["project", "share_link"], composite: ["project", "share_link"] },
   share_link_count_below: { create: ["share_link"] },
+  ...CONVERSATION_CONDITION_TARGETS,
 };
 
 const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly string[]>> = {
@@ -574,6 +594,7 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   publication_is_current: ["kind", "publicationId"],
   project_active_share_links_listed: ["kind", "linkIds"],
   share_link_count_below: ["kind"],
+  ...CONVERSATION_CONDITION_KEYS,
 };
 
 /** Kinds rendered against a `GuardedConditionSubject` (the written row's project or task). */
@@ -616,6 +637,7 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "share_link_count_below",
   "integration_active",
   "evidence_is_candidate",
+  ...CONVERSATION_CONDITION_KINDS,
 ];
 
 /** Kinds rendered against the updated root row's id. */
@@ -769,6 +791,18 @@ export function validateGuardedRootConditions(
         field: `${at}.publicationId`,
         message: `must be a non-empty string of at most ${MAX_IDENTIFIER_LENGTH} characters`,
       });
+    }
+    if (keys.includes("userIds")) {
+      errors.push(...validateIdList(condition.userIds, `${at}.userIds`, 1, MESSAGE_MENTIONS_MAX));
+    }
+    if (keys.includes("messageId") && !isBoundedIdentifier(condition.messageId)) {
+      errors.push({
+        field: `${at}.messageId`,
+        message: `must be a non-empty string of at most ${MAX_IDENTIFIER_LENGTH} characters`,
+      });
+    }
+    if (keys.includes("snapshot")) {
+      errors.push(...validateTaskAudience(condition.snapshot, `${at}.snapshot`));
     }
     if (keys.includes("linkIds")) {
       errors.push(...validateIdList(condition.linkIds, `${at}.linkIds`, 0, SHARE_LINK_ACTIVE_MAX));
@@ -1158,6 +1192,12 @@ export function renderGuardedRootCondition(
   }
   const rowId = rootId ?? "";
   const target = typeof subject === "object" ? subject : undefined;
+  if (isConversationCondition(condition)) {
+    if (target === undefined) {
+      throw new TypeError(`root condition ${condition.kind} needs the written row's table`);
+    }
+    return renderConversationCondition(condition, actorId, target);
+  }
   switch (condition.kind) {
     case "actor_is_owner":
       return {

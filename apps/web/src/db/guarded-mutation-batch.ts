@@ -55,7 +55,9 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 //    same `EXISTS` gate (or, for a child keyed by another root column such as
 //    `member.user_id`, read that key from the stamped root row), so a
 //    zero-row root statement (stale version, concurrent writer, revoked
-//    actor, used key, false condition) writes nothing anywhere.
+//    actor, used key, false condition) writes nothing anywhere. A `set` child
+//    (TASK-188) is one fixed set-based insert behind the same gate; it may
+//    write any number of rows, so its count is not checked.
 // 3. A composite runs several root UPDATEs under one mutation id. Its receipt
 //    insert is the sentinel: `result_json` (NOT NULL) is `CASE WHEN <rows
 //    stamped with this mutation id> = <step count> THEN ? END`, so one stale
@@ -340,7 +342,12 @@ function addChildStatements(
   children: readonly { kind: string; table: string; values?: object; where?: object }[] | undefined,
 ): void {
   const { mutationId } = identity;
-  for (const child of children ?? []) {
+  // A set-based insert reads what the other children wrote (the mentions).
+  const ordered = [
+    ...(children ?? []).filter((child) => child.kind !== "set"),
+    ...(children ?? []).filter((child) => child.kind === "set"),
+  ];
+  for (const child of ordered) {
     const spec = guardedChildTableSpec(table, child.table);
     if (spec === null) {
       throw new TypeError(`${child.table} is not a child table of ${table}`);
@@ -349,6 +356,9 @@ function addChildStatements(
     const parentColumn = spec.parentColumn === null ? null : quoteIdentifier(spec.parentColumn);
     if ((child.kind === "update") !== (spec.fixedUpdate !== undefined)) {
       throw new TypeError(`${child.table} rows of ${table} ${spec.fixedUpdate ? "can only be updated" : "cannot be updated"}`);
+    }
+    if ((child.kind === "set") !== (spec.setInsert !== undefined)) {
+      throw new TypeError(`${child.table} rows of ${table} ${spec.setInsert ? "can only be written as a set" : "cannot be written as a set"}`);
     }
     if (child.kind === "insert" && spec.deleteOnly === true) {
       throw new TypeError(`${child.table} rows of ${table} can only be deleted`);
@@ -377,6 +387,21 @@ function addChildStatements(
            WHERE ${quoteIdentifier(spec.parentColumn ?? "")} IN (SELECT ${quoteIdentifier(spec.rootKeyColumn ?? "id")} ${stampedRowSql(table)})
              AND ${spec.fixedUpdate.where}`,
           [...set.flatMap(([, rendered]) => rendered.params), ...(versioned ? [mutationId] : []), resourceId, mutationId],
+        ),
+        "other",
+      );
+    } else if (spec.setInsert !== undefined) {
+      const { values, joins = "", where, onConflict } = spec.setInsert;
+      plan.add(
+        prepareBound(
+          d1,
+          `INSERT INTO ${childTable} (${Object.keys(values).map(quoteIdentifier).join(", ")})
+           SELECT ${Object.values(values).join(", ")}
+           FROM ${quoteIdentifier(table)} AS "root" ${joins}
+           WHERE "root"."id" = ? AND "root"."last_mutation_id" = ?${where === undefined ? "" : `
+             AND ${where}`}${onConflict === undefined ? "" : `
+           ON CONFLICT ${onConflict}`}`,
+          [resourceId, mutationId],
         ),
         "other",
       );

@@ -34,6 +34,7 @@ import {
   type StoredMutationReceipt,
   type StoredMutationResult,
 } from "../db/guarded-mutation-batch";
+import { isConversationAccessKind } from "../db/guarded-conversation-conditions";
 import {
   GUARDED_VISIBILITY_CONDITION_KINDS,
   orderGuardedRootConditions,
@@ -483,9 +484,22 @@ async function prepareGuarded(
   const isHiddenFailure = (failure: GuardedMutationFailure | null): failure is GuardedMutationFailure =>
     failure?.code === "PRECONDITION_FAILED" && GUARDED_VISIBILITY_CONDITION_KINDS.includes(failure.condition);
 
+  // `HM-R2`: access to a room (steps 4 and 5) is decided before the stored
+  // receipt (step 6), so a replay after losing the room returns no receipt.
+  const deniedConversation = (state: GuardedMutationState): GuardedMutationFailure | null => {
+    const denied = preparation.rootConditions.find(
+      (condition, index) => state.rootConditionsHold[index] === false && isConversationAccessKind(condition.kind),
+    );
+    return denied === undefined ? null : { ok: false, code: "PRECONDITION_FAILED", condition: denied.kind };
+  };
+
   const state = await readGuardedMutationState(d1, stateQuery);
   if (!actorAllowed(state)) {
     return { status: "resolved", result: { ok: false, code: "FORBIDDEN" } };
+  }
+  const denied = deniedConversation(state);
+  if (denied !== null) {
+    return { status: "resolved", result: denied };
   }
   if (state.receipt !== null) {
     return { status: "resolved", result: resolveStoredReceipt(state.receipt, payloadDigest) };
@@ -526,6 +540,10 @@ async function prepareGuarded(
     if (!actorAllowed(after)) {
       return { ok: false, code: "FORBIDDEN" };
     }
+    const deniedAfter = deniedConversation(after);
+    if (deniedAfter !== null) {
+      return deniedAfter;
+    }
     if (after.receipt !== null) {
       return resolveStoredReceipt(after.receipt, payloadDigest);
     }
@@ -561,6 +579,10 @@ async function prepareGuarded(
         code: "VALIDATION_FAILED",
         fieldErrors: constraintFieldErrors(outcome.constraint, shape),
       };
+    }
+    // Only a full rate window opens again by itself: it ended after the batch.
+    if (preparation.rootConditions.some((condition) => condition.kind === "conversation_rate_open")) {
+      return { ok: false, code: "PRECONDITION_FAILED", condition: "conversation_rate_open" };
     }
     // Actor active, every row at its expected version, every root condition
     // holding and no receipt left: a receipt for this key blocked the guard and

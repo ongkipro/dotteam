@@ -181,6 +181,8 @@ describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078, TASK-097, TA
       ],
       personal_access_token: ["status", "revoked_at", "revoked_by_user_id", "revoke_reason"],
       github_repo_mapping: ["status", "revoked_at", "revoked_by_user_id", "revoke_reason"],
+      conversation: ["name", "name_normalized", "archived_at", "archived_by_user_id"],
+      message: [],
     });
   });
 

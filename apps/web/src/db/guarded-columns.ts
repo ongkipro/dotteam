@@ -1,4 +1,10 @@
 import { CLIENT_DELIVERABLES_MAX, PUBLICATION_CADENCE_DAYS_MAX } from "@dotteam/shared/contracts/client-journey";
+import {
+  CONVERSATION_KINDS,
+  CONVERSATION_NAME_MAX_LENGTH,
+  MESSAGE_MENTIONS_MAX,
+  MESSAGE_TEXT_MAX_CODE_POINTS,
+} from "@dotteam/shared/contracts/conversations";
 import { GITHUB_REPO_FULL_NAME_MAX_LENGTH } from "@dotteam/shared/contracts/github-evidence";
 import {
   INTEGRATION_REVOKE_REASON_MAX_LENGTH,
@@ -7,6 +13,7 @@ import {
   PAT_TRANSPORT_SCOPES,
   type IntegrationStatus,
 } from "@dotteam/shared/contracts/integrations";
+import { roomAccessSql } from "../lib/permissions/conversation-access-sql";
 import { MEMBER_ROLES, MEMBER_STATUSES } from "./auth-schema";
 import {
   CLIENT_ASSET_KINDS,
@@ -61,6 +68,13 @@ import {
   TASK_STATUSES,
   TASK_TITLE_MAX_LENGTH,
 } from "./execution-schema";
+import {
+  COUNT_MESSAGE_SEND,
+  COUNT_TEAM_ROOM,
+  FOLLOW_OWN_THREAD,
+  NOTIFY_MESSAGE_RECIPIENTS,
+  type GuardedSetInsert,
+} from "./guarded-conversation-sql";
 import { INTEGRATION_JSON_LIST_MAX_LENGTH } from "./integrations-schema";
 import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 
@@ -69,7 +83,9 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 // children; TASK-097 adds the 0007 client-journey roots `client_journey` and
 // `share_link` and the project archive and cadence columns; TASK-123 adds the
 // 0008 integration roots `personal_access_token` and `github_repo_mapping` and
-// the set-based token revocation of a suspended or removed member). Every SQL
+// the set-based token revocation of a suspended or removed member; TASK-188
+// adds the 0009 roots `conversation` and `message` with their set-based
+// inserts and the message a task came from). Every SQL
 // identifier the guard writes comes from this file, never from caller input, and every value is checked against
 // its column spec before any SQL runs, so a bad value is a field error instead
 // of a raw SQLite constraint error. Every SQL fragment in a spec here is fixed
@@ -97,13 +113,14 @@ export function quoteIdentifier(name: string): string {
   return `"${name}"`;
 }
 
-/** Lengths count UTF-16 code units (`String.length`), as Zod `.max()` does. */
+/** Lengths count UTF-16 code units (`String.length`), or code points as SQLite `length()` does with `codePoints`. */
 export type GuardedColumnSpec =
   | {
       type: "text";
       nullable: boolean;
       minLength: number;
       maxLength: number;
+      codePoints?: true;
       enum?: readonly string[];
     }
   | { type: "integer"; nullable: boolean; enum: readonly number[] }
@@ -362,11 +379,40 @@ const revocationColumns = {
 const REQUIRED_REVOCATION_COLUMNS = ["status", "revoked_at", "revoked_by_user_id"] as const;
 const REVOCATION_UPDATE_COLUMNS = [...REQUIRED_REVOCATION_COLUMNS, "revoke_reason"] as const;
 
+/** NFKC turns one character into at most 18, so a valid text never has a longer search key. */
+const NORMALIZED_GROWTH_MAX = 18;
+
+/** A room member (`HM-R1`) of the message root's room, or NULL, which the NOT NULL column refuses. */
+const MENTIONED_ROOM_MEMBER = `(SELECT "mentioned"."user_id" FROM "member" AS "mentioned" WHERE "mentioned"."user_id" = ? AND ${
+  roomAccessSql(
+    "member",
+    { sql: `"mentioned"."user_id"`, params: [] },
+    { sql: `"root"."conversation_id"`, params: [] },
+    "mention",
+  ).sql
+})`;
+
+/** A message in a room the new task's creator is a member of, or NULL, which the NOT NULL column refuses. */
+const CREATOR_SOURCE_MESSAGE = `(SELECT "source_message"."id" FROM "message" AS "source_message" WHERE "source_message"."id" = ? AND ${
+  roomAccessSql(
+    "member",
+    { sql: `"root"."created_by_user_id"`, params: [] },
+    { sql: `"source_message"."conversation_id"`, params: [] },
+    "source",
+  ).sql
+})`;
+
+/** A child table the guard writes with one fixed set-based insert when the root is created. */
+function setInsertChild(setInsert: GuardedSetInsert) {
+  return { parentColumn: null, columns: {}, setInsert, createOnly: true, maxStatementsPerKind: 1 } as const;
+}
+
 interface GuardedChildTableSpec {
   /**
    * Child column that always holds the root row's key; bound by the guard.
    * `null` only for an insert-only child without a root key column, whose
-   * every reference is a `scopedInsertColumns` entry scoped to the root.
+   * every reference is a `scopedInsertColumns` entry scoped to the root, and
+   * for a `setInsert`, which names all its columns.
    */
   parentColumn: string | null;
   /**
@@ -405,6 +451,14 @@ interface GuardedChildTableSpec {
    * has none of the three and only `set` is written).
    */
   fixedUpdate?: { set: Readonly<Record<string, GuardedDerivedColumn>>; where: string; unversioned?: true };
+  /**
+   * The guard only runs this one fixed, set-based insert (child kind `set`):
+   * a caller names the statement and gives no value. It may write zero or more
+   * rows and runs after every other child, whose rows it may read.
+   */
+  setInsert?: GuardedSetInsert;
+  /** Only a create of the root may write this child, never an update of it. */
+  createOnly?: true;
   /** Upper bound of inserts, and separately of deletes, of this child table in one root write. */
   maxStatementsPerKind?: number;
 }
@@ -705,6 +759,15 @@ export const GUARDED_RESOURCE_TABLES = {
           predecessor_task_id: `(SELECT "scoped_task"."id" FROM "task" AS "scoped_task" WHERE "scoped_task"."id" = ? AND "scoped_task"."project_id" = "root"."project_id")`,
         },
         derivedColumns: { project_id: ROOT_PROJECT_ID, created_by_user_id: ACTOR_ID },
+      },
+      // TASK-188 (0009): the message a new task was created from, without its text (DEC-034).
+      message_task_source: {
+        parentColumn: "task_id",
+        columns: { message_id: identifierColumn },
+        scopedInsertColumns: { message_id: CREATOR_SOURCE_MESSAGE },
+        insertOnly: true,
+        createOnly: true,
+        maxStatementsPerKind: 1,
       },
     },
   },
@@ -1280,6 +1343,61 @@ export const GUARDED_RESOURCE_TABLES = {
     actorColumns: ["revoked_by_user_id"],
     children: {},
   },
+  // TASK-188 (0009): a team channel or the one discussion of a project. The
+  // kind list has no `dm`, and the scope never changes; the updates are rename
+  // and archive, which the table CHECKs refuse for a discussion.
+  conversation: {
+    columns: {
+      kind: textEnumColumn(CONVERSATION_KINDS),
+      team_id: nullableIdentifierColumn,
+      name: { ...textColumn(1, CONVERSATION_NAME_MAX_LENGTH, true), codePoints: true },
+      name_normalized: textColumn(1, NORMALIZED_GROWTH_MAX * CONVERSATION_NAME_MAX_LENGTH, true),
+      project_id: nullableIdentifierColumn,
+      archived_at: utcTimestampColumn,
+      archived_by_user_id: nullableIdentifierColumn,
+    },
+    createColumns: ["kind", "team_id", "name", "name_normalized", "project_id"],
+    requiredCreateColumns: ["kind"],
+    updateColumns: ["name", "name_normalized", "archived_at", "archived_by_user_id"],
+    createdByColumn: "created_by_user_id",
+    actorColumns: ["archived_by_user_id"],
+    children: { conversation_rate_limit: setInsertChild(COUNT_TEAM_ROOM) },
+  },
+  // TASK-188 (0009): one post or reply, append-only. The text and its search
+  // key never enter an audit or outbox payload; `sequence` is read inside the
+  // INSERT, so parallel sends get different, rising numbers.
+  message: {
+    columns: {
+      conversation_id: identifierColumn,
+      root_message_id: nullableIdentifierColumn,
+      body: { ...textColumn(1, MESSAGE_TEXT_MAX_CODE_POINTS), codePoints: true },
+      body_normalized: textColumn(1, NORMALIZED_GROWTH_MAX * MESSAGE_TEXT_MAX_CODE_POINTS),
+    },
+    createColumns: ["conversation_id", "root_message_id", "body", "body_normalized"],
+    requiredCreateColumns: ["conversation_id", "body", "body_normalized"],
+    updateColumns: [],
+    createdByColumn: "sender_user_id",
+    derivedCreateColumns: {
+      sequence: {
+        sql: `(SELECT COALESCE(MAX("prior_message"."sequence"), 0) + 1 FROM "message" AS "prior_message" WHERE "prior_message"."conversation_id" = ?)`,
+        params: [{ column: "conversation_id" }],
+      },
+    },
+    unauditedColumns: ["body", "body_normalized"],
+    children: {
+      message_mention: {
+        parentColumn: "message_id",
+        columns: { user_id: identifierColumn },
+        scopedInsertColumns: { user_id: MENTIONED_ROOM_MEMBER },
+        insertOnly: true,
+        createOnly: true,
+        maxStatementsPerKind: MESSAGE_MENTIONS_MAX,
+      },
+      conversation_rate_limit: setInsertChild(COUNT_MESSAGE_SEND),
+      notification: setInsertChild(NOTIFY_MESSAGE_RECIPIENTS),
+      thread_subscription: setInsertChild(FOLLOW_OWN_THREAD),
+    },
+  },
 } as const satisfies Record<string, GuardedResourceTableSpec>;
 
 type Tables = typeof GUARDED_RESOURCE_TABLES;
@@ -1308,11 +1426,14 @@ export type GuardedCreateValues<TTable extends GuardedResourceTable> = Partial<
  * A child row write gated on the root row's `last_mutation_id` stamp. Inserts
  * set every caller column (never `parentColumn` or a derived column); deletes
  * match on at least one child column and always on `parentColumn = root id`.
- * A child with a `fixedUpdate` accepts only that update, without any value.
+ * A child with a `fixedUpdate` accepts only that update, and one with a
+ * `setInsert` only that `set` statement, both without any value.
  */
 export type GuardedChildStatement<TTable extends GuardedResourceTable> = {
   [TChild in GuardedChildTable<TTable>]: Tables[TTable]["children"][TChild] extends { fixedUpdate: object }
     ? { kind: "update"; table: TChild }
+    : Tables[TTable]["children"][TChild] extends { setInsert: object }
+    ? { kind: "set"; table: TChild }
     :
     | (Tables[TTable]["children"][TChild] extends { deleteOnly: true }
         ? never
@@ -1390,11 +1511,12 @@ export function checkGuardedColumnValue(spec: GuardedColumnSpec, value: unknown)
     return spec.nullable ? null : "must not be null";
   }
   switch (spec.type) {
-    case "text":
+    case "text": {
       if (typeof value !== "string") {
         return "must be a string";
       }
-      if (value.length < spec.minLength || value.length > spec.maxLength) {
+      const length = spec.codePoints === true ? [...value].length : value.length;
+      if (length < spec.minLength || length > spec.maxLength) {
         return spec.minLength === 0
           ? `must be at most ${spec.maxLength} characters`
           : `must be ${spec.minLength}-${spec.maxLength} characters`;
@@ -1403,6 +1525,7 @@ export function checkGuardedColumnValue(spec: GuardedColumnSpec, value: unknown)
         return `must be one of ${spec.enum.join(", ")}`;
       }
       return null;
+    }
     case "integer":
       if (typeof value !== "number" || !Number.isSafeInteger(value)) {
         return "must be an integer";
@@ -1558,19 +1681,25 @@ const CHILD_STATEMENT_FIELDS = {
   insert: ["kind", "table", "values"],
   delete: ["kind", "table", "where"],
   update: ["kind", "table"],
+  set: ["kind", "table"],
 } as const;
+
+function isChildStatementKind(kind: unknown): kind is keyof typeof CHILD_STATEMENT_FIELDS {
+  return typeof kind === "string" && Object.hasOwn(CHILD_STATEMENT_FIELDS, kind);
+}
 
 function validateChildStatement(
   table: GuardedResourceTable,
   child: unknown,
   childPath: string,
+  ofUpdate: boolean,
 ): GuardedFieldError[] {
   if (!isPlainRecord(child)) {
     return [{ field: childPath, message: "must be an object" }];
   }
   const kind = child.kind;
-  if (kind !== "insert" && kind !== "delete" && kind !== "update") {
-    return [{ field: fieldPath(childPath, "kind"), message: "must be insert, delete or update" }];
+  if (!isChildStatementKind(kind)) {
+    return [{ field: fieldPath(childPath, "kind"), message: "must be insert, delete, update or set" }];
   }
   const allowedFields: readonly string[] = CHILD_STATEMENT_FIELDS[kind];
   const errors = definedEntries(child)
@@ -1588,7 +1717,18 @@ function validateChildStatement(
     });
     return errors;
   }
-  if (kind === "update") {
+  if ((kind === "set") !== (spec.setInsert !== undefined)) {
+    errors.push({
+      field: fieldPath(childPath, "kind"),
+      message: kind === "set" ? "must not be set for this child table" : "must be set for this child table",
+    });
+    return errors;
+  }
+  if (ofUpdate && spec.createOnly === true) {
+    errors.push({ field: fieldPath(childPath, "table"), message: `is written only when a ${table} is created` });
+    return errors;
+  }
+  if (kind === "update" || kind === "set") {
     return errors;
   }
   if (kind === "insert" && spec.deleteOnly === true) {
@@ -1607,11 +1747,12 @@ function validateChildStatement(
   return errors;
 }
 
-/** Validates child statements of one root row; `undefined` means none. */
+/** Validates child statements of one created or updated (`ofUpdate`) root row; `undefined` means none. */
 export function validateGuardedChildren(
   table: GuardedResourceTable,
   children: unknown,
   path: string,
+  ofUpdate: boolean,
 ): GuardedFieldError[] {
   if (children === undefined) {
     return [];
@@ -1627,8 +1768,8 @@ export function validateGuardedChildren(
   const perKind = new Map<string, number>();
   for (let index = 0; index < children.length; index += 1) {
     const child: unknown = Object.hasOwn(children, index) ? children[index] : undefined;
-    errors.push(...validateChildStatement(table, child, `${path}[${index}]`));
-    if (!isPlainRecord(child) || (child.kind !== "insert" && child.kind !== "delete" && child.kind !== "update")) {
+    errors.push(...validateChildStatement(table, child, `${path}[${index}]`, ofUpdate));
+    if (!isPlainRecord(child) || !isChildStatementKind(child.kind)) {
       continue;
     }
     const limit = guardedChildTableSpec(table, child.table)?.maxStatementsPerKind;
@@ -1663,7 +1804,7 @@ export function validateGuardedUpdate(
   }
   const errors = [
     ...validateColumns(table, changes, guardedTableSpec(table).updateColumns, changesPath),
-    ...validateGuardedChildren(table, children, fieldPath(path, "children")),
+    ...validateGuardedChildren(table, children, fieldPath(path, "children"), true),
   ];
   if (isPlainRecord(changes)) {
     for (const column of guardedTableSpec(table).requiredUpdateColumns ?? []) {
@@ -1694,7 +1835,7 @@ export function validateGuardedCreate(
   }
   const errors = [
     ...validateColumns(table, values, spec.createColumns, "values"),
-    ...validateGuardedChildren(table, children, "children"),
+    ...validateGuardedChildren(table, children, "children", false),
   ];
   if (isPlainRecord(values)) {
     for (const column of spec.requiredCreateColumns) {
