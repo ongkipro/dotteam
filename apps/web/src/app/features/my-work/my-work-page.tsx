@@ -71,7 +71,10 @@ function ItemActions({
       <Link
         to="/app/tasks/$taskId"
         params={{ taskId: item.id }}
-        className="inline-flex h-11 items-center rounded-md px-3 text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring md:h-9"
+        className={cn(
+          "inline-flex h-11 items-center rounded-md px-3 text-sm font-medium text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring md:h-9",
+          !canStart && "md:-my-1.5",
+        )}
       >
         Open<span className="sr-only"> {item.title}</span>
       </Link>
@@ -135,14 +138,18 @@ function MyWorkItemEntry({
       data-slot="my-work-item"
       data-task-id={item.id}
       data-work-group={group}
-      className={cn(compact ? "flex flex-col gap-2 rounded-lg border border-border bg-background p-3" : "flex flex-col")}
+      className={cn(
+        compact
+          ? "flex flex-col gap-2 rounded-lg border border-border bg-background p-3"
+          : "flex flex-col gap-1 py-3",
+      )}
     >
       {compact ? (
         <TaskCard task={item} today={today} onOpen={onOpen} className="rounded-none border-0 p-0" />
       ) : (
-        <TaskRow task={item} today={today} onOpen={onOpen} className="pb-0 md:pb-0" />
+        <TaskRow task={item} today={today} onOpen={onOpen} className="min-h-0 py-0 md:min-h-0 md:py-0 xl:py-0" />
       )}
-      <div className={compact ? undefined : "px-4 pb-1"}>{footer}</div>
+      <div className={compact ? undefined : "px-4"}>{footer}</div>
       {failure !== undefined ? (
         <p role="alert" data-slot="my-work-start-error" className={cn("text-sm text-danger-text", !compact && "px-4 pb-2")}>
           {failure}

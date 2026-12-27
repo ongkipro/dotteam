@@ -577,9 +577,13 @@ test("real API: four transports (Web, CLI, MCP, GitHub), WIB grouping, filters, 
     await expect(outOfRange).toBeVisible();
     await expect(page.getByLabel("To date (WIB)")).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByLabel("From date (WIB)")).not.toHaveAttribute("aria-invalid", "true");
+    await page.getByLabel("To date (WIB)").fill("");
+    await expect(page).toHaveURL(`${E2E_ORIGIN}${ACTIVITY_PAGE}`);
+    await expect(outOfRange).toHaveCount(0);
     await page.getByLabel("To date (WIB)").fill("12026-01-15");
     await expect(outOfRange).toBeVisible();
-    await expect(page).toHaveURL(`${E2E_ORIGIN}${ACTIVITY_PAGE}?to=2026-05-01`);
+    await expect(page.getByLabel("To date (WIB)")).toHaveAttribute("aria-invalid", "true");
+    await expect(page).toHaveURL(`${E2E_ORIGIN}${ACTIVITY_PAGE}`);
     await page.getByLabel("To date (WIB)").fill("");
     await expect(page).toHaveURL(`${E2E_ORIGIN}${ACTIVITY_PAGE}`);
 

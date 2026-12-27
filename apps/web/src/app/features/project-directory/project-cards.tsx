@@ -44,7 +44,7 @@ export function ProjectCards({
             {project.needsOwner ? <span className="font-medium text-warning-text"> · Needs owner</span> : null}
           </span>
           <span className="text-sm text-text-secondary [overflow-wrap:anywhere]">{teamNames(project)}</span>
-          <RowHealth health={project.health} className="w-full" />
+          <RowHealth health={project.health} withTooltip={false} className="w-full" />
           <span className="text-sm text-text-secondary">
             Next milestone: <NextMilestoneText milestone={project.nextMilestone} layout="inline" />
           </span>

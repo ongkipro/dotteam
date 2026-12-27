@@ -167,16 +167,16 @@ export function UpdateEntry({
           <PlainText slot="update-summary" text={update.summary} />
           {update.completedTasks.length > 0 ? (
             <EntryPart title="Completed">
-              <ul data-slot="update-completed" className="flex flex-col gap-1">
+              <ul data-slot="update-completed" className="flex flex-col gap-2">
                 {update.completedTasks.map((task) => (
-                  <li key={task.id} className="flex flex-wrap items-baseline gap-x-3">
+                  <li key={task.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
                     <Link
                       to="/app/tasks/$taskId"
                       params={{ taskId: task.id }}
-                      className="inline-flex min-h-11 items-center rounded-sm font-medium break-words text-foreground underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand hover:underline focus-visible:text-brand focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-6"
+                      className="inline-flex min-h-11 items-center rounded-sm font-medium break-words text-brand underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand-hover hover:underline focus-visible:text-brand-hover focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-6"
                     >
                       {task.title}
-                      <ChevronRight aria-hidden="true" className="ms-0.5 size-3.5 shrink-0 text-text-muted" />
+                      <ChevronRight aria-hidden="true" className="ms-0.5 size-3.5 shrink-0 text-brand/75" />
                     </Link>
                     <TaskStatusLabel status={task.status} className="text-sm" />
                   </li>

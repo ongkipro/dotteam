@@ -90,6 +90,6 @@ record twice.
 - The Worker bundle grew from 662 KB to 816 KB gzip through the MCP packages.
 - MCP clients other than the official SDK client are `Not tested`
   ([client matrix](mcp-client-matrix.md)).
-- `REPAIR-UI-LOWS` (open, next): the daily check-in card can lose a typed note when the day changes while a save is
-  open; small layout fixes; one stricter Activity test for a five-digit year.
+- `REPAIR-UI-LOWS`, open when the gate closed, is `PASS` (`RUN-20261227T143844Z-c8c7caa1`): the check-in card kept no typed
+  note when the day changed during a save; small layout fixes; one stricter Activity test for a five-digit year.
 - Deferred: hosted GitHub deliveries and remote MCP authorization (`TASK-013`, `TASK-014`), exports (Batches 06–07).

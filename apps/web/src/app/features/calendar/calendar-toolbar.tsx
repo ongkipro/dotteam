@@ -93,6 +93,8 @@ function optionLabel(
 export interface CalendarToolbarProps {
   view: CalendarView;
   periodTitle: string;
+  previousDisabled?: boolean;
+  nextDisabled?: boolean;
   onPrevious: () => void;
   onToday: () => void;
   onNext: () => void;
@@ -121,6 +123,7 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
             variant="outline"
             size="icon"
             aria-label={view === "month" ? "Previous month" : "Previous week"}
+            disabled={props.previousDisabled}
             onClick={props.onPrevious}
             className="size-11 md:size-9"
           >
@@ -134,6 +137,7 @@ export function CalendarToolbar(props: CalendarToolbarProps) {
             variant="outline"
             size="icon"
             aria-label={view === "month" ? "Next month" : "Next week"}
+            disabled={props.nextDisabled}
             onClick={props.onNext}
             className="size-11 md:size-9"
           >

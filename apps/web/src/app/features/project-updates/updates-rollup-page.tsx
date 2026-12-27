@@ -44,16 +44,16 @@ function CheckinItem({ checkin }: { checkin: Checkin }) {
       {checkin.note !== "" ? <PlainText text={checkin.note} className="text-sm" /> : null}
       {checkin.tasks.length > 0 ? (
         <>
-          <ul id={listId} className="flex flex-col gap-1.5">
+          <ul id={listId} className="flex flex-col gap-2.5">
             {shown.map((item) => (
-              <li key={item.task.id} className="flex flex-col text-sm">
+              <li key={item.task.id} className="flex flex-col gap-1.5 text-sm">
                 <Link
                   to="/app/tasks/$taskId"
                   params={{ taskId: item.task.id }}
-                  className="inline-flex min-h-11 items-center self-start rounded-sm font-medium break-words text-foreground underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand hover:underline focus-visible:text-brand focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-6"
+                  className="inline-flex min-h-11 items-center self-start rounded-sm font-medium break-words text-brand underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand-hover hover:underline focus-visible:text-brand-hover focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-6"
                 >
                   {item.task.title}
-                  <ChevronRight aria-hidden="true" className="ms-0.5 size-3.5 shrink-0 text-text-muted" />
+                  <ChevronRight aria-hidden="true" className="ms-0.5 size-3.5 shrink-0 text-brand/75" />
                 </Link>
                 <span className="flex flex-wrap items-center gap-x-2 text-text-secondary">
                   <span className="[overflow-wrap:anywhere]">{item.project.name}</span>·

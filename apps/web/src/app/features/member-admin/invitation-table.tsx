@@ -2,6 +2,7 @@ import type { InvitationListItem } from "@dotteam/shared/contracts/members";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { formatRoleLabel, formatWibInstant } from "../../lib/format";
 import { INVITATION_STATUS_TEXT } from "./member-admin-queries";
 
@@ -17,22 +18,29 @@ export interface InvitationTableProps {
  * link exists only in the dialog that created it.
  */
 export function InvitationTable({ invitations, onRevoke }: InvitationTableProps) {
+  const hasPending = invitations.some((invitation) => invitation.status === "pending");
   return (
-    <Table aria-label="Invitations">
+    <Table aria-label="Invitations" className="md:table-fixed">
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           <TableHead>Email</TableHead>
-          <TableHead className="hidden md:table-cell">Role</TableHead>
-          <TableHead className="hidden md:table-cell">Status</TableHead>
-          <TableHead className="hidden md:table-cell">Expires</TableHead>
-          <TableHead className="w-24">
+          <TableHead className={cn("hidden md:table-cell", hasPending ? "md:w-[12.5%]" : "md:w-[13.5%]")}>
+            Role
+          </TableHead>
+          <TableHead className={cn("hidden md:table-cell", hasPending ? "md:w-[13.5%]" : "md:w-[14.5%]")}>
+            Status
+          </TableHead>
+          <TableHead className={cn("hidden md:table-cell", hasPending ? "md:w-[23.5%]" : "md:w-[25%]")}>
+            Expires
+          </TableHead>
+          <TableHead className={hasPending ? "w-[4.75rem]" : "w-2 p-0"}>
             <span className="sr-only">Actions</span>
           </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {invitations.map((invitation) => (
-          <InvitationRow key={invitation.id} invitation={invitation} onRevoke={onRevoke} />
+          <InvitationRow key={invitation.id} invitation={invitation} hasPending={hasPending} onRevoke={onRevoke} />
         ))}
       </TableBody>
     </Table>
@@ -41,9 +49,11 @@ export function InvitationTable({ invitations, onRevoke }: InvitationTableProps)
 
 function InvitationRow({
   invitation,
+  hasPending,
   onRevoke,
 }: {
   invitation: InvitationListItem;
+  hasPending: boolean;
   onRevoke: InvitationTableProps["onRevoke"];
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -55,14 +65,17 @@ function InvitationRow({
         <div className="grid gap-0.5">
           <span className="font-medium break-all text-foreground">{invitation.email}</span>
           <span className="text-text-secondary md:hidden">
-            {formatRoleLabel(invitation.role)} · {status} · Expires {expires}
+            {formatRoleLabel(invitation.role)} · {status} ·{" "}
+            <span className="inline-block whitespace-nowrap tabular-nums">{`Expires ${expires}`}</span>
           </span>
         </div>
       </TableCell>
       <TableCell className="hidden text-foreground md:table-cell">{formatRoleLabel(invitation.role)}</TableCell>
       <TableCell className="hidden text-foreground md:table-cell">{status}</TableCell>
-      <TableCell className="hidden text-text-secondary tabular-nums md:table-cell">{expires}</TableCell>
-      <TableCell className="text-end">
+      <TableCell className="hidden whitespace-normal text-text-secondary tabular-nums md:table-cell">
+        {expires}
+      </TableCell>
+      <TableCell className={cn("text-end", !hasPending && "w-2 p-0")}>
         {invitation.status === "pending" ? (
           <Button
             ref={triggerRef}

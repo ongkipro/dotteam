@@ -432,7 +432,7 @@ test("daily check-in: Delivery Staff submits then amends; the auto list is read-
     route.request().method() === "PUT" ? route.abort("connectionrefused") : route.fallback(), { times: 1 });
   await card.getByRole("button", { name: "Submit check-in" }).click();
   await expect(card.locator("[data-slot=checkin-error]")).toHaveText(
-    "Your check-in could not be saved. Check your connection, then try again.",
+    "The save response was lost, so your check-in may already be saved. Your note is kept: choose Submit check-in to try again.",
   );
   await expect(card.locator("[data-slot=checkin-form]")).toHaveAttribute("data-checkin-failure", "form");
   await expect(card.getByLabel("Note (optional)")).toHaveValue(note);

@@ -69,29 +69,49 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations closed `PASS` with `TASK-133` on 2026-12-27** ([summary](docs/evidence/batch-05/summary.md); contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)). `REPAIR-UI-LOWS` follows it and blocks nothing.
+**Batch 05 — Integrations closed `PASS` with `TASK-133` on 2026-12-27** ([summary](docs/evidence/batch-05/summary.md); contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)). `REPAIR-UI-LOWS` closed `PASS` after it. Two small repairs stay open and block nothing: `REPAIR-CHECKIN-ORDERS` and `REPAIR-BODY-LIMIT`.
 
 **Hybrid Messages (`DEC-033`, `DEC-034`, `DEC-036`–`DEC-039`; in execution).** Decisions, shared rules (`HM-R*`), registers and all contracts stay in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md); part 1 (waves H.1 and H.2) is below, part 2 follows when it closes. `TASK-117` (DMs) stays `DEFERRED`.
 
-### REPAIR-UI-LOWS: Repair the remaining low UI findings and the lost check-in save
-- **Requirement:** AC-17 (constraints: AC-04, AC-16, `DEC-029`)
+### REPAIR-CHECKIN-ORDERS: Answer the last rare event orders of the check-in card
+- **Requirement:** AC-17 (constraints: AC-16)
 - **Risk Level:** R2
 - **Job:** repair
-- **Capability:** `admin-dashboard`, `admin-product-ux`, `ui-validation`
-- **Execution Class:** judgment
+- **Capability:** `admin-product-ux`, `ui-validation`
+- **Execution Class:** precision
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/{calendar,daily-checkin,member-admin,my-work,project-directory,project-tasks,project-updates}/**`, `apps/web/src/components/execution/**`, `apps/web/tests/unit/**`, `apps/web/tests/e2e/**`
-- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `apps/web/src/app/api/**`, `packages/**`, `design/admin-contract.json`
+- **Allowed Paths:** `apps/web/src/app/features/daily-checkin/**`, `apps/web/tests/unit/checkin-model.test.ts`, `apps/web/tests/e2e/repair-ui-screens.spec.ts`
+- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `packages/**`
 - **Canonical Contract Owners:** `ui.daily-checkin-card`
-- **Accepted Invariants:** An unknown outcome of a check-in save says at once that it may already be saved; a definite refusal says it was not. A stored check-in counts as this window's own only when it equals what this window sent; otherwise it is shown as another window's with its note, the typed note stays, and nothing is overwritten without a new Save. At the first and last supported dates the calendar puts each day under its own weekday and cannot move further. Names and dates in the task, invitation and update lists are not cut. API, permissions and validation do not change.
-- **Depends On:** TASK-131
-- **Regression Checks:** `repair-ui-screens-e2e`, `e2e-shards`, `ui-gate-all`, `typecheck`, `lint`
-- **Done when:** Each finding has an assertion that failed on the old code; the full browser suite passes; the UI gate has 0 `FAIL`.
-- **Verification:** `e2e:repair-ui-screens`, the sharded browser suite (`e2e-shards`), the UI gate over its snapshots (`ui-gate-all`), `typecheck`, `lint`
+- **Accepted Invariants:** (1) A refused save (`refused`, `reload-failed`) is still unanswered when a later refetch finds this window's own earlier save: the text stays and the card says that the earlier save went through and this note is not saved. (2) One rule for focus: when any load removes the focused control of the card, also Cancel, focus goes to the receipt, or to the Open/Hide button when there is no check-in. It replaces the special cases. Focus outside the card never moves.
+- **Depends On:** REPAIR-UI-LOWS
+- **Regression Checks:** `checkin-model-unit`, `repair-ui-screens-e2e`, `typecheck`, `lint`
+- **Done when:** Reducer tests cover both forms after `429` and after a failed reload; browser tests cover a prompt that ends, a new day over the submitted view and a new day under Cancel, each failing on the old code.
+- **Verification:** `unit:checkin-model`, `e2e:repair-ui-screens`, `typecheck`, `lint`
 - **Reopen Conditions:** A check-in note is lost or overwritten without the user's Save.
 - **Rollback/Migration State:** Revert the files; no data.
-- **Non-Scope:** New features on these screens.
-- **Escalation Conditions:** A finding needs an API change.
+- **Non-Scope:** Any other screen.
+- **Escalation Conditions:** The rule needs an API change.
+
+### REPAIR-BODY-LIMIT: Bound the request body of every session command
+- **Requirement:** AC-19
+- **Risk Level:** R3
+- **Job:** repair
+- **Capability:** `application-security`, `workers-best-practices`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/worker/**`, `apps/web/tests/integration/body-limit*.test.ts`, `apps/web/tests/integration/files-*.test.ts`, `scripts/generate-openapi.mjs`, `docs/openapi.json`, `packages/shared/src/contracts/common.ts`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`
+- **Canonical Contract Owners:** `worker.request-limits`
+- **Accepted Invariants:** The session API reads command bodies in full today; only uploads, `/mcp` and the GitHub webhook have a cap. One shared limit covers every JSON body under `/api/v1`, and counts the bytes that arrive, never only `Content-Length`. Above it the answer is `413` in the normal error envelope, before any parsing or write. The limit is larger than the largest valid body of every present contract. The existing caps of uploads, `/mcp` and the webhook keep their values and answers.
+- **Depends On:** TASK-110
+- **Regression Checks:** `body-limit-tests`, `openapi-check`, `typecheck`, `lint`, `project-check`
+- **Done when:** A body one byte above the limit is refused on a session route and on a token route, with and without a true `Content-Length`, and no row changes; one at the limit reaches validation; a test lists every body-reading route and fails for one outside the limit.
+- **Verification:** `int:body-limit`, `openapi-check`, `typecheck`, `lint`, `project-check`
+- **Reopen Conditions:** A new route reads a body without the limit.
+- **Rollback/Migration State:** Remove the middleware; no data.
+- **Non-Scope:** Better Auth routes, rate limits, hosted WAF rules.
+- **Escalation Conditions:** A valid body of a present contract is above the limit.
 
 **Hybrid Messages, part 1 of 2 (waves H.1 and H.2).**
 

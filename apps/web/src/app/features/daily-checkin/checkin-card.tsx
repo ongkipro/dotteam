@@ -1,26 +1,33 @@
 import { CHECKIN_NOTE_MAX_LENGTH, checkinNoteSchema, type CheckinTodayResponse } from "@dotteam/shared/contracts/updates";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ClipboardCheck } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useReducer, useRef, useState, type FormEvent, type RefObject } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { TaskStatusLabel } from "@/components/execution/task-labels";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { usePutTodayCheckin, useTodayCheckin } from "../../api/updates";
+import { checkinQueryKeys, usePutTodayCheckin, useTodayCheckin } from "../../api/updates";
 import { formatCalendarDate } from "../../lib/format";
 import {
-  CHECKIN_ALREADY_SUBMITTED_MESSAGE,
-  CHECKIN_RELOAD_FAILED_MESSAGE,
   checkinCardState,
-  checkinFailure,
-  CheckinKeys,
   checkinReceipt,
+  checkinReducer,
   formatWibTime,
+  initCheckin,
+  mustStayOpen,
+  nextSave,
+  noticeAttribute,
+  noticeMessage,
   notYetCheckedInTaskIds,
   putCheckinInput,
-  type CheckinFailure,
+  saveButtonLabel,
+  saveFailure,
+  storedNoteBeside,
+  withConfirmedCheckin,
+  type CheckinModel,
 } from "./checkin-logic";
 
 // The daily check-in card on My Work (`ui.daily-checkin`, TASK-071,
@@ -31,7 +38,8 @@ import {
 // the prompt and the card carries the My Work blue border and a prompt line.
 // Once submitted it reads "Checked in at HH:mm WIB". No task list is ever
 // typed, no count or score is shown, and nothing changes until the API
-// confirms.
+// confirms. What happens to typed text, refetches, failed saves and a new WIB
+// day is decided by `checkinReducer`; this file only renders its model.
 
 /** Touch target below 768 px, the contract's 36 px from `md`. */
 const ACTION_BUTTON_CLASS = "h-11 md:h-9";
@@ -105,124 +113,36 @@ function AutoList({ today }: { today: CheckinTodayResponse }) {
   );
 }
 
-/** A refused submit or amend carried into the reloaded form: the typed note and why. */
-interface CarriedDraft {
-  note: string;
-  failure: CheckinFailure;
-}
-
 function CheckinForm({
-  session,
-  today,
-  initialNote,
-  initialFailure,
-  focusOnMount,
-  onDraftChange,
-  onFailureChange,
-  onBusyChange,
-  onDone,
-  onRefused,
+  model,
+  noteRef,
+  onTyped,
+  onSubmit,
   onCancel,
 }: {
-  session: number;
-  today: CheckinTodayResponse;
-  initialNote: string;
-  initialFailure: CheckinFailure | null;
-  focusOnMount: boolean;
-  /** Reports whether the typed note differs from the stored/initial note so the card stays open and preserves drafts. */
-  onDraftChange?: (session: number, dirty: boolean, note: string) => void;
-  /** Reports whether a validation or server refusal is shown so the card never hides it. */
-  onFailureChange?: (session: number, hasFailure: boolean) => void;
-  /** Reports whether a save or reload is in flight so a failure is always shown. */
-  onBusyChange?: (session: number, busy: boolean) => void;
-  /** The API confirmed the submit or amend. */
-  onDone: () => void;
-  /**
-   * The stored check-in moved on (another window, a new WIB day): reload
-   * today, keep the note. Settles once the reload did; `false` when it failed.
-   */
-  onRefused: (draft: CarriedDraft) => Promise<boolean>;
-  /** Back to the submitted view; `null` while nothing is submitted. */
-  onCancel: (() => void) | null;
+  model: CheckinModel;
+  noteRef: RefObject<HTMLTextAreaElement | null>;
+  onTyped: (note: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
 }) {
-  const put = usePutTodayCheckin();
-  const keys = useRef(new CheckinKeys());
-  const noteRef = useRef<HTMLTextAreaElement>(null);
-  const [note, setNote] = useState(initialNote);
-  const [failure, setFailure] = useState<CheckinFailure | null>(initialFailure);
-  /** A refused save is reloading today's check-in: nothing may be sent against the stale one. */
-  const [reloading, setReloading] = useState(false);
-  const busy = put.isPending || reloading;
   const noteId = useId();
   const hintId = useId();
   const errorId = useId();
-  const amending = today.checkin !== null;
-
-  useEffect(() => {
-    if (focusOnMount) noteRef.current?.focus();
-  }, [focusOnMount]);
-
-  useEffect(() => {
-    onDraftChange?.(session, amending ? note !== initialNote : note.trim() !== "", note);
-  }, [session, note, initialNote, amending, onDraftChange]);
-
-  useEffect(() => {
-    onFailureChange?.(session, failure !== null);
-  }, [session, failure, onFailureChange]);
-
-  useEffect(() => {
-    onBusyChange?.(session, busy);
-  }, [session, busy, onBusyChange]);
-
-  useEffect(() => {
-    return () => {
-      onDraftChange?.(session, false, "");
-      onFailureChange?.(session, false);
-      onBusyChange?.(session, false);
-    };
-  }, [session, onDraftChange, onFailureChange, onBusyChange]);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const parsed = checkinNoteSchema.safeParse(note);
-    if (!parsed.success) {
-      setFailure({ kind: "field", message: parsed.error.issues[0]?.message ?? "Check the note." });
-      return;
-    }
-    const input = putCheckinInput(note, today.checkin);
-    setFailure(null);
-    try {
-      await put.mutateAsync({ input, idempotencyKey: keys.current.keyFor(input) });
-      keys.current.succeeded();
-      onDone();
-    } catch (error) {
-      const next = checkinFailure(error);
-      if (next.kind === "field" || next.kind === "form") {
-        setFailure(next);
-        return;
-      }
-      // The stored check-in moved on: this body's key is spent. The form
-      // stays disabled until today is reloaded, then the card remounts it
-      // against the fresh check-in with the note carried over.
-      keys.current.succeeded();
-      setReloading(true);
-      const reloaded = await onRefused({ note, failure: next });
-      if (!reloaded) {
-        setReloading(false);
-        setFailure({ kind: "form", message: CHECKIN_RELOAD_FAILED_MESSAGE });
-      }
-    }
-  }
-
-  const fieldFailure = failure?.kind === "field";
+  const { notice } = model;
+  const busy = model.busy !== null;
+  const fieldFailure = notice?.kind === "field";
+  const beside = storedNoteBeside(model);
   return (
     <form
       noValidate
-      onSubmit={(event) => void submit(event)}
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!busy) onSubmit();
+      }}
       data-slot="checkin-form"
-      data-checkin-failure={failure?.kind}
-      data-checkin-reloading={reloading ? "true" : undefined}
+      data-checkin-failure={notice === null ? undefined : noticeAttribute(notice)}
+      data-checkin-reloading={model.busy === "reloading" ? "true" : undefined}
       className="flex flex-col gap-2"
     >
       <Label htmlFor={noteId}>Note (optional)</Label>
@@ -230,31 +150,39 @@ function CheckinForm({
         ref={noteRef}
         id={noteId}
         name="note"
-        value={note}
+        value={model.note}
         maxLength={CHECKIN_NOTE_MAX_LENGTH}
         disabled={busy}
         aria-invalid={fieldFailure ? true : undefined}
         aria-describedby={fieldFailure ? `${hintId} ${errorId}` : hintId}
-        onChange={(event) => {
-          setNote(event.target.value);
-          if (fieldFailure) setFailure(null);
-        }}
+        onChange={(event) => onTyped(event.target.value)}
         className="min-h-16"
       />
       <p id={hintId} className="text-sm text-text-secondary">
         Today's task changes are included automatically. Add anything they do not show, up to {CHECKIN_NOTE_MAX_LENGTH}{" "}
         characters.
       </p>
-      {failure !== null ? (
+      {notice !== null ? (
         <p id={errorId} role="alert" data-slot="checkin-error" className="text-sm text-danger-text">
-          {failure.message}
+          {noticeMessage(model, notice)}
         </p>
+      ) : null}
+      {beside !== null ? (
+        <div
+          data-slot="checkin-stored-note"
+          className="flex flex-col gap-0.5 rounded-md border border-border bg-surface px-3 py-2 text-sm"
+        >
+          <span className="font-medium text-foreground">{beside.label}</span>
+          <p className="break-words whitespace-pre-wrap text-text-secondary [overflow-wrap:anywhere]">
+            {beside.note === "" ? "No note." : beside.note}
+          </p>
+        </div>
       ) : null}
       <div className="flex flex-wrap gap-2 pt-1">
         <Button type="submit" className={ACTION_BUTTON_CLASS} disabled={busy}>
-          {reloading ? "Reloading…" : put.isPending ? "Saving…" : amending ? "Save amendment" : "Submit check-in"}
+          {model.busy === "reloading" ? "Reloading…" : busy ? "Saving…" : saveButtonLabel(model)}
         </Button>
-        {onCancel !== null ? (
+        {model.today?.checkin ? (
           <Button type="button" variant="outline" className={ACTION_BUTTON_CLASS} disabled={busy} onClick={onCancel}>
             Cancel
           </Button>
@@ -265,141 +193,81 @@ function CheckinForm({
 }
 
 export function CheckinCard() {
+  const queryClient = useQueryClient();
   const query = useTodayCheckin();
+  const put = usePutTodayCheckin();
+  const [model, dispatch] = useReducer(checkinReducer, query.data, initCheckin);
   const headingId = useId();
   const panelId = useId();
-  const [amending, setAmending] = useState(false);
-  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
-  /** Bumped to remount the form (a fresh note, or a carried draft) when the mode changes. */
-  const [formSession, setFormSession] = useState(0);
-  const [formMeta, setFormMeta] = useState({
-    session: 0,
-    dirty: false,
-    note: "",
-    hasFailure: false,
-    busy: false,
-  });
-  const [carried, setCarried] = useState<CarriedDraft | null>(null);
-  const [prevToday, setPrevToday] = useState<{ wibDate: string; checkinId: string | null; promptOpen: boolean } | null>(
-    null,
-  );
-  const receiptRef = useRef<HTMLParagraphElement>(null);
-  /** Set when a save is confirmed; the receipt takes focus once it has rendered. */
-  const receiptFocusPending = useRef(false);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const amendRef = useRef<HTMLButtonElement>(null);
-  /** Set by Cancel; Amend takes focus once it has rendered again. */
-  const amendFocusPending = useRef(false);
-  const today = query.data;
-  const currentCheckinId = today?.checkin?.id ?? null;
+  const receiptRef = useRef<HTMLParagraphElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
+  /** Set before the next render can disable the form: two quick submits send once. */
+  const inFlight = useRef(false);
+
+  const loaded = query.data;
+  useEffect(() => {
+    if (loaded === undefined) return;
+    // Read before the form can unmount and drop the focus it holds.
+    const focusInCard = cardRef.current?.contains(document.activeElement) ?? false;
+    dispatch({ type: "loaded", today: loaded, focusInCard });
+  }, [loaded]);
+
+  const { focus, today } = model;
+  useEffect(() => {
+    if (focus === null) return;
+    // The browser hands focus to the body when the focused control is removed.
+    if (focus.ifLost && document.activeElement !== document.body) return;
+    const target = { note: noteRef, amend: amendRef, receipt: receiptRef, toggle: toggleRef }[focus.on];
+    target.current?.focus();
+  }, [focus]);
+
   // The API never opens the prompt once today has a check-in; the card holds
   // the same rule so a stale or reshaped response cannot show both.
   const promptOpen = today?.promptOpen === true && today.checkin === null;
+  const state = checkinCardState(model, query.isError);
+  const locked = mustStayOpen(model);
+  const expanded = today === null || locked || (model.expanded ?? promptOpen);
 
-  // React to background refetches during render:
-  // - R2-3d: auto-open when the prompt turns due or a new WIB day starts even if hidden earlier.
-  // - R2-3a: if another window submitted today while the user has an unsaved note, keep the
-  //   note as an amendment draft instead of unmounting the form and losing it.
-  if (today !== undefined) {
-    if (prevToday === null) {
-      setPrevToday({ wibDate: today.wibDate, checkinId: currentCheckinId, promptOpen });
-    } else if (
-      prevToday.wibDate !== today.wibDate ||
-      prevToday.checkinId !== currentCheckinId ||
-      prevToday.promptOpen !== promptOpen
-    ) {
-      setPrevToday({ wibDate: today.wibDate, checkinId: currentCheckinId, promptOpen });
-      if (prevToday.wibDate !== today.wibDate || (!prevToday.promptOpen && promptOpen)) {
-        setUserExpanded(null);
-      }
-      if (prevToday.checkinId === null && currentCheckinId !== null && !amending && formMeta.dirty) {
-        const nextSession = formSession + 1;
-        setAmending(true);
-        setCarried({
-          note: formMeta.note,
-          failure: { kind: "already-submitted", message: CHECKIN_ALREADY_SUBMITTED_MESSAGE },
-        });
-        setFormSession(nextSession);
-        setFormMeta({ session: nextSession, dirty: true, note: formMeta.note, hasFailure: true, busy: false });
-      }
+  /** A load the card has not rendered yet counts before the outcome of a save does. */
+  function takeLatestLoad() {
+    const latest = queryClient.getQueryData<CheckinTodayResponse>(checkinQueryKeys.today());
+    if (latest !== undefined) dispatch({ type: "loaded", today: latest, focusInCard: false });
+  }
+
+  async function submit() {
+    if (inFlight.current) return;
+    const parsed = checkinNoteSchema.safeParse(model.note);
+    if (!parsed.success) {
+      dispatch({ type: "invalid", message: parsed.error.issues[0]?.message ?? "Check the note." });
+      return;
     }
-  }
-
-  const state = checkinCardState(today, query.isError, amending);
-  const formMounted = state === "open" || state === "amending";
-  const activeMeta = formMounted && formMeta.session === formSession ? formMeta : null;
-  const mustStayOpen =
-    amending || carried !== null || Boolean(activeMeta && (activeMeta.dirty || activeMeta.hasFailure || activeMeta.busy));
-  const expanded = today === undefined ? true : mustStayOpen || (userExpanded ?? promptOpen);
-
-  const handleDraftChange = useCallback((session: number, dirty: boolean, nextNote: string) => {
-    setFormMeta((current) =>
-      current.session === session && (current.dirty !== dirty || current.note !== nextNote)
-        ? { ...current, dirty, note: nextNote }
-        : current,
-    );
-  }, []);
-
-  const handleFailureChange = useCallback((session: number, hasFailure: boolean) => {
-    setFormMeta((current) =>
-      current.session === session && current.hasFailure !== hasFailure ? { ...current, hasFailure } : current,
-    );
-  }, []);
-
-  const handleBusyChange = useCallback((session: number, busy: boolean) => {
-    setFormMeta((current) => (current.session === session && current.busy !== busy ? { ...current, busy } : current));
-  }, []);
-
-  // A first submit renders the receipt only after the refetched check-in
-  // reaches this card, which can be a frame after the save resolved.
-  useEffect(() => {
-    if (!receiptFocusPending.current || receiptRef.current === null) return;
-    receiptFocusPending.current = false;
-    receiptRef.current.focus();
-  }, [state]);
-
-  useEffect(() => {
-    if (!amendFocusPending.current || amendRef.current === null) return;
-    amendFocusPending.current = false;
-    amendRef.current.focus();
-  }, [state, expanded]);
-
-  function resetForm(nextSession: number) {
-    setFormSession(nextSession);
-    setFormMeta({ session: nextSession, dirty: false, note: "", hasFailure: false, busy: false });
-  }
-
-  function finish() {
-    setAmending(false);
-    setCarried(null);
-    setUserExpanded(false);
-    resetForm(formSession + 1);
-    // The form unmounts: the receipt takes focus, so it is announced.
-    receiptFocusPending.current = true;
-  }
-
-  function toggleExpanded() {
-    if (expanded && mustStayOpen) return;
-    setUserExpanded(!expanded);
-  }
-
-  async function refused(draft: CarriedDraft): Promise<boolean> {
-    // The refusing form stays mounted (and disabled) until today's check-in
-    // is reloaded, so the stale version is never shown or resent in between.
-    // `amending` holds the form branch while the data changes under it: a
-    // reloaded check-in reads `amending`, a reloaded empty day reads `open`;
-    // neither ever passes through the submitted view.
-    setAmending(true);
-    setFormMeta((current) => ({ ...current, hasFailure: true }));
-    const reload = await query.refetch();
-    if (reload.isError) return false;
-    // Another window submitted or amended: keep the note as an amendment of
-    // the reloaded check-in. A new WIB day: keep it as today's submit.
-    setAmending(draft.failure.kind !== "new-day");
-    setCarried(draft);
-    const nextSession = formSession + 1;
-    setFormSession(nextSession);
-    setFormMeta({ session: nextSession, dirty: draft.note.trim() !== "", note: draft.note, hasFailure: true, busy: false });
-    return true;
+    const save = nextSave(model);
+    inFlight.current = true;
+    dispatch({ type: "sent", save });
+    try {
+      const { checkin } = await put.mutateAsync({ input: putCheckinInput(save), idempotencyKey: save.key });
+      // The reload after a save can fail: the cache must not keep the older check-in.
+      queryClient.setQueryData<CheckinTodayResponse>(
+        checkinQueryKeys.today(),
+        (cached) => cached && withConfirmedCheckin(cached, checkin),
+      );
+      takeLatestLoad();
+      dispatch({ type: "saved", save, checkin });
+    } catch (error) {
+      const failure = saveFailure(error);
+      takeLatestLoad();
+      dispatch({ type: "failed", save, failure });
+      if (failure.kind !== "moved") return;
+      // The form stays disabled until today is reloaded: nothing may be sent
+      // against the check-in that just turned out to be stale.
+      const reload = await query.refetch();
+      dispatch({ type: "reloaded", today: reload.isError ? null : (reload.data ?? null), outcome: failure.outcome });
+    } finally {
+      inFlight.current = false;
+    }
   }
 
   let body;
@@ -431,28 +299,11 @@ export function CheckinCard() {
         <>
           <AutoList today={today!} />
           <CheckinForm
-            key={formSession}
-            session={formSession}
-            today={today!}
-            initialNote={carried?.note ?? today!.checkin?.note ?? ""}
-            initialFailure={carried?.failure ?? null}
-            focusOnMount={state === "amending" && carried === null}
-            onDraftChange={handleDraftChange}
-            onFailureChange={handleFailureChange}
-            onBusyChange={handleBusyChange}
-            onDone={finish}
-            onRefused={refused}
-            onCancel={
-              today!.checkin === null
-                ? null
-                : () => {
-                    setAmending(false);
-                    setCarried(null);
-                    resetForm(formSession + 1);
-                    setUserExpanded(true);
-                    amendFocusPending.current = true;
-                  }
-            }
+            model={model}
+            noteRef={noteRef}
+            onTyped={(note) => dispatch({ type: "typed", note })}
+            onSubmit={() => void submit()}
+            onCancel={() => dispatch({ type: "canceled" })}
           />
         </>
       );
@@ -478,11 +329,7 @@ export function CheckinCard() {
               type="button"
               variant="outline"
               className={ACTION_BUTTON_CLASS}
-              onClick={() => {
-                setCarried(null);
-                resetForm(formSession + 1);
-                setAmending(true);
-              }}
+              onClick={() => dispatch({ type: "amend-opened" })}
             >
               Amend check-in
             </Button>
@@ -496,6 +343,7 @@ export function CheckinCard() {
   const changeCount = today?.autoList.length ?? 0;
   return (
     <section
+      ref={cardRef}
       aria-labelledby={headingId}
       data-slot="daily-checkin"
       data-checkin-state={state}
@@ -514,7 +362,7 @@ export function CheckinCard() {
               Daily check-in
             </h2>
           </div>
-          {today !== undefined ? (
+          {today !== null ? (
             <>
               <time dateTime={today.wibDate} className="text-sm text-text-secondary tabular-nums">
                 {formatCalendarDate(today.wibDate)}
@@ -540,15 +388,16 @@ export function CheckinCard() {
             </>
           ) : null}
         </div>
-        {today !== undefined ? (
+        {today !== null ? (
           <Button
+            ref={toggleRef}
             type="button"
             variant="outline"
             data-slot="checkin-toggle"
             aria-expanded={expanded}
             aria-controls={panelId}
-            disabled={expanded && mustStayOpen}
-            onClick={toggleExpanded}
+            disabled={expanded && locked}
+            onClick={() => dispatch({ type: "toggled", expanded: !expanded })}
             className={ACTION_BUTTON_CLASS}
           >
             {expanded ? "Hide check-in" : today.checkin === null ? "Open check-in" : "View check-in"}

@@ -43,16 +43,18 @@ export function dueDateDisplay(
   dueDate: CalendarDate | null,
   status: TaskStatus,
   today: CalendarDate,
+  options?: { omitDuePrefix?: boolean },
 ): DueDateDisplay {
   const state = dueDateState(dueDate, status, today);
   if (dueDate === null) return { state, text: NO_DUE_DATE_LABEL };
   const date = formatCalendarDate(dueDate);
+  const omitPrefix = options?.omitDuePrefix === true;
   switch (state) {
     case "overdue":
       return { state, text: `Overdue · ${date}` };
     case "today":
-      return { state, text: `Due today · ${date}` };
+      return { state, text: omitPrefix ? `Today · ${date}` : `Due today · ${date}` };
     default:
-      return { state, text: `Due ${date}` };
+      return { state, text: omitPrefix ? date : `Due ${date}` };
   }
 }

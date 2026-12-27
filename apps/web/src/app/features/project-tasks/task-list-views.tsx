@@ -59,14 +59,16 @@ function useTaskTableContext() {
 
 function DueCell({ task }: { task: TaskListItem }) {
   const { today } = useTaskTableContext();
-  // The kit chip never wraps (TASK-077); the table's narrow Due column lets it
-  // wrap again, so a long "Overdue · <date>" stays inside its cell at 768 px.
-  return <DueDate dueDate={task.dueDate} status={task.status} today={today} className="whitespace-normal" />;
+  // The kit chip never wraps (TASK-077); under the "Due" column omit the
+  // redundant "Due" word and let overdue/today chips sit on at most two lines.
+  return <DueDate dueDate={task.dueDate} status={task.status} today={today} omitDuePrefix className="whitespace-normal" />;
 }
 
 function MoveCell({ task }: { task: TaskListItem }) {
   const { renderMoveMenu } = useTaskTableContext();
-  return renderMoveMenu(task);
+  // The 32 px button takes one 20 px text line, so its label sits on the row's
+  // first line; the cell's 10 px padding leaves room for its focus ring.
+  return <div className="-my-1.5 flex justify-end">{renderMoveMenu(task)}</div>;
 }
 
 const TASK_COLUMNS = [
@@ -80,43 +82,43 @@ const TASK_COLUMNS = [
       </div>
     ),
     // `TableCell` is `whitespace-nowrap`; the title wraps to its two-line clamp.
-    meta: { headClassName: "w-[30%]", cellClassName: "whitespace-normal" },
+    meta: { headClassName: "px-2.5 lg:px-3", cellClassName: "whitespace-normal align-top px-2.5 lg:px-3" },
   }),
   column.accessor("status", {
     id: "status",
     header: "Status",
-    cell: (info) => <TaskStatusLabel status={info.getValue()} />,
-    meta: { headClassName: "w-[12%]" },
+    cell: (info) => <TaskStatusLabel status={info.getValue()} className="flex w-fit" />,
+    meta: { headClassName: "w-[15.5%] px-2 lg:w-[11%] lg:px-3", cellClassName: "align-top px-2 lg:px-3" },
   }),
   column.accessor("priority", {
     id: "priority",
     header: "Priority",
-    cell: (info) => <PriorityLabel priority={info.getValue()} />,
-    meta: { headClassName: "w-[12%]" },
+    cell: (info) => <PriorityLabel priority={info.getValue()} className="flex w-fit" />,
+    meta: { headClassName: "w-[17%] px-2 lg:w-[11.5%] lg:px-3", cellClassName: "align-top px-2 lg:px-3" },
   }),
   column.display({
     id: "assignee",
     header: "Assignee",
-    cell: (info) => <TaskAssigneeLabel task={info.row.original} className="max-w-full" />,
-    meta: { headClassName: "w-[16%]" },
+    cell: (info) => <TaskAssigneeLabel task={info.row.original} wrapName className="max-w-full" />,
+    meta: { headClassName: "w-[19%] px-2 lg:w-[17.5%] lg:px-3", cellClassName: "whitespace-normal align-top px-2 lg:px-3" },
   }),
   column.accessor("dueDate", {
     id: "dueDate",
     header: "Due",
     cell: (info) => <DueCell task={info.row.original} />,
-    meta: { headClassName: "w-[11%]", cellClassName: "whitespace-normal" },
+    meta: { headClassName: "w-[16.5%] px-2 lg:w-[13%] lg:px-3", cellClassName: "whitespace-normal align-top px-2 lg:px-3" },
   }),
   column.accessor("updatedAt", {
     id: "updatedAt",
     header: "Updated",
     cell: (info) => <UpdatedText value={info.getValue()} />,
-    meta: { headClassName: "w-[11%]" },
+    meta: { headClassName: "lg:w-[12.5%] lg:px-3", cellClassName: "align-top lg:px-3" },
   }),
   column.display({
     id: "move",
     header: () => <span className="sr-only">Actions</span>,
     cell: (info) => <MoveCell task={info.row.original} />,
-    meta: { headClassName: "w-[8.5rem]", cellClassName: "text-end" },
+    meta: { headClassName: "w-[7.5rem] px-2.5 lg:w-[8.5rem] lg:px-3", cellClassName: "align-top px-2.5 lg:px-3" },
   }),
 ];
 

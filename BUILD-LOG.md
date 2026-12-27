@@ -225,3 +225,11 @@ starting `TASK-122`.
   revocation, and every refusal is compared whole and scanned for secrets. All
   nine gate checks passed on one tree, 33 of 33 screens were accepted
   ([summary](docs/evidence/batch-05/summary.md)).
+- `REPAIR-UI-LOWS` (`RUN-20261227T143844Z-c8c7caa1`, R2, `PASS`): calendar edges,
+  cut names and dates in lists, and the check-in card. The `agy` lane did the first
+  two rounds (read by fresh Claude Sonnet contexts); its patches of the card still
+  lost typed text, so a Claude worker rewrote the card as one pure reducer, read by
+  `gemini-4-neon`. Lesson: a form that shares its record with other windows and
+  crosses midnight needs one model with every event, not effects that watch each
+  other. The last review still named three rare orders without data loss after a
+  double failure or under focus; they are queued as `REPAIR-CHECKIN-ORDERS`.

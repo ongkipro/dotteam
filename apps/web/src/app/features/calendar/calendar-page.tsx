@@ -15,6 +15,7 @@ import {
   calendarPeriodOf,
   calendarRangeOf,
   CALENDAR_VIEWS,
+  canShiftAnchor,
   daysOf,
   hasCalendarFilters,
   isInRange,
@@ -74,6 +75,8 @@ export function CalendarPage({
     onSearchChange(applyCalendarSearch(search, patch), { replace });
   }
   const resetFilters = () => change({ teamId: undefined, projectId: undefined }, true);
+  const previousDisabled = !canShiftAnchor(view, anchor, -1);
+  const nextDisabled = !canShiftAnchor(view, anchor, 1);
   const periodName = view === "month" ? "month" : "week";
 
   let body;
@@ -155,9 +158,15 @@ export function CalendarPage({
         <CalendarToolbar
           view={view}
           periodTitle={periodTitle(view, anchor)}
-          onPrevious={() => change({ date: shiftAnchor(view, anchor, -1) }, false)}
+          previousDisabled={previousDisabled}
+          nextDisabled={nextDisabled}
+          onPrevious={() => {
+            if (!previousDisabled) change({ date: shiftAnchor(view, anchor, -1) }, false);
+          }}
           onToday={() => change({ date: undefined }, false)}
-          onNext={() => change({ date: shiftAnchor(view, anchor, 1) }, false)}
+          onNext={() => {
+            if (!nextDisabled) change({ date: shiftAnchor(view, anchor, 1) }, false);
+          }}
           onViewChange={(next) => change({ view: next }, false)}
           teamId={search.teamId}
           projectId={search.projectId}

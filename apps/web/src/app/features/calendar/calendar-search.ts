@@ -1,5 +1,5 @@
 import { addCalendarDays, isCalendarDate, type CalendarDate } from "@dotteam/shared";
-import { isoWeekdayOf, weekStartOf, type CalendarItem } from "@dotteam/shared/contracts/coordination";
+import { isoWeekdayOf, type CalendarItem } from "@dotteam/shared/contracts/coordination";
 import { PROJECT_ID_MAX_LENGTH } from "@dotteam/shared/contracts/projects";
 import { z } from "zod";
 import { formatCalendarDate } from "../../lib/format";
@@ -77,36 +77,82 @@ export const WEEKDAYS = [
   { short: "Sun", long: "Sunday" },
 ] as const;
 
+const MS_PER_DAY = 86_400_000;
+export const MIN_CALENDAR_DATE: CalendarDate = "0100-01-01";
+export const MAX_CALENDAR_DATE: CalendarDate = "9999-12-31";
+const MIN_CALENDAR_DATE_MS = Date.UTC(100, 0, 1);
+const MAX_CALENDAR_DATE_MS = Date.UTC(9999, 11, 31);
+
+function utcMidnightMs(date: CalendarDate): number {
+  return Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
+}
+
+function clampCalendarDays(date: CalendarDate, days: number): CalendarDate {
+  const targetMs = utcMidnightMs(date) + days * MS_PER_DAY;
+  if (targetMs <= MIN_CALENDAR_DATE_MS) return MIN_CALENDAR_DATE;
+  if (targetMs >= MAX_CALENDAR_DATE_MS) return MAX_CALENDAR_DATE;
+  return addCalendarDays(date, days);
+}
+
 /** The first day of the month holding `date`. */
 export function monthStartOf(date: CalendarDate): CalendarDate {
   return `${date.slice(0, 7)}-01`;
 }
 
-/** The first day of the month `months` after (or before, when negative) the month of `date`. */
+/** The first day of the month `months` after (or before, when negative) the month of `date`, clamped to valid dates. */
 export function addCalendarMonths(date: CalendarDate, months: number): CalendarDate {
   const year = Number(date.slice(0, 4));
   const monthIndex = Number(date.slice(5, 7)) - 1 + months;
   const targetYear = year + Math.floor(monthIndex / 12);
   const targetMonth = ((monthIndex % 12) + 12) % 12;
+  if (targetYear < 100) return MIN_CALENDAR_DATE;
+  if (targetYear > 9999) return "9999-12-01";
   return `${String(targetYear).padStart(4, "0")}-${String(targetMonth + 1).padStart(2, "0")}-01`;
 }
 
-/** The last day of the month holding `date`. */
+/** The last day of the month holding `date`, computed without stepping into the next year. */
 export function monthEndOf(date: CalendarDate): CalendarDate {
-  return addCalendarDays(addCalendarMonths(date, 1), -1);
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return `${date.slice(0, 7)}-${String(lastDay).padStart(2, "0")}`;
 }
 
 /**
  * The days a view shows: a month is the Monday-to-Sunday weeks covering it
- * (at most 42 days), a week is Monday to Sunday. Both stay far inside the
- * API's 93-day window.
+ * (at most 42 days), a week is Monday to Sunday. Ranges that would leave
+ * valid calendar dates stop at `MIN_CALENDAR_DATE` / `MAX_CALENDAR_DATE`
+ * while ending on the real Sunday when possible.
  */
 export function calendarRangeOf(view: CalendarView, anchor: CalendarDate): CalendarRange {
   if (view === "week") {
-    const from = weekStartOf(anchor);
-    return { from, to: addCalendarDays(from, 6) };
+    const weekday = isoWeekdayOf(anchor);
+    return {
+      from: clampCalendarDays(anchor, 1 - weekday),
+      to: clampCalendarDays(anchor, 7 - weekday),
+    };
   }
-  return { from: weekStartOf(monthStartOf(anchor)), to: addCalendarDays(weekStartOf(monthEndOf(anchor)), 6) };
+  const start = monthStartOf(anchor);
+  const end = monthEndOf(anchor);
+  return {
+    from: clampCalendarDays(start, 1 - isoWeekdayOf(start)),
+    to: clampCalendarDays(end, 7 - isoWeekdayOf(end)),
+  };
+}
+
+/**
+ * Grid slots covering `range` on Monday-to-Sunday rows: `null` marks missing
+ * days outside `MIN_CALENDAR_DATE`..`MAX_CALENDAR_DATE` so every shown day
+ * stands under its real weekday.
+ */
+export function calendarGridCells(range: CalendarRange): (CalendarDate | null)[] {
+  const leading = isoWeekdayOf(range.from) - 1;
+  const trailing = 7 - isoWeekdayOf(range.to);
+  return [
+    ...Array.from({ length: leading }, () => null),
+    ...daysOf(range),
+    ...Array.from({ length: trailing }, () => null),
+  ];
 }
 
 /** The period a view lists as its own: the month itself, or the whole week. */
@@ -114,9 +160,17 @@ export function calendarPeriodOf(view: CalendarView, anchor: CalendarDate): Cale
   return view === "week" ? calendarRangeOf("week", anchor) : { from: monthStartOf(anchor), to: monthEndOf(anchor) };
 }
 
-/** The anchor one period earlier (`-1`) or later (`1`). */
+/** Whether shifting one period earlier (`-1`) or later (`1`) stays inside valid calendar dates. */
+export function canShiftAnchor(view: CalendarView, anchor: CalendarDate, direction: -1 | 1): boolean {
+  const period = calendarPeriodOf(view, anchor);
+  return direction === -1 ? period.from > MIN_CALENDAR_DATE : period.to < MAX_CALENDAR_DATE;
+}
+
+/** The anchor one period earlier (`-1`) or later (`1`), clamped to valid calendar dates. */
 export function shiftAnchor(view: CalendarView, anchor: CalendarDate, direction: -1 | 1): CalendarDate {
-  return view === "week" ? addCalendarDays(weekStartOf(anchor), 7 * direction) : addCalendarMonths(anchor, direction);
+  return view === "week"
+    ? clampCalendarDays(anchor, 1 - isoWeekdayOf(anchor) + 7 * direction)
+    : addCalendarMonths(anchor, direction);
 }
 
 /** `January 2027` or `Jan 11, 2027 – Jan 17, 2027`. */
@@ -138,11 +192,14 @@ export function dayOfMonth(date: CalendarDate): string {
   return String(Number(date.slice(8, 10)));
 }
 
-/** Every day from `from` to `to`, inclusive. */
+/** Every day from `from` to `to`, inclusive, stopping before leaving valid calendar dates. */
 export function daysOf(range: CalendarRange): CalendarDate[] {
   const days: CalendarDate[] = [];
-  for (let day = range.from; day <= range.to; day = addCalendarDays(day, 1)) {
+  let day = range.from;
+  while (day <= range.to) {
     days.push(day);
+    if (day >= range.to || day >= MAX_CALENDAR_DATE) break;
+    day = addCalendarDays(day, 1);
   }
   return days;
 }

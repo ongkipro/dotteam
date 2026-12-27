@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { CalendarItemCompact, CalendarItemWeekCompact } from "./calendar-item";
 import {
+  calendarGridCells,
   dayOfMonth,
-  daysOf,
   isInRange,
   longDayLabel,
   WEEKDAYS,
@@ -76,7 +76,7 @@ export function CalendarGrid({
   /** Opens the week holding `date` (the month cell's "N more"). */
   onOpenWeek: (date: CalendarDate) => void;
 }) {
-  const days = daysOf(range);
+  const cells = calendarGridCells(range);
   const [expandedDays, setExpandedDays] = useState<ReadonlySet<CalendarDate>>(() => new Set());
 
   useEffect(() => {
@@ -96,12 +96,27 @@ export function CalendarGrid({
     <div data-slot="calendar-grid" data-calendar-view={view} className="min-w-0 overflow-hidden rounded-lg border border-border">
       <WeekdayHeader />
       <ol className="grid grid-cols-7">
-        {days.map((date, index) => {
+        {cells.map((date, index) => {
+          const lastColumn = index % 7 === 6;
+          const lastRow = index >= cells.length - 7;
+          if (date === null) {
+            return (
+              <li
+                key={`empty-${index}`}
+                aria-hidden="true"
+                data-calendar-empty=""
+                className={cn(
+                  "min-w-0 bg-surface",
+                  view === "week" ? "min-h-64" : "min-h-28",
+                  !lastColumn && "border-e border-border",
+                  view === "month" && !lastRow && "border-b border-border",
+                )}
+              />
+            );
+          }
           const items = byDate.get(date) ?? [];
           const isToday = date === today;
           const muted = !isInRange(date, period);
-          const lastColumn = index % 7 === 6;
-          const lastRow = index >= days.length - 7;
           if (view === "week") {
             const expanded = expandedDays.has(date);
             const shownWeek = expanded ? items : items.slice(0, WEEK_DAY_ITEMS);
