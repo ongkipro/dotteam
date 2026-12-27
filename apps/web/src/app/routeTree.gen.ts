@@ -23,6 +23,7 @@ import { Route as AppUpdatesRouteImport } from "./routes/app.updates";
 import { Route as AppWorkRouteImport } from "./routes/app.work";
 import { Route as AppProjectsIndexRouteImport } from "./routes/app.projects.index";
 import { Route as AppProjectsProjectIdRouteImport } from "./routes/app.projects.$projectId";
+import { Route as AppSettingsIntegrationsRouteImport } from "./routes/app.settings.integrations";
 import { Route as AppSettingsMembersRouteImport } from "./routes/app.settings.members";
 import { Route as AppSettingsTeamsRouteImport } from "./routes/app.settings.teams";
 import { Route as AppTasksTaskIdRouteImport } from "./routes/app.tasks.$taskId";
@@ -105,6 +106,11 @@ const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
 const AppProjectsProjectIdRoute = AppProjectsProjectIdRouteImport.update({
   id: "/projects/$projectId",
   path: "/projects/$projectId",
+  getParentRoute: () => AppRoute,
+} as any);
+const AppSettingsIntegrationsRoute = AppSettingsIntegrationsRouteImport.update({
+  id: "/settings/integrations",
+  path: "/settings/integrations",
   getParentRoute: () => AppRoute,
 } as any);
 const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
@@ -195,6 +201,7 @@ export interface FileRoutesByFullPath {
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
+  "/app/settings/integrations": typeof AppSettingsIntegrationsRoute;
   "/app/settings/members": typeof AppSettingsMembersRoute;
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
   "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
@@ -222,6 +229,7 @@ export interface FileRoutesByTo {
   "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app": typeof AppIndexRoute;
+  "/app/settings/integrations": typeof AppSettingsIntegrationsRoute;
   "/app/settings/members": typeof AppSettingsMembersRoute;
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
   "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
@@ -251,6 +259,7 @@ export interface FileRoutesById {
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
+  "/app/settings/integrations": typeof AppSettingsIntegrationsRoute;
   "/app/settings/members": typeof AppSettingsMembersRoute;
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
   "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
@@ -282,6 +291,7 @@ export interface FileRouteTypes {
     | "/app/work"
     | "/app/"
     | "/app/projects/$projectId"
+    | "/app/settings/integrations"
     | "/app/settings/members"
     | "/app/settings/teams"
     | "/app/tasks/$taskId"
@@ -309,6 +319,7 @@ export interface FileRouteTypes {
     | "/app/updates"
     | "/app/work"
     | "/app"
+    | "/app/settings/integrations"
     | "/app/settings/members"
     | "/app/settings/teams"
     | "/app/tasks/$taskId"
@@ -337,6 +348,7 @@ export interface FileRouteTypes {
     | "/app/work"
     | "/app/"
     | "/app/projects/$projectId"
+    | "/app/settings/integrations"
     | "/app/settings/members"
     | "/app/settings/teams"
     | "/app/tasks/$taskId"
@@ -459,6 +471,13 @@ declare module "@tanstack/react-router" {
       path: "/projects/$projectId";
       fullPath: "/app/projects/$projectId";
       preLoaderRoute: typeof AppProjectsProjectIdRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    "/app/settings/integrations": {
+      id: "/app/settings/integrations";
+      path: "/settings/integrations";
+      fullPath: "/app/settings/integrations";
+      preLoaderRoute: typeof AppSettingsIntegrationsRouteImport;
       parentRoute: typeof AppRoute;
     };
     "/app/settings/members": {
@@ -602,6 +621,7 @@ interface AppRouteChildren {
   AppWorkRoute: typeof AppWorkRoute;
   AppIndexRoute: typeof AppIndexRoute;
   AppProjectsProjectIdRoute: typeof AppProjectsProjectIdRouteWithChildren;
+  AppSettingsIntegrationsRoute: typeof AppSettingsIntegrationsRoute;
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute;
   AppSettingsTeamsRoute: typeof AppSettingsTeamsRoute;
   AppTasksTaskIdRoute: typeof AppTasksTaskIdRoute;
@@ -619,6 +639,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppWorkRoute: AppWorkRoute,
   AppIndexRoute: AppIndexRoute,
   AppProjectsProjectIdRoute: AppProjectsProjectIdRouteWithChildren,
+  AppSettingsIntegrationsRoute: AppSettingsIntegrationsRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsTeamsRoute: AppSettingsTeamsRoute,
   AppTasksTaskIdRoute: AppTasksTaskIdRoute,

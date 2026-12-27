@@ -541,3 +541,12 @@ starting `TASK-122`.
   with one key and another version answers `422 UPDATE_ALREADY_POSTED` on every
   transport and writes nothing. Three review rounds (`gemini-4-neon`), last
   `APPROVE`.
+- `TASK-130` (`RUN-20261227T115920Z-027fd5c4`, R2, `PASS`): Settings >
+  Integrations, built by the `agy` lane in four rounds; code read by fresh Claude
+  Sonnet contexts, the last corrections (by `p1`) by `gemini-4-neon`. Lessons:
+  TanStack Query pauses requests offline unless `networkMode` is `always`; a
+  dialog frame with `overflow-hidden` can still be scrolled by focus, so it is
+  `overflow-clip`; a field that is disabled while a command runs cannot take the
+  focus in the `catch` block. `project-check` failed once: the parity fixture of
+  `TASK-127` stamped rows in the same second as the write under test, so the list
+  order fell back to a random id. The fixture rows are now backdated.

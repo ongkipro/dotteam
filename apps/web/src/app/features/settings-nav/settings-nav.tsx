@@ -1,36 +1,38 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useShellMe } from "../shell/use-shell-me";
+import {
+  firstSettingsPathFor,
+  SETTINGS_SECTIONS,
+  settingsSectionsFor,
+  type SettingsSection,
+} from "./settings-sections";
 
-// Settings sub-navigation (`ui.settings-nav`, TASK-052): the owner-only
-// Members and Teams pages share one row of tabs under the shell. Each tab is a
-// route link, not an ARIA tab: it changes the URL and the page's `<main>`, so
-// the current one carries `aria-current="page"`. The shell's Settings item
-// (TASK-038) stays current on both pages; this row names which one is open.
+// Settings sub-navigation (`ui.settings-nav`, TASK-052, TASK-130): Members and
+// Teams are owner-only; Integrations is open to owner, Director and CTO. Each
+// tab is a route link, not an ARIA tab: it changes the URL and the page's
+// `<main>`, so the current one carries `aria-current="page"`. The shell's
+// Settings item (TASK-038) stays current on all three pages; this row names
+// which one is open.
 
-export interface SettingsSection {
-  id: "members" | "teams";
-  label: string;
-  to: "/app/settings/members" | "/app/settings/teams";
-}
-
-export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  { id: "members", label: "Members", to: "/app/settings/members" },
-  { id: "teams", label: "Teams", to: "/app/settings/teams" },
-];
+export { firstSettingsPathFor, SETTINGS_SECTIONS, settingsSectionsFor, type SettingsSection };
 
 function withoutTrailingSlash(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 }
 
 /**
- * The Members | Teams tab row. Render it as the first child of a settings
+ * Role-scoped settings tab row. Render it as the first child of a settings
  * page's `<main>`, above the page heading.
  */
 export function SettingsNav() {
+  const me = useShellMe();
   const pathname = useRouterState({ select: (state) => withoutTrailingSlash(state.location.pathname) });
+  const sections = settingsSectionsFor(me.membership.role);
+  if (sections.length === 0) return null;
   return (
     <nav aria-label="Settings sections" data-slot="settings-nav" className="border-b border-border">
       <ul className="-mb-px flex gap-4">
-        {SETTINGS_SECTIONS.map((section) => {
+        {sections.map((section) => {
           const current = pathname === section.to;
           return (
             <li key={section.id}>

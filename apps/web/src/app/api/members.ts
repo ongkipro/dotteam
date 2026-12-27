@@ -24,10 +24,19 @@ function pageQuery(cursor: string | null): string {
   return cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
 }
 
+export interface DirectoryQueryOptions {
+  enabled?: boolean;
+  networkMode?: "online" | "always" | "offlineFirst";
+  retry?: boolean | number | ((failureCount: number, error: Error) => boolean);
+}
+
 /** Paged member directory ordered by name; the row shape depends on the caller's role. */
-export function useMemberDirectory() {
+export function useMemberDirectory(options: DirectoryQueryOptions = {}) {
   return useInfiniteQuery({
     queryKey: memberQueryKeys.directory(),
+    ...(options.enabled !== undefined ? { enabled: options.enabled } : {}),
+    ...(options.networkMode !== undefined ? { networkMode: options.networkMode } : {}),
+    ...(options.retry !== undefined ? { retry: options.retry } : {}),
     queryFn: ({ pageParam, signal }) =>
       apiRequest(`${MEMBERS_PATH}${pageQuery(pageParam)}`, {
         schema: memberDirectoryResponseSchema,

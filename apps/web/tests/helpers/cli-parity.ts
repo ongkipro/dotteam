@@ -548,6 +548,24 @@ export const fingerprint = async () => hashed(await allRows());
 /** The same without the last use of a token. */
 export const fingerprintButTokenUse = async () => hashed(withoutTokenUse(await allRows()));
 
+/**
+ * Moves rows the fixture stamped with its own insert time into the past. A row
+ * written in the same second would otherwise tie with them, and lists ordered by
+ * time then fall back to the random id.
+ */
+async function backdateRowsSince(resetAt: number): Promise<void> {
+  const stamped = Object.entries(await allRows()).filter(([, rows]) =>
+    rows.some((row) => typeof row.created_at === "string" && Date.parse(row.created_at) >= resetAt),
+  );
+  expect(stamped.map(([table]) => table)).toContain("task_evidence");
+  const since = new Date(resetAt).toISOString().replace(".000Z", "Z");
+  await env.DB.batch(
+    stamped.map(([table]) =>
+      env.DB.prepare(`UPDATE "${table}" SET created_at = '2026-01-01T00:00:00Z' WHERE created_at >= ?`).bind(since),
+    ),
+  );
+}
+
 /** An instant with a fraction of a second is no match, so it stays and shows as a difference. */
 const UUID_OR_INSTANT = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/g;
 
@@ -562,8 +580,7 @@ export interface Effect {
 /**
  * Resets the rows, runs one write and returns its answer with everything it stored, comparable
  * between lanes: each id made by this write becomes `<id n>` in order of
- * appearance, in rows and answer alike, and the time since the reset `<now>`
- * (some rows of the fixture get the time of their insert). The
+ * appearance, in rows and answer alike, and the time since the reset `<now>`. The
  * transports of the audit rows, the one intended difference, are returned
  * apart. Only a receipt's digest is left out, because it can cover the time of
  * the write: that all lanes digest each write alike is proven where every lane
@@ -576,6 +593,7 @@ export async function effectOf(
   // Stored instants are whole seconds.
   const resetAt = Math.floor(Date.now() / 1000) * 1000;
   await resetIsolationRows(fixture);
+  await backdateRowsSince(resetAt);
   const before = withoutTokenUse(await allRows());
   const known = JSON.stringify(before);
   const answer = await run();

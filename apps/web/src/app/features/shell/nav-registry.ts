@@ -13,6 +13,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import { firstSettingsPathFor } from "../settings-nav/settings-sections";
 
 // Navigation registry of the `/app` shell (`ui.navigation`, TASK-038,
 // TASK-055, TASK-077). Only enabled destinations are listed, in the
@@ -47,7 +48,8 @@ export interface ShellNavItem {
     | "/app/calendar"
     | "/app/teams"
     | "/app/search"
-    | "/app/settings/members";
+    | "/app/settings/members"
+    | "/app/settings/integrations";
   icon: LucideIcon;
   roles: readonly OrgRole[];
   placements: readonly ShellNavPlacement[];
@@ -151,7 +153,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     label: "Settings",
     to: "/app/settings/members",
     icon: Settings,
-    roles: ["owner"],
+    roles: ["owner", "director", "cto"],
     placements: ["sidebar", "more"],
     activeOn: [SETTINGS_SECTION],
   },
@@ -189,11 +191,19 @@ export const SHELL_MOBILE_TABS: readonly ShellTab[] = [
   },
 ];
 
-/** Registry items `role` may use at `placement`, in registry order. */
+function settingsLandingFor(role: OrgRole): ShellNavItem["to"] {
+  const first = firstSettingsPathFor(role);
+  if (first === "/app/settings/members" || first === "/app/settings/integrations") {
+    return first;
+  }
+  return "/app/settings/members";
+}
+
+/** Registry items `role` may use at `placement`, in registry order. Settings opens the role's first allowed section. */
 export function shellNavItemsFor(role: OrgRole, placement: ShellNavPlacement): ShellNavItem[] {
   return SHELL_NAV_ITEMS.filter(
     (item) => item.roles.includes(role) && item.placements.includes(placement),
-  );
+  ).map((item) => (item.id === "settings" ? { ...item, to: settingsLandingFor(role) } : item));
 }
 
 function withoutTrailingSlash(pathname: string): string {

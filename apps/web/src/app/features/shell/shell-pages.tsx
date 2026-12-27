@@ -43,7 +43,7 @@ export function ShellNotAvailableYet() {
 
 /**
  * Mobile More (`/app/more`): the secondary destinations the role may use
- * (Updates, Calendar, Teams and Search for everyone, Settings for `owner`)
+ * (Updates, Calendar, Teams and Search for everyone, Settings for owner, Director and CTO)
  * and the account with Sign out.
  */
 export function MorePage() {

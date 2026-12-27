@@ -60,11 +60,20 @@ export const projectQueryKeys = {
   health: (projectId: string) => [...PROJECTS_KEY, "health", projectId] as const,
 };
 
+export interface ProjectListQueryOptions {
+  enabled?: boolean;
+  networkMode?: "online" | "always" | "offlineFirst";
+  retry?: boolean | number | ((failureCount: number, error: Error) => boolean);
+}
+
 /** Paged project list for UI-02 filters; `fetchNextPage` follows `nextCursor`. */
-export function useProjectList(filters: ProjectDirectorySearch) {
+export function useProjectList(filters: ProjectDirectorySearch, options: ProjectListQueryOptions = {}) {
   const applied = canonicalFilters(filters);
   return useInfiniteQuery({
     queryKey: projectQueryKeys.list(applied),
+    ...(options.enabled !== undefined ? { enabled: options.enabled } : {}),
+    ...(options.networkMode !== undefined ? { networkMode: options.networkMode } : {}),
+    ...(options.retry !== undefined ? { retry: options.retry } : {}),
     queryFn: ({ pageParam, signal }) =>
       apiRequest(`${PROJECTS_PATH}${projectListQueryString(applied, { cursor: pageParam })}`, {
         schema: projectListResponseSchema,

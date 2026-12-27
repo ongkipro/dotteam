@@ -655,7 +655,11 @@ test("a Director's refused Settings page and a hidden project show no section ti
   await expect(notFound).toHaveText("This page is not available.");
   await expect(shellTitle(page)).toHaveCount(0);
   await expect(page.getByRole("banner")).not.toContainText("Settings");
-  await expect(primaryNav(page).getByRole("link")).toHaveText(MEMBER_SIDEBAR);
+  await expect(primaryNav(page).getByRole("link")).toHaveText(OWNER_SIDEBAR);
+  await expect(primaryNav(page).getByRole("link", { name: "Settings" })).toHaveAttribute(
+    "href",
+    "/app/settings/integrations",
+  );
 
   await page.goto("/app/settings/teams");
   await expect(notFound).toBeVisible();

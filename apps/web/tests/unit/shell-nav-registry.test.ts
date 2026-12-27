@@ -1,6 +1,10 @@
 import type { OrgRole } from "@dotteam/shared";
 import { describe, expect, it } from "vitest";
 import {
+  firstSettingsPathFor,
+  settingsSectionsFor,
+} from "../../src/app/features/settings-nav/settings-sections";
+import {
   isShellNavActive,
   SHELL_MOBILE_TABS,
   SHELL_NAV_ITEMS,
@@ -9,7 +13,7 @@ import {
   type ShellNavItem,
 } from "../../src/app/features/shell/nav-registry";
 
-const NON_OWNER_ROLES: readonly OrgRole[] = ["director", "cto", "staff"];
+const LEADER_ROLES: readonly OrgRole[] = ["director", "cto"];
 const PLACEMENTS = ["sidebar", "more"] as const;
 
 function ids(items: readonly ShellNavItem[]): string[] {
@@ -36,12 +40,13 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
       "settings",
     ]);
     expect(ids(shellNavItemsFor("owner", "more"))).toEqual(["updates", "calendar", "teams", "search", "settings"]);
+    expect(shellNavItemsFor("owner", "sidebar").find((item) => item.id === "settings")?.to).toBe(
+      "/app/settings/members",
+    );
+    expect(shellNavItemsFor("owner", "more").find((item) => item.id === "settings")?.to).toBe("/app/settings/members");
   });
 
-  it.each(NON_OWNER_ROLES)("offers My Work, Inbox, Updates, Calendar, Teams and Search but never Settings to %s", (role) => {
-    for (const placement of PLACEMENTS) {
-      expect(ids(shellNavItemsFor(role, placement)), placement).not.toContain("settings");
-    }
+  it.each(LEADER_ROLES)("offers Settings pointing to Integrations for %s in sidebar and More", (role) => {
     expect(ids(shellNavItemsFor(role, "sidebar"))).toEqual([
       "overview",
       "work",
@@ -51,8 +56,44 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
       "calendar",
       "teams",
       "search",
+      "settings",
     ]);
-    expect(ids(shellNavItemsFor(role, "more"))).toEqual(["updates", "calendar", "teams", "search"]);
+    expect(ids(shellNavItemsFor(role, "more"))).toEqual(["updates", "calendar", "teams", "search", "settings"]);
+    for (const placement of PLACEMENTS) {
+      expect(shellNavItemsFor(role, placement).find((item) => item.id === "settings")?.to, placement).toBe(
+        "/app/settings/integrations",
+      );
+    }
+  });
+
+  it("offers My Work, Inbox, Updates, Calendar, Teams and Search but never Settings to staff", () => {
+    for (const placement of PLACEMENTS) {
+      expect(ids(shellNavItemsFor("staff", placement)), placement).not.toContain("settings");
+    }
+    expect(ids(shellNavItemsFor("staff", "sidebar"))).toEqual([
+      "overview",
+      "work",
+      "inbox",
+      "projects",
+      "updates",
+      "calendar",
+      "teams",
+      "search",
+    ]);
+    expect(ids(shellNavItemsFor("staff", "more"))).toEqual(["updates", "calendar", "teams", "search"]);
+  });
+
+  it("scopes settings sections by role and picks the first allowed destination", () => {
+    expect(settingsSectionsFor("owner").map((section) => section.id)).toEqual(["members", "teams", "integrations"]);
+    expect(firstSettingsPathFor("owner")).toBe("/app/settings/members");
+    for (const role of LEADER_ROLES) {
+      expect(settingsSectionsFor(role).map((section) => section.id), role).toEqual(["integrations"]);
+      expect(firstSettingsPathFor(role), role).toBe("/app/settings/integrations");
+    }
+    expect(settingsSectionsFor("staff")).toEqual([]);
+    expect(firstSettingsPathFor("staff")).toBeNull();
+    expect(settingsSectionsFor("auditor" as OrgRole)).toEqual([]);
+    expect(firstSettingsPathFor("auditor" as OrgRole)).toBeNull();
   });
 
   it("labels the sidebar items and points each at its route", () => {
@@ -107,7 +148,13 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
 
   it("marks Settings current on every /app/settings/* page and nowhere else", () => {
     const settings = itemById("settings").activeOn;
-    for (const path of ["/app/settings/members", "/app/settings/teams", "/app/settings/teams/", "/app/settings"]) {
+    for (const path of [
+      "/app/settings/members",
+      "/app/settings/teams",
+      "/app/settings/teams/",
+      "/app/settings/integrations",
+      "/app/settings",
+    ]) {
       expect(isShellNavActive(settings, path), path).toBe(true);
     }
     for (const path of ["/app", "/app/settingsx", "/app/projects", "/settings/members"]) {
@@ -198,6 +245,7 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
     expect(shellSectionTitle("/app/search")).toBe("Search");
     expect(shellSectionTitle("/app/tasks/t-1")).toBe("Task");
     expect(shellSectionTitle("/app/settings/teams")).toBe("Settings");
+    expect(shellSectionTitle("/app/settings/integrations")).toBe("Settings");
     expect(shellSectionTitle("/app/more")).toBe("More");
     expect(shellSectionTitle("/app/no-such-page")).toBeNull();
     expect(shellSectionTitle("/app/updatesx")).toBeNull();

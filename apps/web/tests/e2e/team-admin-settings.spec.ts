@@ -112,7 +112,7 @@ test("owner sees Members | Teams tabs and the team table with member counts as t
   await expect(page.locator("main")).toHaveCount(1);
   await expect(page.locator("main")).toHaveAttribute("data-route-id", TEAMS_PAGE);
   const settingsNav = page.getByRole("navigation", { name: "Settings sections" });
-  await expect(settingsNav.getByRole("link")).toHaveText(["Members", "Teams"]);
+  await expect(settingsNav.getByRole("link")).toHaveText(["Members", "Teams", "Integrations"]);
   await expect(settingsNav.getByRole("link", { name: "Teams" })).toHaveAttribute("aria-current", "page");
   await expect(settingsNav.getByRole("link", { name: "Members" })).not.toHaveAttribute("aria-current");
   await expect(settingsNav.getByRole("link", { name: "Members" })).toHaveAttribute("href", "/app/settings/members");
@@ -339,7 +339,10 @@ test("a Director gets the shell not-found state, no team request and a 403 from 
   await expect(page.getByRole("navigation", { name: "Settings sections" })).toHaveCount(0);
   await expect(page.getByRole("table")).toHaveCount(0);
   await expect(page.getByText("Engineering")).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Settings" })).toHaveAttribute(
+    "href",
+    "/app/settings/integrations",
+  );
   await snapshot(page, testInfo, "director-not-found", GATE_VIEWPORTS);
   expect(privateRequests).toEqual([]);
 

@@ -69,29 +69,9 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-130`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
+**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-131`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
-
-### TASK-130: Settings navigation extension and Integrations page (PAT + GitHub mappings)
-- **Requirement:** AC-17 (constraints: AC-02, AC-11, `DEC-027`, `DEC-029`, `DEC-031`, `DEC-032` (9))
-- **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-dashboard`, `admin-product-ux`, `shadcn-ui`, `ui-validation`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/settings-nav/**`, `apps/web/src/app/features/shell/**`, `apps/web/src/app/features/integrations/**`, `apps/web/src/app/api/integrations.ts`, `apps/web/src/app/routes/app.settings.integrations.tsx`, `apps/web/src/app/routeTree.gen.ts`, `apps/web/tests/unit/shell-nav-registry.test.ts`, `apps/web/tests/e2e/shell-navigation.spec.ts`, `apps/web/tests/e2e/integrations-screen*.spec.ts`, `docs/evidence/task-130/**`
-- **Canonical Contract Owners:** `ui.settings-nav`, `ui.integrations`
-- **Accepted Invariants:** Per `B05-L2-01`, `B05-L2-02`, `B05-L2-05`: `SettingsNav` adds the `Integrations` tab only (`TASK-131` adds `Activity`). `owner` sees PAT + GitHub sections; `Director`/`CTO` see scoped GitHub mappings only (zero PAT UI or fetch); `Staff` gets neutral `ShellNotFound` with zero API calls. PAT create shows `dtp_...` once in dialog state with Copy (never localStorage/sessionStorage/URL), **resets mutation state and clears token memory immediately on dialog close**, requires explicit transport selection (never pre-selected `'both'`), defaults expiry to `30` days (`1`–`90`), and revokes with reason. GitHub mapping table calls `TASK-124` (`POST /api/v1/integrations/github-mappings` returning `{ mapping, webhookUrl, webhookSecret }` once on creation, and `POST /api/v1/integrations/github-mappings/:id/reveal-secret` for the explicit audited `"Reveal secret"` dialog with `no-store`, resetting mutation cache and clearing secret memory on close), shows honest last verified delivery outcome/WIB timestamp or `"No verified deliveries yet"` (never fake green `"Connected"` badge), and handles neutral `409` cleanly. Pure-white A1a `#FFFFFF` + `#4F46E5`, `base: "radix"`, zero `Sparkles`.
-- **Depends On:** TASK-124
-- **Visual Contract:** 390/1366/1536 px for `owner` (PAT list, one-time create dialog, revoke confirm, GitHub mappings with webhook URL + one-time/reveal secret dialog), `Director` (scoped mappings only, no PAT section), `Staff` (neutral not-found), empty/loading/error/conflict states; `admin-geometry.mjs` + `ui-audit check --surface admin` clean, keyboard focus return after dialog/drawer close, zero overflow.
-- **Regression Checks:** `integrations-screen-e2e`, `typecheck`, `lint`
-- **Done when:** E2E covers issue/copy/close (verifying mutation cache and DOM hold no token after close), revoke, GitHub mapping create/reveal-secret cache clear, Director scoping, Staff denial, empty/error states, and saves narrow+wide UI-gate snapshots.
-- **Verification:** `e2e:integrations-screen`, `typecheck`, `lint`
-- **Reopen Conditions:** Token leaks into storage/URL/query cache/DOM after close, or Director sees PAT controls.
-- **Rollback/Migration State:** Remove route/nav entry; keep API and D1 rows.
-- **Non-Scope:** `Activity` screen (`TASK-131`), remote OAuth consent UI (`TASK-014`).
-- **Escalation Conditions:** `Director`/`CTO` shell visibility conflicts with existing `shell-nav` test assertions (Lane 2: update role allow-list strictly for `/app/settings/integrations` while keeping `Members`/`Teams` `owner`-only).
 
 ### TASK-131: Activity Audit Log page (`Vercel Activity Log` style)
 - **Requirement:** AC-17 (constraints: AC-11, AC-INT-01, AC-INT-12, `DEC-027`, `DEC-029`, `DEC-031`)
