@@ -276,6 +276,7 @@ export const ACTIVITY_FIELDS: Readonly<Record<string, Fields>> = {
   "conversation.renamed": { name: column("name") },
   "conversation.archived": { archivedAt: column("archived_at") },
   "conversation.oversight_read": NO_FIELDS,
+  "message.sent": NO_FIELDS,
 };
 
 /** Actions whose payload the page statement may load at all. */

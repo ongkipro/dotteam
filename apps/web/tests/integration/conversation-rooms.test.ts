@@ -11,6 +11,7 @@ import { CONVERSATION_NOT_SAVED_MESSAGE, retryAfterSeconds } from "../../src/lib
 import { expectApiError } from "../helpers/api-envelope";
 import { AUTH_ORIGIN } from "../helpers/auth-fixtures";
 import { ROOMS, resetConversationRows, setupConversationFixture } from "../helpers/conversation-fixture";
+import { GUARDED_WRITE, beforeBatch, writeTogether } from "../helpers/conversation-race";
 import {
   COORD_PROJECTS,
   COORD_TEAMS,
@@ -87,51 +88,6 @@ async function withoutEffect<T>(act: () => Promise<T>): Promise<T> {
   const result = await act();
   expect(await everyRow()).toEqual(before);
   return result;
-}
-
-/** The real D1, but `gate` runs right before the first batch after a statement that matches `pattern`. */
-function beforeBatch(pattern: RegExp, gate: () => Promise<unknown>): { DB: D1Database; fired: () => boolean } {
-  let pending = false;
-  let done = false;
-  const DB = new Proxy(env.DB, {
-    get(target, property) {
-      if (property === "prepare") {
-        return (query: string) => {
-          pending ||= pattern.test(query);
-          return target.prepare(query);
-        };
-      }
-      if (property === "batch") {
-        return async (statements: D1PreparedStatement[]) => {
-          if (pending && !done) {
-            done = true;
-            await gate();
-          }
-          return target.batch(statements);
-        };
-      }
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
-    },
-  });
-  return { DB, fired: () => done };
-}
-const GUARDED_WRITE = /INSERT INTO "?mutation_receipt"?/;
-
-/** `count` databases whose guarded writes start only when all of them are ready to. */
-function writeTogether(count: number): { DB: D1Database; fired: () => boolean }[] {
-  let release: () => void = () => undefined;
-  const allReady = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let waiting = 0;
-  return Array.from({ length: count }, () =>
-    beforeBatch(GUARDED_WRITE, () => {
-      waiting += 1;
-      if (waiting === count) release();
-      return allReady;
-    }),
-  );
 }
 
 const all = async <Row>(text: string, ...values: unknown[]) => (await env.DB.prepare(text).bind(...values).all<Row>()).results;

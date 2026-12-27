@@ -293,3 +293,10 @@ starting `TASK-122`.
   authority, used key, CTO, hour rollover). Integration added the `413` that the
   request size cap brings to a route with a hand-written list of errors. An archived
   channel keeps its name and there is no unarchive: `TASK-193` shows that.
+- `TASK-189` (`RUN-20261227T163920Z-cf73ad2f`, R3, `PASS`): members send messages,
+  one-level replies and up to 20 mentions, at most 30 a minute per room, as one
+  guarded write. The first review (`gemini-4-neon`) found no defect in the command,
+  two gaps in the API document and five in the tests; the delta was `APPROVE`. One
+  finding was wrong: the test helper fills the present and the next rate window.
+  Lane 1: the room is part of the replay digest, or one key would replay the
+  receipt of another room.

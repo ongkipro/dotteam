@@ -37,7 +37,7 @@ import {
   type IsolationFixture,
 } from "../helpers/isolation-fixture";
 import { ISOLATION_ROUTES, isolationRouteKey } from "../helpers/isolation-routes";
-import { fillRateWindow, withinOneWindow } from "../helpers/db-mutation-conversation-fixture";
+import { fillRateWindow } from "../helpers/db-mutation-conversation-fixture";
 import { seedIsolationRooms } from "../helpers/isolation-routes-conversations";
 import { insertPat } from "../helpers/pat-fixture";
 import { publicWorkerEnv } from "../helpers/public-journey-fixture";
@@ -456,6 +456,7 @@ const CASES: Readonly<Record<string, Case>> = {
   "GET /api/v1/conversations": { prepare: seedRooms },
   "GET /api/v1/conversations/:conversationId": { prepare: seedRooms },
   "GET /api/v1/conversations/:conversationId/messages": { prepare: seedRooms },
+  "POST /api/v1/conversations/:conversationId/messages": { prepare: seedRooms },
   "PATCH /api/v1/conversations/:conversationId": { prepare: async () => ({ path: await seedChannel() }) },
   "POST /api/v1/conversations/:conversationId/archive": { prepare: async () => ({ path: `${await seedChannel()}/archive` }) },
   "GET /api/v1/inbox": { as: "dualStaff" },
@@ -1114,15 +1115,16 @@ describe("errors", () => {
     );
   });
 
-  it("429 above the limit of new team channels, with the time to wait", async () => {
+  it("429 above the limits of new team channels and of messages, with the time to wait", async () => {
+    await fillRateWindow("team_room_create", fixture.owner.userId, fixture.owner.userId);
+    await fillRateWindow("message_send", fixture.owner.userId, `iso-room-${fixture.shared.projectId}`);
     await expectDocumented(
       429,
-      (route) =>
-        withinOneWindow("team_room_create", async () => {
-          await fillRateWindow("team_room_create", fixture.owner.userId, fixture.owner.userId);
-          const { path, ...request } = await successRequest(route);
-          return callWorker(path, { ...request, body: { kind: "team", teamId: fixture.shared.teamId, name: crypto.randomUUID() } });
-        }),
+      async (route) => {
+        const { path, ...request } = await successRequest(route);
+        const channel = { kind: "team", teamId: fixture.shared.teamId, name: "Parity" };
+        return callWorker(path, route === "POST /api/v1/conversations" ? { ...request, body: channel } : request);
+      },
       (response) => {
         const wait = response.headers.get("Retry-After") ?? "";
         return Promise.resolve(/^[1-9]\d{0,3}$/.test(wait) ? null : `has the Retry-After ${wait}`);

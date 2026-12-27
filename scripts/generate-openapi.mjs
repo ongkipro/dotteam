@@ -211,6 +211,7 @@ const ROUTES = {
     "PATCH /api/v1/conversations/:conversationId": write("renameConversation", "Rename a team channel.", "RenameConversationRequest", "ConversationCommandResponse", { description: `Owner, Director and CTO only. \`422\` for a project discussion or an archived channel. ${MESSAGES_OFF}` }),
     "POST /api/v1/conversations/:conversationId/archive": write("archiveConversation", "Archive a team channel; its messages stay readable.", "ArchiveConversationRequest", "ConversationCommandResponse", { description: `Owner, Director and CTO only. \`422\` for a project discussion or an archived channel. ${MESSAGES_OFF}` }),
     "GET /api/v1/conversations/:conversationId/messages": read("listMessages", "One window of a room, or with `rootId` of a thread, oldest message first.", "MessageHistoryResponse", { query: "MessageHistoryQuery", pick: ["rootId", "before", "after", "around"], parameters: [MESSAGE_LIMIT], description: `When the owner reads a channel of a team they are not in, the read is recorded in the activity log. ${MESSAGES_OFF}` }),
+    "POST /api/v1/conversations/:conversationId/messages": create("sendMessage", "Post a message in a room, or with `rootId` a reply in a thread.", "SendMessageRequest", "SendMessageResponse", { errors: [401, 403, 404, 409, 413, 422, 429, 503], description: `\`text\` is trimmed and then has 1 to ${contracts.MESSAGE_TEXT_MAX_CODE_POINTS} Unicode code points; blank text is \`422\`. \`mentionUserIds\` names at most ${contracts.MESSAGE_MENTIONS_MAX} different people, counted without duplicates; more is \`422\`. Members of the room only, the owner too. \`422\` for an archived channel, the discussion of a closed project or a mention of a person outside the room. \`429\` above ${contracts.CONVERSATION_RATE_LIMITS.message_send.max} messages in a minute in one room. ${MESSAGES_OFF}` }),
   },
   Handovers: {
     "GET /api/v1/projects/:projectId/handovers": read("listProjectHandovers", "Handovers of a project, newest first.", "HandoverListResponse", { query: "HandoverListQuery", ...PAGE }),
@@ -364,6 +365,8 @@ function schemaRef(name, io) {
     metadata: registry,
     override: ({ zodSchema, jsonSchema }) => {
       if (zodSchema === contracts.calendarDateSchema) jsonSchema.format = "date";
+      // The contract trims before it checks for an empty text, which the conversion does not show.
+      if (zodSchema === contracts.messageTextSchema) jsonSchema.pattern = "\\S";
     },
   });
   const { $ref, $defs } = JSON.parse(JSON.stringify(converted).replaceAll('"#/$defs/', '"#/components/schemas/'));

@@ -512,6 +512,7 @@ describe("what a row shows", () => {
     const { conversation } = await post(owner, "/conversations", { kind: "team", teamId: COORD_TEAMS.ops, name: "Real channel" });
     const room = `/conversations/${(conversation as { id: string }).id}`;
     await post(owner, room, { name: "Renamed channel", expectedVersion: 1 }, "PATCH");
+    await post(dualStaff, `${room}/messages`, { text: "Hidden message text" });
     await post(owner, `${room}/archive`, { expectedVersion: 2 });
 
     const { items, text } = await read(owner, "?limit=100");
@@ -534,6 +535,11 @@ describe("what a row shows", () => {
     expect(changesOf("github_repo_mapping.created")).toEqual({ repository: "synthetic-org/real", events: ["pull_request", "check_run"] });
     expect(changesOf("project.created")).toMatchObject({ name: "Real project", teams: [expect.any(String)], owner: `Synthetic ${COORD_USERS.deliveryDirector}` });
     expect(changesOf("team.member_added")).toEqual({ addedMembers: [dualStaff.name] });
+    // One row per message shows only behind its filter, and never its text (DEC-037).
+    expect(items.filter(({ action }) => action === "message.sent")).toEqual([]);
+    const messages = await read(owner, "?resourceType=message");
+    expect(messages.items).toMatchObject([{ action: "message.sent", actor: { id: dualStaff.userId }, changes: [] }]);
+    expect(messages.text).not.toContain("Hidden");
     expect(changesOf("conversation.created")).toEqual({ name: "Real channel", kind: "team" });
     expect(changesOf("conversation.renamed")).toEqual({ name: "Renamed channel" });
     expect(changesOf("conversation.archived")).toEqual({ archivedAt: expect.stringMatching(/Z$/) });

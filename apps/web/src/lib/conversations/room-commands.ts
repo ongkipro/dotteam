@@ -5,6 +5,7 @@ import {
   CONVERSATION_NAME_TAKEN_MESSAGE,
   CONVERSATION_RATE_LIMITS,
   CONVERSATION_REJECTION_REASONS,
+  MESSAGE_MENTION_NOT_ELIGIBLE_MESSAGE,
   archiveConversationRequestSchema,
   openConversationRequestSchema,
   renameConversationRequestSchema,
@@ -80,12 +81,16 @@ export function retryAfterSeconds(bucket: ConversationRateBucket, startedMs: num
   return Math.max(1, Math.ceil((endMs - nowMs) / 1000));
 }
 
-function rejected(reason: keyof typeof CONVERSATION_REJECTION_REASONS): ConversationRefusal {
+export function rejected(reason: keyof typeof CONVERSATION_REJECTION_REASONS): ConversationRefusal {
   return { ok: false, code: "TRANSITION_REJECTED", reason: CONVERSATION_REJECTION_REASONS[reason] };
 }
 
-/** The answer of `HM-R2` to a refused room write that began at `startedMs`. */
-function refusalOf(failure: GuardedMutationFailure, startedMs: number): ConversationRefusal {
+/** The answer of `HM-R2` to a refused write of a room or message that began at `startedMs` and counts in `bucket`. */
+export function refusalOf(
+  failure: GuardedMutationFailure,
+  bucket: ConversationRateBucket,
+  startedMs: number,
+): ConversationRefusal {
   switch (failure.code) {
     case "FORBIDDEN":
     case "NOT_FOUND":
@@ -111,7 +116,9 @@ function refusalOf(failure: GuardedMutationFailure, startedMs: number): Conversa
         case "conversation_readable":
         case "conversation_project_visible":
         case "conversation_team_exists":
+        case "message_reply_root":
           return { ok: false, code: "NOT_FOUND" };
+        case "conversation_member":
         case "conversation_administrable":
         case "conversation_team_administrable":
         case "conversation_project_leader":
@@ -120,11 +127,17 @@ function refusalOf(failure: GuardedMutationFailure, startedMs: number): Conversa
           return rejected("projectClosed");
         case "conversation_writable":
           return rejected("archived");
+        case "mentioned_users_in_conversation":
+          return {
+            ok: false,
+            code: "VALIDATION_FAILED",
+            fieldErrors: fieldError("mentionUserIds", MESSAGE_MENTION_NOT_ELIGIBLE_MESSAGE),
+          };
         case "conversation_rate_open":
           return {
             ok: false,
             code: "RATE_LIMITED",
-            retryAfterSeconds: retryAfterSeconds("team_room_create", startedMs, Date.now()),
+            retryAfterSeconds: retryAfterSeconds(bucket, startedMs, Date.now()),
           };
         default:
           throw new Error(`room command got unexpected root condition ${failure.condition}`);
@@ -202,7 +215,7 @@ export async function openRoom(d1: D1Database, command: ConversationCommand): Pr
   });
   if (!result.ok) {
     const existing = mayHaveRoom(result) ? await findExistingRoom(d1, actorId, request) : null;
-    return existing === null ? refusalOf(result, startedMs) : { ok: true, conversation: existing, mutationId: null };
+    return existing === null ? refusalOf(result, "team_room_create", startedMs) : { ok: true, conversation: existing, mutationId: null };
   }
   const conversation = await readConversation(d1, actorId, result.result.resourceId);
   return conversation === null
@@ -257,7 +270,7 @@ async function changeRoom(d1: D1Database, command: RoomCommand, change: RoomChan
   }
   const result = prepared.status === "resolved" ? prepared.result : await prepared.commit();
   if (!result.ok) {
-    return refusalOf(result, startedMs);
+    return refusalOf(result, "team_room_create", startedMs);
   }
   // The room as it is now, also on a replay.
   const conversation = await readConversation(d1, actorId, conversationId);

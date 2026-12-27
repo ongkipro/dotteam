@@ -95,6 +95,7 @@ export const ACTIVITY_ACTION_RESOURCE_TYPES: Readonly<Record<string, readonly Ac
   "conversation.renamed": ["conversation"],
   "conversation.archived": ["conversation"],
   "conversation.oversight_read": ["conversation"],
+  "message.sent": ["message"],
 };
 
 /**
@@ -187,6 +188,7 @@ export const ACTIVITY_ACTION_SENTENCES: Readonly<Record<string, string>> = {
   "conversation.renamed": "renamed {a conversation}",
   "conversation.archived": "archived {a conversation}",
   "conversation.oversight_read": "read {a conversation} without being a member of its team",
+  "message.sent": "sent {a message}",
 };
 
 /** Sentence overrides when a single composite action emits rows on secondary resource types. */

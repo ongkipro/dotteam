@@ -7,11 +7,13 @@ import {
   type ConversationFlag,
   type ConversationListResponse,
   type OpenConversationResponse,
+  type SendMessageResponse,
 } from "@dotteam/shared/contracts/conversations";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { conversationCapabilities, readConversationFlags } from "../src/lib/conversations/conversation-flags";
 import { readMessageHistory } from "../src/lib/conversations/message-read";
+import { sendMessage } from "../src/lib/conversations/message-send";
 import {
   archiveRoom,
   openRoom,
@@ -40,8 +42,9 @@ import { readTextKeyedPage } from "./teams";
 // `422`, room `404`. Room access has no check of its own here: the statements
 // of `src/lib/conversations` decide it, so an absent and a hidden room, and
 // one lost during the request, give the same answer. The room commands
-// (`api.conversation-rooms`, TASK-194) are one guarded write each, which
-// decides access, receipt, version, room state and rate limit in that order.
+// (`api.conversation-rooms`, TASK-194) and the send (`api.messages`, TASK-189)
+// are one guarded write each, which decides access, receipt, version, room
+// state and rate limit in that order.
 
 export const conversationsApi = new Hono<WorkerEnv>();
 
@@ -197,3 +200,19 @@ conversationsApi.patch(CONVERSATION_PATH, roomCommand(renameRoom));
 
 /** `POST /api/v1/conversations/:conversationId/archive` with `{ expectedVersion }`; team channels only. */
 conversationsApi.post(CONVERSATION_ARCHIVE_PATH, roomCommand(archiveRoom));
+
+/** `POST /api/v1/conversations/:conversationId/messages` with `{ text, rootId?, mentionUserIds? }`: `201`, also for a replay. */
+conversationsApi.post(
+  CONVERSATION_MESSAGES_PATH,
+  whileFlagOn("rooms", async (c) => {
+    const outcome = await sendMessage(c.env.DB, {
+      ...(await commandOf(c)),
+      conversationId: c.req.param("conversationId") ?? "",
+    });
+    if (!outcome.ok) {
+      return refusalResponse(c, outcome);
+    }
+    const body: SendMessageResponse = outcome;
+    return c.json(body, 201);
+  }),
+);
