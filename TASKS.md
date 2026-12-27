@@ -69,9 +69,29 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
+**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `REPAIR-UI-LOWS`, `TASK-133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
+
+### REPAIR-UI-LOWS: Repair the remaining low UI findings and the lost check-in save
+- **Requirement:** AC-17 (constraints: AC-04, AC-16, `DEC-029`)
+- **Risk Level:** R2
+- **Job:** repair
+- **Capability:** `admin-dashboard`, `admin-product-ux`, `ui-validation`
+- **Execution Class:** judgment
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/app/features/{calendar,daily-checkin,member-admin,my-work,project-directory,project-tasks,project-updates}/**`, `apps/web/src/components/execution/**`, `apps/web/tests/unit/**`, `apps/web/tests/e2e/**`
+- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `apps/web/src/app/api/**`, `packages/**`, `design/admin-contract.json`
+- **Canonical Contract Owners:** `ui.daily-checkin-card`
+- **Accepted Invariants:** An unknown outcome of a check-in save says at once that it may already be saved; a definite refusal says it was not. A stored check-in counts as this window's own only when it equals what this window sent; otherwise it is shown as another window's with its note, the typed note stays, and nothing is overwritten without a new Save. At the first and last supported dates the calendar puts each day under its own weekday and cannot move further. Names and dates in the task, invitation and update lists are not cut. API, permissions and validation do not change.
+- **Depends On:** TASK-131
+- **Regression Checks:** `repair-ui-screens-e2e`, `e2e-shards`, `ui-gate-all`, `typecheck`, `lint`
+- **Done when:** Each finding has an assertion that failed on the old code; the full browser suite passes; the UI gate has 0 `FAIL`.
+- **Verification:** `e2e:repair-ui-screens`, the sharded browser suite (`e2e-shards`), the UI gate over its snapshots (`ui-gate-all`), `typecheck`, `lint`
+- **Reopen Conditions:** A check-in note is lost or overwritten without the user's Save.
+- **Rollback/Migration State:** Revert the files; no data.
+- **Non-Scope:** New features on these screens.
+- **Escalation Conditions:** A finding needs an API change.
 
 ### TASK-133: Batch 05 exit scenario (`integrations-loop`), gate and visual verdict
 - **Requirement:** AC-11 (constraints: AC-02, AC-17, AC-18, AC-INT-01–10, AC-INT-12, `DEC-027`, `DEC-031` (7), `DEC-033`)
