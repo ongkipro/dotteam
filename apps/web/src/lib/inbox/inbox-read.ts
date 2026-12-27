@@ -32,7 +32,7 @@ import { projectVisibility } from "../permissions/project-visibility";
 export const INBOX_LIST_RESOURCE = "inbox";
 export const INBOX_LIST_SORT = "created_at:desc,id:desc";
 
-/** The contract's kinds are exactly the notification CHECK kinds of `0006`. */
+/** The contract's kinds are exactly the notification CHECK kinds of `0009`. */
 type SameKinds<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 const kindsMatch: SameKinds<InboxItemKind, NotificationKind> = true;
 void kindsMatch;

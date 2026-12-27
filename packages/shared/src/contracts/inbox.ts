@@ -24,8 +24,19 @@ export const INBOX_ACTION_KINDS = [
   "handover_escalated",
   "comment_assigned",
 ] as const;
-/** "Updates" kinds (`B02-L2-17`; `handover_acknowledged` since TASK-076); `resolved` is always `null`. */
-export const INBOX_UPDATE_KINDS = ["mentioned", "task_accepted", "task_reopened", "handover_acknowledged"] as const;
+/**
+ * "Updates" kinds (`B02-L2-17`; `handover_acknowledged` since TASK-076);
+ * `resolved` is always `null`. The message kinds of TASK-111 are declared so a
+ * client knows them early; no item has one before TASK-113.
+ */
+export const INBOX_UPDATE_KINDS = [
+  "mentioned",
+  "task_accepted",
+  "task_reopened",
+  "handover_acknowledged",
+  "message_mentioned",
+  "message_replied",
+] as const;
 export const INBOX_ITEM_KINDS = [...INBOX_ACTION_KINDS, ...INBOX_UPDATE_KINDS] as const;
 export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];
 

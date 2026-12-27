@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import {
   check,
+  foreignKey,
   index,
   integer,
   primaryKey,
@@ -12,7 +13,9 @@ import {
   type SQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import type { ProjectHealth } from "@dotteam/shared";
+import { MESSAGE_NOTIFICATION_KINDS } from "@dotteam/shared/contracts/conversations";
 import { user } from "./auth-schema";
+import { message } from "./conversation-schema";
 import { PROJECT_LIFECYCLES, project, team } from "./domain-schema";
 import {
   ACTION_REQUIRED_NOTIFICATION_KINDS,
@@ -35,7 +38,8 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // Every other table is an insert-only or deletable child written in the same
 // guarded batch as its root, or (`job_run`, `outbox_dispatch_receipt`) a
 // scheduled-job record. The Batch 02 `notification` table lives here since
-// 0006 rebuilt it with a `handover_id` reference. Text lengths are SQLite
+// 0006 rebuilt it with a `handover_id` reference; 0009 (TASK-111) rebuilt it
+// again for message alerts. Text lengths are SQLite
 // `length()` characters.
 
 export const COORDINATION_REASON_MAX_LENGTH = 1000;
@@ -653,6 +657,9 @@ export const commentAssignment = sqliteTable(
  * only: titles and snippets are joined from live rows at read time. TASK-076
  * (0006) rebuilt this leaf table: handover kinds carry `handover_id`, and only
  * `handover_escalated` (written by the scheduled job) may have no actor.
+ * TASK-111 (0009) rebuilt it once more: a message kind has a room and a
+ * message and no project, every other kind a project and neither of them
+ * (`HM-R4`), so an inner join on `project` hides message rows.
  */
 export const notification = sqliteTable(
   "notification",
@@ -663,14 +670,14 @@ export const notification = sqliteTable(
       .references(() => user.id),
     kind: text("kind", { enum: NOTIFICATION_KINDS }).notNull(),
     actionRequired: integer("action_required", { mode: "boolean" }).notNull(),
-    projectId: text("project_id")
-      .notNull()
-      .references(() => project.id),
+    projectId: text("project_id").references(() => project.id),
     taskId: text("task_id").references(() => task.id),
     blockerId: text("blocker_id").references(() => blocker.id),
     commentId: text("comment_id").references(() => comment.id),
     projectUpdateId: text("project_update_id").references(() => projectUpdate.id),
     handoverId: text("handover_id").references(() => handover.id),
+    conversationId: text("conversation_id"),
+    messageId: text("message_id"),
     actorUserId: text("actor_user_id").references(() => user.id),
     /** Version of the source row the event produced; derives `resolved` at read time. */
     sourceVersion: integer("source_version"),
@@ -680,6 +687,12 @@ export const notification = sqliteTable(
     createdAt: text("created_at").notNull().default(utcNowIsoSql),
   },
   (table) => [
+    /** One key, so an alert cannot name a message of another room than its own. */
+    foreignKey({
+      name: "notification_conversation_id_message_id_fk",
+      columns: [table.conversationId, table.messageId],
+      foreignColumns: [message.conversationId, message.id],
+    }),
     uniqueIndex("notification_recipient_user_id_dedup_key_uq").on(
       table.recipientUserId,
       table.dedupKey,
@@ -711,6 +724,10 @@ export const notification = sqliteTable(
     check(
       "notification_handover_check",
       sql`(${inList(table.kind, HANDOVER_NOTIFICATION_KINDS)}) = (${column(table.handoverId)} IS NOT NULL)`,
+    ),
+    check(
+      "notification_message_check",
+      sql`(${inList(table.kind, MESSAGE_NOTIFICATION_KINDS)}) = (${column(table.messageId)} IS NOT NULL) AND (${column(table.conversationId)} IS NULL) = (${column(table.messageId)} IS NULL) AND (${column(table.projectId)} IS NULL) = (${column(table.messageId)} IS NOT NULL)`,
     ),
     check(
       "notification_source_version_check",

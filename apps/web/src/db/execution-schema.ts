@@ -11,6 +11,7 @@ import {
   type SQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import type { TaskStatus } from "@dotteam/shared";
+import { MESSAGE_NOTIFICATION_KINDS } from "@dotteam/shared/contracts/conversations";
 import { user } from "./auth-schema";
 import { project } from "./domain-schema";
 import { fileRevision } from "./files-schema";
@@ -27,7 +28,7 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // TASK-076 (0006) adds the dependency activity kinds, the handover and
 // assigned-comment notification kinds and `project_update.summary_normalized`;
 // the `notification` table itself moved to ./coordination-schema with its
-// `handover_id` reference.
+// `handover_id` reference. TASK-111 (0009) adds the message kinds.
 // Text lengths are SQLite `length()` characters; the guard's column specs
 // bound the same fields in UTF-16 code units, which is never looser.
 
@@ -100,12 +101,14 @@ export const ACTION_REQUIRED_NOTIFICATION_KINDS = [
   "handover_escalated",
   "comment_assigned",
 ] as const;
-/** Inbox "Updates" kinds (`B02-L2-17`; `handover_acknowledged` from TASK-076). */
+/** Inbox "Updates" kinds (`B02-L2-17`; `handover_acknowledged` from TASK-076, message kinds from TASK-111). */
 export const INFORMATIONAL_NOTIFICATION_KINDS = [
   "mentioned",
   "task_accepted",
   "task_reopened",
   "handover_acknowledged",
+  // Exactly these carry a room and a message and no project (`HM-R4`); no writer uses them before TASK-113.
+  ...MESSAGE_NOTIFICATION_KINDS,
 ] as const;
 /** Handover kinds: exactly these carry a `handover_id`. */
 export const HANDOVER_NOTIFICATION_KINDS = [

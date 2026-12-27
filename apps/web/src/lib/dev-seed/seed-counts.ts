@@ -1,5 +1,5 @@
 // Row counts the TASK-041/TASK-066/TASK-085 seed reports and its tests
-// compare: every table of migrations 0000-0008 (the 0000 spike tables were
+// compare: every table of migrations 0000-0009 (the 0000 spike tables were
 // dropped in 0004), so a second run proves it wrote no row anywhere. No
 // imports, so the Worker-typed seed and the Node-side CLI tests share one query.
 
@@ -59,6 +59,14 @@ export const SEED_COUNTED_TABLES = [
   "github_repo_mapping",
   "integration_receipt",
   "task_evidence_provenance",
+  "conversation",
+  "message",
+  "conversation_read_state",
+  "thread_subscription",
+  "message_mention",
+  "message_save",
+  "message_task_source",
+  "conversation_rate_limit",
 ] as const;
 
 export type SeedTableCounts = Record<(typeof SEED_COUNTED_TABLES)[number], number>;

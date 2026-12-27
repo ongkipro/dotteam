@@ -240,3 +240,10 @@ starting `TASK-122`.
   refuse a preview, count or action that the access does not allow. The installed
   Zod counts code points in `.max()`, which tests with astral characters pin.
   Found on the way: session commands read a body of any size (`REPAIR-BODY-LIMIT`).
+- `TASK-111` (`RUN-20261227T151500Z-b5240e68`, R3, `PASS`): migration `0009`,
+  storage of rooms and messages. Schema `APPROVE` in the first round, its tests in
+  the third (`gemini-4-neon`). Lane 1: every reference to a message that also names
+  a room is one composite key; the search key has no upper length, because NFKC can
+  lengthen a text; caps of the rate limit are guard conditions, not a `CHECK`. The
+  upgrade test compares with a fresh database of the same slice, so a later
+  migration does not break it. Lists and limits come from the shared contract.

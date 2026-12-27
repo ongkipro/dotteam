@@ -13259,7 +13259,9 @@
               "mentioned",
               "task_accepted",
               "task_reopened",
-              "handover_acknowledged"
+              "handover_acknowledged",
+              "message_mentioned",
+              "message_replied"
             ]
           },
           "actionRequired": {

@@ -2,6 +2,7 @@ import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { CLIENT_JOURNEY_TABLES_CHILD_FIRST } from "../helpers/db-client-journey-reset";
+import { CONVERSATION_TABLES_CHILD_FIRST } from "../helpers/db-conversation-reset";
 import { COORDINATION_TABLES_CHILD_FIRST } from "../helpers/db-coordination-reset";
 import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
 import { INTEGRATION_TABLES_CHILD_FIRST } from "../helpers/db-integrations-reset";
@@ -33,6 +34,7 @@ const STAFF = { userId: "user-staff", memberId: "member-staff", name: "Synthetic
 
 // Children before parents; covers the tables of every schema generation.
 const ALL_TABLES_CHILD_FIRST = [
+  ...CONVERSATION_TABLES_CHILD_FIRST,
   ...INTEGRATION_TABLES_CHILD_FIRST,
   ...CLIENT_JOURNEY_TABLES_CHILD_FIRST,
   ...COORDINATION_TABLES_CHILD_FIRST,

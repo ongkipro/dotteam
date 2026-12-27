@@ -41,6 +41,8 @@ export const INBOX_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = {
   handover_escalated: "Handover escalated",
   comment_assigned: "Comment assigned to you",
   handover_acknowledged: "Handover acknowledged",
+  message_mentioned: "Mentioned you in a message",
+  message_replied: "Replied in a thread",
 };
 
 /** Who caused the item; the scheduled handover escalation has no actor. */
