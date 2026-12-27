@@ -444,3 +444,12 @@ starting `TASK-122`.
 - Orchestration (`DEC-035`): Claude workers take backend tasks, the `agy` CLI in
   the owner's panel 2 may take UI/UX tasks, and a reviewer never shares the
   implementer's model family.
+- `TASK-122` (`RUN-20261227T044327Z-c2e02213`, R3, `PASS`): shared contracts for
+  tokens, repository mappings, Activity and GitHub evidence; `docs/openapi.json`
+  generated from them; migration `0008` (four new tables, no old table touched).
+  The first independent review (`gemini-4-neon`) asked for changes: a `.GIT`
+  repository name was accepted, the database allowed a token lifetime under one
+  day, and several tests were too loose. The corrected delta was approved. The
+  reviewer's objections to approved scope routes and to secret reveal were not
+  taken: the accepted contract lists both. New error code `PAYLOAD_TOO_LARGE`
+  (`413`). No route accepts a token before `TASK-123`.

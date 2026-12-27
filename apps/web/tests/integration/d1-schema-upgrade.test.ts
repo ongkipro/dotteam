@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { CLIENT_JOURNEY_TABLES_CHILD_FIRST } from "../helpers/db-client-journey-reset";
 import { COORDINATION_TABLES_CHILD_FIRST } from "../helpers/db-coordination-reset";
 import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
+import { INTEGRATION_TABLES_CHILD_FIRST } from "../helpers/db-integrations-reset";
 
 // TASK-033: upgrade a database that already holds Batch 00a rows from
 // 0000-0003 to 0004 on the test-only `TEST_MIGRATION_DB` binding, so the
@@ -32,6 +33,7 @@ const STAFF = { userId: "user-staff", memberId: "member-staff", name: "Synthetic
 
 // Children before parents; covers the tables of every schema generation.
 const ALL_TABLES_CHILD_FIRST = [
+  ...INTEGRATION_TABLES_CHILD_FIRST,
   ...CLIENT_JOURNEY_TABLES_CHILD_FIRST,
   ...COORDINATION_TABLES_CHILD_FIRST,
   ...EXECUTION_TABLES_CHILD_FIRST,
@@ -666,7 +668,7 @@ describe("0007_domain_schema_v4 upgrade", () => {
     const projectSqlBefore = await readRows("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'project'");
     expect(before.project_lifecycle_event?.rows.map((row) => row.rowid)).toEqual([1, 3, 4]);
 
-    await applyD1Migrations(DB, env.TEST_D1_MIGRATIONS);
+    await applyMigrationsNamed([...BATCH_03_MIGRATION_NAMES, CLIENT_JOURNEY_MIGRATION_NAME]);
 
     expect(await appliedMigrationNames()).toEqual([...BATCH_03_MIGRATION_NAMES, CLIENT_JOURNEY_MIGRATION_NAME]);
     expect(await tableNames("__new_*")).toEqual([]);

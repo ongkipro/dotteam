@@ -51,6 +51,7 @@ Retry only transient failures with bounded exponential backoff and jitter; respe
 | Known action outside grant | `403 FORBIDDEN`; use non-enumerating denial when resource existence is sensitive |
 | Hidden or absent object | `404 NOT_FOUND` |
 | Stale record or conflicting key | `409 VERSION_CONFLICT` / `IDEMPOTENCY_CONFLICT` |
+| Request body over the route's limit | `413 PAYLOAD_TOO_LARGE`, before the body is buffered |
 | Invalid fields/transition | `422 VALIDATION_FAILED` / `TRANSITION_REJECTED` |
 | Limited request rate | `429 RATE_LIMITED` with retry guidance |
 | Temporary dependency failure | `503 TEMPORARILY_UNAVAILABLE`, safe pending/unknown operation status where relevant |

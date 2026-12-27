@@ -57,6 +57,13 @@
       "when": 1798059559347,
       "tag": "0007_domain_schema_v4",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798347983110,
+      "tag": "0008_integrations_schema",
+      "breakpoints": true
     }
   ]
 }

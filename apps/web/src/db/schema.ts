@@ -21,7 +21,8 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // records (TASK-076) live in ./coordination-schema, whose
 // `outbox_dispatch_receipt` references `outbox_event` below lazily; the client
 // journey, publications and share links (TASK-096) live in
-// ./client-journey-schema.
+// ./client-journey-schema; access tokens, repository mappings, webhook receipts
+// and evidence provenance (TASK-122) live in ./integrations-schema.
 export * from "./auth-schema";
 export * from "./invitation-schema";
 export * from "./files-schema";
@@ -29,6 +30,7 @@ export * from "./domain-schema";
 export * from "./execution-schema";
 export * from "./coordination-schema";
 export * from "./client-journey-schema";
+export * from "./integrations-schema";
 
 export const mutationReceipt = sqliteTable(
   "mutation_receipt",

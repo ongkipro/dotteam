@@ -15,6 +15,7 @@ import { resetDomainTables } from "../helpers/db-domain-reset";
 import { CLIENT_JOURNEY_TABLES_CHILD_FIRST } from "../helpers/db-client-journey-reset";
 import { COORDINATION_TABLES_CHILD_FIRST } from "../helpers/db-coordination-reset";
 import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
+import { INTEGRATION_TABLES_CHILD_FIRST } from "../helpers/db-integrations-reset";
 
 // TASK-005/006 mutation ledger tables (0000, actor FK moved to `user` by 0004).
 const MUTATION_LEDGER_TABLES = ["audit_event", "mutation_receipt", "outbox_event"];
@@ -49,6 +50,9 @@ const COORDINATION_TABLES = [...COORDINATION_TABLES_CHILD_FIRST];
 // rebuilt the 0006 `project_lifecycle_event` leaf, listed in coordination).
 const CLIENT_JOURNEY_TABLES = [...CLIENT_JOURNEY_TABLES_CHILD_FIRST];
 
+// TASK-122 integration tables from 0008_integrations_schema.sql.
+const INTEGRATION_TABLES = [...INTEGRATION_TABLES_CHILD_FIRST];
+
 const ALL_TABLES = [
   ...new Set([
     ...MUTATION_LEDGER_TABLES,
@@ -59,6 +63,7 @@ const ALL_TABLES = [
     ...EXECUTION_TABLES,
     ...COORDINATION_TABLES,
     ...CLIENT_JOURNEY_TABLES,
+    ...INTEGRATION_TABLES,
   ]),
 ].sort();
 
@@ -153,6 +158,7 @@ describe("D1 schema migrations", () => {
       "0005_domain_schema_v2.sql",
       "0006_domain_schema_v3.sql",
       "0007_domain_schema_v4.sql",
+      "0008_integrations_schema.sql",
     ]);
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
@@ -168,6 +174,7 @@ describe("D1 schema migrations", () => {
   it("re-applies cleanly from scratch after dropping every table", async () => {
     await env.DB.batch(
       [
+        ...INTEGRATION_TABLES_CHILD_FIRST,
         ...CLIENT_JOURNEY_TABLES_CHILD_FIRST,
         ...COORDINATION_TABLES_CHILD_FIRST,
         ...EXECUTION_TABLES_CHILD_FIRST,

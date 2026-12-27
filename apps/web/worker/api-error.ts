@@ -23,6 +23,7 @@ const API_ERROR_MESSAGES: Readonly<Record<ApiErrorCode, string>> = {
   NOT_FOUND: "The requested resource was not found.",
   VERSION_CONFLICT: "This record changed since it was loaded. Reload it and try again.",
   IDEMPOTENCY_CONFLICT: "This idempotency key was already used for a different request.",
+  PAYLOAD_TOO_LARGE: "The request body is too large.",
   VALIDATION_FAILED: "The request is invalid.",
   TRANSITION_REJECTED: "This change is not allowed in the current state.",
   RATE_LIMITED: "Too many requests. Try again later.",
