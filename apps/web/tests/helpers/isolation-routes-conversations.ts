@@ -1,20 +1,24 @@
 import { env } from "cloudflare:workers";
 import { COORD_PROJECTS } from "./coordination-fixture";
 import type { IsolationTargets } from "./isolation-fixture";
-import { V1, enc, route, type IsolationRoute } from "./isolation-routes-core";
+import { V1, enc, route, version, type IsolationRoute } from "./isolation-routes-core";
 
-// `worker/conversations.ts` (`conversationsApi`, TASK-112). The room of a
+// `worker/conversations.ts` (`conversationsApi`, TASK-112, TASK-194). The room of a
 // target is the discussion of its project, so its readers are the project's.
 // Only the suites that call `seedIsolationRooms()` have the rooms; without
 // them each id is absent. Team channels, threads and oversight are in
-// `conversation-api*.test.ts`.
+// `conversation-api*.test.ts`, the room commands in `conversation-rooms*.test.ts`.
 
 const roomOf = ({ projectId }: Pick<IsolationTargets, "projectId">) => `iso-room-${projectId}`;
 
 export const CONVERSATIONS_ISOLATION_ROUTES: readonly IsolationRoute[] = [
   route("GET", `${V1}/conversations/capabilities`, "collection", () => `${V1}/conversations/capabilities`),
   route("GET", `${V1}/conversations`, "collection", () => `${V1}/conversations`),
+  // Opening names its project in the body.
+  route("POST", `${V1}/conversations`, "write", () => `${V1}/conversations`, (t) => ({ kind: "project", projectId: t.projectId })),
   route("GET", `${V1}/conversations/:conversationId`, "detail", (t) => `${V1}/conversations/${enc(roomOf(t))}`),
+  route("PATCH", `${V1}/conversations/:conversationId`, "write", (t) => `${V1}/conversations/${enc(roomOf(t))}`, () => ({ name: "Isolation channel", ...version() })),
+  route("POST", `${V1}/conversations/:conversationId/archive`, "write", (t) => `${V1}/conversations/${enc(roomOf(t))}/archive`, version),
   route("GET", `${V1}/conversations/:conversationId/messages`, "detail", (t) => `${V1}/conversations/${enc(roomOf(t))}/messages`),
 ];
 

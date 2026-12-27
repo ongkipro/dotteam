@@ -104,7 +104,7 @@ sequence, move it into a script and name the script.
 
 ### conversation-reads (a room or its history does not open)
 - Symptom and impact: room routes answer 404 for everyone, or 503 for the owner only. No other feature is affected.
-- Check: 404 on every room route means `rooms` is missing from `HYBRID_MESSAGES`; `GET /api/v1/conversations/capabilities` shows the active names. 503 for the owner while members still read means that the insert of `conversation.oversight_read` fails: find `unhandled worker error <requestId>` and check writes to `audit_event`.
+- Check: 404 on every room route means `rooms` is missing from `HYBRID_MESSAGES`; `GET /api/v1/conversations/capabilities` shows the active names. 503 for the owner while members still read means that the insert of `conversation.oversight_read` fails: find `unhandled worker error <requestId>` and check writes to `audit_event`. 429 on `POST /api/v1/conversations` means that the leader opened 10 channels in this UTC hour; `Retry-After` gives the wait and `conversation_rate_limit` (`team_room_create`) holds the count.
 - Mitigation: restore the flag, or the writes to `audit_event`; never bypass the record (`DEC-036`).
 - Rollback: remove `rooms` from `HYBRID_MESSAGES`; records stay.
 - Escalation: owner.

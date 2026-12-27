@@ -75,26 +75,6 @@ and browser suites never run together (A7).
 
 **Hybrid Messages, part 1 of 2 (waves H.1 and H.2).**
 
-### TASK-194: Open, rename and archive rooms
-- **Requirement:** AC-21
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `application-security`, `workers-best-practices`, `testing-engineering`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/worker/conversations.ts`, `apps/web/src/lib/conversations/**`, `packages/shared/src/contracts/conversations.ts`, `apps/web/src/lib/integrations/activity-read.ts`, `apps/web/tests/integration/activity-api.test.ts`, `scripts/generate-openapi.mjs`, `docs/openapi.json`, `apps/web/tests/helpers/isolation-routes*.ts`, `apps/web/tests/integration/conversation-rooms*.test.ts`, `docs/evidence/task-194/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`, `apps/web/src/db/**`
-- **Canonical Contract Owners:** `api.conversation-rooms`
-- **Accepted Invariants:** Per `HM-L1-04`, `HM-L2-01`: `POST /conversations` opens a room as *Opening a room* in `HM-R2` says, and rename and archive follow the order of `HM-R2` with `expectedVersion` and `Idempotency-Key`. All write through the guard of `TASK-188`. `10` new team rooms/hour per leader (`429 RATE_LIMITED`; replays and existing rooms do NOT consume quota). A project discussion cannot be renamed or archived by itself (`422`).
-- **Depends On:** TASK-112
-- **Done when:** Two parallel opens return one room, also when the winner takes the last place of the window; opening an existing room with a new key at a full window returns `200` and uses no quota; the 11th new team room/hour returns `429`; a replay of the 10th open returns its receipt when the window is full; an archived channel and an existing discussion of a closed project open with `200` as read-only, and a new discussion on a closed project returns `422`; a Director gets `403` when creating for another team and for an unknown one, an `owner` `404` for an unknown one; a Director gets the same `404` for renaming another team's room and an unknown one; Staff archiving a channel of their team gets `403`; a stale `expectedVersion` returns `409`; renaming an archived channel or a project discussion returns `422`; a leader removed from the team before the commit writes nothing; flag off returns `404`; a personal token gets `403`.
-- **Verification:** int:conversation-rooms, int:conversation-api, int:cross-team-isolation-routes, int:activity-api, unit:integrations-contract, openapi-check, typecheck, lint
-- **Regression Checks:** `conversation-rooms-tests`, `conversation-api-tests`, `cross-team-isolation-routes-tests`, `activity-api-tests`, `integrations-contract-unit`, `openapi-check`, `typecheck`, `lint`
-- **Reopen Conditions:** Fixture or grant regression, or rate limit allows burst past cap.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes, agent access, DMs (`TASK-117`), sending.
-- **Escalation Conditions:** Conflicting grant, destructive migration, or scope change.
-
 ### TASK-189: Send messages, replies and mentions with an atomic rate limit
 - **Requirement:** AC-22
 - **Risk Level:** R3

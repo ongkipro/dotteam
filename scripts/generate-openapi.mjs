@@ -206,7 +206,10 @@ const ROUTES = {
   Messages: {
     "GET /api/v1/conversations/capabilities": read("getConversationCapabilities", "Which message features are on; it grants nothing.", "ConversationCapabilitiesResponse", { description: "`200` also while every feature is off; `404` only on a host that is not the app's own." }),
     "GET /api/v1/conversations": read("listConversations", "Team channels and project discussions the caller can read, latest activity first.", "ConversationListResponse", { query: "ConversationListQuery", ...PAGE, description: `Without \`preview\` and \`unread\` for a channel the owner reads under oversight. ${MESSAGES_OFF}` }),
+    "POST /api/v1/conversations": write("openConversation", "Open a team channel by name, or the discussion of a project.", "OpenConversationRequest", "OpenConversationResponse", { status: [200, 201], errors: [401, 403, 404, 409, 413, 422, 429, 503], description: `Owner, Director and CTO only. \`201\` for a new room; \`200\` with \`mutationId\` \`null\` for one that already existed. \`429\` above ${contracts.CONVERSATION_RATE_LIMITS.team_room_create.max} new team channels in an hour. ${MESSAGES_OFF}` }),
     "GET /api/v1/conversations/:conversationId": read("getConversation", "One room with its members and what the caller may do in it.", "ConversationDetailResponse", { description: MESSAGES_OFF }),
+    "PATCH /api/v1/conversations/:conversationId": write("renameConversation", "Rename a team channel.", "RenameConversationRequest", "ConversationCommandResponse", { description: `Owner, Director and CTO only. \`422\` for a project discussion or an archived channel. ${MESSAGES_OFF}` }),
+    "POST /api/v1/conversations/:conversationId/archive": write("archiveConversation", "Archive a team channel; its messages stay readable.", "ArchiveConversationRequest", "ConversationCommandResponse", { description: `Owner, Director and CTO only. \`422\` for a project discussion or an archived channel. ${MESSAGES_OFF}` }),
     "GET /api/v1/conversations/:conversationId/messages": read("listMessages", "One window of a room, or with `rootId` of a thread, oldest message first.", "MessageHistoryResponse", { query: "MessageHistoryQuery", pick: ["rootId", "before", "after", "around"], parameters: [MESSAGE_LIMIT], description: `When the owner reads a channel of a team they are not in, the read is recorded in the activity log. ${MESSAGES_OFF}` }),
   },
   Handovers: {
@@ -336,6 +339,7 @@ const ERRORS = {
   409: ["Conflict", "The record changed since it was read, or the `Idempotency-Key` belongs to another request."],
   413: ["PayloadTooLarge", "The body is over the limit."],
   422: ["Unprocessable", "Invalid input (`fieldErrors`), or a change the current state does not allow (`reason`)."],
+  429: ["RateLimited", "Too many requests; `Retry-After` says when the next one can succeed."],
   503: ["Unavailable", "Temporarily unavailable. Repeat a write with the same `Idempotency-Key`."],
 };
 
@@ -476,7 +480,10 @@ const errors = [...usedErrors].sort().map((status) => {
     name,
     {
       description,
-      headers: { "X-Request-Id": { $ref: "#/components/headers/RequestId" } },
+      headers: {
+        "X-Request-Id": { $ref: "#/components/headers/RequestId" },
+        ...(status === 429 && { "Retry-After": { $ref: "#/components/headers/RetryAfter" } }),
+      },
       content: json({ allOf: [errorBody, { properties: { error: { enum: codes.map(([code]) => code) } } }] }),
     },
   ];
@@ -533,7 +540,10 @@ const openapi = {
         schema: { type: "string", pattern: "^[A-Za-z0-9._:-]{1,128}$" },
       },
     },
-    headers: { RequestId: { description: "Id of this request, also in the server log.", schema: { type: "string" } } },
+    headers: {
+      RequestId: { description: "Id of this request, also in the server log.", schema: { type: "string" } },
+      RetryAfter: { description: "Seconds to wait before the next try.", schema: { type: "integer", minimum: 1 } },
+    },
     responses: Object.fromEntries(errors),
     schemas: Object.fromEntries(Object.entries(schemas).sort(([a], [b]) => (a < b ? -1 : 1))),
   },

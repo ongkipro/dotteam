@@ -2,14 +2,25 @@ import type { FieldErrors } from "@dotteam/shared/contracts/common";
 import {
   conversationListQuerySchema,
   messageHistoryQuerySchema,
+  type ConversationCommandResponse,
   type ConversationDetailResponse,
   type ConversationFlag,
   type ConversationListResponse,
+  type OpenConversationResponse,
 } from "@dotteam/shared/contracts/conversations";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { conversationCapabilities, readConversationFlags } from "../src/lib/conversations/conversation-flags";
 import { readMessageHistory } from "../src/lib/conversations/message-read";
+import {
+  archiveRoom,
+  openRoom,
+  renameRoom,
+  type ConversationCommand,
+  type ConversationRefusal,
+  type RoomCommand,
+  type RoomCommandOutcome,
+} from "../src/lib/conversations/room-commands";
 import {
   CONVERSATION_LIST_RESOURCE,
   CONVERSATION_LIST_SORT,
@@ -28,13 +39,16 @@ import { readTextKeyedPage } from "./teams";
 // Then each handler answers in the order of `HM-R2`: flag `404`, request
 // `422`, room `404`. Room access has no check of its own here: the statements
 // of `src/lib/conversations` decide it, so an absent and a hidden room, and
-// one lost during the request, give the same answer.
+// one lost during the request, give the same answer. The room commands
+// (`api.conversation-rooms`, TASK-194) are one guarded write each, which
+// decides access, receipt, version, room state and rate limit in that order.
 
 export const conversationsApi = new Hono<WorkerEnv>();
 
 export const CONVERSATION_CAPABILITIES_PATH = "/conversations/capabilities" as const;
 export const CONVERSATIONS_PATH = "/conversations" as const;
 export const CONVERSATION_PATH = "/conversations/:conversationId" as const;
+export const CONVERSATION_ARCHIVE_PATH = "/conversations/:conversationId/archive" as const;
 export const CONVERSATION_MESSAGES_PATH = "/conversations/:conversationId/messages" as const;
 
 type RoomHandler = (c: Context<WorkerEnv>) => Promise<Response>;
@@ -124,3 +138,62 @@ conversationsApi.get(
     return history === null ? apiError(c, "NOT_FOUND") : c.json(history, 200);
   }),
 );
+
+async function commandOf(c: Context<WorkerEnv>): Promise<ConversationCommand> {
+  return {
+    actorId: c.get("principal").user.id,
+    transport: "web",
+    idempotencyKey: c.req.header("Idempotency-Key"),
+    bodyText: await c.req.text(),
+  };
+}
+
+function refusalResponse(c: Context<WorkerEnv>, refusal: ConversationRefusal): Response {
+  switch (refusal.code) {
+    case "VALIDATION_FAILED":
+      return apiError(c, refusal.code, { fieldErrors: refusal.fieldErrors });
+    case "IDEMPOTENCY_CONFLICT":
+    case "TRANSITION_REJECTED":
+      return apiError(c, refusal.code, { reason: refusal.reason });
+    case "RATE_LIMITED": {
+      const response = apiError(c, refusal.code);
+      response.headers.set("Retry-After", String(refusal.retryAfterSeconds));
+      return response;
+    }
+    default:
+      return apiError(c, refusal.code);
+  }
+}
+
+/** `POST /api/v1/conversations`: `201` for a new room and its replay, `200` for one that existed. */
+conversationsApi.post(
+  CONVERSATIONS_PATH,
+  whileFlagOn("rooms", async (c) => {
+    const outcome = await openRoom(c.env.DB, await commandOf(c));
+    if (!outcome.ok) {
+      return refusalResponse(c, outcome);
+    }
+    const body: OpenConversationResponse = outcome;
+    return c.json(body, outcome.mutationId === null ? 200 : 201);
+  }),
+);
+
+function roomCommand(run: (d1: D1Database, command: RoomCommand) => Promise<RoomCommandOutcome>): RoomHandler {
+  return whileFlagOn("rooms", async (c) => {
+    const outcome = await run(c.env.DB, {
+      ...(await commandOf(c)),
+      conversationId: c.req.param("conversationId") ?? "",
+    });
+    if (!outcome.ok) {
+      return refusalResponse(c, outcome);
+    }
+    const body: ConversationCommandResponse = outcome;
+    return c.json(body, 200);
+  });
+}
+
+/** `PATCH /api/v1/conversations/:conversationId` with `{ name, expectedVersion }`; team channels only. */
+conversationsApi.patch(CONVERSATION_PATH, roomCommand(renameRoom));
+
+/** `POST /api/v1/conversations/:conversationId/archive` with `{ expectedVersion }`; team channels only. */
+conversationsApi.post(CONVERSATION_ARCHIVE_PATH, roomCommand(archiveRoom));

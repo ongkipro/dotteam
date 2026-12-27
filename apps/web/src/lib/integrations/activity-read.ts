@@ -272,6 +272,9 @@ export const ACTIVITY_FIELDS: Readonly<Record<string, Fields>> = {
   "file.attached": FILE_FIELDS,
   "file.revision_added": FILE_FIELDS,
   "file.tombstoned": NO_FIELDS,
+  "conversation.created": { name: column("name"), kind: column("kind") },
+  "conversation.renamed": { name: column("name") },
+  "conversation.archived": { archivedAt: column("archived_at") },
   "conversation.oversight_read": NO_FIELDS,
 };
 

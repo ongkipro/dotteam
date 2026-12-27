@@ -37,6 +37,7 @@ import {
   type IsolationFixture,
 } from "../helpers/isolation-fixture";
 import { ISOLATION_ROUTES, isolationRouteKey } from "../helpers/isolation-routes";
+import { fillRateWindow, withinOneWindow } from "../helpers/db-mutation-conversation-fixture";
 import { seedIsolationRooms } from "../helpers/isolation-routes-conversations";
 import { insertPat } from "../helpers/pat-fixture";
 import { publicWorkerEnv } from "../helpers/public-journey-fixture";
@@ -350,6 +351,16 @@ async function seedRooms(): Promise<Prepared> {
   return {};
 }
 
+/** The channel of a command, which no discussion takes. */
+async function seedChannel(): Promise<string> {
+  await sql(
+    "INSERT INTO conversation (id, kind, team_id, name, name_normalized, created_by_user_id) VALUES ('parity-channel', 'team', ?, 'Parity', 'parity', ?)",
+    fixture.shared.teamId,
+    fixture.owner.userId,
+  );
+  return "/api/v1/conversations/parity-channel";
+}
+
 const reasoned = { expectedVersion: 1, reason: "Synthetic reason" };
 const handoverCommand = (command: string, body: object) =>
   ownerWrite<{ version: number }>("POST", `/api/v1/handovers/${fixture.shared.handoverId}/${command}`, body);
@@ -445,6 +456,8 @@ const CASES: Readonly<Record<string, Case>> = {
   "GET /api/v1/conversations": { prepare: seedRooms },
   "GET /api/v1/conversations/:conversationId": { prepare: seedRooms },
   "GET /api/v1/conversations/:conversationId/messages": { prepare: seedRooms },
+  "PATCH /api/v1/conversations/:conversationId": { prepare: async () => ({ path: await seedChannel() }) },
+  "POST /api/v1/conversations/:conversationId/archive": { prepare: async () => ({ path: `${await seedChannel()}/archive` }) },
   "GET /api/v1/inbox": { as: "dualStaff" },
   "POST /api/v1/inbox/:notificationId/read": { as: "dualStaff" },
   "POST /api/v1/projects/:projectId/period-kpis": {
@@ -736,6 +749,12 @@ describe("success", () => {
     }
   });
 
+  it("POST /api/v1/conversations answers 200 to the opening of a room that exists", async () => {
+    const route = "POST /api/v1/conversations";
+    expect(await mismatches(route, await callWorker("/api/v1/conversations", await successRequest(route)), 201)).toEqual([]);
+    expect(await mismatches(route, await callWorker("/api/v1/conversations", await successRequest(route)), 200)).toEqual([]);
+  });
+
   it("PUT /api/v1/checkins/today answers 200 to an amendment", async () => {
     const route = "PUT /api/v1/checkins/today";
     const send = async (body: unknown) => {
@@ -875,7 +894,7 @@ describe("errors", () => {
 
   it("has a test here for every documented status", () => {
     const statuses = new Set([...OPERATIONS.values()].flatMap(({ responses }) => Object.keys(responses)));
-    expect([...statuses].sort()).toEqual(["200", "201", "202", "400", "401", "403", "404", "409", "413", "422", "503"]);
+    expect([...statuses].sort()).toEqual(["200", "201", "202", "400", "401", "403", "404", "409", "413", "422", "429", "503"]);
     expect(documenting(202)).toEqual([MCP]);
     expect(documenting(400)).toEqual([MCP]);
     expect(documenting(413)).toContain(WEBHOOK);
@@ -1092,6 +1111,22 @@ describe("errors", () => {
       route === MCP || route === WEBHOOK
         ? withHeaders(route, route === MCP ? bearer(token) : {}, { body: "x".repeat(GITHUB_WEBHOOK_BODY_MAX_BYTES + 1) })
         : withHeaders(route, await credentialOf(route, "owner"), { body: "x".repeat(API_BODY_MAX_BYTES + 1) }),
+    );
+  });
+
+  it("429 above the limit of new team channels, with the time to wait", async () => {
+    await expectDocumented(
+      429,
+      (route) =>
+        withinOneWindow("team_room_create", async () => {
+          await fillRateWindow("team_room_create", fixture.owner.userId, fixture.owner.userId);
+          const { path, ...request } = await successRequest(route);
+          return callWorker(path, { ...request, body: { kind: "team", teamId: fixture.shared.teamId, name: crypto.randomUUID() } });
+        }),
+      (response) => {
+        const wait = response.headers.get("Retry-After") ?? "";
+        return Promise.resolve(/^[1-9]\d{0,3}$/.test(wait) ? null : `has the Retry-After ${wait}`);
+      },
     );
   });
 

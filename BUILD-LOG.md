@@ -286,3 +286,10 @@ starting `TASK-122`.
   excerpt cut before whitespace collapsed), two in the API document, nine test
   gaps; all closed, then `APPROVE`. Kept against one finding: capabilities document
   `404`, because every API request on another host answers it.
+- `TASK-194` (`RUN-20261227T162712Z-2d0eddba`, R3, `PASS`): rooms can be opened,
+  renamed and archived, each as one guarded write. Opening what exists returns the
+  room, writes nothing and uses no quota. Source `APPROVE` in the first round
+  (`gemini-4-neon`), tests in the second after four gaps (receipt withheld after lost
+  authority, used key, CTO, hour rollover). Integration added the `413` that the
+  request size cap brings to a route with a hand-written list of errors. An archived
+  channel keeps its name and there is no unarchive: `TASK-193` shows that.

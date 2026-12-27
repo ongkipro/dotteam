@@ -509,6 +509,10 @@ describe("what a row shows", () => {
     await post(owner, `/integrations/github-mappings/${mappingId}/reveal-secret`, {});
     await post(owner, "/projects", { name: "Real project", brief: "Hidden brief", teamIds: [COORD_TEAMS.delivery], ownerUserId: COORD_USERS.deliveryDirector, reportingMode: "retainer" });
     await post(owner, `/teams/${COORD_TEAMS.ops}/members`, { userId: dualStaff.userId, expectedVersion: 1 });
+    const { conversation } = await post(owner, "/conversations", { kind: "team", teamId: COORD_TEAMS.ops, name: "Real channel" });
+    const room = `/conversations/${(conversation as { id: string }).id}`;
+    await post(owner, room, { name: "Renamed channel", expectedVersion: 1 }, "PATCH");
+    await post(owner, `${room}/archive`, { expectedVersion: 2 });
 
     const { items, text } = await read(owner, "?limit=100");
     const changesOf = (action: string) =>
@@ -530,6 +534,9 @@ describe("what a row shows", () => {
     expect(changesOf("github_repo_mapping.created")).toEqual({ repository: "synthetic-org/real", events: ["pull_request", "check_run"] });
     expect(changesOf("project.created")).toMatchObject({ name: "Real project", teams: [expect.any(String)], owner: `Synthetic ${COORD_USERS.deliveryDirector}` });
     expect(changesOf("team.member_added")).toEqual({ addedMembers: [dualStaff.name] });
+    expect(changesOf("conversation.created")).toEqual({ name: "Real channel", kind: "team" });
+    expect(changesOf("conversation.renamed")).toEqual({ name: "Renamed channel" });
+    expect(changesOf("conversation.archived")).toEqual({ archivedAt: expect.stringMatching(/Z$/) });
     expect(ids(items.filter(({ action }) => action === "github_mapping.secret_revealed"))).toHaveLength(1);
 
     const { results } = await env.DB.prepare(
