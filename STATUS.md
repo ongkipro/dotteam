@@ -20,8 +20,9 @@ the immediate continuation into Hybrid Messages (`TASK-110`–`121`,
 credentials and `sudo` are not authorized.
 
 - Active wave: Batch 05 Tranche A in [`TASKS.md`](TASKS.md). `TASK-122`
-  (contracts, OpenAPI, migration `0008`) and `TASK-123` (access tokens, guard
-  v5) closed `PASS`; `TASK-124`, `TASK-125` and `TASK-128` run in parallel.
+  (contracts, OpenAPI, migration `0008`), `TASK-123` (access tokens, guard v5)
+  and `TASK-128` (GitHub webhook) closed `PASS`; `TASK-124` and `TASK-125` are
+  in review.
   Until `TASK-124` closes, a request with `?dryRun=1` on the six allowed routes
   still commits. Side lane: `REPAIR-UI-SCREENS`.
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude

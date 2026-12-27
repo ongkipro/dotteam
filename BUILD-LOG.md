@@ -479,3 +479,10 @@ starting `TASK-122`.
   Playwright project; a second one needs the project in its test key. Known
   flaky test: `task-collab-screen.spec.ts:325`, a focus race, repaired in
   `REPAIR-UI-SCREENS`.
+- `TASK-128` (`RUN-20261227T072914Z-a4ab4bea`, R3, `PASS`): signed GitHub pull
+  request and check events attach candidate evidence to open tasks of the mapped
+  project, never a status. The independent review (`gemini-4-neon`) approved the
+  source unchanged and asked twice for stricter tests: every refusal, replay,
+  race and ordering test now compares all tables, and a write before the batch
+  is caught. A check whose `details_url` is not on `github.com` (external CI)
+  never attaches; this is the accepted URL rule.
