@@ -1,58 +1,50 @@
 # Status — dotteam
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 Status: Active
 State: READY
 Review-Risk: R2
 Independent-Review: UNSET
-Primary-Worker: pi-worker-ad62e0e4
+Primary-Worker: claude-p1
 Independent-Reviewer: UNSET
 Independent-Review-Head: UNSET
 
 ## Now
 
-Batch 04 (Client Project Journey, `TASK-096`–`109`, `REPAIR-B04-SNAPSHOT`,
-`REPAIR-B04-VISUAL`) closed locally: `TASK-109` gate `PASS` on `a57d933`
-(`RUN-20261226T114240Z-ec83bb35`; evidence
-[`docs/evidence/batch-04/summary.md`](docs/evidence/batch-04/summary.md)).
-Exit scenario `client-journey-loop` 10/10, Playwright 327/327, UI gate 814
-snapshots (29 groups, 0 FAIL), `integration-all` `PASS`, `project-check`
-`VERIFIED` 4/4, `ci-local` `PASS` on `a57d933`; cross-family visual verdict
-(`AGY gemini-4-neon-high`) **196/196 `ACCEPT`** (`150` unchanged `neon-01` +
-`46/46` `neon-delta` after `REPAIR-B04-VISUAL`). `TASK-108` speed envelope
-passed locally (`client-journey-envelope.md`). Batch 03 closed locally on
-`0bfb444` (`TASK-095`, `docs/evidence/batch-03/summary.md`); Batch 02 closed in
-`27348c4`. Batch 04 contracts are archived, `docs/hybrid-messages` (`b7d18d2`)
-is merged into `main`, all six V3 preflight review polish items are applied,
-`DEC-033` technical entry is `Accepted` (staged after `TASK-133` and before
-Batch 06), and Batch 05 contracts (`TASK-122`–`133`) are authored. Waiting for
-explicit owner trigger before starting development (`TASK-122`).
-Delivery continues nonstop through Batch 05 (`TASK-133`) once started; pause
-after `TASK-133` for the separate Hybrid Messages authorization (`DEC-033`) unless
-explicitly included in the Batch 05 start command, and do not skip ahead to
-Batch 06 while Hybrid Messages awaits that decision (`DEC-031` (8)).
-R3/R4 reviews: `antigravity/gemini-4-neon` → `gemini-4-hydrogen` →
-`9router-fantastico/cc/claude-fable-5-2` (tertiary). No OpenAI/ChatGPT models;
-push only on explicit owner request.
+**Batch 05 (Integrations) is in execution.** On 2026-12-27 the owner gave the
+explicit development start command. It covers Batch 05 (`TASK-122`–`133`) and
+the immediate continuation into Hybrid Messages (`TASK-110`–`121`,
+[`DEC-033`](DECISIONS.md) / [`DEC-034`](DECISIONS.md)) once `TASK-133` closes
+`PASS`, then Batches 06, 07 and 08 up to the local Batch 08 gate. `TASK-117`
+(DMs) stays `DEFERRED`. `git push`, hosted deploy or provisioning, real
+credentials and `sudo` are not authorized.
+
+- Active wave: Batch 05 Tranche A, `TASK-122` first (sole migration `0008`
+  writer), in [`TASKS.md`](TASKS.md).
+- Orchestrator: `p1` is Claude Code (Opus 5.6). Workers are Claude in linked
+  worktrees. R3/R4 and visual reviews go to `antigravity/gemini-4-neon` `high`
+  (`ai-ask review claude`), then `gemini-4-hydrogen`, then a separate fresh
+  Claude reviewer (`DEC-031` (4)). No OpenAI/ChatGPT models.
+- A true hard gate (`DEC-031` (8)) blocks only its own dependency branch: it is
+  recorded under Blockers with options and a recommendation while the other
+  tasks continue.
+- Previous batch: Batch 04 closed locally with `TASK-109` `PASS` on `a57d933`
+  ([`docs/evidence/batch-04/summary.md`](docs/evidence/batch-04/summary.md)).
+  Batch 03 closed on `0bfb444`, Batch 02 in `27348c4`.
 
 ## Next
 
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Await the owner's explicit development start command, then execute Batch 05
-   in [`TASKS.md`](TASKS.md) (`TASK-122`–`127` Tranche A closing Wave 1 thin
-   CLI/MCP at `TASK-127`, then staged Tranche B `TASK-128`–`133` in
+1. Finish Batch 05: Tranche A (`TASK-122`–`127`, closing Wave 1 thin CLI/MCP at
+   `TASK-127`), then Tranche B (`TASK-128`–`133` in
    [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md)).
-2. After `TASK-133` closes `PASS` and Batch 05 archives, promote accepted
-   [`DEC-033`](DECISIONS.md) / [`DEC-034`](DECISIONS.md) Hybrid Messages
+2. After `TASK-133` closes `PASS` and Batch 05 archives, promote Hybrid Messages
    (`TASK-110`–`121` in
-   [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md),
-   with `TASK-117` DMs `DEFERRED` unless separately authorized with oversight,
-   disclosure, and retention evidence) into `TASKS.md`; start `TASK-110` only on
-   explicit owner authorization (separate go-ahead after `TASK-133` unless
-   explicitly covered by the Batch 05 start command), before Batch 06, then
-   continue Batches 06–08.
+   [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md))
+   into `TASKS.md` and run it without another go-ahead, then author, review and
+   run Batches 06–08.
 3. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):
    `TASK-013`–`015`, `Batch 09` production gates, `DEC-006` `PRIVATE` switch,
    `DEC-012` Billing confirmation, `--location apac` D1/R2, hosted
@@ -62,12 +54,10 @@ continue on this workstation with `resume-brief`.
 
 ## Blockers
 
-- Development start for Batch 05 (`TASK-122`–`133`) awaits explicit owner go-ahead
-  (pre-development contracts reviewed APPROVE 4/4; ready for development).
-- Hybrid Messages (`TASK-110`–`121`, `DEC-033`/`DEC-034` Accepted) wait strictly on
-  `TASK-133` closure (`PASS`) and explicit owner authorization (separate go-ahead
-  unless included in the Batch 05 start command). DMs (`TASK-117`), FTS5, and
-  Durable Objects/WebSockets stay `DEFERRED` / off by default; enabling any
+- None for the active queue.
+- Hybrid Messages (`TASK-110`–`121`) wait only on `TASK-133` closing `PASS`; the
+  owner start authorization is given. DMs (`TASK-117`), FTS5 and Durable
+  Objects/WebSockets stay `DEFERRED` / off by default; enabling any of them
   requires a separate decision and evidence.
 - For the existing batch plan, in-scope decisions and repairable
   obstacles never block (`DEC-031` (10)): Lane 1 technical choices come from

@@ -1,6 +1,6 @@
 # Tasks — dotteam
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 
 Keep this file under 50 KB with open work only, listed in execution order.
 Finished contracts move to `docs/archive/TASKS-<date>.md` (see
@@ -69,9 +69,9 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations (Tranche A `TASK-122`–`127` queued; awaiting owner start trigger).** Tranche B (`TASK-128`–`133`, Waves 5.4–5.5), decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries, and spec 12 mapping are staged in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md) and move verbatim into `TASKS.md` after Tranche A archives. Do **not** begin coding until the owner gives the explicit development start command.
+**Batch 05 — Integrations (Tranche A `TASK-122`–`127` in execution; owner start command given 2026-12-27).** Tranche B (`TASK-128`–`133`, Waves 5.4–5.5), decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries, and spec 12 mapping are staged in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md) and move verbatim into `TASKS.md` after Tranche A archives.
 
-**Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06). `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
+**Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
 
 ### TASK-122: Shared integration contracts, OpenAPI 3.1.2 generator and migration `0008`
 - **Requirement:** AC-11 (constraints: AC-18, AC-INT-01, AC-INT-02, `DEC-027`, `DEC-029`, `DEC-031`, `DEC-032` (9))
