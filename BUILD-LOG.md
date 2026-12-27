@@ -432,3 +432,15 @@ closed **4/4 `APPROVE`** across targeted delta passes (`p3-review-1a`,
 `p3-review-2b`, `p4-review-1b`, `p5-review-2a`). Zero application code,
 migrations, or packages were modified; waiting on explicit owner trigger before
 starting `TASK-122`.
+
+## 2026-12-27 — Batch 05 start; UI gate runs its snapshots in a pool
+
+- `REPAIR-UI-GATE-CONCURRENCY` (`RUN-20261227T030922Z-ad3d67b6`, R2, 4/4 checks
+  `PASS`): `ui-gate.mjs` gates 32 snapshots at a time instead of one. Each check
+  has its own Chrome profile and port and mostly waits, so the full set (814
+  snapshots, all `PASS`) went from over an hour to about 2.5 minutes with about
+  4 busy CPU threads and 7 GB at peak. Checks, thresholds, summary order and exit
+  codes did not change; the breach fixtures of `ui-gate-root` still fail.
+- Orchestration (`DEC-035`): Claude workers take backend tasks, the `agy` CLI in
+  the owner's panel 2 may take UI/UX tasks, and a reviewer never shares the
+  implementer's model family.

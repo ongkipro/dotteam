@@ -21,10 +21,14 @@ credentials and `sudo` are not authorized.
 
 - Active wave: Batch 05 Tranche A, `TASK-122` first (sole migration `0008`
   writer), in [`TASKS.md`](TASKS.md).
-- Orchestrator: `p1` is Claude Code (Opus 5.6). Workers are Claude in linked
-  worktrees. R3/R4 and visual reviews go to `antigravity/gemini-4-neon` `high`
-  (`ai-ask review claude`), then `gemini-4-hydrogen`, then a separate fresh
-  Claude reviewer (`DEC-031` (4)). No OpenAI/ChatGPT models.
+- Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
+  workers in linked worktrees build backend, security and tests; UI/UX tasks may
+  go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.
+- Reviews never share the implementer's family: Claude-written changes go to
+  `antigravity/gemini-4-neon` `high` (`ai-ask review claude`), then
+  `gemini-4-hydrogen`, then a separate fresh Claude reviewer (`DEC-031` (4));
+  Gemini-written changes go to Claude Sonnet (`ai-ask review gemini`). No
+  OpenAI/ChatGPT models.
 - A true hard gate (`DEC-031` (8)) blocks only its own dependency branch: it is
   recorded under Blockers with options and a recommendation while the other
   tasks continue.
