@@ -27,6 +27,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, URL } from "node:url";
 import { parseArgs } from "node:util";
 import { MOBILE_PROFILE, MOBILE_RUNS, percentile, SUMMARY_BUDGET_MS } from "../tests/e2e/client-journey-network-profile.ts";
+import { E2E_STATE_PATH } from "../tests/e2e/helpers/e2e-instance.ts";
 
 const USAGE =
   "usage: node apps/web/scripts/benchmark-client-journey.mjs --output <file.md> [--duration <s>] [--burst <s>] [--readers <n>] [--think-ms <ms>] [--mobile-runs <n>] [--skip-build] [--json <raw.json>]";
@@ -42,7 +43,7 @@ const SHARE_PREFIX = "/p/";
 
 const webRoot = fileURLToPath(new URL("../", import.meta.url));
 const repoRoot = resolve(webRoot, "..", "..");
-const stateDir = join(webRoot, ".wrangler", "e2e-state");
+const stateDir = join(webRoot, E2E_STATE_PATH);
 const require = createRequire(import.meta.url);
 
 // ---------------------------------------------------------------- reads
@@ -494,7 +495,7 @@ function parseOptions() {
 
 async function benchmark(options, tokens) {
   const startedAt = new Date().toISOString();
-  const { E2E_ORIGIN: origin, E2E_OWNER: owner } = await import("../playwright.config.ts");
+  const { E2E_ORIGIN: origin, E2E_OWNER: owner } = await importTypeScript("playwright.config.ts");
   const prepared = await prepareVolume(owner, options.skipBuild);
   await startServer(origin);
   log("publishing the reader journey through the API");

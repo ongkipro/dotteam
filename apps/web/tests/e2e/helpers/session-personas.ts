@@ -11,6 +11,7 @@ import {
   type BrowserContext,
 } from "@playwright/test";
 import { E2E_ORIGIN, E2E_OWNER } from "../../../playwright.config";
+import { E2E_STATE_PATH } from "./e2e-instance";
 
 // Personas for browser suites (TASK-037 `session-*` helpers). Everything is
 // synthetic (`example.test`) and goes through the Worker's own HTTP routes,
@@ -21,7 +22,7 @@ const execFileAsync = promisify(execFile);
 const WEB_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const WRANGLER_BIN = path.join(WEB_ROOT, "node_modules", "wrangler", "bin", "wrangler.js");
 /** `persistState` path of `vite preview --mode e2e` (vite.config.ts, prepare-state.mjs). */
-const E2E_STATE_DIR = path.join(WEB_ROOT, ".wrangler", "e2e-state");
+const E2E_STATE_DIR = path.join(WEB_ROOT, E2E_STATE_PATH);
 
 export type PersonaRole = "owner" | "director" | "cto" | "staff";
 

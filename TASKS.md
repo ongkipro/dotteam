@@ -73,26 +73,6 @@ and browser suites never run together (A7).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
 
-### REPAIR-E2E-SHARDS: Run the Playwright suite in isolated parallel shards
-- **Requirement:** AC-17 (constraints: `DEC-029`, `DEC-031` (7))
-- **Risk Level:** R2
-- **Job:** repair
-- **Capability:** `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/playwright.config.ts`, `apps/web/vite.config.ts`, `apps/web/tests/e2e/**`, `apps/web/scripts/benchmark-client-journey.mjs`, `AGENTS.md`, `CODEMAP.md` (updated by orchestrator at integration)
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/src/**`
-- **Canonical Contract Owners:** `delivery.e2e-runner`
-- **Accepted Invariants:** One runner builds once, then starts N Playwright processes side by side; each has its own port, `BETTER_AUTH_URL`, local D1/R2 state directory and result directory, freshly prepared and seeded as today. Every test runs exactly once: the runner compares the executed tests with `playwright test --list` and fails on any missing, repeated, skipped or failed test. `retries: 0`, one worker per process, the assertions, thresholds and synthetic fixtures do not change. A plain `playwright test <spec>` keeps working on port 4173 with the same defaults. Two shards never write the same UI gate snapshot group.
-- **Depends On:** TASK-109
-- **Regression Checks:** `e2e-shards`, `ui-gate-root-e2e`, `typecheck`, `lint`
-- **Done when:** The sharded run passes every listed test at least twice in a row, writes the same 814 snapshot names as the one-process run, and takes under 5 minutes; a planted failing test, a planted skipped test and a crashed shard each make the runner exit non-zero.
-- **Verification:** `heavy-run --lock dotteam-env -- node apps/web/tests/e2e/run-shards.mjs` (`e2e-shards`), `e2e:ui-gate-root`, `typecheck`, `lint`
-- **Reopen Conditions:** A test passes only in one of the two modes, a shard reads another shard's state, or a test is lost from the count.
-- **Rollback/Migration State:** Revert the files; no data.
-- **Non-Scope:** Test content, integration tests, CI, the UI gate.
-- **Escalation Conditions:** A spec depends on state left by another spec; give it its own fixture without weakening it (Lane 1).
-
 ### REPAIR-UI-SCREENS: Repair the open UI audit findings on seven screens
 - **Requirement:** AC-17 (constraints: `DEC-029`, `docs/spec/03`, `docs/spec/04`)
 - **Risk Level:** R2

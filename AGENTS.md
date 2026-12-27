@@ -153,6 +153,7 @@ pnpm test                             # Vitest run in apps/web across unit (Node
 pnpm test --project unit              # pure Node unit tests in apps/web
 pnpm test --project integration       # Workers runtime integration tests (local D1/R2, no .dev.vars)
 heavy-run --lock dotteam-env -- project-check --full .  # typecheck + lint + test + build gate
+heavy-run --lock dotteam-env -- node apps/web/tests/e2e/run-shards.mjs  # full Playwright suite: one build, 8 isolated shards, every listed test exactly once
 ```
 
 The run protocol for a task (`delivery-ledger start … finish`) is in
@@ -172,7 +173,7 @@ Documentation checks (`scripts/check-md-links.py --self-test`, `design/refs/cont
 | Static | `pnpm run typecheck && pnpm run lint` | None |
 | Unit | `pnpm test --project unit` | Node Vitest; pure domain rules (progress, transitions, money, permissions) |
 | Integration | `pnpm test --project integration` | Vitest in `workerd` via `@cloudflare/vitest-plugin` with config-defined test bindings and local D1/R2 (real SQLite semantics; no `.dev.vars`) |
-| Browser | Playwright / `agent-browser` + `admin-geometry.mjs` (`volum-default.json` geometry contract at `390, 1366, 1536` px per [DEC-029](DECISIONS.md)) on critical journeys (`docs/spec/12`, planned for feature batches; `TASK-019` covers placeholder shell render) | Local Worker + synthetic fixture |
+| Browser | Playwright / `agent-browser` + `admin-geometry.mjs` (`volum-default.json` geometry contract at `390, 1366, 1536` px per [DEC-029](DECISIONS.md)) on critical journeys (`docs/spec/12`, planned for feature batches; `TASK-019` covers placeholder shell render); full suite `node apps/web/tests/e2e/run-shards.mjs`, one spec `pnpm --dir apps/web exec playwright test <spec>` | Local Worker + synthetic fixture; each shard has its own port and local D1/R2 state |
 
 ## Working rules
 

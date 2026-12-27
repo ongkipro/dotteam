@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Page } from "@playwright/test";
+import { test, type Page } from "@playwright/test";
 
 /** Repository root (this file is `apps/web/tests/e2e/helpers/ui-gate-snapshot.ts`). */
 export const REPO_ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
@@ -116,6 +116,8 @@ export async function saveUiGateSnapshot(page: Page, group: string, name: string
   if (!width) {
     throw new Error("saveUiGateSnapshot: the page has no fixed viewport width");
   }
+  // `run-shards.mjs` reads the group from the report: two shards must not write one group.
+  test.info().annotations.push({ type: "ui-gate-group", description: group });
 
   const { html, assets, inlineStyles } = await page.evaluate(() => {
     const root = document.documentElement.cloneNode(true) as HTMLElement;

@@ -1,8 +1,9 @@
 // Fresh local state for one Playwright run (TASK-032). The Playwright
 // `webServer` runs it after `vite build` and before `vite preview --mode e2e`:
 //
-//   1. deletes `.wrangler/e2e-state` (the `persistState` path of the `e2e` mode
-//      in vite.config.ts), so every run starts from an empty local D1/R2;
+//   1. deletes the run's state directory (`.wrangler/e2e-state`, or the shard's
+//      own: helpers/e2e-instance.ts, also the `persistState` path of the `e2e`
+//      mode in vite.config.ts), so every run starts from an empty local D1/R2;
 //   2. deletes any `dist/<worker>/.dev.vars` the build emitted, so the preview
 //      Worker takes BETTER_AUTH_SECRET and BETTER_AUTH_URL only from the process
 //      env set by playwright.config.ts (never from apps/web/.dev.vars);
@@ -32,10 +33,11 @@ import { fileURLToPath, URL } from "node:url";
 import { hashPassword } from "better-auth/crypto";
 import { getPlatformProxy } from "wrangler";
 import { bootstrapOwner } from "../../src/lib/auth/bootstrap-owner.ts";
+import { E2E_STATE_PATH } from "./helpers/e2e-instance.ts";
 import { E2E_SEED_PASSWORD } from "./helpers/seed-credentials.ts";
 
 const webRoot = fileURLToPath(new URL("../../", import.meta.url));
-const stateDir = join(webRoot, ".wrangler", "e2e-state");
+const stateDir = join(webRoot, E2E_STATE_PATH);
 const distDir = join(webRoot, "dist");
 const wranglerConfig = join(webRoot, "wrangler.jsonc");
 const wranglerBin = join(webRoot, "node_modules", "wrangler", "bin", "wrangler.js");
@@ -73,7 +75,7 @@ if (migrate.status !== 0) {
 
 const proxy = await getPlatformProxy({
   configPath: wranglerConfig,
-  // Same layout as `persistState: { path: ".wrangler/e2e-state" }` (`<path>/v3`).
+  // Same layout as `persistState: { path: E2E_STATE_PATH }` (`<path>/v3`).
   persist: { path: join(stateDir, "v3") },
   remoteBindings: false,
   // A non-empty list replaces the default `.dev.vars` lookup; the file does not

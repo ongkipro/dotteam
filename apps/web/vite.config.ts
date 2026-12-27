@@ -4,12 +4,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
-
-/**
- * Local D1/R2 state for the Playwright run (`vite preview --mode e2e`);
- * `tests/e2e/prepare-state.mjs` recreates the same directory before each run.
- */
-const E2E_STATE_PATH = ".wrangler/e2e-state";
+// @ts-expect-error TS5097: Vite's native config loader needs the `.ts` extension.
+import { E2E_STATE_PATH } from "./tests/e2e/helpers/e2e-instance.ts";
 
 const fromRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -28,7 +24,11 @@ export default defineConfig(({ mode }) => ({
     react(),
     tailwindcss(),
     cloudflare({
+      // Local D1/R2 state for the Playwright run (`vite preview --mode e2e`);
+      // `tests/e2e/prepare-state.mjs` recreates the same directory before each run.
       persistState: mode === "e2e" ? { path: E2E_STATE_PATH } : true,
+      // Previews that start together would pick the same free inspector port.
+      inspectorPort: mode === "e2e" ? false : undefined,
     }),
   ],
   resolve: {

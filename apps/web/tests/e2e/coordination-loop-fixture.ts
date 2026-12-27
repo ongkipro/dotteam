@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { expect, type APIRequestContext } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { postJson } from "./project-updates-fixture";
+import { E2E_STATE_PATH } from "./helpers/e2e-instance";
 import { createInvitedMember, openPersonaApi, userIdOf, type Persona } from "./helpers/session-personas";
 
 // TASK-095 `coordination-loop-*` fixture: the scenario's own cast and the
@@ -25,7 +26,7 @@ const execFileAsync = promisify(execFile);
 const WEB_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const WRANGLER_BIN = path.join(WEB_ROOT, "node_modules", "wrangler", "bin", "wrangler.js");
 /** `persistState` path of `vite preview --mode e2e` (vite.config.ts, prepare-state.mjs). */
-const E2E_STATE_DIR = path.join(WEB_ROOT, ".wrangler", "e2e-state");
+const E2E_STATE_DIR = path.join(WEB_ROOT, E2E_STATE_PATH);
 /** The UTC text format every D1 timestamp uses (DEC-029). */
 const UTC_TEXT_FORMAT = "'%Y-%m-%dT%H:%M:%SZ'";
 /** Ids and filenames the SQL helper accepts (generated ids and the scenario's own filenames). */

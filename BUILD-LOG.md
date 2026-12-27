@@ -472,3 +472,10 @@ starting `TASK-122`.
   a version conflict; 13 gaps in tests. Not taken: a dry-run refusal before the
   scope check is the contract's order. Local development needs a new
   `GITHUB_WEBHOOK_MASTER_SECRET` (at least 32 characters) in `apps/web/.dev.vars`.
+- `REPAIR-E2E-SHARDS` (`RUN-20261227T065138Z-54e47e91`, R3 by the diff, `PASS`,
+  review `gemini-4-neon` `APPROVE`): `run-shards.mjs` builds once and runs the
+  browser suite in 8 isolated processes, 3 minutes instead of 12.6. It fails
+  unless every listed test ran exactly once and passed. The runner assumes one
+  Playwright project; a second one needs the project in its test key. Known
+  flaky test: `task-collab-screen.spec.ts:325`, a focus race, repaired in
+  `REPAIR-UI-SCREENS`.

@@ -1,8 +1,8 @@
 import process from "node:process";
 import { defineConfig } from "@playwright/test";
+import { E2E_ORIGIN, E2E_PORT, E2E_SHARD } from "./tests/e2e/helpers/e2e-instance";
 
-/** Origin of `vite preview`; BETTER_AUTH_URL must equal it (DEC-029). */
-export const E2E_ORIGIN = "http://localhost:4173";
+export { E2E_ORIGIN };
 
 /** Synthetic owner that `tests/e2e/prepare-state.mjs` bootstraps before each run. */
 export const E2E_OWNER = {
@@ -15,6 +15,9 @@ export const E2E_OWNER = {
 const E2E_BETTER_AUTH_SECRET = "e2e-only-synthetic-secret-0123456789abcdefghij";
 /** Test-only, like the secret above. */
 const E2E_GITHUB_WEBHOOK_MASTER_SECRET = "e2e-only-synthetic-webhook-master-0123456789";
+
+const PREPARE_STATE = "node tests/e2e/prepare-state.mjs";
+const PREVIEW = `pnpm exec vite preview --mode e2e --port ${E2E_PORT} --strictPort`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -31,8 +34,12 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
+    // `run-shards.mjs` builds once for all shards. Their previews serve side by
+    // side, which Vite's one-preview-per-project lock would refuse.
     command:
-      "pnpm exec vite build && node tests/e2e/prepare-state.mjs && pnpm exec vite preview --mode e2e --port 4173 --strictPort",
+      E2E_SHARD === 0
+        ? `pnpm exec vite build && ${PREPARE_STATE} && ${PREVIEW}`
+        : `${PREPARE_STATE} && ${PREVIEW} --bypass-lock`,
     url: `${E2E_ORIGIN}/api/health`,
     reuseExistingServer: false,
     timeout: 180_000,
