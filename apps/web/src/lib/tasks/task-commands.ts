@@ -1,5 +1,10 @@
 import { normalizeName, type FieldErrors } from "@dotteam/shared/contracts/common";
 import {
+  TASK_AUDIENCE_TOO_LARGE_MESSAGE,
+  createTaskFromMessageRequestSchema,
+  type CreateTaskFromMessageRequest,
+} from "@dotteam/shared/contracts/conversations";
+import {
   LEADER_ONLY_CREATE_FIELDS,
   TASK_DEFAULT_PRIORITY,
   TASK_EDITABLE_FIELDS,
@@ -21,10 +26,11 @@ import type {
 } from "../../db/guarded-columns";
 import type { MutationTransport } from "../../db/guarded-mutation-batch";
 import type { GuardedRootCondition } from "../../db/guarded-root-conditions";
+import { readTaskAudience, type TaskAudience } from "../conversations/task-source";
 import { notificationChildren } from "../execution/notifications";
 import { taskActivityChild } from "../execution/task-activity";
 import {
-  runGuardedCreate,
+  prepareGuardedCreate,
   runGuardedMutation,
   type GuardedMutationResult,
 } from "../guarded-mutation";
@@ -60,6 +66,14 @@ import { findTaskDetail, readTaskDates } from "./task-read";
 // `expectedVersion` can only replay a stored receipt or conflict, so the
 // rules over the loaded row are skipped and only authority is rechecked
 // (docs/spec/07 "Recheck current access before replaying").
+//
+// A create from a web session may name the message it comes from (TASK-115,
+// `HM-L1-03`, `HM-R2`): both source fields or neither (422), feature off 404,
+// a hidden project or message 404, then the stored receipt, and last the
+// audience. The current audience is read once; its digest must equal the
+// revision the person confirmed (409), and the guard compares that same
+// snapshot with the live rows inside the write, so nobody can join, leave or
+// be swapped before the commit.
 
 export const TASK_OPERATIONS = {
   created: "task.created",
@@ -88,6 +102,8 @@ interface TaskCommandBase {
 
 export interface CreateTaskCommand extends TaskCommandBase {
   projectId: string;
+  /** The `taskLinking` feature is on. Only a web session may name a source message, and only then. */
+  taskLinking?: boolean;
 }
 
 export interface UpdateTaskCommand extends TaskCommandBase {
@@ -263,6 +279,10 @@ async function settle(
             });
           case "task_in_statuses":
             return onStatusCondition();
+          case "message_source_member":
+            return NOT_FOUND;
+          case "task_audience_unchanged":
+            return VERSION_CONFLICT;
           default:
             throw new Error(`task command got unexpected root condition ${result.condition}`);
         }
@@ -281,13 +301,30 @@ async function settle(
   };
 }
 
+/** The body names a source message or its audience, in whatever form. */
+function carriesTaskSource(bodyText: string): boolean {
+  const body = parseJson(bodyText);
+  return (
+    body.ok &&
+    typeof body.value === "object" &&
+    body.value !== null &&
+    (Object.hasOwn(body.value, "sourceMessageId") || Object.hasOwn(body.value, "audienceRevision"))
+  );
+}
+
 /**
  * `POST /api/v1/projects/:projectId/tasks`: a `backlog` task by any member
  * who sees the project (`B02-L2-01`); only a leader may send priority, dates,
- * assignee or reviewer (`B02-L2-02`, else 403).
+ * assignee or reviewer (`B02-L2-02`, else 403). Tokens, CLI and MCP keep the
+ * request without a source, which refuses both source fields.
  */
 export async function createTask(d1: D1Database, command: CreateTaskCommand): Promise<TaskCommandOutcome> {
-  const prepared = await prepareCommand(d1, command, createTaskRequestSchema);
+  const fromSession = command.transport === "web";
+  if (fromSession && command.taskLinking !== true && carriesTaskSource(command.bodyText)) {
+    return NOT_FOUND;
+  }
+  const schema: z.ZodType<CreateTaskFromMessageRequest> = fromSession ? createTaskFromMessageRequestSchema : createTaskRequestSchema;
+  const prepared = await prepareCommand(d1, command, schema);
   if (!prepared.ok) {
     return prepared.outcome;
   }
@@ -295,12 +332,20 @@ export async function createTask(d1: D1Database, command: CreateTaskCommand): Pr
   if (!isPathId(command.projectId)) {
     return NOT_FOUND;
   }
+  const { sourceMessageId, audienceRevision } = request;
+  let audience: TaskAudience | null = null;
+  if (sourceMessageId !== undefined) {
+    audience = await readTaskAudience(d1, scope.userId, command.projectId, sourceMessageId);
+    if (audience === null) {
+      return NOT_FOUND;
+    }
+  }
   if (!isTaskLeader(scope) && LEADER_ONLY_CREATE_FIELDS.some((field) => request[field] !== undefined)) {
     return FORBIDDEN;
   }
   const assigneeUserId = request.assigneeUserId ?? undefined;
   const reviewerUserId = request.reviewerUserId ?? undefined;
-  const result = await runGuardedCreate(d1, {
+  const guarded = await prepareGuardedCreate(d1, {
     actorId: scope.userId,
     transport: command.transport,
     idempotencyKey,
@@ -324,9 +369,31 @@ export async function createTask(d1: D1Database, command: CreateTaskCommand): Pr
         kind: "task_assigned",
         recipientUserIds: [assigneeUserId],
       }),
+      ...(sourceMessageId === undefined
+        ? []
+        : [{ kind: "insert", table: "message_task_source", values: { message_id: sourceMessageId } } as const]),
     ],
-    rootConditions: [...baseConditions(), ...eligibleMembers([assigneeUserId, reviewerUserId])],
+    rootConditions: [
+      ...baseConditions(),
+      ...eligibleMembers([assigneeUserId, reviewerUserId]),
+      ...(sourceMessageId === undefined ? [] : [{ kind: "message_source_member", messageId: sourceMessageId } as const]),
+      ...(sourceMessageId === undefined || audience?.ok !== true
+        ? []
+        : [{ kind: "task_audience_unchanged", messageId: sourceMessageId, snapshot: audience.snapshot } as const]),
+    ],
+    // Only a request with a source changes its digest, so older receipts still match.
+    requestPayload: sourceMessageId === undefined ? undefined : { projectId: command.projectId, ...request },
   });
+  // A stored receipt and every other refusal come before the audience (`HM-R2`).
+  if (guarded.status === "ready" && audience !== null) {
+    if (!audience.ok) {
+      return invalid({ sourceMessageId: [TASK_AUDIENCE_TOO_LARGE_MESSAGE] });
+    }
+    if (audience.revision !== audienceRevision) {
+      return VERSION_CONFLICT;
+    }
+  }
+  const result = guarded.status === "resolved" ? guarded.result : await guarded.commit();
   return settle(db, scope, result, { assigneeUserId, reviewerUserId });
 }
 

@@ -308,3 +308,11 @@ starting `TASK-122`.
   review made the failed Mark read text use the error color. Repair on the way: the
   parity test used the UTC date where the server compares WIB dates, so it failed
   every night from 00:00 to 07:00 WIB.
+- `TASK-115` (`RUN-20261227T183414Z-ff5716b6`, R3, `PASS`): a web session makes a
+  task from a message after it confirmed who sees both sides. The revision is
+  compared before the write and the guarded insert compares both exact member sets
+  again. Saves are private; a hidden source answers like none. Source `APPROVE` in the
+  first round (`gemini-4-neon`); tests after fifteen gaps, most of them rows in which
+  only one of the two lists changes. The outbox row holds the source message ID,
+  because the guard writes the same children to audit and outbox; it holds no text,
+  room or person.

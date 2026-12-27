@@ -89,7 +89,7 @@ interface RoomListRow extends RoomRow {
  * holds, because repeated whitespace is collapsed before the cut. A body that
  * goes on after it always ends in "…".
  */
-const EXCERPT_SOURCE_MAX_CODE_POINTS = 5 * MESSAGE_EXCERPT_MAX_CODE_POINTS;
+export const EXCERPT_SOURCE_MAX_CODE_POINTS = 5 * MESSAGE_EXCERPT_MAX_CODE_POINTS;
 
 /**
  * The start of a message on one line, at most `MESSAGE_EXCERPT_MAX_CODE_POINTS`.

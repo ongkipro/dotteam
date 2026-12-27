@@ -7,7 +7,9 @@ import {
   type ConversationFlag,
   type ConversationListResponse,
   type MessageProgressResponse,
+  type MessageSaveResponse,
   type OpenConversationResponse,
+  type SavedMessageListResponse,
   type SendMessageResponse,
   type ThreadSubscriptionResponse,
 } from "@dotteam/shared/contracts/conversations";
@@ -22,6 +24,13 @@ import {
   type PersonalStateRequest,
 } from "../src/lib/conversations/message-progress";
 import { readMessageHistory } from "../src/lib/conversations/message-read";
+import {
+  SAVED_MESSAGE_LIST_RESOURCE,
+  SAVED_MESSAGE_LIST_SORT,
+  listSavedMessages,
+  removeMessageSave,
+  saveMessage,
+} from "../src/lib/conversations/message-save";
 import { sendMessage } from "../src/lib/conversations/message-send";
 import {
   archiveRoom,
@@ -54,7 +63,8 @@ import { readTextKeyedPage } from "./teams";
 // (`api.conversation-rooms`, TASK-194) and the send (`api.messages`, TASK-189)
 // are one guarded write each, which decides access, receipt, version, room
 // state and rate limit in that order. Read progress and follow or mute
-// (TASK-113) are one conditional statement each, without `Idempotency-Key`.
+// (TASK-113) are one conditional statement each, without `Idempotency-Key`; so
+// are the personal saves (TASK-115), which have their own flag.
 
 export const conversationsApi = new Hono<WorkerEnv>();
 
@@ -66,11 +76,13 @@ export const CONVERSATION_MESSAGES_PATH = "/conversations/:conversationId/messag
 export const CONVERSATION_READ_PATH = "/conversations/:conversationId/read" as const;
 export const THREAD_READ_PATH = "/messages/:rootId/read" as const;
 export const THREAD_SUBSCRIPTION_PATH = "/messages/:rootId/subscription" as const;
+export const SAVED_MESSAGES_PATH = "/messages/saved" as const;
+export const MESSAGE_SAVE_PATH = "/messages/:messageId/save" as const;
 
 type RoomHandler = (c: Context<WorkerEnv>) => Promise<Response>;
 
 /** Runs `handler` only while `flag` is on; otherwise the route answers like an unknown one. */
-function whileFlagOn(flag: ConversationFlag, handler: RoomHandler): RoomHandler {
+export function whileFlagOn(flag: ConversationFlag, handler: RoomHandler): RoomHandler {
   return async (c) =>
     readConversationFlags(c.env.HYBRID_MESSAGES).has(flag) ? handler(c) : apiError(c, "NOT_FOUND");
 }
@@ -149,6 +161,7 @@ conversationsApi.get(
       actorIsOwner: membership.role === "owner",
       conversationId: c.req.param("conversationId") ?? "",
       query: parsed.data,
+      flags: readConversationFlags(c.env.HYBRID_MESSAGES),
       nowMs: Date.now(),
     });
     return history === null ? apiError(c, "NOT_FOUND") : c.json(history, 200);
@@ -231,13 +244,14 @@ conversationsApi.post(
 );
 
 function personalState(
-  parameter: "conversationId" | "rootId",
+  flag: ConversationFlag,
+  parameter: "conversationId" | "rootId" | "messageId",
   write: (
     d1: D1Database,
     request: PersonalStateRequest,
-  ) => Promise<MessageProgressResponse | ThreadSubscriptionResponse | PersonalStateRefusal>,
+  ) => Promise<MessageProgressResponse | ThreadSubscriptionResponse | MessageSaveResponse | PersonalStateRefusal>,
 ): RoomHandler {
-  return whileFlagOn("rooms", async (c) => {
+  return whileFlagOn(flag, async (c) => {
     const outcome = await write(c.env.DB, {
       actorId: c.get("principal").user.id,
       targetId: c.req.param(parameter) ?? "",
@@ -248,10 +262,47 @@ function personalState(
 }
 
 /** `POST /api/v1/conversations/:conversationId/read` with `{ messageId }`, a message of this room. */
-conversationsApi.post(CONVERSATION_READ_PATH, personalState("conversationId", readRoomThrough));
+conversationsApi.post(CONVERSATION_READ_PATH, personalState("rooms", "conversationId", readRoomThrough));
 
 /** `POST /api/v1/messages/:rootId/read` with `{ messageId }`, the root or a reply of this thread. */
-conversationsApi.post(THREAD_READ_PATH, personalState("rootId", readThreadThrough));
+conversationsApi.post(THREAD_READ_PATH, personalState("rooms", "rootId", readThreadThrough));
 
 /** `POST /api/v1/messages/:rootId/subscription` with `{ choice, expectedVersion }`. */
-conversationsApi.post(THREAD_SUBSCRIPTION_PATH, personalState("rootId", chooseThreadSubscription));
+conversationsApi.post(THREAD_SUBSCRIPTION_PATH, personalState("rooms", "rootId", chooseThreadSubscription));
+
+/** `PUT /api/v1/messages/:messageId/save`: empty body or `{}`; idempotent. */
+conversationsApi.put(MESSAGE_SAVE_PATH, personalState("saves", "messageId", saveMessage));
+
+/** `DELETE /api/v1/messages/:messageId/save`: the same answer whether or not a save or message existed. */
+conversationsApi.delete(MESSAGE_SAVE_PATH, personalState("saves", "messageId", removeMessageSave));
+
+/** `GET /api/v1/messages/saved?cursor&limit`: the actor's saves in rooms they belong to now, latest first. */
+conversationsApi.get(
+  SAVED_MESSAGES_PATH,
+  whileFlagOn("saves", async (c) => {
+    // `readTextKeyedPage` reads these two; there is no other field.
+    const others = { ...c.req.query() };
+    delete others.limit;
+    delete others.cursor;
+    const parsed = z.strictObject({}).safeParse(others);
+    if (!parsed.success) {
+      return invalidQuery(c, parsed.error);
+    }
+    const actorId = c.get("principal").user.id;
+    const page = await readTextKeyedPage(c, {
+      actorId,
+      resource: SAVED_MESSAGE_LIST_RESOURCE,
+      filters: {},
+      sort: SAVED_MESSAGE_LIST_SORT,
+    });
+    if (!page.ok) {
+      return page.response;
+    }
+    const { items, count } = await listSavedMessages(c.env.DB, actorId, { after: page.after, fetchLimit: page.page.fetchLimit });
+    const body: SavedMessageListResponse = {
+      ...(await page.page.toPage(items, ({ savedAt, messageId }) => ({ sortValue: savedAt, id: messageId }))),
+      count,
+    };
+    return c.json(body, 200);
+  }),
+);

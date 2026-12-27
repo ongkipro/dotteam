@@ -109,5 +109,12 @@ sequence, move it into a script and name the script.
 - Rollback: remove `rooms` from `HYBRID_MESSAGES`; records stay.
 - Escalation: owner.
 
+### message-task-bridge (a task cannot be made from a message, or saves are missing)
+- Symptom and impact: 404, 409 or 422 on the audience, source or save routes. Tasks without a source are not affected.
+- Check: 404 for everyone means `taskLinking` or `saves` is missing from `HYBRID_MESSAGES`. Repeated 409 means that the audience keeps changing: read it again and confirm. 422 on `sourceMessageId` can mean more than 250 people in one list.
+- Mitigation: restore the flag; never bypass the audience check.
+- Rollback: remove the flag; links and saves stay stored.
+- Escalation: owner.
+
 After user-visible downtime, data loss, or a manual rollback, add a short
 blameless note to `BUILD-LOG.md`: impact, cause, fix, and the check that now catches it.

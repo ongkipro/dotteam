@@ -152,7 +152,9 @@ const ROUTES = {
   },
   Tasks: {
     "GET /api/v1/projects/:projectId/tasks": read("listProjectTasks", "Tasks of a project.", "TaskListResponse", { query: "TaskListFiltersQuery", ...PAGE }),
-    "POST /api/v1/projects/:projectId/tasks": create("createTask", "Create a task in a project.", "CreateTaskRequest", "TaskCommandResponse"),
+    "POST /api/v1/projects/:projectId/tasks": create("createTask", "Create a task in a project.", "CreateTaskFromMessageRequest", "TaskCommandResponse", { description: `\`sourceMessageId\` and \`audienceRevision\` make the task from a message: both or neither, from a web session only (a token gets \`422\`), and \`404\` while the feature is off. The caller sees the project and is a member of the message's room. \`409\` when the audience is not the confirmed one any more: read it and confirm again.` }),
+    "GET /api/v1/projects/:projectId/task-audience": read("getTaskAudience", "Who would see a task made from a message, as counts, and the revision to confirm.", "TaskAudienceResponse", { query: "TaskAudienceQuery", description: `\`422\` when the project or the room has more than ${contracts.TASK_AUDIENCE_IDS_MAX} people. ${MESSAGES_OFF}` }),
+    "GET /api/v1/tasks/:taskId/source": read("getTaskSource", "The message a task was made from, without its text.", "TaskSourceResponse", { description: `\`source\` is \`null\` for a task without a source and for a message the caller cannot reach alike. ${MESSAGES_OFF}` }),
     "GET /api/v1/tasks/:taskId": read("getTask", "One task with its checklist, evidence and links.", "TaskDetailResponse"),
     "PATCH /api/v1/tasks/:taskId": write("updateTask", "Change the fields of a task.", "UpdateTaskRequest", "TaskCommandResponse"),
     "PUT /api/v1/tasks/:taskId/assignee": write("assignTask", "Assign a task, or unassign it in the backlog.", "AssignTaskRequest", "TaskCommandResponse"),
@@ -217,6 +219,9 @@ const ROUTES = {
     "POST /api/v1/conversations/:conversationId/read": state("markConversationRead", "Move the caller's read position in a room forward to one of its messages.", "MessageProgressRequest", "MessageProgressResponse", { description: `Members of the room only. The position never moves back; \`lastReadSequence\` is where it is now. Threads and the inbox keep their own state. ${MESSAGES_OFF}` }),
     "POST /api/v1/messages/:rootId/read": state("markThreadRead", "Move the caller's read position in a thread forward to its root or one of its replies.", "MessageProgressRequest", "MessageProgressResponse", { description: `Members of the room only. It never starts a follow. ${MESSAGES_OFF}` }),
     "POST /api/v1/messages/:rootId/subscription": state("setThreadSubscription", "Follow or mute a thread.", "ThreadSubscriptionRequest", "ThreadSubscriptionResponse", { errors: [401, 403, 404, 409, 413, 422, 503], description: `Members of the room only. \`expectedVersion\` is 0 for the first choice; a stale one is \`409\`. ${MESSAGES_OFF}` }),
+    "GET /api/v1/messages/saved": read("listSavedMessages", "The caller's saved messages in rooms they belong to now, latest save first.", "SavedMessageListResponse", { ...PAGE, description: `\`count\` is the number of all of them. ${MESSAGES_OFF}` }),
+    "PUT /api/v1/messages/:messageId/save": act("saveMessage", "Save a message for the caller only.", "MessageSaveRequest", "MessageSaveResponse", { description: `Members of the room only; a repeat changes nothing. ${MESSAGES_OFF}` }),
+    "DELETE /api/v1/messages/:messageId/save": act("removeMessageSave", "Remove the caller's save of a message.", "MessageSaveRequest", "MessageSaveResponse", { description: `The same answer whether or not a save or a message existed. ${MESSAGES_OFF}` }),
   },
   Handovers: {
     "GET /api/v1/projects/:projectId/handovers": read("listProjectHandovers", "Handovers of a project, newest first.", "HandoverListResponse", { query: "HandoverListQuery", ...PAGE }),

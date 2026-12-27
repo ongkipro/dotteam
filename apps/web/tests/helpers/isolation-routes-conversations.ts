@@ -3,14 +3,16 @@ import { COORD_PROJECTS } from "./coordination-fixture";
 import type { IsolationTargets } from "./isolation-fixture";
 import { V1, enc, route, version, type IsolationRoute } from "./isolation-routes-core";
 
-// `worker/conversations.ts` (`conversationsApi`, TASK-112, TASK-194, TASK-189, TASK-113). The room of a
+// `worker/conversations.ts` (`conversationsApi`, TASK-112, TASK-194, TASK-189, TASK-113, TASK-115). The room of a
 // target is the discussion of its project, so its readers are the project's.
 // Only the suites that call `seedIsolationRooms()` have the rooms; without
 // them each id is absent. Team channels, threads and oversight are in
 // `conversation-api*.test.ts`, the room commands in `conversation-rooms*.test.ts`, sending in
-// `conversation-send*.test.ts`, progress and follow in `conversation-inbox*.test.ts`.
+// `conversation-send*.test.ts`, progress and follow in `conversation-inbox*.test.ts`,
+// saves in `message-task-bridge*.test.ts`.
 
-const messageOf = ({ projectId }: Pick<IsolationTargets, "projectId">) => `iso-message-${projectId}`;
+/** The one message in the discussion of the target's project. */
+export const messageOf = ({ projectId }: Pick<IsolationTargets, "projectId">) => `iso-message-${projectId}`;
 const roomOf = ({ projectId }: Pick<IsolationTargets, "projectId">) => `iso-room-${projectId}`;
 
 export const CONVERSATIONS_ISOLATION_ROUTES: readonly IsolationRoute[] = [
@@ -26,6 +28,10 @@ export const CONVERSATIONS_ISOLATION_ROUTES: readonly IsolationRoute[] = [
   route("POST", `${V1}/conversations/:conversationId/read`, "write", (t) => `${V1}/conversations/${enc(roomOf(t))}/read`, (t) => ({ messageId: messageOf(t) })),
   route("POST", `${V1}/messages/:rootId/read`, "write", (t) => `${V1}/messages/${enc(messageOf(t))}/read`, (t) => ({ messageId: messageOf(t) })),
   route("POST", `${V1}/messages/:rootId/subscription`, "write", (t) => `${V1}/messages/${enc(messageOf(t))}/subscription`, () => ({ choice: "follow", expectedVersion: 0 })),
+  route("GET", `${V1}/messages/saved`, "collection", () => `${V1}/messages/saved`),
+  route("PUT", `${V1}/messages/:messageId/save`, "write", (t) => `${V1}/messages/${enc(messageOf(t))}/save`, () => ({})),
+  // No refusal to compare: it succeeds for a hidden and an absent message alike (`message-task-bridge-links.test.ts`).
+  route("DELETE", `${V1}/messages/:messageId/save`, "collection", (t) => `${V1}/messages/${enc(messageOf(t))}/save`, () => ({})),
 ];
 
 /** The discussions of the Shared and the Design Private project, one message in each. */

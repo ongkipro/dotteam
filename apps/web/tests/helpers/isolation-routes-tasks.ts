@@ -1,3 +1,4 @@
+import { messageOf } from "./isolation-routes-conversations";
 import { V1, enc, route, version, type IsolationRoute } from "./isolation-routes-core";
 
 // `worker/tasks.ts` (`tasksApi`): the TASK-087 isolation catalogue entries of
@@ -8,6 +9,8 @@ export const TASKS_ISOLATION_ROUTES: readonly IsolationRoute[] = [
   route("POST", `${V1}/projects/:projectId/tasks`, "write", (t) => `${V1}/projects/${enc(t.projectId)}/tasks`, () => ({
     title: "Isolation probe task",
   })),
+  // The source is the message in the project's own discussion, so its readers are the project's.
+  route("GET", `${V1}/projects/:projectId/task-audience`, "detail", (t) => `${V1}/projects/${enc(t.projectId)}/task-audience?sourceMessageId=${enc(messageOf(t))}`),
   route("GET", `${V1}/projects/:projectId/people`, "detail", (t) => `${V1}/projects/${enc(t.projectId)}/people`),
   route("GET", `${V1}/tasks/:taskId`, "detail", (t) => `${V1}/tasks/${enc(t.taskId)}`),
   route("PATCH", `${V1}/tasks/:taskId`, "write", (t) => `${V1}/tasks/${enc(t.taskId)}`, () => ({
@@ -18,6 +21,7 @@ export const TASKS_ISOLATION_ROUTES: readonly IsolationRoute[] = [
     assigneeUserId: t.userId,
     expectedVersion: 1,
   })),
+  route("GET", `${V1}/tasks/:taskId/source`, "detail", (t) => `${V1}/tasks/${enc(t.taskId)}/source`),
   route("GET", `${V1}/tasks/:taskId/activity`, "detail", (t) => `${V1}/tasks/${enc(t.taskId)}/activity`),
   route("POST", `${V1}/tasks/:taskId/transitions`, "write", (t) => `${V1}/tasks/${enc(t.taskId)}/transitions`, () => ({
     to: "in_review",

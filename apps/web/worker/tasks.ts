@@ -1,5 +1,10 @@
 import { normalizeName, type FieldErrors } from "@dotteam/shared/contracts/common";
 import {
+  TASK_AUDIENCE_TOO_LARGE_MESSAGE,
+  taskAudienceQuerySchema,
+  type TaskAudienceResponse,
+} from "@dotteam/shared/contracts/conversations";
+import {
   TASK_ID_MAX_LENGTH,
   canonicalTaskStatuses,
   taskListFiltersQuerySchema,
@@ -14,6 +19,8 @@ import {
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { readPageRequest } from "../src/lib/api/page-request";
+import { readConversationFlags } from "../src/lib/conversations/conversation-flags";
+import { readTaskAudience, readTaskSource } from "../src/lib/conversations/task-source";
 import { runCommand } from "../src/lib/integrations/dry-run";
 import {
   createChecklistItem,
@@ -52,11 +59,13 @@ import {
 import { transitionTaskCommand } from "../src/lib/tasks/task-transition";
 import { apiError } from "./api-error";
 import type { WorkerEnv } from "./auth";
+import { whileFlagOn } from "./conversations";
 import { readTextKeyedPage, withActorScope } from "./teams";
 
 // Task routes (`api.tasks`): TASK-060 create, edit, assignment and reads;
 // TASK-063 transitions, evidence and checklist; TASK-129 evidence acceptance; TASK-083 finish-to-start
-// dependencies (project list, leader create and delete).
+// dependencies (project list, leader create and delete); TASK-115 the audience
+// and the source message of a task, both behind `taskLinking` and closed to tokens.
 // Pre-mounted by TASK-057 so each API lane edits only this file:
 // `worker/index.ts` mounts this sub-app at `/api/v1` after the session and
 // active-member gate, so every route registered here is gated and its path
@@ -81,6 +90,8 @@ export const TASK_CHECKLIST_PATH = "/tasks/:taskId/checklist" as const;
 export const TASK_CHECKLIST_ITEM_PATH = "/tasks/:taskId/checklist/:itemId" as const;
 export const PROJECT_DEPENDENCIES_PATH = "/projects/:projectId/dependencies" as const;
 export const TASK_DEPENDENCIES_PATH = "/tasks/:taskId/dependencies" as const;
+export const TASK_AUDIENCE_PATH = "/projects/:projectId/task-audience" as const;
+export const TASK_SOURCE_PATH = "/tasks/:taskId/source" as const;
 export const TASK_DEPENDENCY_PATH = "/tasks/:taskId/dependencies/:dependencyId" as const;
 
 const IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
@@ -121,14 +132,64 @@ function commandBase(c: Context<WorkerEnv>, bodyText: string) {
   };
 }
 
-/** `POST /api/v1/projects/:projectId/tasks` with an `Idempotency-Key` header; has a dry run. */
+/**
+ * `POST /api/v1/projects/:projectId/tasks` with an `Idempotency-Key` header; has a dry run.
+ * A web session may add `sourceMessageId` and `audienceRevision` while `taskLinking` is on.
+ */
 tasksApi.post(PROJECT_TASKS_PATH, async (c) => {
-  const command = { ...commandBase(c, await c.req.text()), projectId: c.req.param("projectId") };
+  const command = {
+    ...commandBase(c, await c.req.text()),
+    projectId: c.req.param("projectId"),
+    taskLinking: readConversationFlags(c.env.HYBRID_MESSAGES).has("taskLinking"),
+  };
   const result = await runCommand(c.env.DB, c.get("dryRun"), (d1) =>
     createTask(d1, command),
   );
   return "dryRun" in result ? c.json(result.dryRun, 200) : commandResponse(c, result.outcome, 201);
 });
+
+/** `GET /api/v1/projects/:projectId/task-audience?sourceMessageId`: counts and a digest, never a member list. */
+tasksApi.get(
+  TASK_AUDIENCE_PATH,
+  whileFlagOn("taskLinking", async (c) => {
+    const query = taskAudienceQuerySchema.safeParse(c.req.query());
+    if (!query.success) {
+      return apiError(c, "VALIDATION_FAILED", {
+        fieldErrors: z.flattenError(query.error).fieldErrors as FieldErrors,
+      });
+    }
+    const audience = await readTaskAudience(
+      c.env.DB,
+      c.get("principal").user.id,
+      c.req.param("projectId") ?? "",
+      query.data.sourceMessageId,
+    );
+    if (audience === null) {
+      return apiError(c, "NOT_FOUND");
+    }
+    if (!audience.ok) {
+      return apiError(c, "VALIDATION_FAILED", { fieldErrors: { sourceMessageId: [TASK_AUDIENCE_TOO_LARGE_MESSAGE] } });
+    }
+    const body: TaskAudienceResponse = {
+      ok: true,
+      project: audience.project,
+      projectViewerCount: audience.snapshot.projectViewerIds.length,
+      source: audience.source,
+      sourceMemberCount: audience.snapshot.sourceMemberIds.length,
+      audienceRevision: audience.revision,
+    };
+    return c.json(body, 200);
+  }),
+);
+
+/** `GET /api/v1/tasks/:taskId/source`: a link without text, or `null` alike for no source and one out of reach. */
+tasksApi.get(
+  TASK_SOURCE_PATH,
+  whileFlagOn("taskLinking", async (c) => {
+    const source = await readTaskSource(c.env.DB, c.get("principal").user.id, c.req.param("taskId") ?? "");
+    return source === null ? apiError(c, "NOT_FOUND") : c.json(source, 200);
+  }),
+);
 
 /** `PATCH /api/v1/tasks/:taskId` with `{ expectedVersion, …fields }`; has a dry run. */
 tasksApi.patch(TASK_PATH, async (c) => {

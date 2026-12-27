@@ -36,7 +36,8 @@ export interface PersonalStateRequest {
   bodyText: string;
 }
 
-function parseBody<Request>(
+/** The JSON body of a personal write, which has no `Idempotency-Key`. */
+export function parsePersonalStateBody<Request>(
   bodyText: string,
   schema: z.ZodType<Request, unknown>,
 ): { ok: true; request: Request } | (PersonalStateRefusal & { code: "VALIDATION_FAILED" }) {
@@ -76,7 +77,7 @@ export async function readRoomThrough(
   d1: D1Database,
   { actorId, targetId: roomId, bodyText }: PersonalStateRequest,
 ): Promise<MessageProgressResponse | PersonalStateRefusal> {
-  const parsed = parseBody(bodyText, messageProgressRequestSchema);
+  const parsed = parsePersonalStateBody(bodyText, messageProgressRequestSchema);
   if (!parsed.ok) {
     return parsed;
   }
@@ -107,7 +108,7 @@ export async function readThreadThrough(
   d1: D1Database,
   { actorId, targetId: rootId, bodyText }: PersonalStateRequest,
 ): Promise<MessageProgressResponse | PersonalStateRefusal> {
-  const parsed = parseBody(bodyText, messageProgressRequestSchema);
+  const parsed = parsePersonalStateBody(bodyText, messageProgressRequestSchema);
   if (!parsed.ok) {
     return parsed;
   }
@@ -131,7 +132,7 @@ export async function chooseThreadSubscription(
   d1: D1Database,
   { actorId, targetId: rootId, bodyText }: PersonalStateRequest,
 ): Promise<ThreadSubscriptionResponse | PersonalStateRefusal> {
-  const parsed = parseBody(bodyText, threadSubscriptionRequestSchema);
+  const parsed = parsePersonalStateBody(bodyText, threadSubscriptionRequestSchema);
   if (!parsed.ok) {
     return parsed;
   }

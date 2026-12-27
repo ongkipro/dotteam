@@ -1,4 +1,5 @@
 import type {
+  ConversationFlag,
   Message,
   MessageHistoryQuery,
   MessageHistoryResponse,
@@ -8,7 +9,7 @@ import { sql, type SQL } from "drizzle-orm";
 import { toUtcIsoSecond } from "../../db/auth-schema";
 import { readScopedRows } from "../coordination/scoped-statements";
 import { roomAccessSql, type RoomAccess } from "../permissions/conversation-access-sql";
-import { visibilitySqlToDrizzle } from "../permissions/project-visibility-sql";
+import { activeMemberSeesProjectSql, visibilitySqlToDrizzle } from "../permissions/project-visibility-sql";
 
 // Room history and thread reads (TASK-112, `HM-R3`, DEC-036). One read is one
 // D1 `batch()`, a single transaction: for an `owner` the conditional oversight
@@ -16,7 +17,8 @@ import { visibilitySqlToDrizzle } from "../permissions/project-visibility-sql";
 // access again from current rows: the actor is a room member, or the active
 // `owner` whose oversight of this room is recorded for this clock hour. So a
 // message never leaves without a member or its audit row; a failed insert
-// fails the batch, and the caller answers `503`.
+// fails the batch, and the caller answers `503`. Task chips and the actor's own
+// saves (TASK-115) are for room members only, so oversight shows neither.
 
 /** Audited once per `owner`, room and UTC clock hour; identifiers only. */
 export const OVERSIGHT_READ_ACTION = "conversation.oversight_read";
@@ -27,6 +29,8 @@ export interface MessageHistoryRead {
   actorIsOwner: boolean;
   conversationId: string;
   query: MessageHistoryQuery;
+  /** Features that are on: `taskLinking` adds the task chips, `saves` the actor's saves. Absent means off. */
+  flags?: ReadonlySet<ConversationFlag>;
   /** One instant for all statements, so a batch cannot pass the end of its hour. */
   nowMs: number;
 }
@@ -117,6 +121,31 @@ interface MessageRow {
   sender_name: string;
   mentions_json: string;
   reply_count: number;
+  tasks_json: string;
+  is_saved: number;
+}
+
+/** The tasks made from the row `"message"` that a member of the room sees now, oldest first. */
+function taskChips(read: MessageHistoryRead): SQL {
+  if (read.flags?.has("taskLinking") !== true) {
+    return sql`'[]'`;
+  }
+  const seesTask = visibilitySqlToDrizzle(
+    activeMemberSeesProjectSql({ sql: "?", params: [read.actorId] }, { sql: `"linked"."project_id"`, params: [] }, "chip"),
+  );
+  return sql`(SELECT json_group_array(json_object('id', "linked"."id", 'title', "linked"."title", 'status', "linked"."status")
+        ORDER BY "linked"."created_at", "linked"."id")
+      FROM "message_task_source" AS "link" INNER JOIN "task" AS "linked" ON "linked"."id" = "link"."task_id"
+      WHERE "link"."message_id" = "message"."id" AND ${actorAccess(read, "member")} AND ${seesTask})`;
+}
+
+/** A member of the room saved the row `"message"`. */
+function savedByActor(read: MessageHistoryRead): SQL {
+  if (read.flags?.has("saves") !== true) {
+    return sql`0`;
+  }
+  return sql`(EXISTS (SELECT 1 FROM "message_save" AS "own" WHERE "own"."actor_id" = ${read.actorId} AND "own"."message_id" = "message"."id")
+        AND ${actorAccess(read, "member")})`;
 }
 
 /** The statements of one read in batch order; exposed so the plan test reads the exact SQL the route runs. */
@@ -163,7 +192,8 @@ export function messageHistorySql(read: MessageHistoryRead): { oversight: SQL | 
           FROM "message_mention" AS "mention" INNER JOIN "user" AS "named" ON "named"."id" = "mention"."user_id"
           WHERE "mention"."message_id" = "message"."id") AS "mentions_json",
         (SELECT COUNT(*) FROM "message" AS "reply" WHERE "reply"."conversation_id" = "message"."conversation_id"
-          AND "reply"."root_message_id" = "message"."id") AS "reply_count"
+          AND "reply"."root_message_id" = "message"."id") AS "reply_count",
+        ${taskChips(read)} AS "tasks_json", ${savedByActor(read)} AS "is_saved"
       FROM "picked" INNER JOIN "message" ON "message"."id" = "picked"."id"
       INNER JOIN "user" AS "sender" ON "sender"."id" = "message"."sender_user_id"
       WHERE ${readable} ORDER BY "message"."sequence"`,
@@ -180,9 +210,8 @@ function toMessage(row: MessageRow): Message {
     mentions: JSON.parse(row.mentions_json) as Message["mentions"],
     createdAt: row.created_at,
     replyCount: row.root_message_id === null ? row.reply_count : null,
-    // TASK-115 fills both, for room members only.
-    tasks: [],
-    saved: false,
+    tasks: JSON.parse(row.tasks_json) as Message["tasks"],
+    saved: row.is_saved === 1,
   };
 }
 

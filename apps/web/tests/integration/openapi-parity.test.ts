@@ -353,6 +353,15 @@ async function seedRooms(): Promise<Prepared> {
   return {};
 }
 
+/** The discussions, with a task made from the Shared message and the owner's save of it. */
+async function seedBridge(): Promise<Prepared> {
+  await seedRooms();
+  const messageId = `iso-message-${fixture.shared.projectId}`;
+  await sql("INSERT INTO message_task_source (task_id, message_id) VALUES (?, ?)", fixture.shared.taskId, messageId);
+  await sql("INSERT INTO message_save (actor_id, message_id) VALUES (?, ?)", fixture.owner.userId, messageId);
+  return {};
+}
+
 /** The channel of a command, which no discussion takes. */
 async function seedChannel(): Promise<string> {
   await sql(
@@ -457,7 +466,11 @@ const CASES: Readonly<Record<string, Case>> = {
   },
   "GET /api/v1/conversations": { prepare: seedRooms },
   "GET /api/v1/conversations/:conversationId": { prepare: seedRooms },
-  "GET /api/v1/conversations/:conversationId/messages": { prepare: seedRooms },
+  "GET /api/v1/conversations/:conversationId/messages": { prepare: seedBridge },
+  "GET /api/v1/messages/saved": { prepare: seedBridge },
+  "PUT /api/v1/messages/:messageId/save": { prepare: seedRooms },
+  "GET /api/v1/projects/:projectId/task-audience": { prepare: seedRooms },
+  "GET /api/v1/tasks/:taskId/source": { prepare: seedBridge },
   "POST /api/v1/conversations/:conversationId/messages": { prepare: seedRooms },
   "POST /api/v1/conversations/:conversationId/read": { prepare: seedRooms },
   "POST /api/v1/messages/:rootId/read": { prepare: seedRooms },
@@ -712,12 +725,6 @@ describe("schemas", () => {
   });
 });
 
-/** Lists that no request can fill yet. */
-const NEVER_FILLED: Readonly<Record<string, readonly string[]>> = {
-  // Tasks made from a message come with TASK-115.
-  "GET /api/v1/conversations/:conversationId/messages": ["$.items[].tasks"],
-};
-
 it("bounds a message window as the contract does", () => {
   const { parameters = [] } = operationOf("GET /api/v1/conversations/:conversationId/messages");
   const query = parameters.filter((parameter) => parameter.in === "query");
@@ -751,7 +758,7 @@ describe("success", () => {
     const status = documented.includes(201) ? 201 : 200;
     expect(await mismatches(route, response, status)).toEqual([]);
     if (request.method === "GET" && copy.headers.get("Content-Type")?.includes("json")) {
-      expect(emptyLists(await copy.json()), "an empty list proves no item schema").toEqual(NEVER_FILLED[route] ?? []);
+      expect(emptyLists(await copy.json()), "an empty list proves no item schema").toEqual([]);
     }
   });
 
@@ -977,7 +984,8 @@ describe("errors", () => {
     const wrongQuery = (route: string): [name: string, value: string] => {
       if (takesParameter(route, "Limit") || takesParameter(route, "limit")) return ["limit", "0"];
       const query = (operationOf(route).parameters ?? []).find((parameter) => parameter.in === "query");
-      return [query?.name ?? "unknown", "x"];
+      // Any text names a message, which is then absent; only an empty one is malformed.
+      return [query?.name ?? "unknown", query?.name === "sourceMessageId" ? "" : "x"];
     };
     await expectDocumented(422, async (route) => {
       await reset();
@@ -1008,7 +1016,7 @@ describe("errors", () => {
   }, 60_000);
 
   // Every query field that is any text: a date, or listed here as something else. A new one must be put in one of the two.
-  const TEXT_FIELDS = ["cursor", "q", "filename", "status", "userId", "assigneeUserId", "projectId", "teamId", "rootId", "before", "after", "around"];
+  const TEXT_FIELDS = ["cursor", "q", "filename", "status", "userId", "assigneeUserId", "projectId", "teamId", "rootId", "before", "after", "around", "sourceMessageId"];
   const freeText = (schema: Schema = {}): boolean => {
     const { $ref, ...rest } = schema;
     if (typeof $ref === "string") return freeText(openapi.components.schemas[$ref.slice(REFERENCE.length)]);
