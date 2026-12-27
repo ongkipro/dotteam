@@ -11,22 +11,16 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-**Batch 05 (Integrations) is in execution.** On 2026-12-27 the owner gave the
-explicit development start command. It covers Batch 05 (`TASK-122`–`133`) and
-the immediate continuation into Hybrid Messages (`TASK-110`–`121`,
-[`DEC-033`](DECISIONS.md) / [`DEC-034`](DECISIONS.md)) once `TASK-133` closes
-`PASS`, then Batches 06, 07 and 08 up to the local Batch 08 gate. `TASK-117`
-(DMs) stays `DEFERRED`. `git push`, hosted deploy or provisioning, real
-credentials and `sudo` are not authorized.
+**Batch 05 (Integrations) closed `PASS`; Hybrid Messages is in execution.** The
+owner's start command of 2026-12-27 covers Hybrid Messages (`TASK-110`–`121`
+and the splits `TASK-188`–`194`, [`DEC-033`](DECISIONS.md),
+[`DEC-034`](DECISIONS.md), `DEC-036`–`DEC-039`) and then Batches 06, 07 and 08
+up to the local Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`. `git push`,
+hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
-- Active wave: Batch 05 in [`TASKS.md`](TASKS.md). `TASK-122`
-  (contracts, OpenAPI, migration `0008`), `TASK-123` (access tokens, guard v5),
-  `TASK-124` (Integrations and Activity API, dry run), `TASK-125` (`/mcp`),
-  `TASK-126` (CLI), `TASK-127` (parity, client matrix), `TASK-128` (GitHub
-  webhook), `TASK-129` (evidence acceptance), `TASK-130` (Integrations page),
-  `TASK-131` (Activity page) and `TASK-132` (security suite) closed `PASS`; the
-  gate `TASK-133` is running; `REPAIR-UI-LOWS` (check-in card, small layout
-  fixes) follows it.
+- Active wave: H.1 in [`TASKS.md`](TASKS.md), starting with `TASK-110`
+  (contracts), then `TASK-111` (storage, migration `0009`).
+- `REPAIR-UI-LOWS` (check-in card, small layout fixes) is in review.
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may
   go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.
@@ -38,7 +32,9 @@ credentials and `sudo` are not authorized.
 - A true hard gate (`DEC-031` (8)) blocks only its own dependency branch: it is
   recorded under Blockers with options and a recommendation while the other
   tasks continue.
-- Previous batch: Batch 04 closed locally with `TASK-109` `PASS` on `a57d933`
+- Previous batches: Batch 05 closed with `TASK-133` `PASS`
+  ([`docs/evidence/batch-05/summary.md`](docs/evidence/batch-05/summary.md)),
+  Batch 04 with `TASK-109` `PASS` on `a57d933`
   ([`docs/evidence/batch-04/summary.md`](docs/evidence/batch-04/summary.md)).
   Batch 03 closed on `0bfb444`, Batch 02 in `27348c4`.
 
@@ -47,14 +43,11 @@ credentials and `sudo` are not authorized.
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Finish Batch 05: Tranche A (`TASK-122`–`127`, closing Wave 1 thin CLI/MCP at
-   `TASK-127`), then Tranche B (`TASK-128`–`133` in
-   [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md)).
-2. After `TASK-133` closes `PASS` and Batch 05 archives, promote Hybrid Messages
-   (`TASK-110`–`121` in
-   [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md))
-   into `TASKS.md` and run it without another go-ahead, then author, review and
-   run Batches 06–08.
+1. Finish Hybrid Messages: waves H.1 and H.2, then promote part 2 (H.3 to H.6)
+   from the [queue](docs/research/2026-12-26-hybrid-messages-queue.md) and close
+   with `TASK-121`.
+2. Promote and run Batches 06, 07 and 08. Their contracts are written and
+   reviewed (drafts in the ignored `design/compare/orchestration/drafts/`).
 3. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):
    `TASK-013`–`015`, `Batch 09` production gates, `DEC-006` `PRIVATE` switch,
    `DEC-012` Billing confirmation, `--location apac` D1/R2, hosted
@@ -65,10 +58,10 @@ continue on this workstation with `resume-brief`.
 ## Blockers
 
 - None for the active queue.
-- Hybrid Messages (`TASK-110`–`121`) wait only on `TASK-133` closing `PASS`; the
-  owner start authorization is given. DMs (`TASK-117`), FTS5 and Durable
-  Objects/WebSockets stay `DEFERRED` / off by default; enabling any of them
-  requires a separate decision and evidence.
+- DMs (`TASK-117`), FTS5 and Durable Objects/WebSockets stay `DEFERRED` / off by
+  default; enabling any of them requires a separate decision and evidence.
+- Owner action, blocks no task: local webhook use needs
+  `GITHUB_WEBHOOK_MASTER_SECRET` (at least 32 characters) in `apps/web/.dev.vars`.
 - For the existing batch plan, in-scope decisions and repairable
   obstacles never block (`DEC-031` (10)): Lane 1 technical choices come from
   `~/dotfiles` best practice; Lane 2 business-logic and UI/UX choices come from
