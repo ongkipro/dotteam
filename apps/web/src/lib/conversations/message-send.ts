@@ -17,8 +17,9 @@ import { readConversation } from "./room-read";
 // `HM-L1-04`, DEC-036). After the request shape (422) every check is the
 // guard's and runs again inside the write: reader (404), member (403), the
 // stored receipt, an open room (422), the reply target (404), the mentioned
-// people (422) and the rate window (429). The message, its mentions and the
-// count of the window commit together or not at all.
+// people (422) and the rate window (429). The message, its mentions, the count
+// of the window, the Inbox rows of its recipients and the author's follow of the
+// thread (TASK-113, `HM-R4`) commit together or not at all.
 
 export const MESSAGE_SENT_OPERATION = "message.sent";
 
@@ -82,6 +83,8 @@ export async function sendMessage(d1: D1Database, command: RoomCommand): Promise
     children: [
       { kind: "set", table: "conversation_rate_limit" },
       ...mentionUserIds.map((userId) => ({ kind: "insert", table: "message_mention", values: { user_id: userId } }) as const),
+      { kind: "set", table: "notification" },
+      { kind: "set", table: "thread_subscription" },
     ],
     // A create digest has no row id, so the room is part of the request: the same key in another room is a conflict.
     requestPayload: { conversationId, ...request },

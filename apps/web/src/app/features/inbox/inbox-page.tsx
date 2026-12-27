@@ -1,4 +1,4 @@
-import type { InboxItem, InboxTab } from "@dotteam/shared/contracts/inbox";
+import type { InboxItem, InboxTab, MessageInboxItem } from "@dotteam/shared/contracts/inbox";
 import { Link, useMatches } from "@tanstack/react-router";
 import { CircleCheck } from "lucide-react";
 import { useEffect, useId, type ReactNode } from "react";
@@ -15,6 +15,7 @@ import {
 } from "../../api/inbox";
 import { formatWibInstant } from "../../lib/format";
 import {
+  INBOX_CONVERSATION_LABELS,
   INBOX_EMPTY_STATES,
   INBOX_KIND_LABELS,
   INBOX_TAB_LABELS,
@@ -22,6 +23,7 @@ import {
   inboxEscalatedAt,
   inboxItemTarget,
   inboxItemTitle,
+  type ProjectInboxItem,
 } from "./inbox-definitions";
 
 // Inbox (`ui.inbox`, TASK-070, AC-04, AC-14, DEC-032 (6)): the caller's
@@ -34,6 +36,8 @@ import {
 // TASK-093: handover items name the live handover title and open it on the
 // project's Handovers tab; an escalated offer carries the escalation badge;
 // the scheduled escalation has no actor and reads "System".
+// TASK-113: a message item names its conversation. Messages has no screen yet,
+// so the row is no link; its own Mark read button does what opening does.
 
 const TAB_ORDER: readonly InboxTab[] = ["action", "updates"];
 
@@ -49,7 +53,7 @@ const STILL_LOADING_STATE = "[&_[data-slot=skeleton]]:animate-none";
 /** Touch target below 768 px, the contract's 36 px from `md`. */
 const ACTION_BUTTON_CLASS = "h-11 md:h-9";
 
-function InboxItemLink({ item, onOpen, children }: { item: InboxItem; onOpen: () => void; children: ReactNode }) {
+function InboxItemLink({ item, onOpen, children }: { item: ProjectInboxItem; onOpen: () => void; children: ReactNode }) {
   const className =
     "flex min-h-11 gap-3 px-4 py-3 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
   const target = inboxItemTarget(item);
@@ -92,57 +96,107 @@ function InboxItemLink({ item, onOpen, children }: { item: InboxItem; onOpen: ()
   }
 }
 
-function InboxItemRow({ item, onOpen }: { item: InboxItem; onOpen: (item: InboxItem) => void }) {
+function InboxItemSummary({ item }: { item: InboxItem }) {
   const unread = item.readAt === null;
   const escalatedAt = inboxEscalatedAt(item);
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span data-slot="inbox-kind" className="text-text-secondary">
+          {INBOX_KIND_LABELS[item.kind]}
+        </span>
+        {unread ? (
+          <span data-slot="inbox-unread" className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand" />
+            Unread
+          </span>
+        ) : null}
+        {escalatedAt !== null ? <HandoverEscalationBadge escalatedAt={escalatedAt} /> : null}
+        {item.resolved === true ? (
+          <span data-slot="inbox-resolved" className="inline-flex items-center gap-1.5 text-text-secondary">
+            <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
+            Resolved
+          </span>
+        ) : null}
+      </div>
+      <p
+        data-slot="inbox-title"
+        className={cn(
+          "break-words text-foreground [overflow-wrap:anywhere]",
+          unread ? "font-semibold" : "font-normal",
+        )}
+      >
+        {inboxItemTitle(item)}
+      </p>
+      <p className="text-sm text-text-secondary">
+        {item.project === null ? (
+          <span data-slot="inbox-conversation-kind">{INBOX_CONVERSATION_LABELS[item.conversation.kind]}</span>
+        ) : (
+          <span data-slot="inbox-project">{item.project.name}</span>
+        )}
+        {" · "}
+        <span data-slot="inbox-actor">{inboxActorName(item)}</span>
+        {" · "}
+        <time dateTime={item.createdAt} className="tabular-nums">
+          {formatWibInstant(item.createdAt)}
+        </time>
+      </p>
+    </div>
+  );
+}
+
+/** A message item: no link, and a Mark read button while it is unread. */
+function MessageItemBody({ item }: { item: MessageInboxItem }) {
+  const markRead = useMarkInboxItemRead();
+  return (
+    <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+      <InboxItemSummary item={item} />
+      {item.readAt === null ? (
+        <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+          <Button
+            type="button"
+            variant="outline"
+            className={ACTION_BUTTON_CLASS}
+            aria-disabled={markRead.isPending}
+            onClick={(event) => {
+              if (markRead.isPending) return;
+              // The button goes away once the item is read, so its row takes the focus now.
+              event.currentTarget.closest("li")?.focus();
+              markRead.mutate({ notificationId: item.id });
+            }}
+          >
+            {markRead.isPending ? "Marking…" : "Mark read"}
+            <span className="sr-only">{` ${INBOX_KIND_LABELS[item.kind]}, ${inboxItemTitle(item)}`}</span>
+          </Button>
+          {markRead.isError ? (
+            <p role="alert" className="text-sm text-danger-text">
+              This item could not be marked read. Try again.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function InboxItemRow({ item, onOpen }: { item: InboxItem; onOpen: (item: InboxItem) => void }) {
   return (
     <li
       data-slot="inbox-item"
       data-inbox-item-id={item.id}
       data-kind={item.kind}
-      data-read={unread ? "false" : "true"}
+      data-read={item.readAt === null ? "false" : "true"}
       data-resolved={item.resolved === true ? "true" : undefined}
+      tabIndex={item.project === null ? -1 : undefined}
+      className="outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
-      <InboxItemLink item={item} onOpen={() => onOpen(item)}>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span data-slot="inbox-kind" className="text-text-secondary">
-              {INBOX_KIND_LABELS[item.kind]}
-            </span>
-            {unread ? (
-              <span data-slot="inbox-unread" className="inline-flex items-center gap-1.5 font-semibold text-foreground">
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand" />
-                Unread
-              </span>
-            ) : null}
-            {escalatedAt !== null ? <HandoverEscalationBadge escalatedAt={escalatedAt} /> : null}
-            {item.resolved === true ? (
-              <span data-slot="inbox-resolved" className="inline-flex items-center gap-1.5 text-text-secondary">
-                <CircleCheck aria-hidden="true" className="size-4 shrink-0" />
-                Resolved
-              </span>
-            ) : null}
-          </div>
-          <p
-            data-slot="inbox-title"
-            className={cn(
-              "break-words text-foreground [overflow-wrap:anywhere]",
-              unread ? "font-semibold" : "font-normal",
-            )}
-          >
-            {inboxItemTitle(item)}
-          </p>
-          <p className="text-sm text-text-secondary">
-            <span data-slot="inbox-project">{item.project.name}</span>
-            {" · "}
-            <span data-slot="inbox-actor">{inboxActorName(item)}</span>
-            {" · "}
-            <time dateTime={item.createdAt} className="tabular-nums">
-              {formatWibInstant(item.createdAt)}
-            </time>
-          </p>
-        </div>
-      </InboxItemLink>
+      {item.project === null ? (
+        <MessageItemBody item={item} />
+      ) : (
+        <InboxItemLink item={item} onOpen={() => onOpen(item)}>
+          <InboxItemSummary item={item} />
+        </InboxItemLink>
+      )}
     </li>
   );
 }
@@ -202,14 +256,14 @@ function InboxList({ tab }: { tab: InboxTab }) {
             ))}
           </ul>
           {query.isError && !query.isFetchNextPageError ? (
-            <p role="alert" className="text-sm text-text-secondary">
+            <p role="alert" className="text-sm text-danger-text">
               The inbox could not be refreshed. These items may be out of date.
             </p>
           ) : null}
           {query.hasNextPage ? (
             <div className="flex flex-col items-start gap-2">
               {query.isFetchNextPageError ? (
-                <p role="alert" className="text-sm text-text-secondary">
+                <p role="alert" className="text-sm text-danger-text">
                   More items could not be loaded. Try again.
                 </p>
               ) : null}
@@ -286,7 +340,7 @@ export function InboxPage({ tab, onTabChange }: { tab: InboxTab; onTabChange: (t
         </Button>
       </div>
       {markAllFailed && unreadCount !== 0 ? (
-        <p role="alert" className="text-sm text-text-secondary">
+        <p role="alert" className="text-sm text-danger-text">
           The items could not be marked read. Try again.
         </p>
       ) : null}

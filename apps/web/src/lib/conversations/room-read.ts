@@ -14,8 +14,8 @@ import { visibilitySqlToDrizzle } from "../permissions/project-visibility-sql";
 // Room list and room detail (TASK-112, `HM-R1`, `HM-R3`, DEC-036). Who reads a
 // room is decided inside each statement from current rows, never from a scope
 // loaded earlier. A newest message is joined only for a room member, so the
-// `owner` under oversight gets neither a preview nor an order that tells of
-// activity, and these reads are not recorded.
+// `owner` under oversight gets neither a preview, a count nor an order that
+// tells of activity, and these reads are not recorded.
 
 /** Cursor binding of the room list (`api.pagination`). */
 export const CONVERSATION_LIST_RESOURCE = "conversations";
@@ -79,6 +79,9 @@ interface RoomListRow extends RoomRow {
   sender_name: string | null;
   excerpt_source: string | null;
   message_at: string | null;
+  /** Both `null` exactly when the actor is no member. */
+  unread_messages: number | null;
+  unread_replies: number | null;
 }
 
 /**
@@ -113,16 +116,37 @@ function toListItem(row: RoomListRow): ConversationListItem {
           excerpt: messageExcerpt(row.excerpt_source ?? ""),
           createdAt: row.message_at,
         };
-  // `unread` stays null, "no count available", until TASK-113 counts from the read progress.
-  return room.kind === "team"
-    ? { ...room, access: "member", preview, unread: null }
-    : { ...room, preview, unread: null };
+  const unread =
+    row.unread_messages === null || row.unread_replies === null
+      ? null
+      : { messages: row.unread_messages, replies: row.unread_replies };
+  return room.kind === "team" ? { ...room, access: "member", preview, unread } : { ...room, preview, unread };
 }
 
 export interface ConversationPageInput {
   query: ConversationListQuery;
   after: (CursorPosition & { sortValue: string }) | null;
   fetchLimit: number;
+}
+
+/**
+ * What others wrote in the room `"listed"` after the actor's own progress
+ * (TASK-113): top-level messages after the room position, and replies after the
+ * position of each thread the actor follows. Read progress is a `sequence`,
+ * and no row means nothing read. Only a member gets a count.
+ */
+function unreadColumns(actorId: string): SQL {
+  return sql`CASE WHEN "listed"."is_member" = 1 THEN (
+      SELECT COUNT(*) FROM "message" AS "unseen"
+      WHERE "unseen"."conversation_id" = "listed"."id" AND "unseen"."root_message_id" IS NULL
+        AND "unseen"."sequence" > COALESCE((SELECT "progress"."last_read_sequence" FROM "conversation_read_state" AS "progress"
+          WHERE "progress"."actor_id" = ${actorId} AND "progress"."conversation_id" = "listed"."id"), 0)
+        AND "unseen"."sender_user_id" <> ${actorId}) END AS "unread_messages",
+    CASE WHEN "listed"."is_member" = 1 THEN (
+      SELECT COUNT(*) FROM "thread_subscription" AS "followed" CROSS JOIN "message" AS "reply"
+      WHERE "followed"."actor_id" = ${actorId} AND "followed"."conversation_id" = "listed"."id" AND "followed"."choice" = 'follow'
+        AND "reply"."conversation_id" = "followed"."conversation_id" AND "reply"."root_message_id" = "followed"."root_id"
+        AND "reply"."sequence" > "followed"."last_read_sequence" AND "reply"."sender_user_id" <> ${actorId}) END AS "unread_replies"`;
 }
 
 /** The page statement, exposed so the plan test reads the exact SQL the route runs. */
@@ -137,8 +161,9 @@ export function conversationPageSql(actorId: string, { query, after, fetchLimit 
   const keyset =
     after === null
       ? sql``
-      : sql`WHERE ("listed"."activity_at", "listed"."id") < (${after.sortValue}, ${after.id})`;
-  return sql`SELECT * FROM (
+      : sql`WHERE ("room_activity"."activity_at", "room_activity"."id") < (${after.sortValue}, ${after.id})`;
+  // The page is cut first, so messages are counted only for the rooms on it.
+  return sql`SELECT "listed".*, ${unreadColumns(actorId)} FROM (SELECT * FROM (
     SELECT "readable".*, COALESCE("newest"."created_at", "readable"."room_created_at") AS "activity_at",
       "sender"."id" AS "sender_id", "sender"."name" AS "sender_name",
       substr("newest"."body", 1, ${EXCERPT_SOURCE_MAX_CODE_POINTS + 1}) AS "excerpt_source",
@@ -151,8 +176,9 @@ export function conversationPageSql(actorId: string, { query, after, fetchLimit 
       WHERE "top"."conversation_id" = "readable"."id" AND "top"."root_message_id" IS NULL
       ORDER BY "top"."sequence" DESC LIMIT 1)
     LEFT JOIN "user" AS "sender" ON "sender"."id" = "newest"."sender_user_id"
-  ) AS "listed" ${keyset}
-  ORDER BY "listed"."activity_at" DESC, "listed"."id" DESC LIMIT ${fetchLimit}`;
+  ) AS "room_activity" ${keyset}
+  ORDER BY "room_activity"."activity_at" DESC, "room_activity"."id" DESC LIMIT ${fetchLimit}) AS "listed"
+  ORDER BY "listed"."activity_at" DESC, "listed"."id" DESC`;
 }
 
 export interface ListedConversation {

@@ -6,12 +6,21 @@ import {
   type ConversationDetailResponse,
   type ConversationFlag,
   type ConversationListResponse,
+  type MessageProgressResponse,
   type OpenConversationResponse,
   type SendMessageResponse,
+  type ThreadSubscriptionResponse,
 } from "@dotteam/shared/contracts/conversations";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { conversationCapabilities, readConversationFlags } from "../src/lib/conversations/conversation-flags";
+import {
+  chooseThreadSubscription,
+  readRoomThrough,
+  readThreadThrough,
+  type PersonalStateRefusal,
+  type PersonalStateRequest,
+} from "../src/lib/conversations/message-progress";
 import { readMessageHistory } from "../src/lib/conversations/message-read";
 import { sendMessage } from "../src/lib/conversations/message-send";
 import {
@@ -36,7 +45,7 @@ import { readTextKeyedPage } from "./teams";
 // Messages routes (`api.conversations`, TASK-112, FR-03, AC-21, DEC-033,
 // DEC-036, DEC-039). `worker/index.ts` mounts this sub-app at `/api/v1` after
 // the member gate, so every path here is relative to `/api/v1`, for
-// `/conversations/...` and later `/messages/...`. None is in
+// `/conversations/...` and `/messages/...`. None is in
 // `PAT_SCOPE_ROUTES`: every token gets `403` at the gate, whatever the flags.
 // Then each handler answers in the order of `HM-R2`: flag `404`, request
 // `422`, room `404`. Room access has no check of its own here: the statements
@@ -44,7 +53,8 @@ import { readTextKeyedPage } from "./teams";
 // one lost during the request, give the same answer. The room commands
 // (`api.conversation-rooms`, TASK-194) and the send (`api.messages`, TASK-189)
 // are one guarded write each, which decides access, receipt, version, room
-// state and rate limit in that order.
+// state and rate limit in that order. Read progress and follow or mute
+// (TASK-113) are one conditional statement each, without `Idempotency-Key`.
 
 export const conversationsApi = new Hono<WorkerEnv>();
 
@@ -53,6 +63,9 @@ export const CONVERSATIONS_PATH = "/conversations" as const;
 export const CONVERSATION_PATH = "/conversations/:conversationId" as const;
 export const CONVERSATION_ARCHIVE_PATH = "/conversations/:conversationId/archive" as const;
 export const CONVERSATION_MESSAGES_PATH = "/conversations/:conversationId/messages" as const;
+export const CONVERSATION_READ_PATH = "/conversations/:conversationId/read" as const;
+export const THREAD_READ_PATH = "/messages/:rootId/read" as const;
+export const THREAD_SUBSCRIPTION_PATH = "/messages/:rootId/subscription" as const;
 
 type RoomHandler = (c: Context<WorkerEnv>) => Promise<Response>;
 
@@ -216,3 +229,29 @@ conversationsApi.post(
     return c.json(body, 201);
   }),
 );
+
+function personalState(
+  parameter: "conversationId" | "rootId",
+  write: (
+    d1: D1Database,
+    request: PersonalStateRequest,
+  ) => Promise<MessageProgressResponse | ThreadSubscriptionResponse | PersonalStateRefusal>,
+): RoomHandler {
+  return whileFlagOn("rooms", async (c) => {
+    const outcome = await write(c.env.DB, {
+      actorId: c.get("principal").user.id,
+      targetId: c.req.param(parameter) ?? "",
+      bodyText: await c.req.text(),
+    });
+    return outcome.ok ? c.json(outcome, 200) : refusalResponse(c, outcome);
+  });
+}
+
+/** `POST /api/v1/conversations/:conversationId/read` with `{ messageId }`, a message of this room. */
+conversationsApi.post(CONVERSATION_READ_PATH, personalState("conversationId", readRoomThrough));
+
+/** `POST /api/v1/messages/:rootId/read` with `{ messageId }`, the root or a reply of this thread. */
+conversationsApi.post(THREAD_READ_PATH, personalState("rootId", readThreadThrough));
+
+/** `POST /api/v1/messages/:rootId/subscription` with `{ choice, expectedVersion }`. */
+conversationsApi.post(THREAD_SUBSCRIPTION_PATH, personalState("rootId", chooseThreadSubscription));

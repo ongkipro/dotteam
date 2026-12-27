@@ -4,9 +4,13 @@
 // (docs/spec/07 §Shared service and data contract, AC-04, AC-14, `B02-L2-06`,
 // `B02-L2-17`, `B02-L2-19`). Inbox items carry ids from the notification and
 // titles and names read from the current rows at request time; an item whose
-// project the caller cannot see now is never listed or counted.
+// project the caller cannot see now is never listed or counted. A message item
+// (TASK-113, `HM-R4`) has a conversation in place of a project; only a web
+// session of a current member of that conversation ever gets one, so an answer
+// to a personal token has the shape it always had.
 import { z } from "zod";
 import { pageSchema } from "./common";
+import { conversationRefSchema, MESSAGE_NOTIFICATION_KINDS } from "./conversations";
 import { calendarDateSchema } from "./projects";
 import { taskListItemSchema } from "./tasks";
 
@@ -24,19 +28,12 @@ export const INBOX_ACTION_KINDS = [
   "handover_escalated",
   "comment_assigned",
 ] as const;
+const PROJECT_UPDATE_KINDS = ["mentioned", "task_accepted", "task_reopened", "handover_acknowledged"] as const;
 /**
- * "Updates" kinds (`B02-L2-17`; `handover_acknowledged` since TASK-076);
- * `resolved` is always `null`. The message kinds of TASK-111 are declared so a
- * client knows them early; no item has one before TASK-113.
+ * "Updates" kinds (`B02-L2-17`; `handover_acknowledged` since TASK-076, the
+ * message kinds since TASK-113); `resolved` is always `null`.
  */
-export const INBOX_UPDATE_KINDS = [
-  "mentioned",
-  "task_accepted",
-  "task_reopened",
-  "handover_acknowledged",
-  "message_mentioned",
-  "message_replied",
-] as const;
+export const INBOX_UPDATE_KINDS = [...PROJECT_UPDATE_KINDS, ...MESSAGE_NOTIFICATION_KINDS] as const;
 export const INBOX_ITEM_KINDS = [...INBOX_ACTION_KINDS, ...INBOX_UPDATE_KINDS] as const;
 export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];
 
@@ -56,9 +53,10 @@ const utcInstantSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z
 /** A member shown with an item: user id and display name, never the email. */
 const inboxPersonSchema = z.strictObject({ id: z.string().min(1), name: z.string() });
 
-export const inboxItemSchema = z.strictObject({
+/** An item about a record of a project: every kind but the message kinds. */
+const projectInboxItemSchema = z.strictObject({
   id: z.string().min(1),
-  kind: z.enum(INBOX_ITEM_KINDS),
+  kind: z.enum([...INBOX_ACTION_KINDS, ...PROJECT_UPDATE_KINDS]),
   /** `true` for the "Action needed" kinds. */
   actionRequired: z.boolean(),
   /** When the caller marked the item read; read is never resolved. */
@@ -89,6 +87,34 @@ export const inboxItemSchema = z.strictObject({
    */
   resolved: z.boolean().nullable(),
 });
+
+/**
+ * A mention in a message, or a reply in a thread the caller follows. It names
+ * the message without its text; the record fields of the other items are `null`.
+ */
+const messageInboxItemSchema = z.strictObject({
+  id: z.string().min(1),
+  kind: z.enum(MESSAGE_NOTIFICATION_KINDS),
+  actionRequired: z.literal(false),
+  readAt: utcInstantSchema.nullable(),
+  createdAt: utcInstantSchema,
+  /** Who wrote the message. */
+  actor: inboxPersonSchema,
+  /** The room with its current name; it has no project here, also when it is a project discussion. */
+  conversation: conversationRefSchema,
+  /** The message to open; `rootId` is its thread, `null` for a top-level message. */
+  message: z.strictObject({ id: z.string().min(1), rootId: z.string().min(1).nullable() }),
+  project: z.null(),
+  task: z.null(),
+  update: z.null(),
+  handover: z.null(),
+  blockerId: z.null(),
+  commentId: z.null(),
+  resolved: z.null(),
+});
+export type MessageInboxItem = z.infer<typeof messageInboxItemSchema>;
+
+export const inboxItemSchema = z.discriminatedUnion("kind", [projectInboxItemSchema, messageInboxItemSchema]);
 export type InboxItem = z.infer<typeof inboxItemSchema>;
 
 /** Newest first by `createdAt`, then `id`. */

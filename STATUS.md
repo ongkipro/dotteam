@@ -1,6 +1,6 @@
 # Status — dotteam
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 Status: Active
 State: READY
 Review-Risk: R2
@@ -18,12 +18,13 @@ and the splits `TASK-188`–`194`, [`DEC-033`](DECISIONS.md),
 up to the local Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`. `git push`,
 hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
-- Active wave: H.2 in [`TASKS.md`](TASKS.md). `TASK-110`, `TASK-111`,
-  `TASK-191`, `TASK-188`, `TASK-112`, `TASK-194` and `TASK-189` are `PASS`;
-  `TASK-113` is in work, and `TASK-114` (first screen) is built ahead of its turn.
-  All Messages flags stay off in `wrangler.jsonc`. `ci-local` passed on `5da4fa4`.
-- No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`) are built
-  and reviewed ahead in worktrees, `TASK-135` is in work; they integrate after the Hybrid gate (`TASK-121`).
+- Active wave: H.3 in [`TASKS.md`](TASKS.md) (part 2). Part 1 is `PASS`:
+  `TASK-110`–`TASK-113`, `TASK-188`, `TASK-189`, `TASK-191` and `TASK-194`. `TASK-114`
+  (first screen) is in repair after its review, `TASK-115` (task links, saves) is
+  in its last checks. All Messages flags stay off in `wrangler.jsonc`.
+- No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`, `TASK-135`)
+  are built and reviewed ahead in worktrees, `TASK-197` and `TASK-199` are in work; they
+  integrate after the Hybrid gate (`TASK-121`).
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may
   go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.
@@ -46,9 +47,8 @@ hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Finish Hybrid Messages: waves H.1 and H.2, then promote part 2 (H.3 to H.6)
-   from the [queue](docs/research/2026-12-26-hybrid-messages-queue.md) and close
-   with `TASK-121`.
+1. Finish Hybrid Messages: waves H.3 to H.6 of the
+   [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
 2. Promote and run Batches 06, 07 and 08. Their contracts are written and
    reviewed (drafts in the ignored `design/compare/orchestration/drafts/`).
 3. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):

@@ -99,7 +99,7 @@ const join = (teamId: string, userId: string) => run("INSERT INTO team_membershi
 const notEligible = { fieldErrors: { mentionUserIds: [MESSAGE_MENTION_NOT_ELIGIBLE_MESSAGE] } };
 
 describe("a sent message", () => {
-  it("is stored once with its search key, mentions, audit row, event and count, and its text nowhere else", async () => {
+  it("is stored once with its search key, mentions, audit row, event, count, Inbox row and follow, and its text nowhere else", async () => {
     const { deliveryStaff: staff } = fixture;
     const text = "Ｃonfidential   PLAN\nfor Café";
     const response = await send(staff, ROOMS.delivery, { text: `  ${text}\n`, mentionUserIds: [COORD_USERS.deliveryDirector] }, { key: "first" });
@@ -127,9 +127,12 @@ describe("a sent message", () => {
     const { message, ...others } = await everyRow();
     expect(message).toHaveLength(5);
     expect(others.mutation_receipt).toHaveLength(1);
-    // TASK-113 adds the Inbox rows and the follow.
-    expect(others.notification?.filter((row) => (row as { message_id: unknown }).message_id !== null)).toEqual([]);
-    expect(others.thread_subscription).toEqual([]);
+    expect(others.notification?.filter((row) => (row as { message_id: unknown }).message_id !== null)).toEqual([
+      expect.objectContaining({ recipient_user_id: COORD_USERS.deliveryDirector, kind: "message_mentioned", conversation_id: ROOMS.delivery, message_id: messageId, actor_user_id: staff.userId, project_id: null, read_at: null }),
+    ]);
+    expect(others.thread_subscription).toEqual([
+      expect.objectContaining({ actor_id: staff.userId, conversation_id: ROOMS.delivery, root_id: messageId, choice: "follow", version: 1, last_read_sequence: 0 }),
+    ]);
     expect(JSON.stringify(others).normalize("NFKC").toLowerCase()).not.toContain("confidential");
   });
 
@@ -160,6 +163,8 @@ describe("a sent message", () => {
       children: [
         { kind: "set", table: "conversation_rate_limit" },
         { kind: "insert", table: "message_mention", values: { user_id: director.userId } },
+        { kind: "set", table: "notification" },
+        { kind: "set", table: "thread_subscription" },
       ],
     });
   });
@@ -239,6 +244,7 @@ describe("the request", () => {
         });
       });
     } finally {
+      await run("DELETE FROM notification WHERE recipient_user_id IN (SELECT value FROM json_each(?))", crowd);
       await run("DELETE FROM message_mention");
       await run("DELETE FROM team_membership WHERE user_id IN (SELECT value FROM json_each(?))", crowd);
       await run("DELETE FROM member WHERE user_id IN (SELECT value FROM json_each(?))", crowd);

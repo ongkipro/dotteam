@@ -762,7 +762,7 @@ describe("0009 column checks", () => {
   });
 });
 
-describe("message alerts before TASK-113", () => {
+describe("message alerts while `rooms` is off", () => {
   it("lists and counts no message alert, even for its own recipient", async () => {
     const db = createDb(env.DB);
     for (const kind of MESSAGE_NOTIFICATION_KINDS) {

@@ -108,7 +108,7 @@ describe("inbox tabs and item shape", () => {
     try {
       const [renamed] = (await listTab(fixture.staffA, "action")).items;
       expect(renamed?.task?.title).toBe("Renamed synthetic task");
-      expect(renamed?.project.name).toBe("Renamed project");
+      expect(renamed?.project?.name).toBe("Renamed project");
       expect(renamed?.actor?.name).toBe("Renamed director");
     } finally {
       await env.DB.prepare("UPDATE user SET name = ? WHERE id = ?").bind(inboxMemberName(directorX), directorX).run();

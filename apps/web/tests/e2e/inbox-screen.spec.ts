@@ -18,6 +18,7 @@ import {
   allInboxItemsOf,
   createCoordinationInboxFixture,
   createInboxFixture,
+  createMessageInboxFixture,
   inboxItemsOf,
   readTask,
   removeRecipientFromTeam,
@@ -44,6 +45,9 @@ import {
 // Handovers tab with the handover open or to the commented task, and the
 // seeded stale offer's escalation (badge, actor "System") read by the
 // receiving CTO without opening it.
+// TASK-113: message items (a followed reply in a channel, a mention in a
+// project discussion) with no link, marked read in place by keyboard without
+// losing focus, a failure shown at the row, and gone after removal.
 
 const GATE_GROUP = "inbox";
 const EVIDENCE_DIR = process.env.INBOX_EVIDENCE_DIR;
@@ -140,10 +144,16 @@ async function settle(page: Page): Promise<void> {
 
 /**
  * Gate snapshot `<name>-<width>.html` at each viewport, a test-output
- * screenshot, and the narrowest and widest as evidence PNGs.
+ * screenshot, and as evidence PNGs the narrowest and widest, or `evidence`.
  */
-async function snapshotInbox(page: Page, testInfo: TestInfo, name: string, viewports: readonly Viewport[]): Promise<void> {
-  const evidenceWidths = new Set([viewports[0]?.width, viewports.at(-1)?.width]);
+async function snapshotInbox(
+  page: Page,
+  testInfo: TestInfo,
+  name: string,
+  viewports: readonly Viewport[],
+  evidence: readonly (Viewport | undefined)[] = [viewports[0], viewports.at(-1)],
+): Promise<void> {
+  const evidenceWidths = new Set(evidence.map((viewport) => viewport?.width));
   for (const viewport of viewports) {
     await page.setViewportSize(viewport);
     await settle(page);
@@ -601,5 +611,84 @@ test("Batch 03 escalation: the seeded stale offer reaches the receiving CTO as a
   await expect(badge).toContainText("Escalated");
   await expect(badge.locator("time")).toHaveAttribute("datetime", item.handover!.escalatedAt!);
   await snapshotInbox(page, testInfo, "handover-escalated", GATE_VIEWPORTS);
+  expect(errors).toEqual([]);
+});
+
+test("message items: a followed reply and a mention name their conversation, are marked read in place, and go with the access", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const fixture = await createMessageInboxFixture();
+  await openInboxAs(page, fixture.recipient, DESKTOP, "/app/inbox?tab=updates");
+  await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "ready");
+  // Two comment mentions, the reply and the mention in a message; the review request is on the other tab.
+  await expect(rows(page)).toHaveCount(4);
+  await expectShellCount(page, 5);
+
+  const reply = rows(page).and(page.locator("[data-kind=message_replied]"));
+  const mention = rows(page).and(page.locator("[data-kind=message_mentioned]"));
+  for (const [row, kind, title, conversation] of [
+    [reply, "Replied in a thread", fixture.channel.name, "Team channel"],
+    [mention, "Mentioned you in a message", fixture.project.name, "Project discussion"],
+  ] as const) {
+    await expect(row).toHaveCount(1);
+    await expect(row.locator("[data-slot=inbox-kind]")).toHaveText(kind);
+    await expect(row.locator("[data-slot=inbox-title]")).toHaveText(title);
+    await expect(row.locator("[data-slot=inbox-conversation-kind]")).toHaveText(conversation);
+    await expect(row.locator("[data-slot=inbox-actor]")).toHaveText(fixture.assignee.name);
+    await expect(row.locator("[data-slot=inbox-unread]")).toHaveText("Unread");
+    await expect(row.getByRole("link")).toHaveCount(0);
+    await expect(row.getByRole("button", { name: `Mark read ${kind}, ${title}` })).toBeVisible();
+  }
+  for (const text of ["The matte one.", "The proof is ready.", "Which paper do we use?"]) {
+    await expect(inboxMain(page)).not.toContainText(text);
+  }
+  await snapshotInbox(page, testInfo, "messages-unread", GATE_VIEWPORTS, GATE_VIEWPORTS);
+
+  // Touch size at 390 px, and no horizontal scroll.
+  await page.setViewportSize(TABS);
+  await settle(page);
+  const touch = await reply.getByRole("button").boundingBox();
+  expect(touch?.height).toBeGreaterThanOrEqual(44);
+  expect(touch?.width).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  // A failure stays visible at the row, and the item stays unread.
+  const itemRead = (url: URL) => /^\/api\/v1\/inbox\/[^/]+\/read$/.test(url.pathname);
+  await page.route(itemRead, (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: '{"ok":false,"error":"TEMPORARILY_UNAVAILABLE"}' }),
+  );
+  await reply.getByRole("button").click();
+  await expect(reply.getByRole("alert")).toHaveText("This item could not be marked read. Try again.");
+  await expect(mention.getByRole("alert")).toHaveCount(0);
+  await expect(reply).toHaveAttribute("data-read", "false");
+  await snapshotInbox(page, testInfo, "messages-error", GATE_VIEWPORTS, GATE_VIEWPORTS);
+  await page.unroute(itemRead);
+
+  // By keyboard: the button goes away and its row keeps the focus.
+  await page.setViewportSize(DESKTOP);
+  await reply.getByRole("button").focus();
+  await page.keyboard.press("Enter");
+  await expect(reply).toHaveAttribute("data-read", "true");
+  await expect(reply.getByRole("button")).toHaveCount(0);
+  await expect(reply.getByRole("alert")).toHaveCount(0);
+  await expect(reply).toBeFocused();
+  await expect(page).toHaveURL(`${E2E_ORIGIN}/app/inbox?tab=updates`);
+  await expectShellCount(page, 4);
+  await expect(mention).toHaveAttribute("data-read", "false");
+  await snapshotInbox(page, testInfo, "messages-read", GATE_VIEWPORTS, GATE_VIEWPORTS);
+
+  // Access lost while the row is still on screen: Mark read answers 404, and
+  // the row, both room names and the count go without a focus or a poll.
+  await page.setViewportSize(DESKTOP);
+  await removeRecipientFromTeam(fixture);
+  await expect(mention).toHaveAttribute("data-read", "false");
+  const refused = page.waitForResponse((response) => itemRead(new URL(response.url())));
+  await mention.getByRole("button").click();
+  expect((await refused).status()).toBe(404);
+  await expect(listState(page)).toHaveAttribute("data-inbox-list-state", "empty");
+  await expect(inboxMain(page)).not.toContainText(fixture.channel.name);
+  await expect(inboxMain(page)).not.toContainText(fixture.project.name);
+  await expectShellCount(page, 0);
   expect(errors).toEqual([]);
 });

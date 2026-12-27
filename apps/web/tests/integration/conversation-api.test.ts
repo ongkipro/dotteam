@@ -167,7 +167,7 @@ describe("room list", () => {
     const team = { id: COORD_TEAMS.delivery, name: "Team delivery" };
     const channel = { id: ROOMS.delivery, name: "Delivery channel", kind: "team", team, readOnlyReason: null };
     const forStaff = await list(fixture.deliveryStaff);
-    expect(forStaff.items[0]).toEqual({ ...channel, access: "member", preview, unread: null });
+    expect(forStaff.items[0]).toEqual({ ...channel, access: "member", preview, unread: { messages: 1, replies: 0 } });
     expect(forStaff.items[1]).toMatchObject({ id: ROOMS.shared, name: "Orbit Shared Launch", preview: { excerpt: "Project text" } });
     expect(forStaff.items.find(({ id }) => id === ROOMS.archived)).toMatchObject({ readOnlyReason: "CONVERSATION_ARCHIVED", preview: null });
     expect(forStaff.items.find(({ id }) => id === ROOMS.closed)).toMatchObject({ readOnlyReason: "PROJECT_CLOSED" });
@@ -183,7 +183,7 @@ describe("room list", () => {
     expect(await oversightRows()).toEqual([]);
 
     await env.DB.prepare("INSERT INTO team_membership (team_id, user_id) VALUES (?, ?)").bind(COORD_TEAMS.delivery, fixture.owner.userId).run();
-    expect((await list(fixture.owner)).items[0]).toEqual({ ...channel, access: "member", preview, unread: null });
+    expect((await list(fixture.owner)).items[0]).toEqual({ ...channel, access: "member", preview, unread: { messages: 2, replies: 0 } });
   });
 
   it("pages through every room once, and a cursor belongs to its actor and filter", async () => {

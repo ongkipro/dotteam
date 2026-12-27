@@ -4,6 +4,7 @@ import { API_BODY_MAX_BYTES } from "@dotteam/shared/contracts/common";
 import { messageHistoryQuerySchema } from "@dotteam/shared/contracts/conversations";
 import { GITHUB_WEBHOOK_BODY_MAX_BYTES } from "@dotteam/shared/contracts/github-evidence";
 import { DRY_RUN_ROUTES, PAT_SCOPES, type PatScope, type PatTransportScope } from "@dotteam/shared/contracts/integrations";
+import { toWibCalendarDate } from "@dotteam/shared";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/client/validators/cf-worker";
 import { env } from "cloudflare:workers";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -271,7 +272,8 @@ const approvalOf = ({ publishedAt }: { publishedAt: string }, expectedVersion: u
   approverName: "Synthetic",
   channel: "email",
   evidenceReference: "Synthetic",
-  approvedOn: publishedAt.slice(0, 10),
+  // The server compares calendar dates in WIB, so a UTC date fails before 07:00 WIB.
+  approvedOn: toWibCalendarDate(publishedAt),
 });
 
 const createLink = () =>
@@ -457,6 +459,9 @@ const CASES: Readonly<Record<string, Case>> = {
   "GET /api/v1/conversations/:conversationId": { prepare: seedRooms },
   "GET /api/v1/conversations/:conversationId/messages": { prepare: seedRooms },
   "POST /api/v1/conversations/:conversationId/messages": { prepare: seedRooms },
+  "POST /api/v1/conversations/:conversationId/read": { prepare: seedRooms },
+  "POST /api/v1/messages/:rootId/read": { prepare: seedRooms },
+  "POST /api/v1/messages/:rootId/subscription": { prepare: seedRooms },
   "PATCH /api/v1/conversations/:conversationId": { prepare: async () => ({ path: await seedChannel() }) },
   "POST /api/v1/conversations/:conversationId/archive": { prepare: async () => ({ path: `${await seedChannel()}/archive` }) },
   "GET /api/v1/inbox": { as: "dualStaff" },
@@ -949,10 +954,13 @@ describe("errors", () => {
     expect(notFound.length).toBeGreaterThan(50);
   });
 
-  it("409 when a command's key belongs to another request", async () => {
+  it("409 when a command's key belongs to another request, and for a stale version of a write without a key", async () => {
     await expectDocumented(409, async (route) => {
       await reset();
       const { path, ...request } = await successRequest(route);
+      if (!takesParameter(route, "IdempotencyKey")) {
+        return callWorker(path, { ...request, body: { ...(request.body as object), expectedVersion: 9 } });
+      }
       const as = CASES[route]?.as ?? "owner";
       await sql(
         `INSERT INTO mutation_receipt (id, actor_id, idempotency_key, operation, payload_digest, mutation_id, resource_type, resource_id,

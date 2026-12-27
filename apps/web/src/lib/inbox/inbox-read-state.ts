@@ -1,11 +1,11 @@
 import type { FieldErrors } from "@dotteam/shared/contracts/common";
 import { inboxReadRequestSchema } from "@dotteam/shared/contracts/inbox";
-import { and, eq, isNull, type SQL } from "drizzle-orm";
+import { and, eq, isNull, or, type SQL } from "drizzle-orm";
 import type { DotteamDb } from "../../db/client";
 import { notification } from "../../db/schema";
 import { utcNowIsoSql } from "../../db/utc-timestamp";
 import { activeMemberSeesProjectSql, visibilitySqlToDrizzle } from "../permissions/project-visibility-sql";
-import { notificationSourceOpenSql } from "./inbox-read";
+import { notificationSourceOpenSql, recipientIsRoomMemberSql } from "./inbox-read";
 
 // Inbox read state (`domain.inbox-read`, TASK-065, `B02-L1-02`): marking an
 // item read is UI state, not a business record, so it is one conditional
@@ -17,7 +17,9 @@ import { notificationSourceOpenSql } from "./inbox-read";
 // `member`, `project` and `team_membership` inside the statement, never from
 // a scope loaded earlier), the source is open, and `read_at` is still NULL, so
 // `read_at` is set once and a repeat changes nothing. Another user's, a
-// hidden and an absent id all answer the same 404.
+// hidden and an absent id all answer the same 404. A message alert (TASK-113)
+// needs the room member rule in place of the project, and `includeMessages`,
+// which is on only while `rooms` is; neither UPDATE touches read progress.
 
 /** Upper bound of a notification id in a path (the guard's identifier limit). */
 export const INBOX_NOTIFICATION_ID_MAX_LENGTH = 128;
@@ -38,8 +40,12 @@ const recipientSeesNotificationSql: SQL = visibilitySqlToDrizzle(
 );
 
 /** Rows `actorId` may mark read now (read or not). */
-function markableConditions(actorId: string): SQL[] {
-  return [eq(notification.recipientUserId, actorId), recipientSeesNotificationSql, notificationSourceOpenSql];
+function markableConditions(actorId: string, includeMessages: boolean): SQL[] {
+  return [
+    eq(notification.recipientUserId, actorId),
+    includeMessages ? (or(recipientSeesNotificationSql, recipientIsRoomMemberSql) as SQL) : recipientSeesNotificationSql,
+    notificationSourceOpenSql,
+  ];
 }
 
 /** A path id the guard could store (1-128 characters); anything else names no row. */
@@ -112,11 +118,12 @@ export async function markInboxItemRead(
   db: DotteamDb,
   actorId: string,
   notificationId: string,
+  includeMessages = false,
 ): Promise<{ id: string; readAt: string } | null> {
   const [updated] = await db
     .update(notification)
     .set({ readAt: utcNowIsoSql })
-    .where(and(eq(notification.id, notificationId), isNull(notification.readAt), ...markableConditions(actorId)))
+    .where(and(eq(notification.id, notificationId), isNull(notification.readAt), ...markableConditions(actorId, includeMessages)))
     .returning({ id: notification.id, readAt: notification.readAt });
   if (updated?.readAt != null) {
     return { id: updated.id, readAt: updated.readAt };
@@ -125,17 +132,17 @@ export async function markInboxItemRead(
   const [existing] = await db
     .select({ id: notification.id, readAt: notification.readAt })
     .from(notification)
-    .where(and(eq(notification.id, notificationId), ...markableConditions(actorId)))
+    .where(and(eq(notification.id, notificationId), ...markableConditions(actorId, includeMessages)))
     .limit(1);
   return existing?.readAt == null ? null : { id: existing.id, readAt: existing.readAt };
 }
 
 /** Marks every unread notification `actorId` can see now read; returns how many changed. */
-export async function markAllInboxItemsRead(db: DotteamDb, actorId: string): Promise<number> {
+export async function markAllInboxItemsRead(db: DotteamDb, actorId: string, includeMessages = false): Promise<number> {
   const result = await db
     .update(notification)
     .set({ readAt: utcNowIsoSql })
-    .where(and(isNull(notification.readAt), ...markableConditions(actorId)))
+    .where(and(isNull(notification.readAt), ...markableConditions(actorId, includeMessages)))
     .run();
   return result.meta.changes;
 }

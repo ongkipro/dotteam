@@ -1,4 +1,11 @@
-import { INBOX_TABS, type InboxItem, type InboxItemKind, type InboxTab } from "@dotteam/shared/contracts/inbox";
+import type { ConversationKind } from "@dotteam/shared/contracts/conversations";
+import {
+  INBOX_TABS,
+  type InboxItem,
+  type InboxItemKind,
+  type InboxTab,
+  type MessageInboxItem,
+} from "@dotteam/shared/contracts/inbox";
 import { formatCalendarDate } from "../../lib/format";
 
 // Labels, search and link rules of the Inbox screen (`ui.inbox`, TASK-070,
@@ -7,7 +14,8 @@ import { formatCalendarDate } from "../../lib/format";
 // request time, so nothing here survives access loss. TASK-093: the Batch 03
 // handover and assigned-comment kinds (`B03-L2-08`–`10`) link to the
 // project's Handovers tab with the handover open, or to the commented task or
-// update.
+// update. TASK-113: a message item names its conversation and has no link
+// until Messages has a screen (TASK-114, TASK-190).
 
 /** Tab labels in display order ("Action needed" first). */
 export const INBOX_TAB_LABELS: Readonly<Record<InboxTab, string>> = {
@@ -45,6 +53,15 @@ export const INBOX_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = {
   message_replied: "Replied in a thread",
 };
 
+/** What a message item's conversation is, where other items name their project. */
+export const INBOX_CONVERSATION_LABELS: Readonly<Record<ConversationKind, string>> = {
+  team: "Team channel",
+  project: "Project discussion",
+};
+
+/** Every item about a record of a project. */
+export type ProjectInboxItem = Exclude<InboxItem, MessageInboxItem>;
+
 /** Who caused the item; the scheduled handover escalation has no actor. */
 export function inboxActorName(item: InboxItem): string {
   return item.actor === null ? "System" : item.actor.name;
@@ -74,7 +91,7 @@ export type InboxItemTarget =
   | { kind: "update"; projectId: string }
   | { kind: "project"; projectId: string };
 
-export function inboxItemTarget(item: InboxItem): InboxItemTarget {
+export function inboxItemTarget(item: ProjectInboxItem): InboxItemTarget {
   if (item.handover !== null) {
     return { kind: "handover", projectId: item.project.id, handoverId: item.handover.id };
   }
@@ -87,8 +104,11 @@ export function inboxItemTarget(item: InboxItem): InboxItemTarget {
   return { kind: "project", projectId: item.project.id };
 }
 
-/** The current source title: the handover or task title, the update's period, else the project name. */
+/** The current source title: the conversation, the handover or task title, the update's period, else the project name. */
 export function inboxItemTitle(item: InboxItem): string {
+  if (item.project === null) {
+    return item.conversation.name;
+  }
   if (item.handover !== null) {
     return item.handover.title;
   }

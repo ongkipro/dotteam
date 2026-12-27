@@ -300,3 +300,11 @@ starting `TASK-122`.
   finding was wrong: the test helper fills the present and the next rate window.
   Lane 1: the room is part of the replay digest, or one key would replay the
   receipt of another room.
+- `TASK-113` (`RUN-20261227T173109Z-dafa4d0e`, R3, `PASS`): mentions, replies and
+  follows raise Inbox items in the transaction of the send; room progress, thread
+  progress and follow/mute are three personal records that only move forward. Lists,
+  counts and mark-read test current membership inside each statement. Source `APPROVE`
+  in the first round (`gemini-4-neon`), tests on the delta after eight gaps; the visual
+  review made the failed Mark read text use the error color. Repair on the way: the
+  parity test used the UTC date where the server compares WIB dates, so it failed
+  every night from 00:00 to 07:00 WIB.

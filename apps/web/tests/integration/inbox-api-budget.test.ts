@@ -165,7 +165,7 @@ describe("inbox and My Work read budget", () => {
     const db = createDb(env.DB);
     const firstPage = await listInboxItems(db, readerScope, "action", { after: null, fetchLimit: 26 });
     expect(firstPage).toHaveLength(26);
-    expect(new Set(firstPage.map((item) => item.project.id))).not.toContain("inbox-budget-project-2");
+    expect(new Set(firstPage.map((item) => item.project?.id))).not.toContain("inbox-budget-project-2");
     expect(await countUnreadInboxItems(db, readerScope)).toBeGreaterThan(0);
     const work = await readMyWork(db, readerScope, Date.parse("2026-12-21T09:00:00Z"));
     expect(work.truncated).toBe(true);

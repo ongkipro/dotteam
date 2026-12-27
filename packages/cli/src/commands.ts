@@ -224,7 +224,7 @@ export const COMMANDS: readonly Command[] = [
         item.createdAt,
         item.kind,
         item.actor?.name,
-        item.project.name,
+        item.project?.name,
         item.handover?.title ??
           item.task?.title ??
           (item.update === null ? null : `Update ${item.update.periodStart} to ${item.update.periodEnd}`),

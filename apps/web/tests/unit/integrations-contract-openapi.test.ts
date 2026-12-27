@@ -149,14 +149,17 @@ describe("security", () => {
 });
 
 describe("requests", () => {
-  it("need an Idempotency-Key for every write except these six", () => {
+  it("need an Idempotency-Key for every write except these nine", () => {
     const writes = operations.filter(({ route }) => !route.startsWith("GET "));
     const withoutKey = writes.filter(({ parameters }) => !parameters.some(({ name }) => name === "Idempotency-Key"));
     expect(withoutKey.map(({ route }) => route).sort()).toEqual([
+      "POST /api/v1/conversations/:conversationId/read",
       "POST /api/v1/inbox/:notificationId/read",
       "POST /api/v1/inbox/read-all",
       "POST /api/v1/integrations/github-mappings/:mappingId/reveal-secret",
       "POST /api/v1/jobs/:jobName/run",
+      "POST /api/v1/messages/:rootId/read",
+      "POST /api/v1/messages/:rootId/subscription",
       "POST /api/webhooks/github/:mappingId",
       "POST /mcp",
     ]);
@@ -247,12 +250,12 @@ describe("responses", () => {
     });
   });
 
-  it("answer 401, 403, 404 and 503 behind the member gate, 409 only for a command", () => {
+  it("answer 401, 403, 404 and 503 behind the member gate, 409 only for a command and a follow or mute", () => {
     for (const { route, operation, parameters } of operations.filter((entry) => "sessionCookie" in (entry.operation.security[0] ?? {}))) {
       const statuses = Object.keys(operation.responses);
       expect([route, statuses]).toEqual([route, expect.arrayContaining(["401", "403", "404", "503"])]);
       const isCommand = parameters.some(({ name }) => name === "Idempotency-Key");
-      expect([route, statuses.includes("409")]).toEqual([route, isCommand]);
+      expect([route, statuses.includes("409")]).toEqual([route, isCommand || route === "POST /api/v1/messages/:rootId/subscription"]);
     }
   });
 

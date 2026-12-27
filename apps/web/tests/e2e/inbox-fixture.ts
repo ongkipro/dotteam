@@ -228,6 +228,37 @@ export async function inboxItemsOf(
   return ((await response.json()) as { items: never[] }).items;
 }
 
+// TASK-113 `inbox-*` message fixture, on the people, team and project above:
+// the owner opens a channel of the team and the discussion of the project. In
+// the channel `recipient` posts a question and `assignee` replies, so
+// `recipient`, who follows their own thread, gets "Replied in a thread"; in the
+// discussion `assignee` mentions them.
+
+export interface MessageInboxFixture extends InboxFixture {
+  channel: { id: string; name: string };
+}
+
+export async function createMessageInboxFixture(): Promise<MessageInboxFixture> {
+  const fixture = await createInboxFixture();
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  const recipientApi = await openPersonaApi(fixture.recipient);
+  const assigneeApi = await openPersonaApi(fixture.assignee);
+  try {
+    const open = async (data: object, label: string) =>
+      (await postJson<{ conversation: { id: string; name: string } }>(owner, "/api/v1/conversations", data, label, 201)).conversation;
+    const channel = await open({ kind: "team", teamId: fixture.teamId, name: "Print questions" }, "channel open");
+    const discussion = await open({ kind: "project", projectId: fixture.project.id }, "discussion open");
+    const send = (api: APIRequestContext, roomId: string, data: object) =>
+      postJson<{ messageId: string }>(api, `/api/v1/conversations/${encodeURIComponent(roomId)}/messages`, data, "message send", 201);
+    const question = await send(recipientApi, channel.id, { text: "Which paper do we use?" });
+    await send(assigneeApi, channel.id, { text: "The matte one.", rootId: question.messageId });
+    await send(assigneeApi, discussion.id, { text: "The proof is ready.", mentionUserIds: [fixture.recipientId] });
+    return { ...fixture, channel: { id: channel.id, name: channel.name } };
+  } finally {
+    await Promise.all([owner.dispose(), recipientApi.dispose(), assigneeApi.dispose()]);
+  }
+}
+
 // TASK-093 `inbox-*` coordination fixture: the Batch 03 kinds written by the
 // real handover and assigned-comment commands on a fresh project shared by
 // two fresh teams, so no seeded handover, task or membership changes.
