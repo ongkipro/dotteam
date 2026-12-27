@@ -6,7 +6,7 @@ import {
   type ActivityListQuery,
 } from "@dotteam/shared/contracts/activity";
 import { GITHUB_EVIDENCE_ATTACHED_ACTION } from "@dotteam/shared/contracts/github-evidence";
-import { addCalendarDays, wibStartOfDay } from "@dotteam/shared";
+import { wibEndOfDay, wibStartOfDay } from "@dotteam/shared";
 import { sql, type SQL } from "drizzle-orm";
 import { MAX_IDENTIFIER_LENGTH, isPlainRecord } from "../../db/guarded-columns";
 import type { CursorPosition } from "../api/cursor";
@@ -418,7 +418,7 @@ export function activityPageSql(scope: ActorScope, { query, after, fetchLimit }:
     conditions.push(sql`${event}."occurred_at" >= ${wibStartOfDay(query.from)}`);
   }
   if (query.to !== undefined) {
-    conditions.push(sql`${event}."occurred_at" < ${wibStartOfDay(addCalendarDays(query.to, 1))}`);
+    conditions.push(sql`${event}."occurred_at" < ${wibEndOfDay(query.to)}`);
   }
   if (after !== null) {
     conditions.push(sql`(${event}."occurred_at", ${event}."id") < (${after.sortValue}, ${after.id})`);

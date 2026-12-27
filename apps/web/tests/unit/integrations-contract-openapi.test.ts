@@ -220,7 +220,7 @@ describe("responses", () => {
     const envelope = { $ref: "#/components/schemas/ApiErrorBody" };
     for (const { route, path, operation } of operations) {
       const errors = Object.entries(operation.responses).filter(([status]) => Number(status) >= 400);
-      // The client pages answer HTML, and `/mcp` a JSON-RPC 400.
+      // The client pages answer HTML, and `/mcp` a JSON-RPC 400 and 413.
       if (path.startsWith("/p/")) {
         expect(errors.map(([status, response]) => [status, Object.keys(response.content ?? {})])).toEqual([
           ["404", ["text/html"]],
@@ -229,7 +229,10 @@ describe("responses", () => {
         continue;
       }
       for (const [status, response] of errors) {
-        if (route === "POST /mcp" && status === "400") continue;
+        if (route === "POST /mcp" && ["400", "413"].includes(status)) {
+          expect([status, response.content]).toEqual([status, operation.responses["200"]?.content]);
+          continue;
+        }
         const codes = API_ERROR_CODES.filter((code) => API_ERROR_STATUS[code] === Number(status));
         expect([route, status, dereference(response).content]).toEqual([
           route,
@@ -253,8 +256,9 @@ describe("responses", () => {
     }
   });
 
-  it("use 413 on the webhook only", () => {
-    expect(routesWhere(({ operation }) => "413" in operation.responses)).toEqual(["POST /api/webhooks/github/:mappingId"]);
+  it("use 413 on the webhook and the MCP endpoint only", () => {
+    expect(routesWhere(({ operation }) => "413" in operation.responses).sort()).toEqual(["POST /api/webhooks/github/:mappingId", "POST /mcp"]);
+    expect(Object.keys(operationOf("POST /mcp").responses)).toEqual(["200", "202", "400", "401", "403", "404", "413", "422", "503"]);
     expect(Object.keys(operationOf("POST /api/webhooks/github/:mappingId").responses)).toEqual(["200", "401", "404", "413", "422", "503"]);
   });
 

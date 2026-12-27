@@ -278,12 +278,14 @@ const ROUTES = {
       description: "Stateless JSON-RPC. A tool needs the scope of the matching REST route; its domain errors are tool results with `isError`, not HTTP errors.",
       security: [{ bearerAuth: [] }],
       transports: contracts.PAT_MCP_TRANSPORT_SCOPES,
-      errors: [401, 403, 404, 503],
+      errors: [401, 403, 404, 422, 503],
       body: { content: JSON_RPC },
       ok: JSON_RPC,
       responses: {
         202: { description: "Notification accepted; no body." },
         400: { description: "JSON-RPC error: not a request of this protocol revision.", content: JSON_RPC },
+        // The protocol library answers it, not the error envelope.
+        413: { description: "JSON-RPC error: the body is over 1 MiB.", content: JSON_RPC },
       },
     },
   },

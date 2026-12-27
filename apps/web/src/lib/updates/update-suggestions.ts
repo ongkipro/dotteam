@@ -1,4 +1,4 @@
-import { addCalendarDays, wibStartOfDay, type CalendarDate } from "@dotteam/shared";
+import { wibEndOfDay, wibStartOfDay, type CalendarDate } from "@dotteam/shared";
 import {
   UPDATE_SUGGESTIONS_MAX,
   type UpdateSuggestedBlocker,
@@ -33,7 +33,7 @@ const laterDoneRowid = sql`"later_done"."rowid"`;
 
 /** UTC bounds `[start, end)` of WIB calendar dates `periodStart`..`periodEnd` (DEC-013). */
 export function wibPeriodBounds(periodStart: CalendarDate, periodEnd: CalendarDate): { start: string; end: string } {
-  return { start: wibStartOfDay(periodStart), end: wibStartOfDay(addCalendarDays(periodEnd, 1)) };
+  return { start: wibStartOfDay(periodStart), end: wibEndOfDay(periodEnd) };
 }
 
 export interface UpdateSuggestions {

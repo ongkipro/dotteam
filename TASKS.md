@@ -69,29 +69,9 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-132`, `TASK-133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
+**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
-
-### TASK-132: Integrations security, negative RBAC, OpenAPI parity and `/p/*` leakage suite
-- **Requirement:** AC-INT-02 (constraints: AC-02, AC-08, AC-18, AC-INT-06, AC-INT-10, AC-INT-12, `DEC-027`, `DEC-029`, `DEC-031`)
-- **Risk Level:** R3
-- **Job:** verification
-- **Capability:** `application-security`, `testing-engineering`, `openapi-spec`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/tests/integration/integrations-security*.test.ts`, `apps/web/tests/integration/openapi-parity*.test.ts`, `apps/web/tests/integration/client-leakage-github*.test.ts`, `docs/evidence/task-132/**`
-- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `apps/web/wrangler.jsonc`, `.github/**`
-- **Canonical Contract Owners:** `security.integrations-suite`
-- **Accepted Invariants:** Covers every negative case across ALL transports: Bearer header never falls back to cookie; query-string token rejected `401`; foreign `Origin` rejected `403`; REST/CLI/MCP PAT deny-by-default scope enforcement (`transport_scope` isolation, undeclared routes `403`, high-risk/approval/`Done`/evidence-accept `403`); immediate next-request revocation on PAT revoke AND member suspend/remove (including >50 PATs); strict `?dryRun` rejection (`422` on unknown values or unsupported routes, zero writes including `last_used_at`); prompt-injection payload in task/update description cannot trigger privileged MCP tool or leak unrelated project; GitHub webhook `>1 MiB` `413`, bad signature `401`, body replay with new delivery UUID, repo A secret against repo B, fork PR `NONE`, phishing URL, suspended creator, disallowed event, cross-project `task.id`, out-of-order, and unaccepted candidate evidence blocked from `In review`; `ephemeral_retention_cleanup` purges 31d `integration_receipt` while keeping `task_evidence_provenance` and `audit_event`; Activity API JSON contains only allowlisted fields and excludes org-only events from Director/CTO; `docs/openapi.json` matches every Worker route and `security` declaration; GitHub repo/PR/evidence sentinels absent from `/p/*` HTML, headers, and media.
-- **Depends On:** TASK-126, TASK-128, TASK-129, TASK-131
-- **Regression Checks:** `integrations-security-tests`, `openapi-parity-tests`, `client-leakage-github-tests`, `typecheck`, `lint`
-- **Done when:** Every negative security, revocation, dry-run, leakage, retention, and OpenAPI parity assertion passes on local `workerd` with zero weakened assertions or skipped cases.
-- **Verification:** `int:integrations-security`, `int:openapi-parity`, `int:client-leakage-github`, `typecheck`, `lint`
-- **Reopen Conditions:** Any transport allows revoked/out-of-scope access, dry-run writes a row, or OpenAPI diverges from Worker routes.
-- **Rollback/Migration State:** Not applicable (test-only task; fixes queue as repair tasks).
-- **Non-Scope:** Hosted WAF / rate-limit tests (`TASK-013`, Batch 09), remote OAuth (`TASK-014`).
-- **Escalation Conditions:** A security test uncovers a defect in a protected file; queue a targeted repair task before `TASK-133` (Lane 1).
 
 ### TASK-133: Batch 05 exit scenario (`integrations-loop`), gate and visual verdict
 - **Requirement:** AC-11 (constraints: AC-02, AC-17, AC-18, AC-INT-01–10, AC-INT-12, `DEC-027`, `DEC-031` (7), `DEC-033`)

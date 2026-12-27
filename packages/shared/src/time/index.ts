@@ -89,6 +89,15 @@ export function wibStartOfDay(date: CalendarDate): Instant {
   return epochMsToInstant(calendarDateToUtcMidnightMs(date) - WIB_OFFSET_MINUTES * MS_PER_MINUTE);
 }
 
+/**
+ * The UTC instant at which a WIB calendar day ends: the exclusive end of a
+ * range that includes `date`. Unlike the start of the next date it also exists
+ * for 9999-12-31, whose next day is not a `CalendarDate`.
+ */
+export function wibEndOfDay(date: CalendarDate): Instant {
+  return epochMsToInstant(calendarDateToUtcMidnightMs(date) + MS_PER_DAY - WIB_OFFSET_MINUTES * MS_PER_MINUTE);
+}
+
 /** Calendar days from `from` to `to` (both WIB dates); negative when `to` is earlier. */
 export function calendarDaysBetween(from: CalendarDate, to: CalendarDate): number {
   return Math.round((calendarDateToUtcMidnightMs(to) - calendarDateToUtcMidnightMs(from)) / MS_PER_DAY);

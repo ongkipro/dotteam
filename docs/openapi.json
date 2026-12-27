@@ -8156,6 +8156,27 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "413": {
+            "description": "JSON-RPC error: the body is over 1 MiB.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "jsonrpc": {
+                      "const": "2.0"
+                    }
+                  },
+                  "required": [
+                    "jsonrpc"
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
           "503": {
             "$ref": "#/components/responses/Unavailable"
           }

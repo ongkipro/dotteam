@@ -8,6 +8,7 @@ import {
   isCalendarDate,
   isInstant,
   toWibCalendarDate,
+  wibEndOfDay,
   wibStartOfDay,
 } from "@dotteam/shared";
 import { describe, expect, it } from "vitest";
@@ -32,6 +33,18 @@ describe("WIB time rules (DEC-013, DEC-032)", () => {
       expect(toWibCalendarDate(new Date(Date.parse(start) - 1000).toISOString())).toBe(addCalendarDays(date, -1));
     }
     expect(wibStartOfDay("2026-12-19")).toBe("2026-12-18T17:00:00Z");
+  });
+
+  it("ends a WIB day where the next one starts, also on the last date there is", () => {
+    for (const date of ["0100-01-01", "2026-02-28", "2026-12-31", "2028-02-29", "9999-12-30"]) {
+      expect(wibEndOfDay(date)).toBe(wibStartOfDay(addCalendarDays(date, 1)));
+    }
+    expect(wibEndOfDay("2026-12-19")).toBe("2026-12-19T17:00:00Z");
+    expect(wibEndOfDay("0100-01-01")).toBe("0100-01-01T17:00:00Z");
+    expect(wibEndOfDay("9999-12-31")).toBe("9999-12-31T17:00:00Z");
+    // Years before 0100 are no calendar dates here, so no schema lets one through.
+    expect(isCalendarDate("0001-01-01")).toBe(false);
+    expect(() => wibEndOfDay("0001-01-01")).toThrow(RangeError);
   });
 
   it("counts calendar days and hours", () => {

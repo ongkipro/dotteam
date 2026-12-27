@@ -561,3 +561,9 @@ starting `TASK-122`.
   is stored in full. A sharded run failed once on
   `project-tasks-screen.spec.ts:425` (focus after "Move to", cause unknown); the
   two later full runs passed.
+- `TASK-132` (`RUN-20261227T132613Z-d3ace2e2`, R3, `PASS`): refused credentials,
+  revocation, planted instructions and client leakage for the integrations, and
+  every documented operation of `docs/openapi.json` checked against the real
+  Worker. Found and repaired: a filter that ends on 9999-12-31 failed with `500`
+  (`wibEndOfDay()` now gives the end of that day), and the document missed a `422`
+  and the `413` of `/mcp`. Three review rounds (`gemini-4-neon`), last `APPROVE`.
