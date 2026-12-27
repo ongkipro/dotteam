@@ -202,6 +202,7 @@ export const ACTIVITY_FIELDS: Readonly<Record<string, Fields>> = {
     sourceActor: top("sourceActor"),
     state: top("sourceState"),
   },
+  "task_evidence.accepted": NO_FIELDS,
   "task_evidence.withdrawn": { withdrawnAt: column("withdrawn_at") },
   "blocker.raised": BLOCKER_FIELDS,
   "blocker.updated": BLOCKER_FIELDS,

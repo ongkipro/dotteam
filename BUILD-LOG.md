@@ -523,3 +523,12 @@ starting `TASK-122`.
   `_meta` is refused by `/mcp` with or without the header. Root `pnpm test` now
   goes through `scripts/test.sh`: the CLI suite (about 30 s) runs only without
   arguments. Start the ledger run before a patch is applied, never after.
+- `TASK-129` (`RUN-20261227T100734Z-0bd823cf`, R3, `PASS`): a person accepts
+  GitHub evidence on the task; until then no reader that decides something counts
+  it. The first review (`gemini-4-neon`) found that the tests passed without the
+  assignee rule and that a stored link could leave the mapped repository; the
+  worker then found that a leader could accept evidence on their own task. The
+  assignee is now refused before and inside the write, whatever their role.
+  `provider`, `event` and `sourceState` stay marked as untrusted text for MCP
+  clients, because their contracts allow free text. A new required field in a
+  shared answer also needs the CLI test data (`packages/cli/tests`).

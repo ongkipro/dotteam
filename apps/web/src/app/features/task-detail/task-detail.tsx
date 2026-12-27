@@ -8,6 +8,7 @@ import { personName } from "@/components/execution/logic/task-labels";
 import { BlockedLabel, PriorityLabel, TaskAssigneeLabel, TaskStatusLabel } from "@/components/execution/task-labels";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { ApiError } from "../../api/client";
 import { useTask } from "../../api/tasks";
 import { formatCalendarDate } from "../../lib/format";
@@ -22,7 +23,7 @@ import { TaskCommentsSection } from "./task-comments-section";
 import { TaskDependenciesSection } from "./task-dependencies-section";
 import {
   milestoneLinkLabel,
-  NO_READY_EVIDENCE_REASON,
+  noReadyEvidenceReason,
   offeredTransitions,
   readyEvidence,
   startWaitingReason,
@@ -215,30 +216,39 @@ function TaskDetailReady({
 
   return (
     <>
-      <div data-task-group="summary" className="flex flex-col gap-6">
-        <div data-task-heading="" className="flex flex-col gap-3">
-          {renderTitle(task.title, { visuallyHidden: false })}
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+      <div
+        data-task-heading=""
+        className={cn(
+          "flex flex-col gap-3",
+          // Pinned over the sheet's scroll area, up to its edges (`-top-4` undoes its padding), so the close button never lies on content.
+          presentation === "sheet" &&
+            "sticky -top-4 z-10 -mx-4 -mt-4 border-b border-border bg-background px-4 pt-4 pb-2 md:-mx-6 md:px-6",
+        )}
+      >
+        {renderTitle(task.title, { visuallyHidden: false })}
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <Link
+            to="/app/projects/$projectId"
+            params={{ projectId: task.projectId }}
+            data-task-project=""
+            className="inline-flex min-h-11 min-w-0 items-center rounded-md text-text-secondary underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-8"
+          >
+            {task.projectName}
+          </Link>
+          {presentation === "sheet" ? (
             <Link
-              to="/app/projects/$projectId"
-              params={{ projectId: task.projectId }}
+              to="/app/tasks/$taskId"
+              params={{ taskId: task.id }}
+              data-task-full-page=""
               className="inline-flex min-h-11 items-center rounded-md text-text-secondary underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-8"
             >
-              Open project
+              Open full page
             </Link>
-            {presentation === "sheet" ? (
-              <Link
-                to="/app/tasks/$taskId"
-                params={{ taskId: task.id }}
-                data-task-full-page=""
-                className="inline-flex min-h-11 items-center rounded-md text-text-secondary underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-8"
-              >
-                Open full page
-              </Link>
-            ) : null}
-          </div>
+          ) : null}
         </div>
+      </div>
 
+      <div data-task-group="summary" className="flex flex-col gap-6">
         <dl data-task-fields="" className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
           <Property label="Status">
             <span ref={statusRef} tabIndex={-1} data-task-status-value="" className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -346,7 +356,7 @@ function TaskDetailReady({
             </div>
             {transitions.some((action) => action.to === "in_review") && !hasReadyEvidence ? (
               <p id={submitReasonId} data-task-submit-reason="" className="text-sm text-text-secondary">
-                {NO_READY_EVIDENCE_REASON}
+                {noReadyEvidenceReason(task)}
               </p>
             ) : null}
             {startWaiting !== null && transitions.some((action) => action.to === "in_progress") ? (

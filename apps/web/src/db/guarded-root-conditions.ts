@@ -13,6 +13,7 @@ import {
   MAX_IDENTIFIER_LENGTH,
   isGuardedResourceTable,
   isPlainRecord,
+  noUnacceptedProvenanceSql,
   publishableFileRevisionSql,
   quoteIdentifier,
   type GuardedFieldError,
@@ -101,6 +102,10 @@ import {
 // `client_journey_leader` (`B05-L1-07`: owner, Director or CTO who sees the
 // project). A revocation of either also uses `integration_active`, so the first
 // revocation stamp is never written over.
+//
+// TASK-129 adds `evidence_is_candidate` (`B05-L1-07`) on `task_evidence`
+// updates, whose actor is checked by `task_actor_eligible`: the first
+// acceptance of GitHub evidence is never written over.
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
@@ -142,6 +147,7 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "milestone_in_statuses",
   "handover_in_statuses",
   "integration_active",
+  "evidence_is_candidate",
   "project_not_archived",
   "project_archived",
   "project_closed",
@@ -212,6 +218,8 @@ export type GuardedRootCondition =
   | { kind: "eligible_project_owner"; userId: string; teamIds: readonly string[] }
   /** The written token or mapping is still `active`, so a revoked one is never revoked again. */
   | { kind: "integration_active" }
+  /** The written evidence is not withdrawn and is GitHub evidence no person accepted yet. */
+  | { kind: "evidence_is_candidate" }
   /** `userId` has an active `member` row (a team member add, or the member a new token acts as). */
   | { kind: "active_member"; userId: string }
   /** `userId` belongs to the updated team (a team member removal). */
@@ -313,8 +321,10 @@ export type GuardedRootCondition =
    * The acting user is an active member who is a leader
    * (`TASK_LEADER_ROLES`), or, when `allowReviewer`, the written task's
    * designated reviewer who is not its assignee (sign-off, `B03-L2-06`).
+   * `refuseAssignee` refuses the task's assignee whatever their role
+   * (acceptance of GitHub evidence, TASK-129).
    */
-  | { kind: "task_actor_eligible"; allowReviewer: boolean }
+  | { kind: "task_actor_eligible"; allowReviewer: boolean; refuseAssignee?: true }
   /**
    * Every predecessor of the written task is `done` or `canceled`
    * (`TASK_COMPLETE_PREDECESSOR_STATUSES`).
@@ -439,6 +449,7 @@ const ROOT_CONDITION_TARGETS: Readonly<
   // TASK-078: on a project update, `teamIds` is the team delta (`B03-L2-02`).
   actor_in_teams: { create: ["project"], update: ["project"] },
   integration_active: { update: ["personal_access_token", "github_repo_mapping"] },
+  evidence_is_candidate: { update: ["task_evidence"] },
   eligible_project_owner: { create: ["project"] },
   // TASK-081: the project-plan leader rule on the project and its plan rows.
   eligible_project_owner_of_row: {
@@ -487,7 +498,8 @@ const ROOT_CONDITION_TARGETS: Readonly<
   comment_assignable: { create: ["comment_assignment"], update: ["comment_assignment"] },
   // TASK-083: dependency writes and the `Start` override (updates), the
   // dependency create and the reopen invalidation (composite steps).
-  task_actor_eligible: { update: ["task"], composite: ["task"] },
+  // TASK-129: the acceptance of GitHub evidence (an evidence update).
+  task_actor_eligible: { update: ["task", "task_evidence"], composite: ["task"] },
   task_predecessors_complete: { update: ["task"] },
   task_dependency_acyclic: { composite: ["task"] },
   // The reopen composite's step 0 (the reopened task).
@@ -520,6 +532,7 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   actor_is_owner: ["kind"],
   actor_in_teams: ["kind", "teamIds"],
   integration_active: ["kind"],
+  evidence_is_candidate: ["kind"],
   eligible_project_owner: ["kind", "userId", "teamIds"],
   eligible_project_owner_of_row: ["kind", "userId"],
   active_member: ["kind", "userId"],
@@ -546,7 +559,7 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   comment_assignment_actor_eligible: ["kind", "allowAssigner"],
   handover_teams_participate: ["kind"],
   comment_assignable: ["kind"],
-  task_actor_eligible: ["kind", "allowReviewer"],
+  task_actor_eligible: ["kind", "allowReviewer", "refuseAssignee"],
   task_predecessors_complete: ["kind"],
   task_dependency_acyclic: ["kind", "predecessorTaskId"],
   task_reopen_successors_covered: ["kind", "successorIds"],
@@ -602,6 +615,7 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "project_active_share_links_listed",
   "share_link_count_below",
   "integration_active",
+  "evidence_is_candidate",
 ];
 
 /** Kinds rendered against the updated root row's id. */
@@ -728,6 +742,9 @@ export function validateGuardedRootConditions(
     }
     if (keys.includes("allowReviewer") && typeof condition.allowReviewer !== "boolean") {
       errors.push({ field: `${at}.allowReviewer`, message: "must be a boolean" });
+    }
+    if (keys.includes("refuseAssignee") && condition.refuseAssignee !== undefined && condition.refuseAssignee !== true) {
+      errors.push({ field: `${at}.refuseAssignee`, message: "must be true when present" });
     }
     if (keys.includes("predecessorTaskId") && !isBoundedIdentifier(condition.predecessorTaskId)) {
       errors.push({
@@ -1062,15 +1079,6 @@ function httpUrlSql(column: string, scheme: "http://" | "https://"): string {
 
 const READY_URL_COLUMN = `"ready_url"."url"`;
 
-/**
- * The evidence row is not GitHub candidate evidence that no person accepted
- * yet (`B05-L1-03`, DEC-022); a row without provenance was added by a person.
- */
-function noUnacceptedProvenanceSql(alias: string): string {
-  return `NOT EXISTS (SELECT 1 FROM "task_evidence_provenance" AS "${alias}_provenance"
-            WHERE "${alias}_provenance"."task_evidence_id" = "${alias}"."id" AND "${alias}_provenance"."accepted_at" IS NULL)`;
-}
-
 const READY_EVIDENCE_PREDICATE = `(EXISTS (SELECT 1 FROM "task_evidence" AS "ready_url"
         WHERE "ready_url"."task_id" = "gate_task"."id" AND "ready_url"."kind" = 'external_url'
           AND "ready_url"."withdrawn_at" IS NULL
@@ -1164,6 +1172,17 @@ export function renderGuardedRootCondition(
       return {
         sql: `(EXISTS (SELECT 1 FROM "${target.table}" AS "active_row"
           WHERE "active_row"."id" = ? AND "active_row"."status" = 'active'))`,
+        params: [target.rowId],
+      };
+    }
+    case "evidence_is_candidate": {
+      if (target?.table !== "task_evidence" || !("rowId" in target)) {
+        throw new TypeError("root condition evidence_is_candidate needs the updated evidence row");
+      }
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "task_evidence" AS "candidate_row"
+          WHERE "candidate_row"."id" = ? AND "candidate_row"."withdrawn_at" IS NULL
+            AND NOT (${noUnacceptedProvenanceSql("candidate_row")})))`,
         params: [target.rowId],
       };
     }
@@ -1474,10 +1493,15 @@ export function renderGuardedRootCondition(
               OR ("gate_task"."reviewer_user_id" = "task_actor"."user_id"
                 AND "gate_task"."assignee_user_id" IS NOT "task_actor"."user_id")`
           : "";
+      const notAssignee =
+        condition.refuseAssignee === true
+          ? `
+            AND "gate_task"."assignee_user_id" IS NOT "task_actor"."user_id"`
+          : "";
       return taskGate(
         target,
         `EXISTS (SELECT 1 FROM "member" AS "task_actor"
-          WHERE "task_actor"."user_id" = ? AND "task_actor"."status" = 'active'
+          WHERE "task_actor"."user_id" = ? AND "task_actor"."status" = 'active'${notAssignee}
             AND ("task_actor"."role" IN (${TASK_LEADER_ROLES.map((role) => `'${role}'`).join(", ")})${reviewer}))`,
         [actorId],
       );

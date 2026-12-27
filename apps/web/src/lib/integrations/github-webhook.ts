@@ -5,7 +5,6 @@ import {
   GITHUB_EVIDENCE_TASKS_MAX,
   GIT_COMMIT_SHA_PATTERN,
   githubEvidenceAuditPayloadSchema,
-  githubUrlSchema,
   type EvidenceSourceState,
   type GithubEvent,
   type GithubEvidenceAuditPayload,
@@ -15,6 +14,7 @@ import {
 import { TASK_EVIDENCE_LABEL_MAX_LENGTH } from "@dotteam/shared/contracts/tasks";
 import { z } from "zod";
 import { assertWithinD1BoundParameterLimit } from "../../db/bound-parameters";
+import { githubRepositoryUrl } from "./github-url";
 
 // GitHub webhook deliveries (`integration.github-webhook`, TASK-128; AC-18,
 // AC-INT-10, DEC-022, DEC-027, `B05-L1-07`): one signed delivery adds candidate
@@ -166,32 +166,13 @@ function evidenceLabel(text: string): string {
     .trim();
 }
 
-/** The normalized link when it points below `https://github.com/<repoFullName>/`, else `null`. */
-function repositoryUrl(rawUrl: string | null | undefined, repoFullName: string): string | null {
-  if (!URL.canParse(rawUrl ?? "")) {
-    return null;
-  }
-  const url = new URL(rawUrl ?? "");
-  const [owner, repository, page] = url.pathname.split("/").filter((segment) => segment !== "");
-  const allowed =
-    url.protocol === "https:" &&
-    url.hostname.toLowerCase() === "github.com" &&
-    url.username === "" &&
-    url.password === "" &&
-    url.port === "" &&
-    `${owner}/${repository}`.toLowerCase() === repoFullName &&
-    page !== undefined &&
-    githubUrlSchema.safeParse(url.href).success;
-  return allowed ? url.href : null;
-}
-
 const toSecond = (instant: Instant): Instant => epochMsToInstant(Date.parse(instant));
 
 function pullRequestCandidate(
   { pull_request: pull, sender }: z.infer<typeof pullRequestPayloadSchema>,
   repoFullName: string,
 ): EvidenceCandidate | null {
-  const url = repositoryUrl(pull.html_url, repoFullName);
+  const url = githubRepositoryUrl(pull.html_url, repoFullName);
   if (url === null || !TRUSTED_AUTHOR_ASSOCIATIONS.includes(pull.author_association)) {
     return null;
   }
@@ -229,7 +210,7 @@ function checkRunCandidate(
     return null;
   }
   // `details_url` is set by whoever reports the check, so it must pass as well when present.
-  const url = repositoryUrl(check.details_url ?? check.html_url, repoFullName);
+  const url = githubRepositoryUrl(check.details_url ?? check.html_url, repoFullName);
   const sourceState = checkRunState(check.conclusion ?? null, check.status);
   const updatedAt = check.completed_at ?? check.started_at ?? null;
   if (url === null || sourceState === undefined || updatedAt === null) {

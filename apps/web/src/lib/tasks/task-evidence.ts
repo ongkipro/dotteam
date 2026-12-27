@@ -1,13 +1,14 @@
 import { epochMsToInstant } from "@dotteam/shared";
 import {
   TASK_FLOW_REJECTION_REASONS,
+  acceptTaskEvidenceRequestSchema,
   addTaskEvidenceRequestSchema,
   withdrawTaskEvidenceRequestSchema,
 } from "@dotteam/shared/contracts/tasks";
 import { and, eq, isNull } from "drizzle-orm";
 import type { DotteamDb } from "../../db/client";
 import type { GuardedCreateValues } from "../../db/guarded-columns";
-import { fileObject, fileRevision, taskEvidence } from "../../db/schema";
+import { fileObject, fileRevision, taskEvidence, taskEvidenceProvenance } from "../../db/schema";
 import { taskActivityChild } from "../execution/task-activity";
 import {
   runGuardedCreate,
@@ -52,10 +53,19 @@ import {
 // `project_accepts_task_writes`. Authority (assignee, adder, leader) and the
 // file's creator are decided on the fresh read: no guard kind covers them,
 // and a file's creator never changes.
+//
+// TASK-129 (`B05-L1-07`, `B05-L2-04`): `POST …/evidence/:evidenceId/accept`
+// turns GitHub candidate evidence into evidence. Only a person does it: the
+// `owner`, a Director, a CTO or the task's designated reviewer, never the
+// task's assignee whatever their role, re-checked in SQL by `task_actor_eligible`. The first acceptance
+// wins in SQL (`evidence_is_candidate`). Like every evidence change it is
+// accepted only before review (`B02-L2-08`). `task_activity` has no kind for it, so
+// the history is its `audit_event`.
 
 export const TASK_EVIDENCE_OPERATIONS = {
   added: "task_evidence.added",
   withdrawn: "task_evidence.withdrawn",
+  accepted: "task_evidence.accepted",
 } as const;
 
 export const EVIDENCE_FILE_NOT_ALLOWED_MESSAGE = "Choose a file you uploaded that has not been deleted.";
@@ -65,6 +75,8 @@ export type AddTaskEvidenceCommand = TaskFlowCommandBase;
 export interface WithdrawTaskEvidenceCommand extends TaskFlowCommandBase {
   evidenceId: string;
 }
+
+export type AcceptTaskEvidenceCommand = WithdrawTaskEvidenceCommand;
 
 /** The assignee or a leader adds evidence. */
 function canAddEvidence(scope: ActorScope, task: VisibleTask): boolean {
@@ -153,6 +165,8 @@ interface LoadedEvidence {
   addedByUserId: string;
   withdrawnAt: string | null;
   version: number;
+  /** `null` when a person added the evidence. */
+  provenance: { acceptedAt: string | null } | null;
 }
 
 /** One evidence row of `taskId` (the task already passed the predicate), or `null`. */
@@ -163,11 +177,18 @@ async function loadTaskEvidence(db: DotteamDb, taskId: string, evidenceId: strin
       addedByUserId: taskEvidence.addedByUserId,
       withdrawnAt: taskEvidence.withdrawnAt,
       version: taskEvidence.version,
+      provenanceId: taskEvidenceProvenance.id,
+      acceptedAt: taskEvidenceProvenance.acceptedAt,
     })
     .from(taskEvidence)
+    .leftJoin(taskEvidenceProvenance, eq(taskEvidenceProvenance.taskEvidenceId, taskEvidence.id))
     .where(and(eq(taskEvidence.id, evidenceId), eq(taskEvidence.taskId, taskId)))
     .limit(1);
-  return row ?? null;
+  if (row === undefined) {
+    return null;
+  }
+  const { provenanceId, acceptedAt, ...evidence } = row;
+  return { ...evidence, provenance: provenanceId === null ? null : { acceptedAt } };
 }
 
 /** Checks of `POST /api/v1/tasks/:taskId/evidence/:evidenceId/withdraw`, then the guarded update. */
@@ -240,4 +261,79 @@ export async function withdrawTaskEvidence(
   command: WithdrawTaskEvidenceCommand,
 ): Promise<TaskFlowOutcome> {
   return settlePrepared(await prepareWithdrawTaskEvidence(d1, command));
+}
+
+/** Checks of `POST /api/v1/tasks/:taskId/evidence/:evidenceId/accept`, then the guarded update. */
+export async function prepareAcceptTaskEvidence(
+  d1: D1Database,
+  command: AcceptTaskEvidenceCommand,
+): Promise<PreparedTaskFlowCommand> {
+  // The route is closed to tokens; this keeps every other caller out as well.
+  if (command.transport !== "web") {
+    return decided(FORBIDDEN);
+  }
+  const prepared = await loadFlowCommand(d1, command, acceptTaskEvidenceRequestSchema);
+  if (!prepared.ok) {
+    return decided(prepared.outcome);
+  }
+  const { db, scope, idempotencyKey, request, task } = prepared.loaded;
+  const evidence = isPathId(command.evidenceId) ? await loadTaskEvidence(db, task.id, command.evidenceId) : null;
+  if (evidence === null) {
+    return decided(NOT_FOUND);
+  }
+  const mayReview = isTaskLeader(scope) || task.reviewerUserId === scope.userId;
+  // Nobody accepts evidence of their own work, whatever their role.
+  if (!mayReview || task.assigneeUserId === scope.userId) {
+    return decided(FORBIDDEN);
+  }
+  if (request.expectedVersion > evidence.version) {
+    return decided(VERSION_CONFLICT);
+  }
+  // A committed acceptance raised the version, so its retry never gets here.
+  if (request.expectedVersion === evidence.version) {
+    if (evidence.withdrawnAt !== null) {
+      return decided(rejected(TASK_FLOW_REJECTION_REASONS.evidenceWithdrawn));
+    }
+    if (evidence.provenance === null) {
+      return decided(rejected(TASK_FLOW_REJECTION_REASONS.evidenceNotCandidate));
+    }
+    if (evidence.provenance.acceptedAt !== null) {
+      return decided(VERSION_CONFLICT);
+    }
+    if (!projectAcceptsTaskWrites(task.projectLifecycle)) {
+      return decided(rejected(TASK_FLOW_REJECTION_REASONS.projectClosed));
+    }
+    if (!isItemEditableStatus(task.status)) {
+      return decided(rejected(TASK_FLOW_REJECTION_REASONS.taskLocked));
+    }
+  }
+  const guardedCommand: GuardedMutationCommand<"task_evidence"> = {
+    actorId: scope.userId,
+    transport: command.transport,
+    idempotencyKey,
+    operation: TASK_EVIDENCE_OPERATIONS.accepted,
+    resourceTable: "task_evidence",
+    resourceId: evidence.id,
+    expectedVersion: request.expectedVersion,
+    changes: {},
+    children: [{ kind: "update", table: "task_evidence_provenance" }],
+    rootConditions: [
+      ...itemConditions(),
+      { kind: "task_actor_eligible", allowReviewer: true, refuseAssignee: true },
+      { kind: "evidence_is_candidate" },
+    ],
+  };
+  return {
+    status: "ready",
+    commit: async () =>
+      settleFlow(db, scope, task.id, await runGuardedMutation(d1, guardedCommand), {
+        statusCondition: rejected(TASK_FLOW_REJECTION_REASONS.taskLocked),
+        writesItem: true,
+      }),
+  };
+}
+
+/** `POST /api/v1/tasks/:taskId/evidence/:evidenceId/accept`. */
+export async function acceptTaskEvidence(d1: D1Database, command: AcceptTaskEvidenceCommand): Promise<TaskFlowOutcome> {
+  return settlePrepared(await prepareAcceptTaskEvidence(d1, command));
 }

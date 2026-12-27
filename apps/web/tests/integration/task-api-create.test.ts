@@ -110,6 +110,7 @@ describe("POST /api/v1/projects/:projectId/tasks success", () => {
     expect(body.task).toEqual({
       id: expect.stringMatching(UUID_PATTERN),
       projectId: TASK_PROJECTS.x,
+      projectName: "Synthetic Task Project X",
       title: "Synthetic   Launch Checklist",
       status: "backlog",
       priority: 1,

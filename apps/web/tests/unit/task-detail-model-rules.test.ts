@@ -17,6 +17,11 @@ import { ApiError } from "../../src/app/api/client";
 import {
   acceptanceBlockers,
   acceptanceRefusal,
+  evidenceEntries,
+  earlierUpdatesLabel,
+  githubSourceName,
+  noReadyEvidenceReason,
+  NO_READY_EVIDENCE_REASON,
   blockerActionsOf,
   blockerOpenAge,
   commandFailureOf,
@@ -55,6 +60,7 @@ function task(overrides: Partial<TaskDetail> = {}): TaskDetail {
   return taskDetailSchema.parse({
     id: "task-a",
     projectId: "project-1",
+    projectName: "Launch campaign",
     title: "Draft the launch copy",
     status: "in_progress",
     priority: 2,
@@ -209,6 +215,98 @@ describe("evidence and checklist rights", () => {
     expect(taskItemRights(review, ASSIGNEE.id).addEvidence).toBe(false);
     expect(lockedItemsNote(review)).toBe("Evidence and checklist are locked while the task is in review.");
     expect(lockedItemsNote(task())).toBeNull();
+  });
+});
+
+describe("GitHub evidence waits for a person", () => {
+  function github(
+    id: string,
+    source: Partial<NonNullable<TaskEvidenceItem["provenance"]>> = {},
+    overrides: Partial<TaskEvidenceItem> = {},
+  ): TaskEvidenceItem {
+    return evidence({
+      id,
+      url: "https://github.com/example-org/launch-site/pull/12",
+      provenance: {
+        provider: "github",
+        repoFullName: "example-org/launch-site",
+        externalId: "pr:12",
+        event: "pull_request",
+        sourceActor: "example-dev",
+        sourceState: "open",
+        sourceUpdatedAt: NOW,
+        url: "https://github.com/example-org/launch-site/pull/12",
+        accepted: null,
+        ...source,
+      },
+      ...overrides,
+    });
+  }
+  const accepted = { at: NOW, by: LEADER };
+  const leaderActions = { ...task().allowedActions, assign: true };
+
+  it("counts it as ready only once accepted, whatever its state", () => {
+    expect(isReadyTaskEvidence(github("e1", { sourceState: "passed" }))).toBe(false);
+    expect(isReadyTaskEvidence(github("e1", { accepted }))).toBe(true);
+    expect(isReadyTaskEvidence(github("e1", { accepted }, { withdrawnAt: NOW }))).toBe(false);
+    // The server counts an accepted row whose link it withholds, so the screen does too.
+    expect(isReadyTaskEvidence(github("e1", { accepted, url: null }, { url: null }))).toBe(true);
+  });
+
+  it("names the waiting evidence as the reason Submit is unavailable", () => {
+    expect(noReadyEvidenceReason(task())).toBe(NO_READY_EVIDENCE_REASON);
+    expect(noReadyEvidenceReason(task({ evidence: [github("e1", {}, { withdrawnAt: NOW })] }))).toBe(NO_READY_EVIDENCE_REASON);
+    expect(noReadyEvidenceReason(task({ evidence: [github("e1")] }))).toContain("GitHub evidence counts only after");
+  });
+
+  it("offers Accept to a leader or the reviewer, never to the assignee, a member or for a settled row", () => {
+    const candidate = github("e1");
+    const reviewer = { id: "user-reviewer", name: "Rae Reviewer" };
+    const reviewed = task({ reviewer });
+    expect(taskItemRights(task({ allowedActions: leaderActions }), LEADER.id).acceptEvidence(candidate)).toBe(true);
+    expect(taskItemRights(reviewed, reviewer.id).acceptEvidence(candidate)).toBe(true);
+    expect(taskItemRights(reviewed, ASSIGNEE.id).acceptEvidence(candidate)).toBe(false);
+    expect(taskItemRights(reviewed, "user-other").acceptEvidence(candidate)).toBe(false);
+    expect(taskItemRights(task({ reviewer: ASSIGNEE }), ASSIGNEE.id).acceptEvidence(candidate)).toBe(false);
+    // A leader's own task, and a reviewer on a project that takes no writes.
+    expect(taskItemRights(task({ assignee: LEADER, allowedActions: leaderActions }), LEADER.id).acceptEvidence(candidate)).toBe(false);
+    const closed = task({ reviewer, allowedActions: { ...task().allowedActions, edit: [], transitions: [], raiseBlocker: false } });
+    expect(taskItemRights(closed, reviewer.id).acceptEvidence(candidate)).toBe(false);
+    const leader = taskItemRights(task({ allowedActions: leaderActions }), LEADER.id);
+    expect(leader.acceptEvidence(evidence())).toBe(false);
+    expect(leader.acceptEvidence(github("e1", { accepted }))).toBe(false);
+    expect(leader.acceptEvidence(github("e1", {}, { withdrawnAt: NOW }))).toBe(false);
+    const inReview = task({ status: "in_review", allowedActions: leaderActions });
+    expect(taskItemRights(inReview, LEADER.id).acceptEvidence(candidate)).toBe(false);
+  });
+
+  it("groups one pull request or check under its latest GitHub state, a finished state after pending", () => {
+    const check = { externalId: "check:7", event: "check_run" } as const;
+    const list = [
+      github("old", { sourceUpdatedAt: "2027-01-10T02:00:00Z", accepted }),
+      evidence({ id: "manual" }),
+      github("done", { ...check, sourceState: "failed" }),
+      github("waiting", { ...check, sourceState: "pending" }),
+      github("new", { sourceState: "merged" }),
+      github("other-repo", { repoFullName: "example-org/other" }),
+    ];
+    const entries = evidenceEntries(list).map((entry) =>
+      entry.kind === "manual" ? entry.item.id : [entry.latest.id, ...entry.earlier.map((item) => item.id)],
+    );
+    expect(entries).toEqual([["new", "old"], "manual", ["done", "waiting"], ["other-repo"]]);
+  });
+
+  it("states how many earlier updates there are and names the source", () => {
+    const [first] = evidenceEntries([
+      github("new", { sourceUpdatedAt: "2027-01-12T02:00:00Z" }),
+      github("old", { accepted }),
+      github("older", { sourceUpdatedAt: "2027-01-10T02:00:00Z" }),
+    ]);
+    if (first?.kind !== "github") throw new Error("expected one GitHub group");
+    expect(earlierUpdatesLabel(first.earlier)).toBe("2 earlier updates from GitHub, 1 accepted");
+    expect(earlierUpdatesLabel(first.earlier.slice(1))).toBe("1 earlier update from GitHub");
+    expect(githubSourceName({ event: "pull_request", externalId: "pr:12" })).toBe("Pull request #12");
+    expect(githubSourceName({ event: "check_run", externalId: "check:345" })).toBe("Check 345");
   });
 });
 

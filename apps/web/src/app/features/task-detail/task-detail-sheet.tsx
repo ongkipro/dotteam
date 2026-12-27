@@ -65,14 +65,15 @@ export function TaskDetailSheet({
           )}
         >
           <SheetDescription className="sr-only">Task detail</SheetDescription>
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-8 md:px-6">
+          {/* `isolate` keeps the pinned heading below the close button; the scroll padding keeps a focused control clear of it. */}
+          <div data-task-sheet-scroll="" className="isolate flex min-h-0 flex-1 scroll-pt-44 flex-col overflow-y-auto px-4 pt-4 pb-8 md:px-6">
             <TaskDetail
               taskId={shownTaskId}
               presentation="sheet"
               renderTitle={(title, { visuallyHidden }) => (
                 <SheetTitle
                   className={cn(
-                    "pe-12 text-lg leading-7 font-semibold text-foreground [overflow-wrap:anywhere]",
+                    "line-clamp-3 pe-12 text-lg leading-7 font-semibold text-foreground [overflow-wrap:anywhere]",
                     visuallyHidden && "sr-only",
                   )}
                 >

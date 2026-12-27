@@ -4,6 +4,7 @@ import {
 } from "@dotteam/shared/contracts/client-journey";
 import { sql } from "drizzle-orm";
 import type { FileContentType } from "../../db/files-schema";
+import { noUnacceptedProvenanceSql } from "../../db/guarded-columns";
 import { readScopedRows } from "../coordination/scoped-statements";
 
 // `GET /api/v1/projects/:projectId/client/deliverable-candidates` (TASK-100,
@@ -38,7 +39,8 @@ export async function listDeliverableCandidates(
       INNER JOIN "file_revision" AS "revision" ON "revision"."id" = "evidence"."file_revision_id"
       INNER JOIN "file_object" AS "object" ON "object"."id" = "revision"."file_object_id"
       WHERE "owning_task"."project_id" = ${projectId} AND "evidence"."kind" = 'file_revision'
-        AND "evidence"."withdrawn_at" IS NULL AND "object"."deleted_at" IS NULL
+        AND "evidence"."withdrawn_at" IS NULL AND ${sql.raw(noUnacceptedProvenanceSql("evidence"))}
+        AND "object"."deleted_at" IS NULL
       GROUP BY "revision"."id" ORDER BY "addedAt" DESC, "revision"."id" LIMIT ${DELIVERABLE_CANDIDATES_MAX}`,
   ]);
   return rows.map((row) => ({

@@ -32,7 +32,7 @@ import {
   PROJECT_DEPENDENCY_SORT,
   listProjectDependencies,
 } from "../src/lib/tasks/task-dependency-read";
-import { addTaskEvidence, withdrawTaskEvidence } from "../src/lib/tasks/task-evidence";
+import { acceptTaskEvidence, addTaskEvidence, withdrawTaskEvidence } from "../src/lib/tasks/task-evidence";
 import type { TaskFlowOutcome } from "../src/lib/tasks/task-flow-command";
 import {
   PROJECT_PEOPLE_RESOURCE,
@@ -55,7 +55,7 @@ import type { WorkerEnv } from "./auth";
 import { readTextKeyedPage, withActorScope } from "./teams";
 
 // Task routes (`api.tasks`): TASK-060 create, edit, assignment and reads;
-// TASK-063 transitions, evidence and checklist; TASK-083 finish-to-start
+// TASK-063 transitions, evidence and checklist; TASK-129 evidence acceptance; TASK-083 finish-to-start
 // dependencies (project list, leader create and delete).
 // Pre-mounted by TASK-057 so each API lane edits only this file:
 // `worker/index.ts` mounts this sub-app at `/api/v1` after the session and
@@ -76,6 +76,7 @@ export const TASK_ACTIVITY_PATH = "/tasks/:taskId/activity" as const;
 export const TASK_TRANSITIONS_PATH = "/tasks/:taskId/transitions" as const;
 export const TASK_EVIDENCE_PATH = "/tasks/:taskId/evidence" as const;
 export const TASK_EVIDENCE_WITHDRAW_PATH = "/tasks/:taskId/evidence/:evidenceId/withdraw" as const;
+export const TASK_EVIDENCE_ACCEPT_PATH = "/tasks/:taskId/evidence/:evidenceId/accept" as const;
 export const TASK_CHECKLIST_PATH = "/tasks/:taskId/checklist" as const;
 export const TASK_CHECKLIST_ITEM_PATH = "/tasks/:taskId/checklist/:itemId" as const;
 export const PROJECT_DEPENDENCIES_PATH = "/projects/:projectId/dependencies" as const;
@@ -344,6 +345,16 @@ tasksApi.post(TASK_EVIDENCE_PATH, async (c) => {
 /** `POST /api/v1/tasks/:taskId/evidence/:evidenceId/withdraw` with `{ expectedVersion }`. */
 tasksApi.post(TASK_EVIDENCE_WITHDRAW_PATH, async (c) => {
   const outcome = await withdrawTaskEvidence(c.env.DB, {
+    ...commandBase(c, await c.req.text()),
+    taskId: c.req.param("taskId"),
+    evidenceId: c.req.param("evidenceId"),
+  });
+  return flowResponse(c, outcome, 200);
+});
+
+/** `POST /api/v1/tasks/:taskId/evidence/:evidenceId/accept` with `{ expectedVersion }`; never for a token. */
+tasksApi.post(TASK_EVIDENCE_ACCEPT_PATH, async (c) => {
+  const outcome = await acceptTaskEvidence(c.env.DB, {
     ...commandBase(c, await c.req.text()),
     taskId: c.req.param("taskId"),
     evidenceId: c.req.param("evidenceId"),

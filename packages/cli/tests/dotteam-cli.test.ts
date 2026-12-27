@@ -171,6 +171,7 @@ const task = {
 };
 const taskDetail = {
   ...task,
+  projectName: "Launch site",
   description: "First line\nSecond line",
   createdBy: ada,
   statusChangedAt: AT,

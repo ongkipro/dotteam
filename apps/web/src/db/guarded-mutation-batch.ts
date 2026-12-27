@@ -362,15 +362,21 @@ function addChildStatements(
       const set = Object.entries(spec.fixedUpdate.set).map(
         ([column, derivedColumn]) => [column, renderDerivedColumn(derivedColumn, identity.actorId, {})] as const,
       );
+      const versioned = spec.fixedUpdate.unversioned !== true;
+      const assignments = [
+        ...set.map(([column, rendered]) => `${quoteIdentifier(column)} = ${rendered.sql}`),
+        ...(versioned
+          ? [`"version" = "version" + 1`, `"last_mutation_id" = ?`, `"updated_at" = ${UTC_ISO_NOW_SQL_TEXT}`]
+          : []),
+      ];
       plan.add(
         prepareBound(
           d1,
           `UPDATE ${childTable}
-           SET ${set.map(([column, rendered]) => `${quoteIdentifier(column)} = ${rendered.sql}, `).join("")}"version" = "version" + 1,
-             "last_mutation_id" = ?, "updated_at" = ${UTC_ISO_NOW_SQL_TEXT}
+           SET ${assignments.join(", ")}
            WHERE ${quoteIdentifier(spec.parentColumn ?? "")} IN (SELECT ${quoteIdentifier(spec.rootKeyColumn ?? "id")} ${stampedRowSql(table)})
              AND ${spec.fixedUpdate.where}`,
-          [...set.flatMap(([, rendered]) => rendered.params), mutationId, resourceId, mutationId],
+          [...set.flatMap(([, rendered]) => rendered.params), ...(versioned ? [mutationId] : []), resourceId, mutationId],
         ),
         "other",
       );

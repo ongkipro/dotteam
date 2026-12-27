@@ -353,6 +353,9 @@ export async function settleFlow(
             return rejected(TASK_FLOW_REJECTION_REASONS.projectClosed);
           case "task_in_statuses":
             return options.statusCondition;
+          case "evidence_is_candidate":
+            // Another person accepted or withdrew it first (TASK-129).
+            return VERSION_CONFLICT;
           case "task_has_ready_evidence":
             return rejected(TASK_FLOW_REJECTION_REASONS.evidenceRequired);
           case "task_criteria_satisfied":

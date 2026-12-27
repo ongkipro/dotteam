@@ -34,6 +34,13 @@ export const TASKS_ISOLATION_ROUTES: readonly IsolationRoute[] = [
     (t) => `${V1}/tasks/${enc(t.taskId)}/evidence/${enc(t.evidenceId)}/withdraw`,
     version,
   ),
+  route(
+    "POST",
+    `${V1}/tasks/:taskId/evidence/:evidenceId/accept`,
+    "write",
+    (t) => `${V1}/tasks/${enc(t.taskId)}/evidence/${enc(t.evidenceId)}/accept`,
+    version,
+  ),
   route("POST", `${V1}/tasks/:taskId/checklist`, "write", (t) => `${V1}/tasks/${enc(t.taskId)}/checklist`, () => ({
     label: "Isolation probe step",
   })),

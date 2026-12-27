@@ -22,9 +22,9 @@ credentials and `sudo` are not authorized.
 - Active wave: Batch 05 in [`TASKS.md`](TASKS.md). `TASK-122`
   (contracts, OpenAPI, migration `0008`), `TASK-123` (access tokens, guard v5),
   `TASK-124` (Integrations and Activity API, dry run), `TASK-125` (`/mcp`),
-  `TASK-126` (CLI) and `TASK-128` (GitHub webhook) closed `PASS`; `TASK-127`
-  (parity), `TASK-129` (evidence acceptance) and `TASK-132` (security suite) are
-  in work, the `agy` UI lane is on `TASK-130` and `TASK-131`.
+  `TASK-126` (CLI), `TASK-128` (GitHub webhook) and `TASK-129` (evidence
+  acceptance) closed `PASS`; `TASK-127` (parity) and `TASK-132` (security suite)
+  are in work, the `agy` UI lane is on `TASK-130` and `TASK-131`.
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may
   go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.

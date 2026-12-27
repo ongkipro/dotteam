@@ -13,8 +13,9 @@ import {
   TASK_STATUSES,
   transitionTaskRequestSchema,
 } from "@dotteam/shared/contracts/tasks";
-import { and, eq, isNull, notInArray } from "drizzle-orm";
+import { and, eq, isNull, notInArray, sql } from "drizzle-orm";
 import type { DotteamDb } from "../../db/client";
+import { noUnacceptedProvenanceSql } from "../../db/guarded-columns";
 import {
   TASK_COMPLETE_PREDECESSOR_STATUSES,
   type GuardedRootCondition,
@@ -123,7 +124,8 @@ export interface TransitionGateState {
 }
 
 /**
- * Reads the gate inputs of one task in one snapshot: non-withdrawn evidence
+ * Reads the gate inputs of one task in one snapshot: non-withdrawn evidence,
+ * without GitHub evidence no person accepted yet
  * (a file is ready unless tombstoned; every stored revision passed upload
  * validation), the checklist as one aggregate item, and the blockers.
  */
@@ -139,7 +141,13 @@ export async function readTransitionGates(db: DotteamDb, taskId: string): Promis
       .from(taskEvidence)
       .leftJoin(fileRevision, eq(fileRevision.id, taskEvidence.fileRevisionId))
       .leftJoin(fileObject, eq(fileObject.id, fileRevision.fileObjectId))
-      .where(and(eq(taskEvidence.taskId, taskId), isNull(taskEvidence.withdrawnAt))),
+      .where(
+        and(
+          eq(taskEvidence.taskId, taskId),
+          isNull(taskEvidence.withdrawnAt),
+          sql.raw(noUnacceptedProvenanceSql("task_evidence")),
+        ),
+      ),
     db
       .select({ itemRequired: taskChecklistItem.required, itemCompletedAt: taskChecklistItem.completedAt })
       .from(taskChecklistItem)

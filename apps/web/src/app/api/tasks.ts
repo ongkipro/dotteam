@@ -9,6 +9,7 @@ import {
   taskListQueryString,
   taskItemCommandResponseSchema,
   taskListResponseSchema,
+  type AcceptTaskEvidenceInput,
   type AddTaskEvidenceInput,
   type AssignTaskInput,
   type CreateChecklistItemInput,
@@ -294,6 +295,25 @@ export function useWithdrawTaskEvidence() {
   return useMutation<TaskItemCommandResponse, ApiError, WithdrawTaskEvidenceVariables>({
     mutationFn: ({ taskId, evidenceId, input, idempotencyKey }) =>
       apiRequest(taskSubPath(taskId, "evidence", evidenceId, "withdraw"), {
+        method: "POST",
+        json: input,
+        headers: { "Idempotency-Key": idempotencyKey },
+        schema: taskItemCommandResponseSchema,
+      }),
+    onSuccess,
+  });
+}
+
+export interface AcceptTaskEvidenceVariables extends TaskItemCommandVariables<AcceptTaskEvidenceInput> {
+  evidenceId: string;
+}
+
+/** Accepts GitHub candidate evidence, so it counts for review. */
+export function useAcceptTaskEvidence() {
+  const onSuccess = useTaskCommandSuccess();
+  return useMutation<TaskItemCommandResponse, ApiError, AcceptTaskEvidenceVariables>({
+    mutationFn: ({ taskId, evidenceId, input, idempotencyKey }) =>
+      apiRequest(taskSubPath(taskId, "evidence", evidenceId, "accept"), {
         method: "POST",
         json: input,
         headers: { "Idempotency-Key": idempotencyKey },

@@ -69,7 +69,7 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-127`, `129`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
+**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-127`, `130`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
 
@@ -92,27 +92,6 @@ and browser suites never run together (A7).
 - **Rollback/Migration State:** Not applicable (validation task).
 - **Non-Scope:** Remote OAuth staging clients (`TASK-014`), GitHub webhook (`TASK-128`), UI pages (`TASK-130`–`131`).
 - **Escalation Conditions:** A parity mismatch surfaces a bug in `TASK-124`–`126`; queue targeted repair task before `TASK-133` (Lane 1).
-
-### TASK-129: Task detail GitHub evidence provenance projection, human accept and UI-06 badges
-- **Requirement:** AC-18 (constraints: AC-17, `DEC-022`, `DEC-027`, `DEC-029`, `DEC-031`)
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `application-security`, `admin-product-ux`, `shadcn-ui`, `ui-validation`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `packages/shared/src/contracts/tasks.ts`, `scripts/generate-openapi.mjs`, `docs/openapi.json`, `apps/web/src/lib/tasks/**`, `apps/web/worker/tasks.ts`, `apps/web/src/app/api/tasks.ts`, `apps/web/src/app/features/task-detail/**`, `apps/web/tests/integration/task-provenance*.test.ts`, `apps/web/tests/e2e/task-github-badge*.spec.ts`, `docs/evidence/task-129/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/auth.ts`, `apps/web/worker/public-journey.ts`, `apps/web/drizzle/**`
-- **Canonical Contract Owners:** `ui.task-github-evidence`, `domain.evidence-accept`
-- **Accepted Invariants:** Per `B05-L2-04`, `B05-L1-07`: additive optional `provenance` field on task-detail evidence DTO keeps legacy readers compatible; registers the accept route in `scripts/generate-openapi.mjs` and regenerates `docs/openapi.json`. `task_evidence.version` already exists in `apps/web/src/db/execution-schema.ts:283` and migration `0008` (`TASK-122`) provides `accepted_at` and `accepted_by_user_id` on `task_evidence_provenance` (so `TASK-129` needs no migration). Human-only **`POST /api/v1/tasks/:taskId/evidence/:evidenceId/accept`** runs as a guarded D1 mutation requiring `Idempotency-Key` + `expectedVersion` (on `task_evidence`), verifies `evidence.task_id === taskId` and caller visibility over the task's project (`404` on hidden/cross-task/absent), rejects withdrawn evidence (`422`), forbids ALL PAT actors and non-reviewer `Staff` (`403`; `owner`/`Director`/`CTO`/designated task reviewer only), enforces **first-write-wins** (`accepted_at IS NULL`; repeat by another key returns `409 VERSION_CONFLICT` without overwriting `accepted_by_user_id`, while same-key retry replays receipt), and emits `audit_event` (`task_evidence.accepted`). Badges cover ALL 12 states (`open`, `closed`, `merged`, `passed`, `failed`, `pending`, `cancelled`, `skipped`, `neutral`, `timed_out`, `action_required`, `stale`) with Lucide outline icons + text, repo name, `source_actor`, allowlisted `https://github.com/<repo>/...` link, WIB timestamp (`app/lib/format.ts`), and explicit label `"Candidate evidence — human review required"` (or `"Accepted evidence"` once accepted). Zero `Sparkles` icons; zero client-journey (`/p/*`) exposure.
-- **Depends On:** TASK-124, TASK-128
-- **Visual Contract:** 390/1366/1536 px on `UI-06` task detail (page + sheet) showing all 12 GitHub evidence badge states (`open`, `closed`, `merged`, `passed`, `failed`, `pending`, `cancelled`, `skipped`, `neutral`, `timed_out`, `action_required`, `stale`) alongside manual evidence plus the `"Accept as evidence"` control; no color-only status, no horizontal overflow, keyboard-reachable focus, zero `Sparkles`, passing `admin-geometry.mjs` and `ui-audit check --surface admin`.
-- **Regression Checks:** `task-provenance-tests`, `task-github-badge-e2e`, `openapi-check`, `typecheck`, `lint`
-- **Done when:** Integration tests prove additive provenance projection respects visibility, unaccepted candidate evidence stays blocked from `In review`, human accept unlocks it with `audit_event`, non-reviewer `Staff`, hidden project, cross-task `evidenceId`, withdrawn evidence, second accept overwrite attempt (`409`), and PAT actors (`403`) all fail cleanly while same-key replay succeeds, and `node scripts/generate-openapi.mjs --check` passes; E2E captures narrow+wide screenshots with passing geometry.
-- **Verification:** `int:task-provenance`, `e2e:task-github-badge`, `node scripts/generate-openapi.mjs --check` (`openapi-check`), `typecheck`, `lint`
-- **Reopen Conditions:** Badge implies CI marked the task `Done`, PAT can accept evidence, `docs/openapi.json` drifts, or dates format outside `app/lib/format.ts`.
-- **Rollback/Migration State:** Omit `provenance` badge rendering; keep stored evidence intact.
-- **Non-Scope:** Changing Reviewer `Done` transition rules (`DEC-022`), `UI-09` public page.
-- **Escalation Conditions:** Badge breaks `task-detail` table/sheet width at 390 px (Lane 2).
 
 ### TASK-130: Settings navigation extension and Integrations page (PAT + GitHub mappings)
 - **Requirement:** AC-17 (constraints: AC-02, AC-11, `DEC-027`, `DEC-029`, `DEC-031`, `DEC-032` (9))

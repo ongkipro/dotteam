@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { isReadyEvidence, type TaskStatus } from "../task-status/index";
 import { pageSchema } from "./common";
+import { evidenceProvenanceSchema, githubUrlSchema } from "./github-evidence";
 import { MILESTONE_STATUSES } from "./milestones";
 import { calendarDateSchema, PROJECT_ID_MAX_LENGTH } from "./projects";
 
@@ -205,6 +206,21 @@ export const taskEvidenceFileSchema = z.strictObject({
   deleted: z.boolean(),
 });
 
+/**
+ * GitHub source of an evidence row (`B05-L2-04`): the TASK-122 provenance as a
+ * reader shows it. `sourceState` is any text and `url` is `null` when the
+ * stored link is outside the repository allowlist, so one odd stored row never
+ * makes the whole task unreadable. While `accepted` is `null` the row is
+ * candidate evidence and counts for nothing (DEC-022).
+ */
+export const taskEvidenceProvenanceSchema = z.strictObject({
+  ...evidenceProvenanceSchema.shape,
+  /** One of `EVIDENCE_SOURCE_STATES`; a reader shows any other value as it is. */
+  sourceState: z.string().min(1),
+  url: githubUrlSchema.nullable(),
+});
+export type TaskEvidenceProvenance = z.infer<typeof taskEvidenceProvenanceSchema>;
+
 export const taskEvidenceItemSchema = z.strictObject({
   id: z.string().min(1),
   kind: z.enum(["file_revision", "external_url"]),
@@ -215,6 +231,8 @@ export const taskEvidenceItemSchema = z.strictObject({
   createdAt: utcInstantSchema,
   withdrawnAt: utcInstantSchema.nullable(),
   version: versionSchema,
+  /** Only on evidence a GitHub delivery attached; absent on evidence a person added. */
+  provenance: taskEvidenceProvenanceSchema.optional(),
 });
 export type TaskEvidenceItem = z.infer<typeof taskEvidenceItemSchema>;
 
@@ -285,6 +303,8 @@ export type TaskMilestoneLink = z.infer<typeof taskMilestoneLinkSchema>;
 /** Field allowlist of the detail: the list row plus text, history fields and child records. */
 export const taskDetailSchema = z.strictObject({
   ...taskListItemShape,
+  /** Name of the task's project, read under the same visibility rule as the task. */
+  projectName: z.string().min(1),
   description: z.string(),
   createdBy: taskPersonSchema,
   statusChangedAt: utcInstantSchema,
@@ -456,6 +476,8 @@ export const TASK_FLOW_REJECTION_REASONS = {
   taskLocked: "TASK_LOCKED",
   /** The evidence item is already withdrawn. */
   evidenceWithdrawn: "EVIDENCE_WITHDRAWN",
+  /** Only GitHub evidence can be accepted; this row was added by a person (TASK-129). */
+  evidenceNotCandidate: "EVIDENCE_NOT_CANDIDATE",
   /**
    * `Start` with a predecessor that is not `done` or `canceled`; a leader may
    * send `dependencyOverrideReason` (`B03-L2-06`).
@@ -539,6 +561,10 @@ export type AddTaskEvidenceRequest = z.output<typeof addTaskEvidenceRequestSchem
 export const withdrawTaskEvidenceRequestSchema = z.strictObject({ expectedVersion: expectedVersionSchema });
 export type WithdrawTaskEvidenceInput = z.input<typeof withdrawTaskEvidenceRequestSchema>;
 
+/** `POST /api/v1/tasks/:taskId/evidence/:evidenceId/accept` body: the evidence version last read. */
+export const acceptTaskEvidenceRequestSchema = z.strictObject({ expectedVersion: expectedVersionSchema });
+export type AcceptTaskEvidenceInput = z.input<typeof acceptTaskEvidenceRequestSchema>;
+
 const checklistLabelSchema = z
   .string("Enter a checklist item.")
   .trim()
@@ -595,7 +621,7 @@ export const deleteChecklistItemRequestSchema = z.strictObject({ expectedVersion
 export type DeleteChecklistItemInput = z.input<typeof deleteChecklistItemRequestSchema>;
 
 /**
- * Evidence add and withdraw, checklist create and edit (and their replays):
+ * Evidence add, withdraw and accept, checklist create and edit (and their replays):
  * the task as it is now, the written item's id and the item's new version.
  */
 export const taskItemCommandResponseSchema = z.strictObject({

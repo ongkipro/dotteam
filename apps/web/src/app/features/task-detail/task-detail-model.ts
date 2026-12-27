@@ -16,6 +16,7 @@ import {
   type TaskDependencyTask,
   type TaskDetail,
   type TaskEvidenceItem,
+  type TaskEvidenceProvenance,
   type TaskListItem,
   type TaskMilestoneLink,
 } from "@dotteam/shared/contracts/tasks";
@@ -29,7 +30,8 @@ import type { ApiError } from "../../api/client";
 // edit, assign, unassign and transitions): they are read from it plus the
 // item-editable statuses, mirroring the TASK-063 rules (the assignee or a
 // leader adds evidence and toggles items; the adder or a leader withdraws;
-// leaders add items). `assign` is `true` only for a leader on a project that
+// leaders add items). GitHub candidate evidence (TASK-129) is accepted by a
+// leader or the designated reviewer who is not the assignee. `assign` is `true` only for a leader on a project that
 // accepts task writes, so it doubles as "leader on a writable project".
 // Blocker and dependency actions read the API's own flags (TASK-091). The
 // server decides again on every write; a refusal is shown inline.
@@ -134,10 +136,16 @@ export function offeredTransitions(task: TaskDetail): TransitionAction[] {
   return [...actions.filter((action) => action.to !== "canceled"), ...actions.filter((action) => action.to === "canceled")];
 }
 
-/** Evidence that counts for submitting (DEC-022): not withdrawn, a URL or a live file revision. */
+/** GitHub evidence no person accepted yet: shown, but it counts for nothing (DEC-022). */
+export function isCandidateEvidence(item: TaskEvidenceItem): boolean {
+  return item.withdrawnAt === null && item.provenance !== undefined && item.provenance.accepted === null;
+}
+
+/** Evidence that counts for submitting (DEC-022): not withdrawn, not a candidate, a URL or a live file revision. */
 export function isReadyTaskEvidence(item: TaskEvidenceItem): boolean {
-  if (item.withdrawnAt !== null) return false;
-  if (item.kind === "external_url") return item.url !== null;
+  if (item.withdrawnAt !== null || isCandidateEvidence(item)) return false;
+  // An accepted GitHub row counts on the server also when its link is withheld (no allowlisted address).
+  if (item.kind === "external_url") return item.url !== null || item.provenance !== undefined;
   return item.file !== null && !item.file.deleted;
 }
 
@@ -146,6 +154,77 @@ export function readyEvidence(task: TaskDetail): TaskEvidenceItem[] {
 }
 
 export const NO_READY_EVIDENCE_REASON = "Add at least one evidence link or file before submitting for review.";
+
+/** Why Submit for review is unavailable without ready evidence; names waiting GitHub evidence. */
+export function noReadyEvidenceReason(task: TaskDetail): string {
+  return task.evidence.some(isCandidateEvidence)
+    ? `${NO_READY_EVIDENCE_REASON} GitHub evidence counts only after the reviewer, a Director, a CTO or the owner accepts it.`
+    : NO_READY_EVIDENCE_REASON;
+}
+
+/** A GitHub evidence row; `provenance` is always there. */
+export type GithubEvidenceItem = TaskEvidenceItem & { provenance: TaskEvidenceProvenance };
+
+/** One entry of the evidence list: a row a person added, or every row of one pull request or check. */
+export type EvidenceEntry =
+  | { kind: "manual"; item: TaskEvidenceItem }
+  | { kind: "github"; key: string; latest: GithubEvidenceItem; earlier: GithubEvidenceItem[] };
+
+/**
+ * Newest GitHub state first. At one instant a finished state follows `pending`
+ * (the webhook's own order rule), then the row stored last wins.
+ */
+function newestSourceFirst(a: GithubEvidenceItem, b: GithubEvidenceItem): number {
+  const pendingLast = Number(a.provenance.sourceState === "pending") - Number(b.provenance.sourceState === "pending");
+  return (
+    b.provenance.sourceUpdatedAt.localeCompare(a.provenance.sourceUpdatedAt) ||
+    pendingLast ||
+    b.createdAt.localeCompare(a.createdAt) ||
+    b.id.localeCompare(a.id)
+  );
+}
+
+/**
+ * The evidence in the API's order, with the rows of one (repository, external
+ * id) collected at their first row: GitHub sends a new immutable row for each
+ * state.
+ */
+export function evidenceEntries(evidence: readonly TaskEvidenceItem[]): EvidenceEntry[] {
+  const groups = new Map<string, GithubEvidenceItem[]>();
+  for (const item of evidence) {
+    if (item.provenance === undefined) {
+      groups.set(`manual:${item.id}`, []);
+      continue;
+    }
+    const key = `${item.provenance.repoFullName}#${item.provenance.externalId}`;
+    const rows = groups.get(key) ?? [];
+    rows.push(item as GithubEvidenceItem);
+    groups.set(key, rows);
+  }
+  const manual = new Map(evidence.map((item) => [`manual:${item.id}`, item]));
+  return [...groups].flatMap(([key, rows]): EvidenceEntry[] => {
+    const [latest, ...earlier] = rows.sort(newestSourceFirst);
+    if (latest !== undefined) return [{ kind: "github", key, latest, earlier }];
+    const item = manual.get(key);
+    return item === undefined ? [] : [{ kind: "manual", item }];
+  });
+}
+
+/** `2 earlier updates from GitHub, 1 accepted`: what the closed history of one pull request or check holds. */
+export function earlierUpdatesLabel(earlier: readonly GithubEvidenceItem[]): string {
+  const accepted = earlier.filter((item) => item.withdrawnAt === null && item.provenance.accepted !== null).length;
+  const count = `${earlier.length} earlier ${earlier.length === 1 ? "update" : "updates"} from GitHub`;
+  return accepted === 0 ? count : `${count}, ${accepted} accepted`;
+}
+
+/** `Pull request #12` or `Check 345`. */
+export function githubSourceName({ event, externalId }: Pick<TaskEvidenceProvenance, "event" | "externalId">): string {
+  const id = externalId.slice(externalId.indexOf(":") + 1);
+  return event === "pull_request" ? `Pull request #${id}` : `Check ${id}`;
+}
+
+export const CANDIDATE_EVIDENCE_LABEL = "Candidate evidence — human review required";
+export const ACCEPTED_EVIDENCE_LABEL = "Accepted evidence";
 
 /** Evidence and checklist can change only in Backlog, Ready and In progress (`B02-L2-07`, `B02-L2-08`). */
 export function itemsEditable(task: TaskDetail): boolean {
@@ -166,6 +245,8 @@ export interface TaskItemRights {
   addEvidence: boolean;
   /** Withdraw a given evidence item. */
   withdrawEvidence: (item: TaskEvidenceItem) => boolean;
+  /** Accept a given GitHub candidate row. */
+  acceptEvidence: (item: TaskEvidenceItem) => boolean;
   toggleChecklist: boolean;
   addChecklistItem: boolean;
 }
@@ -174,10 +255,13 @@ export function taskItemRights(task: TaskDetail, userId: string): TaskItemRights
   const editable = itemsEditable(task);
   const leader = isWritableLeader(task);
   const assignee = isWritableAssignee(task, userId);
+  // `raiseBlocker` is `true` for the designated reviewer only on a project that accepts task writes.
+  const reviewer = task.reviewer?.id === userId && task.allowedActions.raiseBlocker;
   return {
     addEvidence: editable && (leader || assignee),
     withdrawEvidence: (item) =>
       editable && item.withdrawnAt === null && (leader || (item.addedBy.id === userId && assignee)),
+    acceptEvidence: (item) => editable && isCandidateEvidence(item) && (leader || reviewer) && task.assignee?.id !== userId,
     toggleChecklist: editable && (leader || assignee),
     addChecklistItem: editable && leader,
   };
@@ -461,6 +545,7 @@ const REJECTION_MESSAGES: Readonly<Record<string, string>> = {
   [TASK_FLOW_REJECTION_REASONS.taskLocked]:
     "Evidence and checklist are locked in this status.",
   [TASK_FLOW_REJECTION_REASONS.evidenceWithdrawn]: "This evidence was already withdrawn.",
+  [TASK_FLOW_REJECTION_REASONS.evidenceNotCandidate]: "Only evidence from GitHub needs to be accepted.",
   [BLOCKER_REJECTION_REASONS.taskClosed]: "This task is done or canceled, so no new blocker can be raised.",
   [BLOCKER_REJECTION_REASONS.blockerResolved]: "This blocker is already resolved.",
   [TASK_FLOW_REJECTION_REASONS.dependencyIncomplete]:

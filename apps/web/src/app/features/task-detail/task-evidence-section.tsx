@@ -4,7 +4,7 @@ import {
   type TaskDetail,
   type TaskEvidenceItem,
 } from "@dotteam/shared/contracts/tasks";
-import { FileText, Link2 } from "lucide-react";
+import { ChevronRight, FileText, Link2 } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { personName } from "@/components/execution/logic/task-labels";
@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ApiError } from "../../api/client";
-import { useAddTaskEvidence, useTask, useWithdrawTaskEvidence } from "../../api/tasks";
+import { useAcceptTaskEvidence, useAddTaskEvidence, useTask, useWithdrawTaskEvidence } from "../../api/tasks";
 import { formatWibInstant } from "../../lib/format";
 import {
   EVIDENCE_FILE_ACCEPT,
@@ -29,9 +29,12 @@ import {
   uploadEvidenceFile,
   uploadFailureMessage,
 } from "./evidence-upload";
+import { GithubEvidenceLink, GithubEvidenceSource, GithubStateBadge } from "./github-evidence";
 import { HandledCommandError, TaskCommandDialog, TOUCH_BUTTON } from "./task-command-dialog";
 import {
   commandFailureOf,
+  earlierUpdatesLabel,
+  evidenceEntries,
   fileTypeLabel,
   formatByteSize,
   lockedItemsNote,
@@ -42,7 +45,10 @@ import {
 // UI-06 evidence (`ui.task-detail`, DEC-022, `B02-L2-08`): append-only rows
 // with filename, size and type, or the URL host; withdrawn rows stay in the
 // history. Add a link, upload a file (`POST /api/v1/files`, then linked; a
-// failed upload is never listed) and withdraw with confirmation.
+// failed upload is never listed) and withdraw with confirmation. Evidence
+// from GitHub (TASK-129, `B05-L2-04`) shows its source and state, and stays a
+// candidate until a person accepts it with a confirmation; one pull request
+// or check shows its latest state and keeps the earlier ones below it.
 
 function EvidenceMeta({ item }: { item: TaskEvidenceItem }) {
   if (item.kind === "external_url") {
@@ -65,11 +71,14 @@ function evidenceName(item: TaskEvidenceItem): string {
 
 function EvidenceName({ item }: { item: TaskEvidenceItem }) {
   const name = evidenceName(item);
-  // At least 24 px tall (WCAG 2.5.8 target size); it is a block-level row link, not inline text.
+  // A row link of 44 px below 768 px (its padding reaches into the row's), 24 px from there.
   const className =
-    "inline-flex min-h-6 items-center self-start rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]";
+    "inline-flex min-h-6 items-center self-start max-md:-mt-3 max-md:min-h-11 max-md:py-3 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring [overflow-wrap:anywhere]";
   if (item.withdrawnAt !== null) {
     return <span className="font-medium text-text-secondary line-through [overflow-wrap:anywhere]">{name}</span>;
+  }
+  if (item.provenance !== undefined) {
+    return <GithubEvidenceLink provenance={item.provenance} name={name} className={className} />;
   }
   if (item.kind === "external_url" && item.url !== null) {
     return (
@@ -119,6 +128,88 @@ export function EvidenceSummary({ items }: { items: readonly TaskEvidenceItem[] 
   );
 }
 
+type EvidenceAction = "withdraw" | "accept";
+
+function evidenceRowData(item: TaskEvidenceItem) {
+  return {
+    "data-evidence-id": item.id,
+    "data-evidence-withdrawn": item.withdrawnAt === null ? undefined : "",
+  };
+}
+
+/** One evidence row: what it is, who added or reported it, and what the viewer may do with it. */
+function EvidenceRow({
+  item,
+  rights,
+  onAction,
+}: {
+  item: TaskEvidenceItem;
+  rights: TaskItemRights;
+  onAction: (action: EvidenceAction, item: TaskEvidenceItem, trigger: HTMLElement) => void;
+}) {
+  const { provenance } = item;
+  const canAccept = rights.acceptEvidence(item);
+  const canWithdraw = rights.withdrawEvidence(item);
+  return (
+    <div className="flex flex-wrap items-start gap-3">
+      <EvidenceIcon item={item} />
+      <div className="flex min-w-0 flex-1 basis-52 flex-col gap-0.5 text-sm">
+        <EvidenceName item={item} />
+        {provenance === undefined ? (
+          <span className="text-text-secondary">
+            <EvidenceMeta item={item} />
+          </span>
+        ) : (
+          <GithubEvidenceSource provenance={provenance} withdrawn={item.withdrawnAt !== null} />
+        )}
+        {provenance === undefined || item.withdrawnAt !== null ? (
+          <span className="text-xs text-text-secondary">
+            {provenance === undefined ? (
+              <>
+                Added by {personName(item.addedBy.name)} ·{" "}
+                <time dateTime={item.createdAt}>{formatWibInstant(item.createdAt)}</time>
+              </>
+            ) : null}
+            {item.withdrawnAt !== null ? (
+              <>
+                {provenance === undefined ? " · " : null}
+                <span className="font-medium text-foreground">Withdrawn</span>{" "}
+                <time dateTime={item.withdrawnAt}>{formatWibInstant(item.withdrawnAt)}</time>
+              </>
+            ) : null}
+          </span>
+        ) : null}
+      </div>
+      {canAccept || canWithdraw ? (
+        <div className="flex flex-wrap gap-2">
+          {canAccept ? (
+            <Button
+              type="button"
+              variant="outline"
+              className={TOUCH_BUTTON}
+              aria-label={`Accept as evidence: ${evidenceName(item)}`}
+              onClick={(event) => onAction("accept", item, event.currentTarget)}
+            >
+              Accept as evidence
+            </Button>
+          ) : null}
+          {canWithdraw ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className={TOUCH_BUTTON}
+              aria-label={`Withdraw ${evidenceName(item)}`}
+              onClick={(event) => onAction("withdraw", item, event.currentTarget)}
+            >
+              Withdraw
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function TaskEvidenceSection({
   task,
   rights,
@@ -130,11 +221,11 @@ export function TaskEvidenceSection({
   focusFallback: () => void;
 }) {
   const [dialog, setDialog] = useState<"link" | "upload" | null>(null);
-  const [withdrawing, setWithdrawing] = useState<TaskEvidenceItem | null>(null);
+  const [confirming, setConfirming] = useState<{ action: EvidenceAction; item: TaskEvidenceItem } | null>(null);
   const linkButton = useRef<HTMLButtonElement>(null);
   const uploadButton = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  /** The Withdraw button that opened the confirmation. */
+  /** The Withdraw or Accept button that opened the confirmation. */
   const lastTrigger = useRef<HTMLElement | null>(null);
   const locked = lockedItemsNote(task);
 
@@ -142,6 +233,11 @@ export function TaskEvidenceSection({
     if (element?.isConnected) element.focus();
     else if (headingRef.current) headingRef.current.focus();
     else focusFallback();
+  }
+
+  function confirm(action: EvidenceAction, item: TaskEvidenceItem, trigger: HTMLElement) {
+    lastTrigger.current = trigger;
+    setConfirming({ action, item });
   }
 
   return (
@@ -167,47 +263,34 @@ export function TaskEvidenceSection({
         </p>
       ) : (
         <ul data-evidence-list="" className="flex flex-col divide-y divide-border rounded-md border border-border">
-          {task.evidence.map((item) => (
-            <li
-              key={item.id}
-              data-evidence-id={item.id}
-              data-evidence-withdrawn={item.withdrawnAt === null ? undefined : ""}
-              className="flex flex-wrap items-start gap-3 p-3"
-            >
-              <EvidenceIcon item={item} />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
-                <EvidenceName item={item} />
-                <span className="text-text-secondary">
-                  <EvidenceMeta item={item} />
-                </span>
-                <span className="text-xs text-text-secondary">
-                  Added by {personName(item.addedBy.name)} ·{" "}
-                  <time dateTime={item.createdAt}>{formatWibInstant(item.createdAt)}</time>
-                  {item.withdrawnAt !== null ? (
-                    <>
-                      {" · "}
-                      <span className="font-medium text-foreground">Withdrawn</span>{" "}
-                      <time dateTime={item.withdrawnAt}>{formatWibInstant(item.withdrawnAt)}</time>
-                    </>
-                  ) : null}
-                </span>
-              </div>
-              {rights.withdrawEvidence(item) ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className={TOUCH_BUTTON}
-                  aria-label={`Withdraw ${evidenceName(item)}`}
-                  onClick={(event) => {
-                    lastTrigger.current = event.currentTarget;
-                    setWithdrawing(item);
-                  }}
-                >
-                  Withdraw
-                </Button>
-              ) : null}
-            </li>
-          ))}
+          {evidenceEntries(task.evidence).map((entry) =>
+            entry.kind === "manual" ? (
+              <li key={entry.item.id} className="p-3" {...evidenceRowData(entry.item)}>
+                <EvidenceRow item={entry.item} rights={rights} onAction={confirm} />
+              </li>
+            ) : (
+              <li key={entry.key} data-evidence-source={entry.key} className="flex flex-col gap-3 p-3">
+                <div {...evidenceRowData(entry.latest)}>
+                  <EvidenceRow item={entry.latest} rights={rights} onAction={confirm} />
+                </div>
+                {entry.earlier.length > 0 ? (
+                  <details data-evidence-earlier="" className="group">
+                    <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-md text-sm text-text-secondary outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:min-h-8 [&::-webkit-details-marker]:hidden">
+                      <ChevronRight aria-hidden="true" className="size-4 shrink-0 group-open:rotate-90" />
+                      {earlierUpdatesLabel(entry.earlier)}
+                    </summary>
+                    <ul className="mt-2 flex flex-col divide-y divide-border border-t border-border">
+                      {entry.earlier.map((item) => (
+                        <li key={item.id} className="py-3 last:pb-0" {...evidenceRowData(item)}>
+                          <EvidenceRow item={item} rights={rights} onAction={confirm} />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : null}
+              </li>
+            ),
+          )}
         </ul>
       )}
       {locked !== null ? <p className="text-sm text-text-secondary">{locked}</p> : null}
@@ -227,10 +310,10 @@ export function TaskEvidenceSection({
           />
         </>
       ) : null}
-      <WithdrawEvidenceDialog
+      <EvidenceActionDialog
         task={task}
-        item={withdrawing}
-        onClose={() => setWithdrawing(null)}
+        confirming={confirming}
+        onClose={() => setConfirming(null)}
         returnFocus={() => focusOr(lastTrigger.current)}
       />
     </section>
@@ -462,40 +545,86 @@ function UploadFileDialog({
   );
 }
 
-function WithdrawEvidenceDialog({
+/** Words of each confirmation. */
+const EVIDENCE_ACTIONS = {
+  withdraw: {
+    title: "Withdraw this evidence?",
+    describe: (name: string) => `“${name}” stays in the history marked Withdrawn and no longer counts for review.`,
+    cancel: "Keep evidence",
+    submit: "Withdraw",
+    pending: "Withdrawing…",
+    done: "Evidence withdrawn.",
+    variant: "destructive",
+  },
+  accept: {
+    title: "Accept this as evidence?",
+    describe: (name: string) =>
+      `“${name}” then counts as evidence for review, under your name. It does not move the task or mark it Done.`,
+    cancel: "Cancel",
+    submit: "Accept as evidence",
+    pending: "Accepting…",
+    done: "Evidence accepted.",
+    variant: "default",
+  },
+} as const;
+
+function EvidenceActionDialog({
   task,
-  item,
+  confirming,
   onClose,
   returnFocus,
 }: {
   task: TaskDetail;
-  item: TaskEvidenceItem | null;
+  confirming: { action: EvidenceAction; item: TaskEvidenceItem } | null;
   onClose: () => void;
   returnFocus: () => void;
 }) {
+  const words = EVIDENCE_ACTIONS[confirming?.action ?? "withdraw"];
   return (
-    <AlertDialog open={item !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
+    <AlertDialog open={confirming !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
       <AlertDialogContent
-        data-task-dialog="withdraw-evidence"
+        data-task-dialog={`${confirming?.action ?? "withdraw"}-evidence`}
+        // Border and scrim set it apart; the geometry contract allows no soft shadow on an alert dialog.
+        className="shadow-none"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           returnFocus();
         }}
       >
         <AlertDialogHeader className="text-start">
-          <AlertDialogTitle>Withdraw this evidence?</AlertDialogTitle>
+          <AlertDialogTitle>{words.title}</AlertDialogTitle>
           <AlertDialogDescription>
-            {item === null ? "" : `“${evidenceName(item)}” stays in the history marked Withdrawn and no longer counts for review.`}
+            {confirming === null ? "" : words.describe(evidenceName(confirming.item))}
           </AlertDialogDescription>
+          {confirming?.action === "accept" && confirming.item.provenance !== undefined ? (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-text-secondary">
+              GitHub reports <GithubStateBadge state={confirming.item.provenance.sourceState} />
+            </p>
+          ) : null}
         </AlertDialogHeader>
-        {item !== null ? <WithdrawForm task={task} item={item} onDone={onClose} /> : null}
+        {confirming !== null ? (
+          <EvidenceActionForm task={task} action={confirming.action} item={confirming.item} onDone={onClose} />
+        ) : null}
       </AlertDialogContent>
     </AlertDialog>
   );
 }
 
-function WithdrawForm({ task, item, onDone }: { task: TaskDetail; item: TaskEvidenceItem; onDone: () => void }) {
+function EvidenceActionForm({
+  task,
+  action,
+  item,
+  onDone,
+}: {
+  task: TaskDetail;
+  action: EvidenceAction;
+  item: TaskEvidenceItem;
+  onDone: () => void;
+}) {
   const withdraw = useWithdrawTaskEvidence();
+  const accept = useAcceptTaskEvidence();
+  const command = action === "accept" ? accept : withdraw;
+  const words = EVIDENCE_ACTIONS[action];
   const taskQuery = useTask(task.id);
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [message, setMessage] = useState<string | null>(null);
@@ -503,7 +632,7 @@ function WithdrawForm({ task, item, onDone }: { task: TaskDetail; item: TaskEvid
   async function confirm() {
     setMessage(null);
     try {
-      await withdraw.mutateAsync({
+      await command.mutateAsync({
         taskId: task.id,
         evidenceId: item.id,
         idempotencyKey,
@@ -524,7 +653,7 @@ function WithdrawForm({ task, item, onDone }: { task: TaskDetail; item: TaskEvid
       );
       return;
     }
-    toast.success("Evidence withdrawn.");
+    toast.success(words.done);
     onDone();
   }
 
@@ -536,15 +665,15 @@ function WithdrawForm({ task, item, onDone }: { task: TaskDetail; item: TaskEvid
         </p>
       ) : null}
       <AlertDialogFooter className="gap-2">
-        <AlertDialogCancel className={TOUCH_BUTTON}>Keep evidence</AlertDialogCancel>
+        <AlertDialogCancel className={TOUCH_BUTTON}>{words.cancel}</AlertDialogCancel>
         <Button
           type="button"
-          variant="destructive"
+          variant={words.variant}
           className={TOUCH_BUTTON}
-          disabled={withdraw.isPending}
+          disabled={command.isPending}
           onClick={() => void confirm()}
         >
-          {withdraw.isPending ? "Withdrawing…" : "Withdraw"}
+          {command.isPending ? words.pending : words.submit}
         </Button>
       </AlertDialogFooter>
     </>

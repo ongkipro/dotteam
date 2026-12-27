@@ -2162,6 +2162,82 @@
         }
       }
     },
+    "/api/v1/tasks/{taskId}/evidence/{evidenceId}/accept": {
+      "post": {
+        "operationId": "acceptTaskEvidence",
+        "summary": "Accept GitHub candidate evidence, so it counts for review.",
+        "description": "Owner, Director, CTO and the task's designated reviewer only, never its assignee. `409` when it was already accepted.",
+        "tags": [
+          "Tasks"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidenceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptTaskEvidenceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskItemCommandResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Unprocessable"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/tasks/{taskId}/checklist": {
       "post": {
         "operationId": "createChecklistItem",
@@ -8624,6 +8700,20 @@
       }
     },
     "schemas": {
+      "AcceptTaskEvidenceRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "expectedVersion"
+        ],
+        "additionalProperties": false
+      },
       "ActivityChange": {
         "type": "object",
         "properties": {
@@ -12372,6 +12462,11 @@
       "GithubRepoFullNameInput": {
         "type": "string",
         "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,38}\\/(?!\\.{1,2}$|.*\\.[Gg][Ii][Tt]$)[A-Za-z0-9._-]{1,100}$"
+      },
+      "GithubUrl": {
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "^https:\\/\\/github\\.com\\/[^\\s\\\\]+$"
       },
       "GithubWebhookResponse": {
         "anyOf": [
@@ -17777,6 +17872,10 @@
             "minimum": 1,
             "maximum": 9007199254740991
           },
+          "projectName": {
+            "type": "string",
+            "minLength": 1
+          },
           "description": {
             "type": "string"
           },
@@ -17849,6 +17948,7 @@
           "needsReassignment",
           "updatedAt",
           "version",
+          "projectName",
           "description",
           "createdBy",
           "statusChangedAt",
@@ -17979,6 +18079,9 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 9007199254740991
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/TaskEvidenceProvenance"
           }
         },
         "required": [
@@ -17991,6 +18094,104 @@
           "createdAt",
           "withdrawnAt",
           "version"
+        ],
+        "additionalProperties": false
+      },
+      "TaskEvidenceProvenance": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "github"
+            ]
+          },
+          "repoFullName": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,38}\\/(?!\\.{1,2}$)[a-z0-9._-]{1,100}$"
+          },
+          "externalId": {
+            "type": "string",
+            "pattern": "^(?:pr|check):[1-9][0-9]{0,18}$"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "pull_request",
+              "check_run"
+            ]
+          },
+          "sourceActor": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceState": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceUpdatedAt": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GithubUrl"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "accepted": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+                  },
+                  "by": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "at",
+                  "by"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "provider",
+          "repoFullName",
+          "externalId",
+          "event",
+          "sourceActor",
+          "sourceState",
+          "sourceUpdatedAt",
+          "url",
+          "accepted"
         ],
         "additionalProperties": false
       },

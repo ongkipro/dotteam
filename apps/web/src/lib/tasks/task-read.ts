@@ -5,6 +5,7 @@ import type {
   TaskChecklistItem,
   TaskDetail,
   TaskEvidenceItem,
+  TaskEvidenceProvenance,
   TaskListItem,
   TaskPerson,
   TaskPriority,
@@ -23,11 +24,13 @@ import {
   taskActivity,
   taskChecklistItem,
   taskEvidence,
+  taskEvidenceProvenance,
   teamMembership,
   user,
 } from "../../db/schema";
 import type { CursorPosition, CursorSortValue } from "../api/cursor";
 import { canRaiseBlocker } from "../blockers/blocker-authority";
+import { githubRepositoryUrl } from "../integrations/github-url";
 import type { ActorScope } from "../permissions/actor-scope";
 import { projectVisibility } from "../permissions/project-visibility";
 import { taskAllowedActions } from "./task-authority";
@@ -237,6 +240,25 @@ export async function listProjectTasks(
   return rows.map(toListItem);
 }
 
+interface ProvenanceRow extends Omit<TaskEvidenceProvenance, "url" | "accepted"> {
+  acceptedAt: string | null;
+  acceptedById: string | null;
+}
+
+/** The GitHub source of an evidence row with its already allowlisted link. */
+function toProvenance(
+  { acceptedAt, acceptedById, ...source }: ProvenanceRow,
+  url: string | null,
+  acceptedByName: string | null,
+): TaskEvidenceProvenance {
+  const by = person(acceptedById, acceptedByName);
+  return {
+    ...source,
+    url,
+    accepted: acceptedAt === null || by === null ? null : { at: acceptedAt, by },
+  };
+}
+
 /** One visible task with its checklist, evidence, blockers and the caller's allowed actions. */
 export async function findTaskDetail(
   db: DotteamDb,
@@ -245,6 +267,7 @@ export async function findTaskDetail(
 ): Promise<TaskDetail | null> {
   const checklistBy = alias(user, "checklist_user");
   const evidenceBy = alias(user, "evidence_user");
+  const acceptedBy = alias(user, "accepted_user");
   const blockerOwner = alias(user, "blocker_owner");
   // Sequential reads, not one `db.batch()`: Drizzle maps a batched row by
   // column name, which collapses the joined `id` and `name` columns. The
@@ -257,6 +280,7 @@ export async function findTaskDetail(
         createdByName: creatorUser.name,
         statusChangedAt: task.statusChangedAt,
         createdAt: task.createdAt,
+        projectName: project.name,
         projectLifecycle: project.lifecycle,
         projectOwnerUserId: project.ownerUserId,
       })
@@ -304,9 +328,23 @@ export async function findTaskDetail(
         createdAt: taskEvidence.createdAt,
         withdrawnAt: taskEvidence.withdrawnAt,
         version: taskEvidence.version,
+        provenance: {
+          provider: taskEvidenceProvenance.provider,
+          repoFullName: taskEvidenceProvenance.repoFullName,
+          externalId: taskEvidenceProvenance.externalId,
+          event: taskEvidenceProvenance.eventType,
+          sourceActor: taskEvidenceProvenance.sourceActor,
+          sourceState: taskEvidenceProvenance.sourceState,
+          sourceUpdatedAt: taskEvidenceProvenance.sourceUpdatedAt,
+          acceptedAt: taskEvidenceProvenance.acceptedAt,
+          acceptedById: taskEvidenceProvenance.acceptedByUserId,
+        },
+        acceptedByName: acceptedBy.name,
       })
       .from(taskEvidence)
       .innerJoin(evidenceBy, eq(evidenceBy.id, taskEvidence.addedByUserId))
+      .leftJoin(taskEvidenceProvenance, eq(taskEvidenceProvenance.taskEvidenceId, taskEvidence.id))
+      .leftJoin(acceptedBy, eq(acceptedBy.id, taskEvidenceProvenance.acceptedByUserId))
       .leftJoin(fileRevision, eq(fileRevision.id, taskEvidence.fileRevisionId))
       .leftJoin(fileObject, eq(fileObject.id, fileRevision.fileObjectId))
       .where(eq(taskEvidence.taskId, taskId))
@@ -339,28 +377,38 @@ export async function findTaskDetail(
     completedBy: person(item.completedById, item.completedByName),
     version: item.version,
   }));
-  const evidence: TaskEvidenceItem[] = evidenceRows.map((item) => ({
-    id: item.id,
-    kind: item.kind,
-    label: item.label,
-    url: item.url,
-    file:
-      item.fileId === null || item.revisionId === null
-        ? null
-        : {
-            fileId: item.fileId,
-            revisionId: item.revisionId,
-            revisionNumber: item.revisionNumber ?? 1,
-            filename: item.filename ?? "",
-            contentType: item.contentType ?? "",
-            byteSize: item.byteSize ?? 0,
-            deleted: item.fileDeletedAt !== null,
-          },
-    addedBy: { id: item.addedById, name: item.addedByName },
-    createdAt: item.createdAt,
-    withdrawnAt: item.withdrawnAt,
-    version: item.version,
-  }));
+  const evidence: TaskEvidenceItem[] = evidenceRows.map((stored) => {
+    // Both links of a GitHub row are the allowlisted one, so no reader gets a link that leaves the repository.
+    const item =
+      stored.provenance === null
+        ? stored
+        : { ...stored, url: githubRepositoryUrl(stored.url, stored.provenance.repoFullName) };
+    return {
+      id: item.id,
+      kind: item.kind,
+      label: item.label,
+      url: item.url,
+      file:
+        item.fileId === null || item.revisionId === null
+          ? null
+          : {
+              fileId: item.fileId,
+              revisionId: item.revisionId,
+              revisionNumber: item.revisionNumber ?? 1,
+              filename: item.filename ?? "",
+              contentType: item.contentType ?? "",
+              byteSize: item.byteSize ?? 0,
+              deleted: item.fileDeletedAt !== null,
+            },
+      addedBy: { id: item.addedById, name: item.addedByName },
+      createdAt: item.createdAt,
+      withdrawnAt: item.withdrawnAt,
+      version: item.version,
+      ...(item.provenance === null
+        ? {}
+        : { provenance: toProvenance(item.provenance, item.url, item.acceptedByName) }),
+    };
+  });
   const blockers: TaskBlockerSummary[] = blockerRows.map((item) => ({
     id: item.id,
     status: item.status,
@@ -373,6 +421,7 @@ export async function findTaskDetail(
   }));
   return {
     ...toListItem(row),
+    projectName: row.projectName,
     description: row.description,
     createdBy: { id: row.createdById, name: row.createdByName },
     statusChangedAt: row.statusChangedAt,

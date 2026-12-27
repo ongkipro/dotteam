@@ -147,6 +147,7 @@ const ROUTES = {
     "GET /api/v1/tasks/:taskId/activity": read("listTaskActivity", "History of a task, newest first.", "TaskActivityResponse", PAGE),
     "POST /api/v1/tasks/:taskId/evidence": create("addTaskEvidence", "Add a link or an uploaded file as evidence.", "AddTaskEvidenceRequest", "TaskItemCommandResponse"),
     "POST /api/v1/tasks/:taskId/evidence/:evidenceId/withdraw": write("withdrawTaskEvidence", "Withdraw evidence; it stays in the history.", "WithdrawTaskEvidenceRequest", "TaskItemCommandResponse"),
+    "POST /api/v1/tasks/:taskId/evidence/:evidenceId/accept": write("acceptTaskEvidence", "Accept GitHub candidate evidence, so it counts for review.", "AcceptTaskEvidenceRequest", "TaskItemCommandResponse", { description: "Owner, Director, CTO and the task's designated reviewer only, never its assignee. `409` when it was already accepted." }),
     "POST /api/v1/tasks/:taskId/checklist": create("createChecklistItem", "Add a checklist item.", "CreateChecklistItemRequest", "TaskItemCommandResponse"),
     "PATCH /api/v1/tasks/:taskId/checklist/:itemId": write("updateChecklistItem", "Change or check off a checklist item.", "UpdateChecklistItemRequest", "TaskItemCommandResponse"),
     "DELETE /api/v1/tasks/:taskId/checklist/:itemId": write("deleteChecklistItem", "Delete a checklist item.", "DeleteChecklistItemRequest", "TaskCommandResponse"),

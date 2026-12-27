@@ -246,9 +246,22 @@ export const HEALTH_OVERRIDE_DURATION_MODIFIER = "+7 days";
 const ROOT_PROJECT_ID: GuardedDerivedColumn = { sql: `"root"."project_id"`, params: [] };
 
 /**
+ * The `task_evidence` row `alias` is not GitHub candidate evidence that no
+ * person accepted yet (`B05-L1-03`, `B05-L1-07`, DEC-022); a row without
+ * provenance was added by a person. Every reader that lets evidence decide
+ * something renders this one text.
+ */
+export function noUnacceptedProvenanceSql(alias: string): string {
+  const evidence = quoteIdentifier(alias);
+  const provenance = quoteIdentifier(`${alias}_provenance`);
+  return `NOT EXISTS (SELECT 1 FROM "task_evidence_provenance" AS ${provenance}
+            WHERE ${provenance}."task_evidence_id" = ${evidence}."id" AND ${provenance}."accepted_at" IS NULL)`;
+}
+
+/**
  * `B04-L1-06` / `B04-L2-07` publishable deliverable: the `file_revision`
  * `revisionSql` is pinned by a non-withdrawn `task_evidence` row of kind
- * `file_revision` on a task of project `projectSql`, and its `file_object` is
+ * `file_revision` (never an unaccepted candidate) on a task of project `projectSql`, and its `file_object` is
  * not tombstoned. A project-membership rule over evidence, never the actor
  * read rule of `file-read-scope.ts`. Both arguments are fixed SQL text used
  * once each, so a `?` in one (a project anchor) is bound once by the caller;
@@ -263,6 +276,7 @@ export function publishableFileRevisionSql(revisionSql: string, projectSql: stri
           ON "publishable_object"."id" = "publishable_revision"."file_object_id"
         WHERE "publishable_evidence"."file_revision_id" = ${revisionSql}
           AND "publishable_evidence"."kind" = 'file_revision' AND "publishable_evidence"."withdrawn_at" IS NULL
+          AND ${noUnacceptedProvenanceSql("publishable_evidence")}
           AND "publishable_task"."project_id" = ${projectSql} AND "publishable_object"."deleted_at" IS NULL)`;
 }
 
@@ -387,9 +401,10 @@ interface GuardedChildTableSpec {
    * caller names the statement and gives no value and no filter. `where` is
    * fixed SQL over unqualified child columns; the builder always adds the
    * parent key and stamps `version`, `last_mutation_id` and `updated_at`, so
-   * the child must be a versioned table.
+   * the child must be a versioned table unless it is `unversioned` (it then
+   * has none of the three and only `set` is written).
    */
-  fixedUpdate?: { set: Readonly<Record<string, GuardedDerivedColumn>>; where: string };
+  fixedUpdate?: { set: Readonly<Record<string, GuardedDerivedColumn>>; where: string; unversioned?: true };
   /** Upper bound of inserts, and separately of deletes, of this child table in one root write. */
   maxStatementsPerKind?: number;
 }
@@ -723,7 +738,23 @@ export const GUARDED_RESOURCE_TABLES = {
     updateColumns: ["withdrawn_at", "withdrawn_by_user_id"],
     createdByColumn: "added_by_user_id",
     actorColumns: ["withdrawn_by_user_id"],
-    children: { task_activity: taskActivityOfTaskRow },
+    children: {
+      task_activity: taskActivityOfTaskRow,
+      // TASK-129 (`B05-L1-07`): a person accepts the GitHub candidate evidence.
+      // The acceptance pair is set once and never written over.
+      task_evidence_provenance: {
+        parentColumn: "task_evidence_id",
+        columns: {},
+        fixedUpdate: {
+          set: {
+            accepted_at: { sql: UTC_ISO_NOW_SQL_TEXT, params: [] },
+            accepted_by_user_id: ACTOR_ID,
+          },
+          where: `"accepted_at" IS NULL`,
+          unversioned: true,
+        },
+      },
+    },
   },
   blocker: {
     columns: {

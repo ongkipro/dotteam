@@ -1,3 +1,4 @@
+import { noUnacceptedProvenanceSql } from "../../db/guarded-columns";
 import { projectVisibleToUserSql } from "../permissions/project-visibility-sql";
 
 // Project-scoped file read (TASK-058, `B02-L2-09`, `security.file-access`).
@@ -5,7 +6,8 @@ import { projectVisibleToUserSql } from "../permissions/project-visibility-sql";
 // An attachment is readable by an active member who is its creator, the
 // `owner`, or who passes the TASK-050 project predicate for a project holding
 // a `task_evidence` row on any revision of it (withdrawn rows included:
-// withdrawal keeps the row, `B02-L2-08`). Everyone else must get the same
+// withdrawal keeps the row, `B02-L2-08`; GitHub evidence no person accepted
+// yet opens nothing, `B05-L1-07`). Everyone else must get the same
 // `404` as an unknown id, so callers put this condition into the one D1
 // statement that also finds the file; it never adds a separate lookup.
 //
@@ -42,6 +44,7 @@ export function fileReadableByActorSql(fileAlias: string): string {
           JOIN task evidence_task ON evidence_task.id = evidence.task_id
           JOIN project evidence_project ON evidence_project.id = evidence_task.project_id
           WHERE evidence_revision.file_object_id = ${fileAlias}.id
+            AND ${noUnacceptedProvenanceSql("evidence")}
             AND ${projectVisibleToUserSql("evidence_project", SCOPE_MEMBER_USER_ID_SQL, "scope")}
         )
       )
