@@ -73,25 +73,6 @@ and browser suites never run together (A7).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
 
-### REPAIR-UI-GATE-CONCURRENCY: Gate UI snapshots in a bounded pool
-- **Requirement:** AC-17 (constraints: `DEC-029`, `DEC-031` (7))
-- **Risk Level:** R2
-- **Job:** repair
-- **Capability:** `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/tests/e2e/ui-gate.mjs`
-- **Canonical Contract Owners:** `delivery.ui-gate`
-- **Accepted Invariants:** Every snapshot still runs the same `ui-audit` command, contract and light-canvas check at its own width, and every result still decides the exit code. Only the waiting overlaps: a fixed pool of 32 snapshots (measured: about 4 busy CPU threads, 7 GB peak) replaces the one-by-one loop, each snapshot's output stays one unbroken block, and the summary keeps its sorted order. No threshold, contract, filter or skip changes.
-- **Depends On:** TASK-109
-- **Regression Checks:** `ui-gate-root-e2e`, `ui-gate-baseline`, `lint`
-- **Done when:** The gate self-test still fails each breach fixture on exactly its own check and passes the clean ones; the stored 814-snapshot Batch 04 set still reports 814 `PASS` and 0 `FAIL`, with the same sorted summary list as the recorded sequential run.
-- **Verification:** `e2e:ui-gate-root`, `heavy-run --lock dotteam-env -- node apps/web/tests/e2e/ui-gate.mjs design/compare/ui-gate` (`ui-gate-baseline`), `lint`
-- **Reopen Conditions:** A snapshot is skipped, a breach passes, or results differ between a pooled and a one-by-one run.
-- **Rollback/Migration State:** Revert the file; no data.
-- **Non-Scope:** Playwright workers, `ui-audit` itself, thresholds.
-- **Escalation Conditions:** Chrome instances contend and a check times out; lower the pool size (Lane 1).
-
 ### REPAIR-E2E-SHARDS: Run the Playwright suite in isolated parallel shards
 - **Requirement:** AC-17 (constraints: `DEC-029`, `DEC-031` (7))
 - **Risk Level:** R2
@@ -111,6 +92,26 @@ and browser suites never run together (A7).
 - **Rollback/Migration State:** Revert the files; no data.
 - **Non-Scope:** Test content, integration tests, CI, the UI gate.
 - **Escalation Conditions:** A spec depends on state left by another spec; give it its own fixture without weakening it (Lane 1).
+
+### REPAIR-UI-DIALOG-CONTROLS: One pinned-footer dialog frame, mobile control sizes and state tokens
+- **Requirement:** AC-17 (constraints: `DEC-029`, `docs/spec/03` control sizes and component states)
+- **Risk Level:** R2
+- **Job:** repair
+- **Capability:** `admin-dashboard`, `shadcn-ui`, `ui-validation`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/components/ui/{button,checkbox,input,select,sheet,tabs,dialog,responsive-dialog}.tsx`, `apps/web/src/components/coordination/assign-comment-dialog.tsx`, `apps/web/src/app/features/**/*.tsx` (dialog frames, their bodies and callers only), `apps/web/tests/e2e/**`, `CODEMAP.md` (`p1` edit)
+- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/app/api/**`, `packages/**`, `design/admin-contract.json`, `apps/web/tests/e2e/ui-gate.mjs`
+- **Canonical Contract Owners:** `ui.responsive-dialog`
+- **Accepted Invariants:** One shared frame in `responsive-dialog.tsx` replaces the copied frame classes: full screen below 768 px, centered from `md`; the body alone scrolls, title, errors and footer stay visible. Titles, copy, form fields, write calls, idempotency keys, focus return and Escape behave as before. Below 768 px Select, Input, Tabs, Checkbox and the Sheet close button have a target of at least 44 px and 16 px field text; from `md` the 36 px geometry is unchanged. Primary hover and pressed use the opaque brand tokens, secondary and outline pressed use muted; the active tab differs by more than a shadow.
+- **Depends On:** TASK-109
+- **Regression Checks:** `dialog-footer-e2e`, `ui-suite`, `ui-gate-all`, `typecheck`, `lint`
+- **Done when:** With 16 owned projects the Suspend dialog shows its title, `Cancel` and `Suspend` at 390×844 and 390×600 without scrolling, and every dialog on the shared frame passes the same check; the existing browser suite passes with no weakened assertion; the UI gate has 0 `FAIL` at 390, 768, 1366 and 1536 px.
+- **Verification:** `e2e:dialog-footer`, the whole Playwright suite (`ui-suite`), the UI gate over its snapshots (`ui-gate-all`), `typecheck`, `lint`
+- **Reopen Conditions:** A footer leaves the viewport, or desktop geometry changes.
+- **Rollback/Migration State:** Revert the files; no data.
+- **Non-Scope:** Copy, layout of the screens behind the dialogs, new features.
+- **Escalation Conditions:** A dialog cannot use the shared frame without changing its behavior; leave it and report (Lane 2).
 
 ### TASK-122: Shared integration contracts, OpenAPI 3.1.2 generator and migration `0008`
 - **Requirement:** AC-11 (constraints: AC-18, AC-INT-01, AC-INT-02, `DEC-027`, `DEC-029`, `DEC-031`, `DEC-032` (9))
@@ -304,4 +305,4 @@ gates execute in the Deferred Final Post-Development Deployment Phase
 
 ## Done
 
-Finished task contracts are archived without renumbering in [`docs/archive/TASKS-2026-12-16.md`](docs/archive/TASKS-2026-12-16.md) (`TASK-010`), [`docs/archive/TASKS-2026-12-17.md`](docs/archive/TASKS-2026-12-17.md) (`TASK-001`, `TASK-016`, `TASK-017`, `TASK-018`), [`docs/archive/TASKS-2026-12-19.md`](docs/archive/TASKS-2026-12-19.md) (`TASK-020`, `TASK-011` skipped/retired, `TASK-021`–`TASK-030`), [`docs/archive/TASKS-2026-12-19-b.md`](docs/archive/TASKS-2026-12-19-b.md), [`docs/archive/TASKS-2026-12-20.md`](docs/archive/TASKS-2026-12-20.md) (Batch 00a: `TASK-019`, `TASK-002`–`TASK-009`, `TASK-012`), [`docs/archive/TASKS-2026-12-20-b.md`](docs/archive/TASKS-2026-12-20-b.md) (Batch 01 tranche A: `TASK-032`–`TASK-037`, `TASK-039`, `TASK-040`, `TASK-042`, `TASK-049`, `TASK-050`), [`docs/archive/TASKS-2026-12-20-c.md`](docs/archive/TASKS-2026-12-20-c.md) (Batch 01 tranche B: `TASK-038`, `TASK-041`, `TASK-043`–`TASK-048`, `TASK-051`–`TASK-053`), [`docs/archive/TASKS-2026-12-21.md`](docs/archive/TASKS-2026-12-21.md) (Batch 02 tranche A: `TASK-054`–`TASK-062`), [`docs/archive/TASKS-2026-12-22.md`](docs/archive/TASKS-2026-12-22.md) (Batch 02 tranche B: `TASK-063`–`TASK-075`), [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) (Batch 03 tranche A: `TASK-076`–`TASK-082`), [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md) (Batch 03 tranche B1: `TASK-083`–`TASK-090`, `REPAIR-B03-LOWS`), [`docs/archive/TASKS-2026-12-23.md`](docs/archive/TASKS-2026-12-23.md) (Batch 03 tranche B2: `TASK-091`–`TASK-095`, `REPAIR-W36-DIALOG-BOX`, `REPAIR-TASK-ASSIGNEE-OVERFLOW`, `REPAIR-B03-VISUAL`, `REPAIR-B03-TIMELINE-DIALOG`), [`docs/archive/TASKS-2026-12-24.md`](docs/archive/TASKS-2026-12-24.md) (Batch 04 tranche A: `TASK-096`–`TASK-099`) and [`docs/archive/TASKS-2026-12-24-b.md`](docs/archive/TASKS-2026-12-24-b.md) (Batch 04 tranche B1: `TASK-100`–`TASK-105`).
+Finished task contracts are archived without renumbering in [`docs/archive/TASKS-2026-12-16.md`](docs/archive/TASKS-2026-12-16.md) (`TASK-010`), [`docs/archive/TASKS-2026-12-17.md`](docs/archive/TASKS-2026-12-17.md) (`TASK-001`, `TASK-016`, `TASK-017`, `TASK-018`), [`docs/archive/TASKS-2026-12-19.md`](docs/archive/TASKS-2026-12-19.md) (`TASK-020`, `TASK-011` skipped/retired, `TASK-021`–`TASK-030`), [`docs/archive/TASKS-2026-12-19-b.md`](docs/archive/TASKS-2026-12-19-b.md), [`docs/archive/TASKS-2026-12-20.md`](docs/archive/TASKS-2026-12-20.md) (Batch 00a: `TASK-019`, `TASK-002`–`TASK-009`, `TASK-012`), [`docs/archive/TASKS-2026-12-20-b.md`](docs/archive/TASKS-2026-12-20-b.md) (Batch 01 tranche A: `TASK-032`–`TASK-037`, `TASK-039`, `TASK-040`, `TASK-042`, `TASK-049`, `TASK-050`), [`docs/archive/TASKS-2026-12-20-c.md`](docs/archive/TASKS-2026-12-20-c.md) (Batch 01 tranche B: `TASK-038`, `TASK-041`, `TASK-043`–`TASK-048`, `TASK-051`–`TASK-053`), [`docs/archive/TASKS-2026-12-21.md`](docs/archive/TASKS-2026-12-21.md) (Batch 02 tranche A: `TASK-054`–`TASK-062`), [`docs/archive/TASKS-2026-12-22.md`](docs/archive/TASKS-2026-12-22.md) (Batch 02 tranche B: `TASK-063`–`TASK-075`), [`docs/archive/TASKS-2026-12-22-b.md`](docs/archive/TASKS-2026-12-22-b.md) (Batch 03 tranche A: `TASK-076`–`TASK-082`), [`docs/archive/TASKS-2026-12-22-c.md`](docs/archive/TASKS-2026-12-22-c.md) (Batch 03 tranche B1: `TASK-083`–`TASK-090`, `REPAIR-B03-LOWS`), [`docs/archive/TASKS-2026-12-23.md`](docs/archive/TASKS-2026-12-23.md) (Batch 03 tranche B2: `TASK-091`–`TASK-095`, `REPAIR-W36-DIALOG-BOX`, `REPAIR-TASK-ASSIGNEE-OVERFLOW`, `REPAIR-B03-VISUAL`, `REPAIR-B03-TIMELINE-DIALOG`), [`docs/archive/TASKS-2026-12-24.md`](docs/archive/TASKS-2026-12-24.md) (Batch 04 tranche A: `TASK-096`–`TASK-099`) and [`docs/archive/TASKS-2026-12-24-b.md`](docs/archive/TASKS-2026-12-24-b.md) (Batch 04 tranche B1: `TASK-100`–`TASK-105`), and [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md) (`REPAIR-UI-GATE-CONCURRENCY`).
