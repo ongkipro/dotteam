@@ -64,6 +64,7 @@ import {
 } from "./projects";
 import { projectPlanApi } from "./project-plan";
 import { PUBLIC_JOURNEY_BASE_PATH, publicJourneyApp } from "./public-journey";
+import { limitCommandBody } from "./request-limits";
 import { runScheduled } from "./scheduled";
 import { searchApi } from "./search";
 import { tasksApi } from "./tasks";
@@ -141,6 +142,8 @@ app.route(GITHUB_WEBHOOK_BASE_PATH, githubWebhookApp);
 // Every versioned API route requires a session or a personal access token
 // (TASK-123, only on routes its scopes open) plus an active D1 membership.
 app.use("/api/v1/*", requireActiveMember);
+// One body limit for every command below, uploads excepted (REPAIR-BODY-LIMIT).
+app.use("/api/v1/*", limitCommandBody);
 app.get(API_ME_PATH, handleMe);
 app.post(API_FILES_PATH, handleCreateFile);
 app.post(API_FILE_REVISIONS_PATH, handleReplaceFile);

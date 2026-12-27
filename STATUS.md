@@ -20,7 +20,8 @@ hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
 - Active wave: H.1 in [`TASKS.md`](TASKS.md). `TASK-110`, `TASK-111`,
   `TASK-191` and `TASK-188` are `PASS`; `TASK-112` is in review, `TASK-194` in work.
-- Open small repair, blocking nothing: `REPAIR-BODY-LIMIT`.
+- No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`) are built
+  ahead in worktrees and integrate after the Hybrid gate (`TASK-121`).
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may
   go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.

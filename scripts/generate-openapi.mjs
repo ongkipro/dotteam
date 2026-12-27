@@ -305,6 +305,8 @@ Sign-in, sign-out, password reset and invitations under \`/api/auth/*\` are Bett
 
 Errors use one envelope, \`ApiErrorBody\`, and every response carries an \`X-Request-Id\` header. The public client pages answer HTML instead.
 
+The body of an \`/api/v1\` command other than a file upload has at most ${contracts.API_BODY_MAX_BYTES} bytes, counted as they arrive; a larger one is \`413\`.
+
 An operation takes a personal access token only when it lists \`bearerAuth\`. \`x-dotteam-pat-scope\` names the scope the token needs (\`any\`: every active token) and \`x-dotteam-pat-transports\` the transports it may have. A scope never gives a right the member does not have.
 
 A dry run (\`${contracts.DRY_RUN_QUERY_PARAM}=${contracts.DRY_RUN_VALUE}\` or \`${contracts.DRY_RUN_HEADER}: ${contracts.DRY_RUN_VALUE}\`) makes every check of the request and writes nothing. Any other value, and either flag on an \`/api/v1\` operation that does not list it, is \`422\`.`;
@@ -409,7 +411,9 @@ function successResponses(entry, dryRun) {
 const usedErrors = new Set();
 function errorResponses(entry) {
   const takesInput = entry.key || entry.body || entry.query || entry.page;
-  const statuses = entry.errors ?? [401, 403, 404, ...(entry.key ? [409] : []), ...(takesInput ? [422] : []), 503];
+  // The shared limit covers a body with a contract and one sent to a command that takes none (`null`); an upload has its own.
+  const limited = typeof entry.body === "string" || entry.body === null;
+  const statuses = entry.errors ?? [401, 403, 404, ...(entry.key ? [409] : []), ...(limited ? [413] : []), ...(takesInput ? [422] : []), 503];
   return Object.fromEntries(
     statuses.map((status) => {
       usedErrors.add(status);

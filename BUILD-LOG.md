@@ -271,3 +271,11 @@ starting `TASK-122`.
   that reads, guard and outbox recheck share. Open observation: the broad
   integration run logs one untraced `workerd` FOREIGN KEY message while every test
   passes.
+- `REPAIR-BODY-LIMIT` (`RUN-20261227T160443Z-b9b11b62`, R3, `PASS`): every
+  `/api/v1` command body is capped at 2 MiB (`413 PAYLOAD_TOO_LARGE`), counted in
+  arriving bytes after the member gate; only the two uploads keep their own cap.
+  Hono's `bodyLimit` was not used: in 5.0.3 it trusts a present `Content-Length`.
+  The largest valid body of the present contracts is 1,588,700 bytes, measured by a
+  test that fails for a request schema without a bound. `gemini-4-neon` asked to
+  drop the exemption of the file delete and to make that measurement fail closed;
+  the delta round was `APPROVE`.

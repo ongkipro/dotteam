@@ -4,6 +4,7 @@ import { usableWebhookMasterSecret, verifyWebhookSignature } from "../src/lib/in
 import { receiveGithubDelivery } from "../src/lib/integrations/github-webhook";
 import { apiError, requestIdOf } from "./api-error";
 import type { WorkerEnv } from "./auth";
+import { readCappedBody } from "./request-limits";
 
 // GitHub webhook receiver (TASK-128, `B05-L1-07`). `worker/index.ts` mounts
 // this sub-app at `GITHUB_WEBHOOK_BASE_PATH`, OUTSIDE the member gate: a
@@ -25,34 +26,8 @@ const MAPPING_ID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export const githubWebhookApp = new Hono<WorkerEnv>();
 
-/** The raw body, or `null` as soon as it is larger than the cap; nothing past the cap is kept. */
-async function readCappedBody(request: Request): Promise<Uint8Array<ArrayBuffer> | null> {
-  const declared = Number(request.headers.get("Content-Length") ?? 0);
-  if (declared > GITHUB_WEBHOOK_BODY_MAX_BYTES) {
-    return null;
-  }
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = (request.body as ReadableStream<Uint8Array> | null)?.getReader();
-  for (let read = await reader?.read(); read !== undefined && !read.done; read = await reader?.read()) {
-    size += read.value.byteLength;
-    if (size > GITHUB_WEBHOOK_BODY_MAX_BYTES) {
-      reader?.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(read.value);
-  }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
-}
-
 async function handleDelivery(c: Context<WorkerEnv>, mappingId: string): Promise<{ outcome: string; response: Response }> {
-  const body = await readCappedBody(c.req.raw);
+  const body = await readCappedBody(c.req.raw, GITHUB_WEBHOOK_BODY_MAX_BYTES);
   if (body === null) {
     return { outcome: "payload_too_large", response: apiError(c, "PAYLOAD_TOO_LARGE") };
   }

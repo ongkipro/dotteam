@@ -256,8 +256,11 @@ describe("responses", () => {
     }
   });
 
-  it("use 413 on the webhook and the MCP endpoint only", () => {
-    expect(routesWhere(({ operation }) => "413" in operation.responses).sort()).toEqual(["POST /api/webhooks/github/:mappingId", "POST /mcp"]);
+  it("use 413 on every JSON body, the webhook, the MCP endpoint and the one command without a body only", () => {
+    const jsonBodies = routesWhere(({ operation }) => "application/json" in (operation.requestBody?.content ?? {}));
+    expect(jsonBodies).toEqual(expect.arrayContaining(["POST /api/webhooks/github/:mappingId", "POST /mcp", "POST /api/v1/projects"]));
+    expect(routesWhere(({ operation }) => "413" in operation.responses).sort()).toEqual([...jsonBodies, "DELETE /api/v1/files/:fileId"].sort());
+    expect(operationOf("DELETE /api/v1/files/:fileId").requestBody).toBeUndefined();
     expect(Object.keys(operationOf("POST /mcp").responses)).toEqual(["200", "202", "400", "401", "403", "404", "413", "422", "503"]);
     expect(Object.keys(operationOf("POST /api/webhooks/github/:mappingId").responses)).toEqual(["200", "401", "404", "413", "422", "503"]);
   });

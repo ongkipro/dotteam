@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { emptyClientJourneyDraft } from "@dotteam/shared/contracts/client-journey";
+import { API_BODY_MAX_BYTES } from "@dotteam/shared/contracts/common";
 import { GITHUB_WEBHOOK_BODY_MAX_BYTES } from "@dotteam/shared/contracts/github-evidence";
 import { DRY_RUN_ROUTES, PAT_SCOPES, type PatScope, type PatTransportScope } from "@dotteam/shared/contracts/integrations";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/client/validators/cf-worker";
@@ -1044,8 +1045,10 @@ describe("errors", () => {
 
   it("413 for a body over the limit, before anything else is read", async () => {
     const { token } = await insertPat({ userId: fixture.owner.userId, transportScope: "mcp" });
-    await expectDocumented(413, (route) =>
-      withHeaders(route, route === MCP ? bearer(token) : {}, { body: "x".repeat(GITHUB_WEBHOOK_BODY_MAX_BYTES + 1) }),
+    await expectDocumented(413, async (route) =>
+      route === MCP || route === WEBHOOK
+        ? withHeaders(route, route === MCP ? bearer(token) : {}, { body: "x".repeat(GITHUB_WEBHOOK_BODY_MAX_BYTES + 1) })
+        : withHeaders(route, await credentialOf(route, "owner"), { body: "x".repeat(API_BODY_MAX_BYTES + 1) }),
     );
   });
 

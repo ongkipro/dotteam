@@ -69,29 +69,9 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations closed `PASS` with `TASK-133` on 2026-12-27** ([summary](docs/evidence/batch-05/summary.md); contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)). `REPAIR-UI-LOWS` and `REPAIR-CHECKIN-ORDERS` closed `PASS` after it. One small repair stays open and blocks nothing: `REPAIR-BODY-LIMIT`.
+**Batch 05 — Integrations closed `PASS` with `TASK-133` on 2026-12-27** ([summary](docs/evidence/batch-05/summary.md); contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)). The repairs `REPAIR-UI-LOWS`, `REPAIR-CHECKIN-ORDERS` and `REPAIR-BODY-LIMIT` closed `PASS` after it.
 
 **Hybrid Messages (`DEC-033`, `DEC-034`, `DEC-036`–`DEC-039`; in execution).** Decisions, shared rules (`HM-R*`), registers and all contracts stay in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md); part 1 (waves H.1 and H.2) is below, part 2 follows when it closes. `TASK-117` (DMs) stays `DEFERRED`.
-
-### REPAIR-BODY-LIMIT: Bound the request body of every session command
-- **Requirement:** AC-19
-- **Risk Level:** R3
-- **Job:** repair
-- **Capability:** `application-security`, `workers-best-practices`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/worker/**`, `apps/web/tests/integration/body-limit*.test.ts`, `apps/web/tests/integration/files-*.test.ts`, `scripts/generate-openapi.mjs`, `docs/openapi.json`, `packages/shared/src/contracts/common.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`
-- **Canonical Contract Owners:** `worker.request-limits`
-- **Accepted Invariants:** The session API reads command bodies in full today; only uploads, `/mcp` and the GitHub webhook have a cap. One shared limit covers every JSON body under `/api/v1`, and counts the bytes that arrive, never only `Content-Length`. Above it the answer is `413` in the normal error envelope, before any parsing or write. The limit is larger than the largest valid body of every present contract. The existing caps of uploads, `/mcp` and the webhook keep their values and answers.
-- **Depends On:** TASK-110
-- **Regression Checks:** `body-limit-tests`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Done when:** A body one byte above the limit is refused on a session route and on a token route, with and without a true `Content-Length`, and no row changes; one at the limit reaches validation; a test lists every body-reading route and fails for one outside the limit.
-- **Verification:** `int:body-limit`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** A new route reads a body without the limit.
-- **Rollback/Migration State:** Remove the middleware; no data.
-- **Non-Scope:** Better Auth routes, rate limits, hosted WAF rules.
-- **Escalation Conditions:** A valid body of a present contract is above the limit.
 
 **Hybrid Messages, part 1 of 2 (waves H.1 and H.2).**
 
