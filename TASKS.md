@@ -93,25 +93,25 @@ and browser suites never run together (A7).
 - **Non-Scope:** Test content, integration tests, CI, the UI gate.
 - **Escalation Conditions:** A spec depends on state left by another spec; give it its own fixture without weakening it (Lane 1).
 
-### REPAIR-UI-DIALOG-CONTROLS: One pinned-footer dialog frame, mobile control sizes and state tokens
-- **Requirement:** AC-17 (constraints: `DEC-029`, `docs/spec/03` control sizes and component states)
+### REPAIR-UI-SCREENS: Repair the open UI audit findings on seven screens
+- **Requirement:** AC-17 (constraints: `DEC-029`, `docs/spec/03`, `docs/spec/04`)
 - **Risk Level:** R2
 - **Job:** repair
-- **Capability:** `admin-dashboard`, `shadcn-ui`, `ui-validation`
-- **Execution Class:** precision
+- **Capability:** `admin-dashboard`, `admin-product-ux`, `ui-validation`
+- **Execution Class:** judgment
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/components/ui/{button,checkbox,input,select,sheet,tabs,dialog,responsive-dialog}.tsx`, `apps/web/src/components/coordination/assign-comment-dialog.tsx`, `apps/web/src/app/features/**/*.tsx` (dialog frames, their bodies and callers only), `apps/web/tests/e2e/**`, `CODEMAP.md` (`p1` edit)
-- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/app/api/**`, `packages/**`, `design/admin-contract.json`, `apps/web/tests/e2e/ui-gate.mjs`
-- **Canonical Contract Owners:** `ui.responsive-dialog`
-- **Accepted Invariants:** One shared frame in `responsive-dialog.tsx` replaces the copied frame classes: full screen below 768 px, centered from `md`; the body alone scrolls, title, errors and footer stay visible. Titles, copy, form fields, write calls, idempotency keys, focus return and Escape behave as before. Below 768 px Select, Input, Tabs, Checkbox and the Sheet close button have a target of at least 44 px and 16 px field text; from `md` the 36 px geometry is unchanged. Primary hover and pressed use the opaque brand tokens, secondary and outline pressed use muted; the active tab differs by more than a shadow.
+- **Allowed Paths:** `apps/web/src/app/features/{project-directory,search,calendar,project-timeline,my-work,daily-checkin,project-updates,member-admin,team-admin,project-overview,shell}/**`, `apps/web/src/components/ui/table.tsx`, `apps/web/src/components/data-table/**`, `apps/web/src/components/execution/**`, `apps/web/src/app/lib/format.ts`, `apps/web/tests/unit/**`, `apps/web/tests/e2e/**`, `CODEMAP.md` (`p1` edit)
+- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `apps/web/src/app/api/**`, `packages/**`, `design/admin-contract.json`, `apps/web/src/app/features/task-detail/**`
+- **Canonical Contract Owners:** `ui.data-table`
+- **Accepted Invariants:** Project table headers never overlap from 768 px and truncated text stays readable by hover and focus; all six search types are visible at 390 px; busy calendar days are capped with a stated total and "Show N more"; at most one primary Verify, on the next milestone that is ready; the check-in card is collapsed until its prompt is due and never loses an unsaved note; a check-in lists at most 5 tasks before "Show all"; a role shown alone is capitalized; focus after closing the comment composer moves after React commits. API, permissions and validation do not change.
 - **Depends On:** TASK-109
-- **Regression Checks:** `dialog-footer-e2e`, `ui-suite`, `ui-gate-all`, `typecheck`, `lint`
-- **Done when:** With 16 owned projects the Suspend dialog shows its title, `Cancel` and `Suspend` at 390×844 and 390×600 without scrolling, and every dialog on the shared frame passes the same check; the existing browser suite passes with no weakened assertion; the UI gate has 0 `FAIL` at 390, 768, 1366 and 1536 px.
-- **Verification:** `e2e:dialog-footer`, the whole Playwright suite (`ui-suite`), the UI gate over its snapshots (`ui-gate-all`), `typecheck`, `lint`
-- **Reopen Conditions:** A footer leaves the viewport, or desktop geometry changes.
+- **Regression Checks:** `e2e-shards`, `ui-gate-all`, `typecheck`, `lint`
+- **Done when:** Each finding has an assertion that failed on the old code; the full browser suite passes; the UI gate has 0 `FAIL`.
+- **Verification:** the sharded browser suite (`e2e-shards`), the UI gate over its snapshots (`ui-gate-all`), `typecheck`, `lint`
+- **Reopen Conditions:** An entry is hidden without a stated count, or an unsaved check-in note is lost.
 - **Rollback/Migration State:** Revert the files; no data.
-- **Non-Scope:** Copy, layout of the screens behind the dialogs, new features.
-- **Escalation Conditions:** A dialog cannot use the shared frame without changing its behavior; leave it and report (Lane 2).
+- **Non-Scope:** Date format (F-15), duplicate page titles (F-10), task project name (F-05, `TASK-129`).
+- **Escalation Conditions:** A finding is no longer true on the current code; report it and leave the screen.
 
 ### TASK-122: Shared integration contracts, OpenAPI 3.1.2 generator and migration `0008`
 - **Requirement:** AC-11 (constraints: AC-18, AC-INT-01, AC-INT-02, `DEC-027`, `DEC-029`, `DEC-031`, `DEC-032` (9))
