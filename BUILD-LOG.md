@@ -256,3 +256,9 @@ starting `TASK-122`.
   refetch finds the window's own earlier save, and one focus rule replaces the
   special cases. Checks: reducer unit tests, `repair-ui-screens` in the browser,
   typecheck and lint.
+- `CODEMAP.md`: the five entries that had grown to 7–51 KB in one line
+  (`apps/web/src`, `apps/web/tests`, `apps/web/src/db`, `apps/web/worker`,
+  `packages/shared`) are split into one entry per module or file, without dropping
+  text, and a `Feature paths` table leads from each screen to its adapter, Worker
+  route, service, contract and tests. `codemap --find` now names the module
+  instead of the folder. New modules get their own entry and table row.
