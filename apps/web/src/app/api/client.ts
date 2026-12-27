@@ -10,6 +10,7 @@ import type { z } from "zod";
 // same-origin, and any failure becomes a typed `ApiError`.
 
 const REQUEST_ID_HEADER = "X-Request-Id";
+const RETRY_AFTER_HEADER = "Retry-After";
 
 /** A failed API call: the envelope fields, or the closest safe equivalent. */
 export class ApiError extends Error {
@@ -18,6 +19,8 @@ export class ApiError extends Error {
   readonly requestId: string | null;
   readonly fieldErrors: FieldErrors;
   readonly reason: string | null;
+  /** Whole seconds of a `Retry-After` header; `null` without one. */
+  readonly retryAfterSeconds: number | null;
 
   constructor(init: {
     status: number;
@@ -26,6 +29,7 @@ export class ApiError extends Error {
     requestId: string | null;
     fieldErrors?: FieldErrors;
     reason?: string | null;
+    retryAfterSeconds?: number | null;
   }) {
     super(init.message);
     this.name = "ApiError";
@@ -34,6 +38,7 @@ export class ApiError extends Error {
     this.requestId = init.requestId;
     this.fieldErrors = init.fieldErrors ?? {};
     this.reason = init.reason ?? null;
+    this.retryAfterSeconds = init.retryAfterSeconds ?? null;
   }
 }
 
@@ -87,6 +92,12 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
+/** Seconds of `Retry-After`; its date form, which the Worker never sends, counts as absent. */
+function retryAfterOf(response: Response): number | null {
+  const value = response.headers.get(RETRY_AFTER_HEADER);
+  return value !== null && /^\d+$/.test(value) ? Number(value) : null;
+}
+
 /** Maps a non-2xx response to an `ApiError`, preferring the envelope fields. */
 async function toApiError(response: Response): Promise<ApiError> {
   const headerRequestId = response.headers.get(REQUEST_ID_HEADER);
@@ -100,6 +111,7 @@ async function toApiError(response: Response): Promise<ApiError> {
       requestId: body.requestId,
       fieldErrors: body.fieldErrors,
       reason: body.reason,
+      retryAfterSeconds: retryAfterOf(response),
     });
   }
   // Not an envelope (for example a Better Auth body or a proxy error page):
@@ -109,6 +121,7 @@ async function toApiError(response: Response): Promise<ApiError> {
     code: STATUS_FALLBACK_CODES.get(response.status) ?? "TEMPORARILY_UNAVAILABLE",
     message: FALLBACK_MESSAGE,
     requestId: headerRequestId,
+    retryAfterSeconds: retryAfterOf(response),
   });
 }
 

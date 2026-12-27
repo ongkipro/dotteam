@@ -101,11 +101,31 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
     expect(firstSettingsPathFor("auditor" as OrgRole)).toBeNull();
   });
 
+  it("offers Messages after Inbox to every role, only while rooms are on (TASK-114, HM-R5)", () => {
+    const rooms = new Set(["rooms"] as const);
+    for (const role of ["owner", "director", "cto", "staff"] as const) {
+      expect(ids(shellNavItemsFor(role, "sidebar", rooms)).slice(1, 5), role).toEqual([
+        "work",
+        "inbox",
+        "messages",
+        "projects",
+      ]);
+      expect(ids(shellNavItemsFor(role, "more", rooms)).slice(0, 2), role).toEqual(["messages", "updates"]);
+      for (const placement of PLACEMENTS) {
+        expect(ids(shellNavItemsFor(role, placement)), role).not.toContain("messages");
+        expect(ids(shellNavItemsFor(role, placement, new Set())), role).not.toContain("messages");
+      }
+    }
+    expect(shellNavItemsFor("auditor" as OrgRole, "sidebar", rooms)).toEqual([]);
+    expect(SHELL_MOBILE_TABS.map((tab) => tab.id)).not.toContain("messages");
+  });
+
   it("labels the sidebar items and points each at its route", () => {
     expect(SHELL_NAV_ITEMS.map((item) => [item.label, item.to])).toEqual([
       ["Overview", "/app"],
       ["My Work", "/app/work"],
       ["Inbox", "/app/inbox"],
+      ["Messages", "/app/messages"],
       ["Projects", "/app/projects"],
       ["Updates", "/app/updates"],
       ["Calendar", "/app/calendar"],
@@ -127,6 +147,7 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
       "overview",
       "work",
       "inbox",
+      "messages",
       "projects",
       "updates",
       "calendar",
@@ -216,6 +237,8 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
     const more = SHELL_MOBILE_TABS.find((tab) => tab.id === "more")!.activeOn;
     for (const path of [
       "/app/more",
+      "/app/messages",
+      "/app/messages/r-1",
       "/app/updates",
       "/app/calendar",
       "/app/teams",
@@ -240,6 +263,9 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
     expect(shellSectionTitle("/app")).toBe("Overview");
     expect(shellSectionTitle("/app/work")).toBe("My Work");
     expect(shellSectionTitle("/app/inbox")).toBe("Inbox");
+    expect(shellSectionTitle("/app/messages")).toBe("Messages");
+    expect(shellSectionTitle("/app/messages/r-1")).toBe("Messages");
+    expect(shellSectionTitle("/app/messagesx")).toBeNull();
     expect(shellSectionTitle("/app/projects/p-1")).toBe("Projects");
     expect(shellSectionTitle("/app/projects/p-1/tasks")).toBe("Projects");
     expect(shellSectionTitle("/app/projects/p-1/timeline")).toBe("Projects");

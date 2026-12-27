@@ -316,3 +316,12 @@ starting `TASK-122`.
   only one of the two lists changes. The outbox row holds the source message ID,
   because the guard writes the same children to audit and outbox; it holds no text,
   room or person.
+- `TASK-114` (`RUN-20261227T185045Z-30e327c3`, R2, `PASS`): first Messages screen, off
+  by default. Reviewed like an R3 because it holds private text (`gemini-4-neon`, five
+  rounds, and a visual round with four changes). Defects found and closed: automatic
+  reads under oversight, room text kept in the cache after access was lost, a retry
+  with a used key, focus lost after the dialog, and unseen messages marked read when a
+  read had failed. The last kind showed only after the mocks were replaced by the real
+  unread route. Lane 1: readiness gates use settled results (`errorUpdateCount`,
+  `isFetchedAfterMount`), never `failureCount`; evidence images are written only when
+  an environment variable names the folder, or a recorded check voids itself.

@@ -17,10 +17,13 @@ import { Route as SignInRouteImport } from "./routes/sign-in";
 import { Route as AppIndexRouteImport } from "./routes/app.index";
 import { Route as AppCalendarRouteImport } from "./routes/app.calendar";
 import { Route as AppInboxRouteImport } from "./routes/app.inbox";
+import { Route as AppMessagesRouteImport } from "./routes/app.messages";
 import { Route as AppMoreRouteImport } from "./routes/app.more";
 import { Route as AppSearchRouteImport } from "./routes/app.search";
 import { Route as AppUpdatesRouteImport } from "./routes/app.updates";
 import { Route as AppWorkRouteImport } from "./routes/app.work";
+import { Route as AppMessagesIndexRouteImport } from "./routes/app.messages.index";
+import { Route as AppMessagesConversationIdRouteImport } from "./routes/app.messages.$conversationId";
 import { Route as AppProjectsIndexRouteImport } from "./routes/app.projects.index";
 import { Route as AppProjectsProjectIdRouteImport } from "./routes/app.projects.$projectId";
 import { Route as AppSettingsActivityRouteImport } from "./routes/app.settings.activity";
@@ -79,6 +82,11 @@ const AppInboxRoute = AppInboxRouteImport.update({
   path: "/inbox",
   getParentRoute: () => AppRoute,
 } as any);
+const AppMessagesRoute = AppMessagesRouteImport.update({
+  id: "/messages",
+  path: "/messages",
+  getParentRoute: () => AppRoute,
+} as any);
 const AppMoreRoute = AppMoreRouteImport.update({
   id: "/more",
   path: "/more",
@@ -99,6 +107,17 @@ const AppWorkRoute = AppWorkRouteImport.update({
   path: "/work",
   getParentRoute: () => AppRoute,
 } as any);
+const AppMessagesIndexRoute = AppMessagesIndexRouteImport.update({
+  id: "/",
+  path: "/",
+  getParentRoute: () => AppMessagesRoute,
+} as any);
+const AppMessagesConversationIdRoute =
+  AppMessagesConversationIdRouteImport.update({
+    id: "/$conversationId",
+    path: "/$conversationId",
+    getParentRoute: () => AppMessagesRoute,
+  } as any);
 const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
   id: "/projects/",
   path: "/projects/",
@@ -201,11 +220,13 @@ export interface FileRoutesByFullPath {
   "/sign-in": typeof SignInRoute;
   "/app/calendar": typeof AppCalendarRoute;
   "/app/inbox": typeof AppInboxRoute;
+  "/app/messages": typeof AppMessagesRouteWithChildren;
   "/app/more": typeof AppMoreRoute;
   "/app/search": typeof AppSearchRoute;
   "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
+  "/app/messages/$conversationId": typeof AppMessagesConversationIdRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
   "/app/settings/activity": typeof AppSettingsActivityRoute;
   "/app/settings/integrations": typeof AppSettingsIntegrationsRoute;
@@ -213,6 +234,7 @@ export interface FileRoutesByFullPath {
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
   "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
   "/app/teams/$teamId": typeof AppTeamsTeamIdRoute;
+  "/app/messages/": typeof AppMessagesIndexRoute;
   "/app/projects/": typeof AppProjectsIndexRoute;
   "/app/teams/": typeof AppTeamsIndexRoute;
   "/app/projects/$projectId/client": typeof AppProjectsProjectIdClientRouteWithChildren;
@@ -236,12 +258,14 @@ export interface FileRoutesByTo {
   "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app": typeof AppIndexRoute;
+  "/app/messages/$conversationId": typeof AppMessagesConversationIdRoute;
   "/app/settings/activity": typeof AppSettingsActivityRoute;
   "/app/settings/integrations": typeof AppSettingsIntegrationsRoute;
   "/app/settings/members": typeof AppSettingsMembersRoute;
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
   "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
   "/app/teams/$teamId": typeof AppTeamsTeamIdRoute;
+  "/app/messages": typeof AppMessagesIndexRoute;
   "/app/projects": typeof AppProjectsIndexRoute;
   "/app/teams": typeof AppTeamsIndexRoute;
   "/app/projects/$projectId/handovers": typeof AppProjectsProjectIdHandoversRoute;
@@ -261,11 +285,13 @@ export interface FileRoutesById {
   "/sign-in": typeof SignInRoute;
   "/app/calendar": typeof AppCalendarRoute;
   "/app/inbox": typeof AppInboxRoute;
+  "/app/messages": typeof AppMessagesRouteWithChildren;
   "/app/more": typeof AppMoreRoute;
   "/app/search": typeof AppSearchRoute;
   "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
+  "/app/messages/$conversationId": typeof AppMessagesConversationIdRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
   "/app/settings/activity": typeof AppSettingsActivityRoute;
   "/app/settings/integrations": typeof AppSettingsIntegrationsRoute;
@@ -273,6 +299,7 @@ export interface FileRoutesById {
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
   "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
   "/app/teams/$teamId": typeof AppTeamsTeamIdRoute;
+  "/app/messages/": typeof AppMessagesIndexRoute;
   "/app/projects/": typeof AppProjectsIndexRoute;
   "/app/teams/": typeof AppTeamsIndexRoute;
   "/app/projects/$projectId/client": typeof AppProjectsProjectIdClientRouteWithChildren;
@@ -294,11 +321,13 @@ export interface FileRouteTypes {
     | "/sign-in"
     | "/app/calendar"
     | "/app/inbox"
+    | "/app/messages"
     | "/app/more"
     | "/app/search"
     | "/app/updates"
     | "/app/work"
     | "/app/"
+    | "/app/messages/$conversationId"
     | "/app/projects/$projectId"
     | "/app/settings/activity"
     | "/app/settings/integrations"
@@ -306,6 +335,7 @@ export interface FileRouteTypes {
     | "/app/settings/teams"
     | "/app/tasks/$taskId"
     | "/app/teams/$teamId"
+    | "/app/messages/"
     | "/app/projects/"
     | "/app/teams/"
     | "/app/projects/$projectId/client"
@@ -329,12 +359,14 @@ export interface FileRouteTypes {
     | "/app/updates"
     | "/app/work"
     | "/app"
+    | "/app/messages/$conversationId"
     | "/app/settings/activity"
     | "/app/settings/integrations"
     | "/app/settings/members"
     | "/app/settings/teams"
     | "/app/tasks/$taskId"
     | "/app/teams/$teamId"
+    | "/app/messages"
     | "/app/projects"
     | "/app/teams"
     | "/app/projects/$projectId/handovers"
@@ -353,11 +385,13 @@ export interface FileRouteTypes {
     | "/sign-in"
     | "/app/calendar"
     | "/app/inbox"
+    | "/app/messages"
     | "/app/more"
     | "/app/search"
     | "/app/updates"
     | "/app/work"
     | "/app/"
+    | "/app/messages/$conversationId"
     | "/app/projects/$projectId"
     | "/app/settings/activity"
     | "/app/settings/integrations"
@@ -365,6 +399,7 @@ export interface FileRouteTypes {
     | "/app/settings/teams"
     | "/app/tasks/$taskId"
     | "/app/teams/$teamId"
+    | "/app/messages/"
     | "/app/projects/"
     | "/app/teams/"
     | "/app/projects/$projectId/client"
@@ -443,6 +478,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppInboxRouteImport;
       parentRoute: typeof AppRoute;
     };
+    "/app/messages": {
+      id: "/app/messages";
+      path: "/messages";
+      fullPath: "/app/messages";
+      preLoaderRoute: typeof AppMessagesRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     "/app/more": {
       id: "/app/more";
       path: "/more";
@@ -470,6 +512,20 @@ declare module "@tanstack/react-router" {
       fullPath: "/app/work";
       preLoaderRoute: typeof AppWorkRouteImport;
       parentRoute: typeof AppRoute;
+    };
+    "/app/messages/": {
+      id: "/app/messages/";
+      path: "/";
+      fullPath: "/app/messages/";
+      preLoaderRoute: typeof AppMessagesIndexRouteImport;
+      parentRoute: typeof AppMessagesRoute;
+    };
+    "/app/messages/$conversationId": {
+      id: "/app/messages/$conversationId";
+      path: "/$conversationId";
+      fullPath: "/app/messages/$conversationId";
+      preLoaderRoute: typeof AppMessagesConversationIdRouteImport;
+      parentRoute: typeof AppMessagesRoute;
     };
     "/app/projects/": {
       id: "/app/projects/";
@@ -593,6 +649,20 @@ declare module "@tanstack/react-router" {
   }
 }
 
+interface AppMessagesRouteChildren {
+  AppMessagesConversationIdRoute: typeof AppMessagesConversationIdRoute;
+  AppMessagesIndexRoute: typeof AppMessagesIndexRoute;
+}
+
+const AppMessagesRouteChildren: AppMessagesRouteChildren = {
+  AppMessagesConversationIdRoute: AppMessagesConversationIdRoute,
+  AppMessagesIndexRoute: AppMessagesIndexRoute,
+};
+
+const AppMessagesRouteWithChildren = AppMessagesRoute._addFileChildren(
+  AppMessagesRouteChildren,
+);
+
 interface AppProjectsProjectIdClientRouteChildren {
   AppProjectsProjectIdClientSharingRoute: typeof AppProjectsProjectIdClientSharingRoute;
   AppProjectsProjectIdClientIndexRoute: typeof AppProjectsProjectIdClientIndexRoute;
@@ -634,6 +704,7 @@ const AppProjectsProjectIdRouteWithChildren =
 interface AppRouteChildren {
   AppCalendarRoute: typeof AppCalendarRoute;
   AppInboxRoute: typeof AppInboxRoute;
+  AppMessagesRoute: typeof AppMessagesRouteWithChildren;
   AppMoreRoute: typeof AppMoreRoute;
   AppSearchRoute: typeof AppSearchRoute;
   AppUpdatesRoute: typeof AppUpdatesRoute;
@@ -653,6 +724,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppCalendarRoute: AppCalendarRoute,
   AppInboxRoute: AppInboxRoute,
+  AppMessagesRoute: AppMessagesRouteWithChildren,
   AppMoreRoute: AppMoreRoute,
   AppSearchRoute: AppSearchRoute,
   AppUpdatesRoute: AppUpdatesRoute,

@@ -36,6 +36,7 @@ const FEATURE_FILES = sourceFiles(join(SRC_DIR, "app"))
 /** Dialogs that keep the corner button hidden behind their own footer button. */
 const HIDDEN_CLOSE_DIALOGS = [
   "app/features/member-admin/member-dialog.tsx",
+  "app/features/messages/new-channel-dialog.tsx",
   "app/features/project-directory/create-project-dialog.tsx",
   "app/features/project-overview/assign-owner-dialog.tsx",
   "app/features/project-overview/overview-dialog.tsx",

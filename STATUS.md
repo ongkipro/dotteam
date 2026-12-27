@@ -20,7 +20,8 @@ hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
 - Active wave: H.3 in [`TASKS.md`](TASKS.md) (part 2). Part 1 is `PASS`:
   `TASK-110`–`TASK-113`, `TASK-188`, `TASK-189`, `TASK-191` and `TASK-194`. `TASK-114`
-  (first screen) is in its last review, `TASK-115` (task links, saves) is `PASS`. All Messages flags stay off in `wrangler.jsonc`.
+  (first screen) and `TASK-115` (task links, saves) are `PASS`; `TASK-190` (threads)
+  and `TASK-119` (search, built ahead) are in work. All Messages flags stay off in `wrangler.jsonc`.
 - No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`, `TASK-135`,
   `TASK-197`, `TASK-199`) are built and reviewed ahead in worktrees, `TASK-136` is in work; they
   integrate after the Hybrid gate (`TASK-121`).

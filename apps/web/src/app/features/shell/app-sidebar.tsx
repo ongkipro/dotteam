@@ -14,6 +14,7 @@ import type { MeResponse } from "../session/session-query";
 import { AccountMenu } from "./account-menu";
 import { InboxUnreadCount, unreadCountDescription, useUnreadCountDescription } from "./inbox-unread-count";
 import { isShellNavActive, shellNavItemsFor, type ShellNavItem } from "./nav-registry";
+import { useShellFeatures } from "./use-shell-features";
 
 // Navigation row (docs/spec/03 component table): text-secondary on the
 // `#F8FAFC` sidebar, hover surface, current item brand on soft indigo plus a
@@ -81,7 +82,7 @@ export function AppSidebar({
   pathname: string;
   inboxUnreadCount: number;
 }) {
-  const items = shellNavItemsFor(me.membership.role, "sidebar");
+  const items = shellNavItemsFor(me.membership.role, "sidebar", useShellFeatures());
   return (
     <Sidebar collapsible="icon" className="[&>[data-slot=sidebar-inner]]:bg-surface">
       <SidebarHeader className="h-16 justify-center border-b border-border px-4 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-2">

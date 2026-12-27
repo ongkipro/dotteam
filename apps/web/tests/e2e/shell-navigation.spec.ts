@@ -14,6 +14,7 @@ import {
   type Persona,
 } from "./helpers/session-personas";
 import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { capabilitiesAnswer, errorEnvelope, shown } from "./messages-fixture";
 import { findProject } from "./project-overview-fixture";
 
 // TASK-038: the responsive three-tier `/app` shell and its navigation
@@ -24,7 +25,8 @@ import { findProject } from "./project-overview-fixture";
 // the header Search link), their placeholder routes behind the session
 // boundary, the five project tabs (a scrolling strip at 390 px) and the
 // capitalized `Owner` role. TASK-099: the leaders' sixth project tab, Client
-// (B04-L2-12), with the strip's edge fade.
+// (B04-L2-12), with the strip's edge fade. TASK-114: Messages after Inbox in
+// the sidebar and first in More, hidden while its flag loads and on error.
 // `gate:shell` gates the snapshots this suite writes to
 // `design/compare/ui-gate/shell`.
 
@@ -48,10 +50,10 @@ const FOCUS_RING = "rgb(255, 255, 255) 0px 0px 0px 2px, rgb(79, 70, 229) 0px 0px
 const FOCUS_RING_EXTENT_PX = 4;
 /** Keyboard focus ring inset into the element where its strip scrolls (mobile tab bar, project tabs < 768 px). */
 const FOCUS_RING_INSET = "rgb(255, 255, 255) 0px 0px 0px 2px inset, rgb(79, 70, 229) 0px 0px 0px 4px inset";
-const OWNER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates", "Calendar", "Teams", "Search", "Settings"];
-const MEMBER_SIDEBAR = ["Overview", "My Work", "Inbox", "Projects", "Updates", "Calendar", "Teams", "Search"];
-const OWNER_MORE = ["Updates", "Calendar", "Teams", "Search", "Settings"];
-const MEMBER_MORE = ["Updates", "Calendar", "Teams", "Search"];
+const OWNER_SIDEBAR = ["Overview", "My Work", "Inbox", "Messages", "Projects", "Updates", "Calendar", "Teams", "Search", "Settings"];
+const MEMBER_SIDEBAR = ["Overview", "My Work", "Inbox", "Messages", "Projects", "Updates", "Calendar", "Teams", "Search"];
+const OWNER_MORE = ["Messages", "Updates", "Calendar", "Teams", "Search", "Settings"];
+const MEMBER_MORE = ["Messages", "Updates", "Calendar", "Teams", "Search"];
 /** The project tabs `owner` sees: a leader also gets Client (TASK-099, B04-L2-12). */
 const PROJECT_TABS = ["Overview", "Tasks", "Updates", "Timeline", "Handovers", "Client"];
 type ScreenReady = (main: Locator) => Promise<void>;
@@ -239,6 +241,7 @@ test("owner sidebar at 1366 px: registry items, Settings current on /app/setting
   for (const [name, href] of [
     ["My Work", "/app/work"],
     ["Inbox", "/app/inbox"],
+    ["Messages", "/app/messages"],
     ["Updates", "/app/updates"],
     ["Calendar", "/app/calendar"],
     ["Teams", "/app/teams"],
@@ -327,6 +330,8 @@ test("keyboard reaches skip link, every nav item, the account menu and the colla
 
   await page.goto("/app/work");
   await expect(page.getByRole("banner")).toBeVisible();
+  // Messages joins once the server says that rooms are on (TASK-114).
+  await expect(primaryNav(page).getByRole("link", { name: "Messages" })).toBeVisible();
   const navLinks = OWNER_SIDEBAR.map((name) => primaryNav(page).getByRole("link", { name, exact: true }));
   const order = [
     skipLink,
@@ -613,6 +618,50 @@ test("an invited Staff member never sees Settings and signs out from the desktop
   await page.waitForURL(`${E2E_ORIGIN}/sign-in`);
   expect((await page.context().request.get(ME_PATH)).status()).toBe(401);
   expect(errors).toEqual([]);
+});
+
+test("Messages stays hidden while its flag loads, when the read fails and when rooms are off (TASK-114)", async ({ page }) => {
+  let answer: (route: Route) => Promise<void> = (route) => route.abort("failed");
+  let asked = 0;
+  await page.route("**/api/v1/conversations/capabilities", (route) => {
+    asked += 1;
+    return answer(route);
+  });
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  answer = async (route) => {
+    await released;
+    await route.continue();
+  };
+  await openAs(page, OWNER_PERSONA, "/app/work", DESKTOP);
+  const links = primaryNav(page).getByRole("link");
+  const without = OWNER_SIDEBAR.filter((label) => label !== "Messages");
+  await expect.poll(() => asked).toBe(1);
+  await expect(links).toHaveText(without);
+  release();
+  await expect(links).toHaveText(OWNER_SIDEBAR);
+
+  // The first read and its three retries fail; the entry stays away after the last one too.
+  answer = (route) => route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE"));
+  let failures = 0;
+  const lastFailure = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/v1/conversations/capabilities" && response.status() === 503 && ++failures === 4,
+    { timeout: 20_000 },
+  );
+  await page.reload();
+  await shown(page, lastFailure);
+  expect(asked).toBe(5);
+  await expect(links).toHaveText(without);
+
+  answer = (route) =>
+    route.fulfill({ json: { ok: true, rooms: false, dms: false, saves: false, taskLinking: false, messageSearch: false } });
+  await page.setViewportSize(TABS);
+  const off = capabilitiesAnswer(page);
+  await page.goto("/app/more");
+  expect(await (await shown(page, off)).json()).toMatchObject({ rooms: false });
+  await expect(page.getByRole("navigation", { name: "More destinations" }).getByRole("link")).toHaveText(
+    OWNER_MORE.filter((label) => label !== "Messages"),
+  );
 });
 
 test("an unknown /app/* path shows a neutral not-found state inside the shell, behind the session boundary", async ({

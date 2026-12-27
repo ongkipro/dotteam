@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { ApiError, apiRequest } from "../../src/app/api/client";
+import { sendFailure } from "../../src/app/features/messages/message-draft";
 
 const REQUEST_ID = "6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f";
 
@@ -115,6 +116,22 @@ describe("apiRequest error mapping", () => {
     const error = await caught(apiRequest("/api/v1/items/x"));
 
     expect(error).toMatchObject({ status: 404, code: "NOT_FOUND", requestId: null });
+  });
+
+  it("carries the seconds of Retry-After, and null for a missing or other value", async () => {
+    const limited = { ok: false, error: "RATE_LIMITED", message: "Too many requests.", requestId: REQUEST_ID };
+    for (const [headers, seconds] of [
+      [{ "Retry-After": "42" }, 42],
+      [{}, null],
+      [{ "Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT" }, null],
+    ] as const) {
+      stubFetch(jsonResponse(limited, 429, headers));
+      expect(await caught(apiRequest("/api/v1/items"))).toMatchObject({ code: "RATE_LIMITED", retryAfterSeconds: seconds });
+    }
+    stubFetch(jsonResponse("busy", 429, { "Retry-After": "7" }));
+    const busy = await caught(apiRequest("/api/v1/items"));
+    expect(busy).toMatchObject({ status: 429, code: "RATE_LIMITED", retryAfterSeconds: 7 });
+    expect(sendFailure(busy, 1_000)).toEqual({ kind: "wait", until: 8_000 });
   });
 
   it("maps an unknown status and an unreadable body to TEMPORARILY_UNAVAILABLE", async () => {

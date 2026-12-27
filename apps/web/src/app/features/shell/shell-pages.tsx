@@ -6,6 +6,7 @@ import { SignOutButton } from "../session/sign-out-button";
 import { accountRoleLabel } from "./account-menu";
 import { shellNavItemsFor } from "./nav-registry";
 import { useShellNotFound } from "./shell-not-found";
+import { useShellFeatures } from "./use-shell-features";
 import { useShellMe } from "./use-shell-me";
 
 // Pages the shell itself owns. Each renders the page's single `<main>`;
@@ -43,12 +44,13 @@ export function ShellNotAvailableYet() {
 
 /**
  * Mobile More (`/app/more`): the secondary destinations the role may use
- * (Updates, Calendar, Teams and Search for everyone, Settings for owner, Director and CTO)
+ * (Updates, Calendar, Teams and Search for everyone, Messages while rooms are
+ * on, Settings for owner, Director and CTO)
  * and the account with Sign out.
  */
 export function MorePage() {
   const me = useShellMe();
-  const items = shellNavItemsFor(me.membership.role, "more");
+  const items = shellNavItemsFor(me.membership.role, "more", useShellFeatures());
   const accountHeadingId = useId();
   return (
     <main data-route-id={useRouteId()} className="flex flex-col gap-6 bg-background p-4 md:p-6">
