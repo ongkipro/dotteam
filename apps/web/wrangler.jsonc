@@ -5,7 +5,8 @@
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
-    "APP_ENV": "local"
+    "APP_ENV": "local",
+    "HYBRID_MESSAGES": ""
   },
   "secrets": {
     "required": ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "GITHUB_WEBHOOK_MASTER_SECRET"]

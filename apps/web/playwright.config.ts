@@ -1,5 +1,6 @@
 import process from "node:process";
 import { defineConfig } from "@playwright/test";
+import { E2E_HYBRID_MESSAGES, E2E_SPEC_SELECTION } from "./tests/e2e/helpers/conversation-profile";
 import { E2E_ORIGIN, E2E_PORT, E2E_SHARD } from "./tests/e2e/helpers/e2e-instance";
 
 export { E2E_ORIGIN };
@@ -21,7 +22,7 @@ const PREVIEW = `pnpm exec vite preview --mode e2e --port ${E2E_PORT} --strictPo
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: "**/*.spec.ts",
+  ...E2E_SPEC_SELECTION,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   // One local Worker and one D1 state per run.
@@ -50,6 +51,7 @@ export default defineConfig({
       BETTER_AUTH_SECRET: E2E_BETTER_AUTH_SECRET,
       BETTER_AUTH_URL: E2E_ORIGIN,
       GITHUB_WEBHOOK_MASTER_SECRET: E2E_GITHUB_WEBHOOK_MASTER_SECRET,
+      HYBRID_MESSAGES: E2E_HYBRID_MESSAGES,
       DOTTEAM_E2E_OWNER_EMAIL: E2E_OWNER.email,
       DOTTEAM_E2E_OWNER_NAME: E2E_OWNER.name,
       DOTTEAM_E2E_OWNER_PASSWORD: E2E_OWNER.password,

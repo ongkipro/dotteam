@@ -5,6 +5,7 @@ import { BLOCKERS_ISOLATION_ROUTES } from "./isolation-routes-blockers";
 import { CLIENT_JOURNEY_ISOLATION_ROUTES } from "./isolation-routes-client-journey";
 import { CLIENT_SHARING_ISOLATION_ROUTES } from "./isolation-routes-client-sharing";
 import { COMMENTS_ISOLATION_ROUTES } from "./isolation-routes-comments";
+import { CONVERSATIONS_ISOLATION_ROUTES } from "./isolation-routes-conversations";
 import { COORDINATION_ISOLATION_ROUTES } from "./isolation-routes-coordination";
 import type { IsolationRoute } from "./isolation-routes-core";
 import { HANDOVERS_ISOLATION_ROUTES } from "./isolation-routes-handovers";
@@ -49,6 +50,7 @@ export const ISOLATION_ROUTES_BY_MODULE = {
   clientSharingApi: CLIENT_SHARING_ISOLATION_ROUTES,
   integrationsApi: INTEGRATIONS_ISOLATION_ROUTES,
   activityApi: ACTIVITY_ISOLATION_ROUTES,
+  conversationsApi: CONVERSATIONS_ISOLATION_ROUTES,
 } as const satisfies Readonly<Record<string, readonly IsolationRoute[]>>;
 
 export type IsolationRouteModule = keyof typeof ISOLATION_ROUTES_BY_MODULE;

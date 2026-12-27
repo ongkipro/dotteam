@@ -37,6 +37,8 @@ export default defineConfig(async () => {
                 serviceBindings: { CLI_HOST: cliHost },
                 bindings: {
                   APP_ENV: "test",
+                  // Every Messages feature on; the off path calls the Worker with an empty value.
+                  HYBRID_MESSAGES: "rooms,saves,taskLinking,messageSearch",
                   // Synthetic test-only auth bindings; never read .dev.vars.
                   BETTER_AUTH_SECRET: "test-only-synthetic-secret-0123456789abcdefghij",
                   BETTER_AUTH_URL: "https://dotteam.test",

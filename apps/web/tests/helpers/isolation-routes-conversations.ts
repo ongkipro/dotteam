@@ -1,0 +1,36 @@
+import { env } from "cloudflare:workers";
+import { COORD_PROJECTS } from "./coordination-fixture";
+import type { IsolationTargets } from "./isolation-fixture";
+import { V1, enc, route, type IsolationRoute } from "./isolation-routes-core";
+
+// `worker/conversations.ts` (`conversationsApi`, TASK-112). The room of a
+// target is the discussion of its project, so its readers are the project's.
+// Only the suites that call `seedIsolationRooms()` have the rooms; without
+// them each id is absent. Team channels, threads and oversight are in
+// `conversation-api*.test.ts`.
+
+const roomOf = ({ projectId }: Pick<IsolationTargets, "projectId">) => `iso-room-${projectId}`;
+
+export const CONVERSATIONS_ISOLATION_ROUTES: readonly IsolationRoute[] = [
+  route("GET", `${V1}/conversations/capabilities`, "collection", () => `${V1}/conversations/capabilities`),
+  route("GET", `${V1}/conversations`, "collection", () => `${V1}/conversations`),
+  route("GET", `${V1}/conversations/:conversationId`, "detail", (t) => `${V1}/conversations/${enc(roomOf(t))}`),
+  route("GET", `${V1}/conversations/:conversationId/messages`, "detail", (t) => `${V1}/conversations/${enc(roomOf(t))}/messages`),
+];
+
+/** The discussions of the Shared and the Design Private project, one message in each. */
+export async function seedIsolationRooms(ownerUserId: string): Promise<void> {
+  await env.DB.batch(
+    [COORD_PROJECTS.shared, COORD_PROJECTS.designPrivate].flatMap((projectId) => [
+      env.DB.prepare("INSERT INTO conversation (id, kind, project_id, created_by_user_id) VALUES (?, 'project', ?, ?)").bind(
+        roomOf({ projectId }),
+        projectId,
+        ownerUserId,
+      ),
+      env.DB.prepare(
+        `INSERT INTO message (id, conversation_id, sequence, sender_user_id, body, body_normalized)
+         VALUES (?, ?, 1, ?, 'Isolation message', 'isolation message')`,
+      ).bind(`iso-message-${projectId}`, roomOf({ projectId }), ownerUserId),
+    ]),
+  );
+}

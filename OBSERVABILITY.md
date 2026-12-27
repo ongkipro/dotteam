@@ -102,5 +102,12 @@ sequence, move it into a script and name the script.
 - Rollback: revoke the mapping or unset the master secret; stored evidence stays. No migration involved.
 - Escalation: owner; GitHub status page for missing deliveries.
 
+### conversation-reads (a room or its history does not open)
+- Symptom and impact: room routes answer 404 for everyone, or 503 for the owner only. No other feature is affected.
+- Check: 404 on every room route means `rooms` is missing from `HYBRID_MESSAGES`; `GET /api/v1/conversations/capabilities` shows the active names. 503 for the owner while members still read means that the insert of `conversation.oversight_read` fails: find `unhandled worker error <requestId>` and check writes to `audit_event`.
+- Mitigation: restore the flag, or the writes to `audit_event`; never bypass the record (`DEC-036`).
+- Rollback: remove `rooms` from `HYBRID_MESSAGES`; records stay.
+- Escalation: owner.
+
 After user-visible downtime, data loss, or a manual rollback, add a short
 blameless note to `BUILD-LOG.md`: impact, cause, fix, and the check that now catches it.

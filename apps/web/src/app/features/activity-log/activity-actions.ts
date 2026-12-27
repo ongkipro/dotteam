@@ -91,6 +91,7 @@ export const ACTIVITY_ACTION_RESOURCE_TYPES: Readonly<Record<string, readonly Ac
   "file.attached": ["file_object"],
   "file.revision_added": ["file_object"],
   "file.tombstoned": ["file_object"],
+  "conversation.oversight_read": ["conversation"],
 };
 
 /**
@@ -179,6 +180,7 @@ export const ACTIVITY_ACTION_SENTENCES: Readonly<Record<string, string>> = {
   "file.attached": "attached {a file}",
   "file.revision_added": "uploaded a new revision of {a file}",
   "file.tombstoned": "removed {a file}",
+  "conversation.oversight_read": "read {a conversation} without being a member of its team",
 };
 
 /** Sentence overrides when a single composite action emits rows on secondary resource types. */

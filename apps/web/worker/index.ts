@@ -25,6 +25,7 @@ import { blockersApi } from "./blockers";
 import { clientJourneyApi } from "./client-journey";
 import { clientSharingApi } from "./client-sharing";
 import { commentsApi } from "./comments";
+import { conversationsApi } from "./conversations";
 import { coordinationApi } from "./coordination";
 import { GITHUB_WEBHOOK_BASE_PATH, githubWebhookApp } from "./github-webhook";
 import { handoversApi } from "./handovers";
@@ -188,6 +189,8 @@ app.route(API_V1_BASE_PATH, clientSharingApi);
 // Batch 05 module sub-apps (TASK-123), mounted the same way.
 app.route(API_V1_BASE_PATH, integrationsApi);
 app.route(API_V1_BASE_PATH, activityApi);
+// Messages (TASK-112), mounted the same way.
+app.route(API_V1_BASE_PATH, conversationsApi);
 
 app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 

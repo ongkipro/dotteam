@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { emptyClientJourneyDraft } from "@dotteam/shared/contracts/client-journey";
 import { API_BODY_MAX_BYTES } from "@dotteam/shared/contracts/common";
+import { messageHistoryQuerySchema } from "@dotteam/shared/contracts/conversations";
 import { GITHUB_WEBHOOK_BODY_MAX_BYTES } from "@dotteam/shared/contracts/github-evidence";
 import { DRY_RUN_ROUTES, PAT_SCOPES, type PatScope, type PatTransportScope } from "@dotteam/shared/contracts/integrations";
 import { CfWorkerJsonSchemaValidator } from "@modelcontextprotocol/client/validators/cf-worker";
@@ -14,6 +15,7 @@ import { AUTH_ORIGIN } from "../helpers/auth-fixtures";
 import { publishDraft, readJourney, saveDraft } from "../helpers/client-leakage-fixture";
 import { COORD_USERS } from "../helpers/coordination-fixture";
 import { resetClientJourneyTables } from "../helpers/db-client-journey-reset";
+import { resetConversationTables } from "../helpers/db-conversation-reset";
 import { resetIntegrationTables } from "../helpers/db-integrations-reset";
 import { syntheticPng } from "../helpers/files-fixtures";
 import {
@@ -35,6 +37,7 @@ import {
   type IsolationFixture,
 } from "../helpers/isolation-fixture";
 import { ISOLATION_ROUTES, isolationRouteKey } from "../helpers/isolation-routes";
+import { seedIsolationRooms } from "../helpers/isolation-routes-conversations";
 import { insertPat } from "../helpers/pat-fixture";
 import { publicWorkerEnv } from "../helpers/public-journey-fixture";
 
@@ -340,6 +343,13 @@ async function populate(): Promise<Prepared> {
   return {};
 }
 
+/** The discussion of the Shared project with one message that mentions a person. */
+async function seedRooms(): Promise<Prepared> {
+  await seedIsolationRooms(fixture.owner.userId);
+  await sql("INSERT INTO message_mention (message_id, user_id) SELECT id, ? FROM message", COORD_USERS.dualStaff);
+  return {};
+}
+
 const reasoned = { expectedVersion: 1, reason: "Synthetic reason" };
 const handoverCommand = (command: string, body: object) =>
   ownerWrite<{ version: number }>("POST", `/api/v1/handovers/${fixture.shared.handoverId}/${command}`, body);
@@ -432,6 +442,9 @@ const CASES: Readonly<Record<string, Case>> = {
       return { path: `/api/v1/members/${COORD_USERS.deliveryDirector}/owned-projects` };
     },
   },
+  "GET /api/v1/conversations": { prepare: seedRooms },
+  "GET /api/v1/conversations/:conversationId": { prepare: seedRooms },
+  "GET /api/v1/conversations/:conversationId/messages": { prepare: seedRooms },
   "GET /api/v1/inbox": { as: "dualStaff" },
   "POST /api/v1/inbox/:notificationId/read": { as: "dualStaff" },
   "POST /api/v1/projects/:projectId/period-kpis": {
@@ -578,6 +591,7 @@ function plainRequest(route: string, targets = fixture.shared): { path: string }
 }
 
 async function reset(): Promise<void> {
+  await resetConversationTables();
   await resetClientJourneyTables();
   await resetIntegrationTables();
   await resetIsolationRows(fixture);
@@ -679,6 +693,35 @@ describe("schemas", () => {
   });
 });
 
+/** Lists that no request can fill yet. */
+const NEVER_FILLED: Readonly<Record<string, readonly string[]>> = {
+  // Tasks made from a message come with TASK-115.
+  "GET /api/v1/conversations/:conversationId/messages": ["$.items[].tasks"],
+};
+
+it("bounds a message window as the contract does", () => {
+  const { parameters = [] } = operationOf("GET /api/v1/conversations/:conversationId/messages");
+  const query = parameters.filter((parameter) => parameter.in === "query");
+  expect(query.map(({ name }) => name).sort()).toEqual(Object.keys(messageHistoryQuerySchema.shape).sort());
+  const limit = query.find(({ name }) => name === "limit")?.schema as Schema;
+  expect(limit).toEqual({ type: "integer", minimum: 1, maximum: 50, default: 30 });
+  const accepts = (value: number) => schemaEngine.getValidator(limit)(value).valid;
+  for (const value of [0, 1, 50, 51, 99]) {
+    expect(accepts(value), String(value)).toBe(messageHistoryQuerySchema.safeParse({ limit: String(value) }).success);
+  }
+  expect(messageHistoryQuerySchema.parse({}).limit).toBe(limit.default);
+});
+
+it("the capabilities answer 200 while every feature is off, and 404 only on another host", async () => {
+  const route = "GET /api/v1/conversations/capabilities";
+  const { path, ...request } = plainRequest(route);
+  const headers = { Cookie: fixture.owner.cookie };
+  const off = { ...env, HYBRID_MESSAGES: "" };
+  expect(await mismatches(route, await callWorker(path, { ...request, headers, workerEnv: off }), 200)).toEqual([]);
+  const elsewhere = await callWorker(path, { ...request, headers, origin: "https://other.example.test" });
+  expect(await mismatches(route, elsewhere, 404)).toEqual([]);
+});
+
 describe("success", () => {
   it.each([...OPERATIONS.keys()])("%s answers what it documents", async (route) => {
     const { path, ...request } = await successRequest(route);
@@ -689,7 +732,7 @@ describe("success", () => {
     const status = documented.includes(201) ? 201 : 200;
     expect(await mismatches(route, response, status)).toEqual([]);
     if (request.method === "GET" && copy.headers.get("Content-Type")?.includes("json")) {
-      expect(emptyLists(await copy.json()), "an empty list proves no item schema").toEqual([]);
+      expect(emptyLists(await copy.json()), "an empty list proves no item schema").toEqual(NEVER_FILLED[route] ?? []);
     }
   });
 
@@ -904,7 +947,7 @@ describe("errors", () => {
 
   it("422 for input an operation cannot take", async () => {
     const wrongQuery = (route: string): [name: string, value: string] => {
-      if (takesParameter(route, "Limit")) return ["limit", "0"];
+      if (takesParameter(route, "Limit") || takesParameter(route, "limit")) return ["limit", "0"];
       const query = (operationOf(route).parameters ?? []).find((parameter) => parameter.in === "query");
       return [query?.name ?? "unknown", "x"];
     };
@@ -937,7 +980,7 @@ describe("errors", () => {
   }, 60_000);
 
   // Every query field that is any text: a date, or listed here as something else. A new one must be put in one of the two.
-  const TEXT_FIELDS = ["cursor", "q", "filename", "status", "userId", "assigneeUserId", "projectId", "teamId"];
+  const TEXT_FIELDS = ["cursor", "q", "filename", "status", "userId", "assigneeUserId", "projectId", "teamId", "rootId", "before", "after", "around"];
   const freeText = (schema: Schema = {}): boolean => {
     const { $ref, ...rest } = schema;
     if (typeof $ref === "string") return freeText(openapi.components.schemas[$ref.slice(REFERENCE.length)]);

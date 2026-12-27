@@ -272,6 +272,7 @@ export const ACTIVITY_FIELDS: Readonly<Record<string, Fields>> = {
   "file.attached": FILE_FIELDS,
   "file.revision_added": FILE_FIELDS,
   "file.tombstoned": NO_FIELDS,
+  "conversation.oversight_read": NO_FIELDS,
 };
 
 /** Actions whose payload the page statement may load at all. */

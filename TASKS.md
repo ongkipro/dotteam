@@ -75,26 +75,6 @@ and browser suites never run together (A7).
 
 **Hybrid Messages, part 1 of 2 (waves H.1 and H.2).**
 
-### TASK-112: Expose scoped room reads, startup flags and recorded oversight
-- **Requirement:** AC-21
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `testing-engineering`, `workers-best-practices`, `application-security`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/wrangler.jsonc`, `apps/web/worker-configuration.d.ts`, `apps/web/vitest.config.ts`, `apps/web/playwright.config.ts`, `apps/web/tests/e2e/helpers/conversation-profile.ts`, `apps/web/tests/e2e/conversation-profile*.spec.ts`, `apps/web/worker/conversations.ts`, `apps/web/worker/index.ts`, `apps/web/src/lib/conversations/**`, `packages/shared/src/contracts/conversations.ts`, `apps/web/src/lib/integrations/activity-read.ts`, `apps/web/tests/integration/activity-api.test.ts`, `scripts/generate-openapi.mjs`, `docs/openapi.json`, `apps/web/tests/helpers/isolation-routes*.ts`, `apps/web/tests/integration/cross-team-isolation-routes.test.ts`, `apps/web/tests/integration/conversation-api*.test.ts`, `docs/evidence/task-112/**`
-- **Protected Paths:** `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`, `apps/web/src/db/**`
-- **Canonical Contract Owners:** `api.conversations`
-- **Accepted Invariants:** Per `HM-L1-04`, `HM-L1-05`, `HM-L2-01`, in the order of `HM-R2`: enforces server-side flag checks (`404` when disabled, even on direct requests). Reads only; `TASK-194` adds the room commands. Bounds history (`30`/`50`). The same route with a root ID reads a thread, and roots carry their reply count. `GET /conversations/:id` returns the room, the actor's permitted actions and its room members, the only source for the mention picker. Mounts shared API-base module and capability reader per spec 07. Flags: one string variable `HYBRID_MESSAGES` in `vars` of `wrangler.jsonc`, a comma list of `rooms`, `saves`, `taskLinking`, `messageSearch`; empty in the file means all off; an unknown name is ignored; `dms` always reads `false`. `conversation-profile.ts` turns the four on for the browser suite; `DOTTEAM_E2E_MESSAGES=off` starts the same suite with all off and then `testMatch` selects only `messages-off*.spec.ts`, which the normal profile ignores, so no test is skipped. Integration tests run with the four on and prove the off path by calling the Worker with an empty value. History and thread reads follow `HM-R3`: under oversight they first write `conversation.oversight_read`, at most one row per owner, room and UTC clock hour (`DEC-036`). The room list shows an `owner` every channel, but no preview or unread count for a channel the owner is not a member of. Tests create rooms and messages directly in D1.
-- **Depends On:** TASK-188
-- **Done when:** Disabled flags return `404` while capabilities answer `200` with `false`; another team's room ID and an unknown one give the same `404`; a root ID of another room and a reply ID as root return `404`; a synthetic `dm` room is absent from the room list and gives participants and the `owner` `404` on room, history and thread reads, without an audit row; an oversight thread read with a root of another room leaves no audit row; an empty room and a root without replies return `200` with an empty list, while a member removed during the request gets `404`; offboarding mid-session denies next request. The room list shows no channel of another team to a non-member; for a channel under oversight the list and the room answer hold no preview and no unread count and write no audit row. Two oversight reads in one hour, history or thread, leave one audit row, and one in the next hour adds a second; a failed audit insert returns `503` without messages; a member's read writes no audit row; an `owner` suspended or demoted between the first check and the batch gets `404` and no message, both without an audit row in that hour (none is written) and with one from earlier in the hour. Restore proof: snapshot, revoke a member, restore the snapshot, re-apply the revocation before traffic opens, then history is denied. A personal token gets `403` on every conversation route, with the flag on or off. The Worker started by Playwright reports the four flags as on, which proves that the variable arrives.
-- **Verification:** int:conversation-api, int:cross-team-isolation-routes, int:activity-api, unit:integrations-contract, unit:guard-bindings, e2e:conversation-profile, openapi-check, typecheck, lint, project-check
-- **Regression Checks:** `conversation-api-tests`, `cross-team-isolation-routes-tests`, `activity-api-tests`, `integrations-contract-unit`, `guard-bindings-unit`, `conversation-profile-e2e`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** Fixture or grant regression, or a message is returned without a member or its audit row.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes, agent access, DMs (`TASK-117`).
-- **Escalation Conditions:** Conflicting grant, destructive migration, or scope change.
-
 ### TASK-194: Open, rename and archive rooms
 - **Requirement:** AC-21
 - **Risk Level:** R3

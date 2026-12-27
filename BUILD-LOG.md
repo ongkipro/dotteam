@@ -279,3 +279,10 @@ starting `TASK-122`.
   test that fails for a request schema without a bound. `gemini-4-neon` asked to
   drop the exemption of the file delete and to make that measurement fail closed;
   the delta round was `APPROVE`.
+- `TASK-112` (`RUN-20261227T161906Z-6bd78d9b`, R3, `PASS`): rooms, history and
+  threads can be read behind `HYBRID_MESSAGES`, which is empty by default. A read is
+  one D1 batch that records an owner's oversight first (`DEC-036`). First review
+  round (`gemini-4-neon`): two source findings (cursors at the edges of a list,
+  excerpt cut before whitespace collapsed), two in the API document, nine test
+  gaps; all closed, then `APPROVE`. Kept against one finding: capabilities document
+  `404`, because every API request on another host answers it.

@@ -18,8 +18,9 @@ and the splits `TASK-188`–`194`, [`DEC-033`](DECISIONS.md),
 up to the local Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`. `git push`,
 hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
-- Active wave: H.1 in [`TASKS.md`](TASKS.md). `TASK-110`, `TASK-111`,
-  `TASK-191` and `TASK-188` are `PASS`; `TASK-112` is in review, `TASK-194` in work.
+- Active wave: H.2 in [`TASKS.md`](TASKS.md). `TASK-110`, `TASK-111`,
+  `TASK-191`, `TASK-188` and `TASK-112` are `PASS`; `TASK-194` is in review,
+  `TASK-189` in work. All Messages flags stay off in `wrangler.jsonc`.
 - No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`) are built
   ahead in worktrees and integrate after the Hybrid gate (`TASK-121`).
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude

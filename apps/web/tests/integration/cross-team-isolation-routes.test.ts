@@ -6,6 +6,7 @@ import { blockersApi } from "../../worker/blockers";
 import { clientJourneyApi } from "../../worker/client-journey";
 import { clientSharingApi } from "../../worker/client-sharing";
 import { commentsApi } from "../../worker/comments";
+import { conversationsApi } from "../../worker/conversations";
 import { coordinationApi as coordinationSubApp } from "../../worker/coordination";
 import {
   API_FILE_PATH,
@@ -44,6 +45,7 @@ import {
   type IsolationFixture,
   type IsolationTargets,
 } from "../helpers/isolation-fixture";
+import { seedIsolationRooms } from "../helpers/isolation-routes-conversations";
 import {
   ISOLATION_ROUTES,
   ISOLATION_ROUTES_BY_MODULE,
@@ -105,6 +107,7 @@ const MODULE_SUB_APPS: Readonly<Record<string, { routes: readonly { method: stri
   clientSharingApi,
   integrationsApi,
   activityApi,
+  conversationsApi,
 };
 
 /**
@@ -202,6 +205,7 @@ let fixture: IsolationFixture;
 
 beforeAll(async () => {
   fixture = await setupIsolationFixture();
+  await seedIsolationRooms(fixture.owner.userId);
 }, 60_000);
 
 const ID_ROUTES = ISOLATION_ROUTES.filter((entry) => entry.kind !== "collection");

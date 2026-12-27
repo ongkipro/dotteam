@@ -80,6 +80,17 @@ const NEUTRAL_PAGES = {
 const shownOnce = (reason) =>
   `A repeated request is \`422\` with \`reason\` \`${reason}\`: the token is not stored, so it is never shown again.`;
 
+/** The contract parses this limit from text, which a pattern cannot bound. */
+const MESSAGE_LIMIT = {
+  name: "limit",
+  in: "query",
+  description: "Messages in the window.",
+  schema: { type: "integer", minimum: 1, maximum: contracts.MESSAGE_PAGE_LIMIT_MAX, default: contracts.MESSAGE_PAGE_LIMIT_DEFAULT },
+};
+
+/** Messages are off until the Worker variable names them; every route but the capabilities then has no answer of its own. */
+const MESSAGES_OFF = "`404` while the feature is off.";
+
 const UPLOAD_BODY = {
   description:
     "The raw file: a PDF, PNG, JPEG or WebP of at most 25 MiB with an exact `Content-Length`. The type is read from the bytes, not from `Content-Type`.",
@@ -191,6 +202,12 @@ const ROUTES = {
     "GET /api/v1/inbox/unread-count": read("getInboxUnreadCount", "Number of unread notifications.", "InboxUnreadCountResponse"),
     "POST /api/v1/inbox/read-all": act("markInboxRead", "Mark every notification as read.", "InboxReadRequest", "InboxMarkAllReadResponse"),
     "POST /api/v1/inbox/:notificationId/read": act("markNotificationRead", "Mark one notification as read.", "InboxReadRequest", "InboxMarkReadResponse"),
+  },
+  Messages: {
+    "GET /api/v1/conversations/capabilities": read("getConversationCapabilities", "Which message features are on; it grants nothing.", "ConversationCapabilitiesResponse", { description: "`200` also while every feature is off; `404` only on a host that is not the app's own." }),
+    "GET /api/v1/conversations": read("listConversations", "Team channels and project discussions the caller can read, latest activity first.", "ConversationListResponse", { query: "ConversationListQuery", ...PAGE, description: `Without \`preview\` and \`unread\` for a channel the owner reads under oversight. ${MESSAGES_OFF}` }),
+    "GET /api/v1/conversations/:conversationId": read("getConversation", "One room with its members and what the caller may do in it.", "ConversationDetailResponse", { description: MESSAGES_OFF }),
+    "GET /api/v1/conversations/:conversationId/messages": read("listMessages", "One window of a room, or with `rootId` of a thread, oldest message first.", "MessageHistoryResponse", { query: "MessageHistoryQuery", pick: ["rootId", "before", "after", "around"], parameters: [MESSAGE_LIMIT], description: `When the owner reads a channel of a team they are not in, the read is recorded in the activity log. ${MESSAGES_OFF}` }),
   },
   Handovers: {
     "GET /api/v1/projects/:projectId/handovers": read("listProjectHandovers", "Handovers of a project, newest first.", "HandoverListResponse", { query: "HandoverListQuery", ...PAGE }),
