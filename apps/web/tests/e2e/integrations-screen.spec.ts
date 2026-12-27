@@ -265,7 +265,7 @@ test("real API: owner creates, copies, clears and revokes tokens with audit even
     // Start on Members and navigate via the tab so browser Back returns to Members while a secret is on screen.
     await page.goto("/app/settings/members");
     const settingsNav = page.getByRole("navigation", { name: "Settings sections" });
-    await expect(settingsNav.getByRole("link")).toHaveText(["Members", "Teams", "Integrations"]);
+    await expect(settingsNav.getByRole("link")).toHaveText(["Members", "Teams", "Integrations", "Activity"]);
     await settingsNav.getByRole("link", { name: "Integrations" }).click();
     await expect(page).toHaveURL(`${E2E_ORIGIN}${INTEGRATIONS_PAGE}`);
 
@@ -790,7 +790,7 @@ test("real API: Director and CTO see only scoped mappings with zero PAT requests
       await settingsLink.click();
       await expect(dirPage).toHaveURL(`${E2E_ORIGIN}${INTEGRATIONS_PAGE}`);
       const settingsNav = dirPage.getByRole("navigation", { name: "Settings sections" });
-      await expect(settingsNav.getByRole("link")).toHaveText(["Integrations"]);
+      await expect(settingsNav.getByRole("link")).toHaveText(["Integrations", "Activity"]);
       await expect(dirPage.getByRole("heading", { level: 2, name: "GitHub repositories" })).toBeVisible();
       await expect(dirPage.getByRole("heading", { level: 2, name: "Access tokens" })).toHaveCount(0);
       await expect(dirPage.getByRole("button", { name: "Create token" })).toHaveCount(0);

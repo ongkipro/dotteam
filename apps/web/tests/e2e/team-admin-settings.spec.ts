@@ -112,7 +112,7 @@ test("owner sees Members | Teams tabs and the team table with member counts as t
   await expect(page.locator("main")).toHaveCount(1);
   await expect(page.locator("main")).toHaveAttribute("data-route-id", TEAMS_PAGE);
   const settingsNav = page.getByRole("navigation", { name: "Settings sections" });
-  await expect(settingsNav.getByRole("link")).toHaveText(["Members", "Teams", "Integrations"]);
+  await expect(settingsNav.getByRole("link")).toHaveText(["Members", "Teams", "Integrations", "Activity"]);
   await expect(settingsNav.getByRole("link", { name: "Teams" })).toHaveAttribute("aria-current", "page");
   await expect(settingsNav.getByRole("link", { name: "Members" })).not.toHaveAttribute("aria-current");
   await expect(settingsNav.getByRole("link", { name: "Members" })).toHaveAttribute("href", "/app/settings/members");

@@ -1,13 +1,18 @@
 import type { OrgRole } from "@dotteam/shared";
 
-// Settings sub-navigation definitions (`ui.settings-nav`, TASK-052, TASK-130).
-// Kept free of React and router imports so `shell-nav-registry` unit tests and
-// the shell navigation registry can resolve role-scoped destinations directly.
+// Settings sub-navigation definitions (`ui.settings-nav`, TASK-052, TASK-130,
+// TASK-131). Kept free of React and router imports so `shell-nav-registry` unit
+// tests and the shell navigation registry can resolve role-scoped destinations
+// directly.
 
 export interface SettingsSection {
-  id: "members" | "teams" | "integrations";
+  id: "members" | "teams" | "integrations" | "activity";
   label: string;
-  to: "/app/settings/members" | "/app/settings/teams" | "/app/settings/integrations";
+  to:
+    | "/app/settings/members"
+    | "/app/settings/teams"
+    | "/app/settings/integrations"
+    | "/app/settings/activity";
   roles: readonly OrgRole[];
 }
 
@@ -18,6 +23,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     id: "integrations",
     label: "Integrations",
     to: "/app/settings/integrations",
+    roles: ["owner", "director", "cto"],
+  },
+  {
+    id: "activity",
+    label: "Activity",
+    to: "/app/settings/activity",
     roles: ["owner", "director", "cto"],
   },
 ];

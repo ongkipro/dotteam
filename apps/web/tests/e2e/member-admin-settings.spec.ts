@@ -61,7 +61,7 @@ test("owner sees the tabs, the member table with role, status and teams as text,
   await expect(page.locator("main")).toHaveCount(1);
   await expect(page.locator("main")).toHaveAttribute("data-route-id", MEMBERS_PAGE);
   const settingsNav = page.getByRole("navigation", { name: "Settings sections" });
-  await expect(settingsNav.getByRole("link")).toHaveText(["Members", "Teams", "Integrations"]);
+  await expect(settingsNav.getByRole("link")).toHaveText(["Members", "Teams", "Integrations", "Activity"]);
   await expect(settingsNav.getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
   await expect(settingsNav.getByRole("link", { name: "Teams" })).not.toHaveAttribute("aria-current");
   // The tabs row is the first child of <main>.

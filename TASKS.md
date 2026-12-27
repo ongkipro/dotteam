@@ -69,29 +69,9 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-131`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
+**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-132`, `TASK-133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
-
-### TASK-131: Activity Audit Log page (`Vercel Activity Log` style)
-- **Requirement:** AC-17 (constraints: AC-11, AC-INT-01, AC-INT-12, `DEC-027`, `DEC-029`, `DEC-031`)
-- **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-dashboard`, `admin-product-ux`, `shadcn-ui`, `ui-validation`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/settings-nav/**`, `apps/web/src/app/features/activity-log/**`, `apps/web/src/app/api/activity.ts`, `apps/web/src/app/routes/app.settings.activity.tsx`, `apps/web/src/app/routeTree.gen.ts`, `apps/web/tests/e2e/activity-log-screen*.spec.ts`, `docs/evidence/task-131/**`
-- **Canonical Contract Owners:** `ui.activity-log`
-- **Accepted Invariants:** Per `B05-L2-03`: adds `Activity` link to `SettingsNav` (`owner`, `Director`, `CTO`; `Staff` neutral `ShellNotFound`); chronological rows with actor, transport badge (`Web`/`CLI`/`MCP`/`GitHub` text + Lucide icon), action, safe resource label, version, WIB time (`app/lib/format.ts`), request/mutation ID; filters (transport, resource type, WIB date range) + cursor Load more; Side Peek Drawer showing server-redacted `payload_json` diff (zero tokens, hashes, secrets, or hidden/org-only rows for Director/CTO).
-- **Depends On:** TASK-124, TASK-130
-- **Visual Contract:** 390/1366/1536 px showing multi-transport (`Web`, `CLI`, `MCP`, `GitHub`) rows, filtered empty, drawer open with redacted diff, loading/error states, and `Staff` neutral not-found; keyboard focus return, zero horizontal overflow, zero `Sparkles`, `admin-geometry.mjs` + `ui-audit check --surface admin` clean.
-- **Regression Checks:** `activity-log-screen-e2e`, `typecheck`, `lint`
-- **Done when:** E2E verifies filtering, cursor pagination, redacted drawer content, scoped Director view (no org-level PAT/member rows) vs full owner view, and saves narrow+wide UI-gate snapshots.
-- **Verification:** `e2e:activity-log-screen`, `typecheck`, `lint`
-- **Reopen Conditions:** Drawer displays secret/token/hash field or Director sees unrelated team or org-only audit rows.
-- **Rollback/Migration State:** Remove route/nav entry; keep `audit_event` rows untouched (`permanent_append_only`).
-- **Non-Scope:** Export jobs (`Batch 08`), retention hard-purge UI (`Batch 08`/admin).
-- **Escalation Conditions:** Large redacted payload breaks drawer layout on 390 px (wrap/scroll inside `<pre>` container, Lane 2).
 
 ### TASK-132: Integrations security, negative RBAC, OpenAPI parity and `/p/*` leakage suite
 - **Requirement:** AC-INT-02 (constraints: AC-02, AC-08, AC-18, AC-INT-06, AC-INT-10, AC-INT-12, `DEC-027`, `DEC-029`, `DEC-031`)

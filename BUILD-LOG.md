@@ -550,3 +550,14 @@ starting `TASK-122`.
   focus in the `catch` block. `project-check` failed once: the parity fixture of
   `TASK-127` stamped rows in the same second as the write under test, so the list
   order fell back to a random id. The fixture rows are now backdated.
+- `TASK-131` (`RUN-20261227T130849Z-033e713b`, R2, `PASS`): Settings > Activity,
+  started by the `agy` lane (two rounds, read by fresh Claude Sonnet contexts) and
+  finished by a Claude worker and `p1` (read by `gemini-4-neon`). Every audit
+  action has one sentence and record type; a unit test compares that map with
+  `ACTIVITY_FIELDS`. Old rows stay after a failed read only for the same user and
+  role. Lane 2: the drawer shows version and mutation ID but no request ID, which
+  the log does not store. Not taken from the visual review: a type line under
+  invitation rows (the sentence already says it) and an ellipsis on a value that
+  is stored in full. A sharded run failed once on
+  `project-tasks-screen.spec.ts:425` (focus after "Move to", cause unknown); the
+  two later full runs passed.

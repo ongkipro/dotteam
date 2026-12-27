@@ -23,9 +23,9 @@ credentials and `sudo` are not authorized.
   (contracts, OpenAPI, migration `0008`), `TASK-123` (access tokens, guard v5),
   `TASK-124` (Integrations and Activity API, dry run), `TASK-125` (`/mcp`),
   `TASK-126` (CLI), `TASK-127` (parity, client matrix), `TASK-128` (GitHub
-  webhook), `TASK-129` (evidence acceptance) and `TASK-130` (Integrations page)
-  closed `PASS`; `TASK-131` (Activity page) is in its last corrections and
-  `TASK-132` (security suite) is reviewed and waits for it.
+  webhook), `TASK-129` (evidence acceptance), `TASK-130` (Integrations page) and
+  `TASK-131` (Activity page) closed `PASS`; `TASK-132` (security suite) is
+  reviewed and next to integrate, then the gate `TASK-133`.
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may
   go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.

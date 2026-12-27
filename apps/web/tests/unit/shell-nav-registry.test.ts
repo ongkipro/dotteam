@@ -84,10 +84,15 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
   });
 
   it("scopes settings sections by role and picks the first allowed destination", () => {
-    expect(settingsSectionsFor("owner").map((section) => section.id)).toEqual(["members", "teams", "integrations"]);
+    expect(settingsSectionsFor("owner").map((section) => section.id)).toEqual([
+      "members",
+      "teams",
+      "integrations",
+      "activity",
+    ]);
     expect(firstSettingsPathFor("owner")).toBe("/app/settings/members");
     for (const role of LEADER_ROLES) {
-      expect(settingsSectionsFor(role).map((section) => section.id), role).toEqual(["integrations"]);
+      expect(settingsSectionsFor(role).map((section) => section.id), role).toEqual(["integrations", "activity"]);
       expect(firstSettingsPathFor(role), role).toBe("/app/settings/integrations");
     }
     expect(settingsSectionsFor("staff")).toEqual([]);
@@ -153,6 +158,7 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
       "/app/settings/teams",
       "/app/settings/teams/",
       "/app/settings/integrations",
+      "/app/settings/activity",
       "/app/settings",
     ]) {
       expect(isShellNavActive(settings, path), path).toBe(true);
@@ -246,6 +252,7 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
     expect(shellSectionTitle("/app/tasks/t-1")).toBe("Task");
     expect(shellSectionTitle("/app/settings/teams")).toBe("Settings");
     expect(shellSectionTitle("/app/settings/integrations")).toBe("Settings");
+    expect(shellSectionTitle("/app/settings/activity")).toBe("Settings");
     expect(shellSectionTitle("/app/more")).toBe("More");
     expect(shellSectionTitle("/app/no-such-page")).toBeNull();
     expect(shellSectionTitle("/app/updatesx")).toBeNull();
