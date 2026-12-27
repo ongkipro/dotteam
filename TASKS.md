@@ -69,29 +69,9 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-126`, `127`, `129`–`133` and `REPAIR-UI-SCREENS`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
+**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-126`, `127`, `129`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
-
-### REPAIR-UI-SCREENS: Repair the open UI audit findings on seven screens
-- **Requirement:** AC-17 (constraints: `DEC-029`, `docs/spec/03`, `docs/spec/04`)
-- **Risk Level:** R2
-- **Job:** repair
-- **Capability:** `admin-dashboard`, `admin-product-ux`, `ui-validation`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/{project-directory,search,calendar,project-timeline,my-work,daily-checkin,project-updates,member-admin,team-admin,project-overview,shell}/**`, `apps/web/src/components/ui/table.tsx`, `apps/web/src/components/data-table/**`, `apps/web/src/components/execution/**`, `apps/web/src/app/lib/format.ts`, `apps/web/tests/unit/**`, `apps/web/tests/e2e/**`, `CODEMAP.md` (`p1` edit)
-- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `apps/web/src/app/api/**`, `packages/**`, `design/admin-contract.json`, `apps/web/src/app/features/task-detail/**`
-- **Canonical Contract Owners:** `ui.data-table`
-- **Accepted Invariants:** Project table headers never overlap from 768 px and truncated text stays readable by hover and focus; all six search types are visible at 390 px; busy calendar days are capped with a stated total and "Show N more"; at most one primary Verify, on the next milestone that is ready; the check-in card is collapsed until its prompt is due and never loses an unsaved note; a check-in lists at most 5 tasks before "Show all"; a role shown alone is capitalized; focus after closing the comment composer moves after React commits. API, permissions and validation do not change.
-- **Depends On:** TASK-109
-- **Regression Checks:** `e2e-shards`, `ui-gate-all`, `typecheck`, `lint`
-- **Done when:** Each finding has an assertion that failed on the old code; the full browser suite passes; the UI gate has 0 `FAIL`.
-- **Verification:** the sharded browser suite (`e2e-shards`), the UI gate over its snapshots (`ui-gate-all`), `typecheck`, `lint`
-- **Reopen Conditions:** An entry is hidden without a stated count, or an unsaved check-in note is lost.
-- **Rollback/Migration State:** Revert the files; no data.
-- **Non-Scope:** Date format (F-15), duplicate page titles (F-10), task project name (F-05, `TASK-129`).
-- **Escalation Conditions:** A finding is no longer true on the current code; report it and leave the screen.
 
 ### TASK-126: `packages/cli` (`@dotteam/cli`, `dotteam` binary and `mcp serve --stdio` proxy)
 - **Requirement:** AC-INT-08 (constraints: AC-INT-01, AC-INT-09, `DEC-010`, `DEC-027`, `DEC-031`, `DEC-032` (9))

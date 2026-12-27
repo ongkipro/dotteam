@@ -238,7 +238,7 @@ export function MilestoneList({
               data-milestone-item={milestone.id}
               data-selected={selected}
               aria-current={selected ? "true" : undefined}
-              className={cn("scroll-mt-4 border-s-2 px-4", selected ? "border-brand" : "border-transparent")}
+              className={cn("scroll-mt-4 border-s-2 px-4", selected ? "border-s-brand" : "border-s-transparent")}
             >
               <MilestoneRow
                 milestone={milestone}

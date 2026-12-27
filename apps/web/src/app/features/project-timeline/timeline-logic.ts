@@ -97,9 +97,19 @@ export function isTaskStatus(status: string): status is TaskStatus {
   return (TASK_STATUSES as readonly string[]).includes(status);
 }
 
-/** Linked required tasks that hold a verification back (not `done`). */
+/** Linked required non-canceled tasks that hold a verification back (not `done`). */
 export function unfinishedRequiredTasks(milestone: Pick<Milestone, "tasks">): Milestone["tasks"] {
-  return milestone.tasks.filter((task) => task.required && task.status !== "done");
+  return milestone.tasks.filter((task) => task.required && task.status !== "done" && task.status !== "canceled");
+}
+
+/** First verifiable milestone in stage order whose required linked tasks are all done, or `null`. */
+export function primaryVerifyMilestoneId(
+  stages: readonly Pick<Milestone, "id" | "tasks" | "allowedActions">[],
+): string | null {
+  return (
+    stages.find((milestone) => milestone.allowedActions.verify && unfinishedRequiredTasks(milestone).length === 0)
+      ?.id ?? null
+  );
 }
 
 export const CONFLICT_RELOADED_MESSAGE =

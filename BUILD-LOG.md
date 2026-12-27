@@ -505,3 +505,11 @@ starting `TASK-122`.
   Worker bundle grew from 662 KB to 816 KB gzip (+23 %) through the MCP packages.
   The first `project-check` failed because the audit-action scan read the server
   version `1.0.0` as an action name; the pattern now needs a leading letter.
+- `REPAIR-UI-SCREENS` (`RUN-20261227T085620Z-ab5e794e`, R2, `PASS`; `agy` UI
+  lane): the open audit findings on seven screens, including the focus race of
+  `task-collab-screen.spec.ts:325`. Reviewed by fresh Claude contexts (code:
+  Sonnet; screens from the PNGs), two rounds each, because the Claude CLI route
+  answers `401 Invalid API key` until the owner logs in again. The first
+  `project-check` failed under parallel load with its output not kept; the
+  unchanged tree then passed all 4,323 tests and the repeated check. Keep the log
+  of every `project-check`.

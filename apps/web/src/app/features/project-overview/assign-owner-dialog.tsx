@@ -1,4 +1,4 @@
-import { ROLE_LABELS } from "@dotteam/shared";
+import { formatRoleLabel } from "../../lib/format";
 import type { ProjectDetail } from "@dotteam/shared/contracts/projects";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent, type RefObject } from "react";
@@ -326,8 +326,8 @@ function OwnerChoice({
 }) {
   const detail =
     owner.role === "owner"
-      ? ROLE_LABELS.owner
-      : `${ROLE_LABELS[owner.role]} · ${owner.sharedTeamNames.join(", ")}`;
+      ? formatRoleLabel("owner")
+      : `${formatRoleLabel(owner.role)} · ${owner.sharedTeamNames.join(", ")}`;
   return (
     <label
       className={cn(

@@ -6,10 +6,11 @@ import { BlockedLabel, PriorityLabel, TaskAssigneeLabel, TaskStatusLabel } from 
 
 // One task as a list row (`ui.execution-kit`): title, Blocked flag, status,
 // priority, assignee (or Unassigned / Needs reassignment) and due date. White
-// row, no colored background; below `md` the fields wrap under the title, from
-// `md` they sit in fixed columns; from `xl` the due column is 12.5rem, wide
-// enough for the unwrapped `Due today · <date>` chip with its icon. Put it in
-// a list item; screens never rebuild these fields locally.
+// row, no colored background; below `xl` the fields wrap under the title so
+// titles always keep the full width without overlapping metadata; from `xl`
+// they sit in fixed columns with a 12.5rem due column wide enough for the
+// unwrapped `Due today · <date>` chip with its icon. Put it in a list item;
+// screens never rebuild these fields locally.
 
 export type TaskSummary = Pick<
   TaskListItem,
@@ -63,7 +64,7 @@ export function TaskRow<Task extends TaskSummary>({
       data-slot="task-row"
       data-task-id={task.id}
       className={cn(
-        "flex min-h-13 flex-col gap-1 bg-background px-4 py-3 text-base md:grid md:min-h-11 md:grid-cols-[minmax(0,1fr)_8rem_7rem_11rem_10rem] md:items-center md:gap-4 md:py-2 md:text-sm xl:grid-cols-[minmax(0,1fr)_8rem_7rem_11rem_12.5rem]",
+        "flex min-h-13 min-w-0 flex-col gap-1 bg-background px-4 py-3 text-base md:min-h-11 md:py-2.5 md:text-sm xl:grid xl:grid-cols-[minmax(0,1fr)_8rem_7rem_11rem_12.5rem] xl:items-center xl:gap-4 xl:py-2",
         className,
       )}
     >
@@ -71,7 +72,7 @@ export function TaskRow<Task extends TaskSummary>({
         <TaskTitle task={task} onOpen={onOpen} />
         {task.blocked ? <BlockedLabel className="text-sm" /> : null}
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm md:contents">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm xl:contents">
         <TaskStatusLabel status={task.status} />
         <PriorityLabel priority={task.priority} />
         <TaskAssigneeLabel task={task} className="max-w-full" />

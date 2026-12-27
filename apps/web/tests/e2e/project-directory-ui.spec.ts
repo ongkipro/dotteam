@@ -45,7 +45,7 @@ type Viewport = { width: number; height: number };
 const PROJECTS_PATH = "/api/v1/projects";
 const PAGE_SIZE = 25;
 /** TASK-092: Health and Next milestone join the row; the Updated instant moved to the peek (Lane 2). */
-const COLUMNS = ["Name", "Lifecycle", "Health", "Accountable owner", "Teams", "Next milestone", "Target date"];
+const COLUMNS = ["Name", "Lifecycle", "Health", "Owner", "Teams", "Next milestone", "Target date"];
 const DIRECTOR = SEED_E2E_PERSONAS.directorDelivery;
 const STAFF_OPS = SEED_E2E_PERSONAS.staffOps;
 const STAFF_DELIVERY = SEED_E2E_PERSONAS.staffDelivery;
@@ -340,9 +340,13 @@ test("owner at 1366 px: the white table, Load more by cursor, a truncated long n
   expect(allNames).toEqual(expect.arrayContaining([...SEED_PROJECT_NAMES]));
   expect(new Set(allNames).size).toBe(allNames.length);
 
-  // A long name is cut in the table, keeps its full text as the name, and shows it as a tooltip.
+  // A long name is cut at two lines in the table, keeps its full text as the name, and shows it as a tooltip.
   const longName = page.getByRole("button", { name: SEED_LONG_PROJECT_NAME, exact: true });
-  expect(await longName.evaluate((button) => button.scrollWidth > button.clientWidth)).toBe(true);
+  expect(
+    await longName.evaluate(
+      (button) => button.scrollHeight > button.clientHeight + 1 || button.scrollWidth > button.clientWidth + 1,
+    ),
+  ).toBe(true);
   await longName.hover();
   await expect(page.getByRole("tooltip")).toHaveText(SEED_LONG_PROJECT_NAME);
   await page.mouse.move(0, 0);

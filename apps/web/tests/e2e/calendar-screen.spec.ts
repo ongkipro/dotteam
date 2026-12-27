@@ -155,8 +155,17 @@ function keysOf(items: readonly { kind: string; id: string; date: string }[]): s
   return items.map((item) => `${item.kind}:${item.id}@${item.date}`);
 }
 
+/** Expands any capped day lists in week view or mobile agenda so full API parity can be asserted. */
+async function expandAllDays(page: Page): Promise<void> {
+  const buttons = calendarMain(page).locator("[data-slot=calendar-day-expand][aria-expanded=false]");
+  while ((await buttons.count()) > 0) {
+    await buttons.first().click();
+  }
+}
+
 /** The full grid (week view) or agenda shows exactly `expected`, each inside its own WIB day. */
 async function expectAllShown(page: Page, expected: readonly CalendarItem[]): Promise<void> {
+  await expandAllDays(page);
   const rendered = await renderedItems(page);
   expect(keysOf(rendered)).toEqual(keysOf(expected));
   for (const item of rendered) {
@@ -274,12 +283,12 @@ test("owner: the month grid and the week view match the API in WIB; entries deep
     await expect(main.locator("[data-slot=calendar-grid]")).toHaveAttribute("data-calendar-view", "week");
     await expect(main.locator("[data-view-option=week]")).toHaveAttribute("aria-pressed", "true");
     await expectAllShown(page, week.items);
-    // Kind and status in words on every entry.
+    // Compact week entries show title + status word; full description is in aria-label.
     for (const [index, item] of week.items.entries()) {
       const entry = main.locator("[data-slot=calendar-item]").nth(index);
-      await expect(entry.locator("[data-slot=calendar-item-kind]")).toHaveText(item.kind === "task" ? "Task" : "Milestone");
       await expect(entry.locator("[data-slot=calendar-item-title]")).toHaveText(item.title);
-      await expect(entry.locator("[data-slot=calendar-item-project]")).toHaveText(item.project.name);
+      await expect(entry.locator("[data-slot=calendar-item-status]")).toBeVisible();
+      await expect(entry.locator("[data-slot=calendar-item-project]")).toHaveCount(0);
     }
     // REPAIR-B03-VISUAL: in the narrow 7-column week the kind and status line wraps inside its card.
     const outsideCard = await main.locator("[data-slot=calendar-item]").evaluateAll((entries) =>
@@ -400,8 +409,10 @@ test("team and project filters narrow the entries exactly as the API does; Reset
     await shownRange(page);
     const narrowed = await calendarOf(owner, range, { teamId: designId, projectId: project.id });
     await expectAllShown(page, narrowed.items.filter((item) => inRange(item, month)));
-    for (const name of await main.locator("[data-slot=calendar-item-project]").allTextContents()) {
-      expect(name).toBe(project.name);
+    for (const item of await renderedItems(page)) {
+      expect(narrowed.items.find((entry) => entry.id === item.id && entry.kind === item.kind)?.project.name).toBe(
+        project.name,
+      );
     }
 
     await main.getByRole("button", { name: "Reset filters" }).click();

@@ -1,7 +1,8 @@
 import { isLeader } from "@dotteam/shared";
 import type { Checkin } from "@dotteam/shared/contracts/updates";
 import { Link, useMatches } from "@tanstack/react-router";
-import { useId } from "react";
+import { ChevronRight } from "lucide-react";
+import { useId, useState } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { TaskStatusLabel } from "@/components/execution/task-labels";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,13 @@ import { WeeklySummaryPanel } from "./weekly-summary-panel";
 /** `data-rollup-state` of the page `main` (the feed's state). */
 export type UpdatesRollupState = "loading" | "error" | "empty" | "ready";
 
+const CHECKIN_TASKS_PREVIEW = 5;
+
 function CheckinItem({ checkin }: { checkin: Checkin }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+  const collapsible = checkin.tasks.length > CHECKIN_TASKS_PREVIEW;
+  const shown = collapsible && !expanded ? checkin.tasks.slice(0, CHECKIN_TASKS_PREVIEW) : checkin.tasks;
   return (
     <li data-checkin-id={checkin.id} className="flex flex-col gap-2 py-4 first:pt-0">
       <h3 className="text-sm font-semibold text-foreground">
@@ -36,23 +43,38 @@ function CheckinItem({ checkin }: { checkin: Checkin }) {
       </h3>
       {checkin.note !== "" ? <PlainText text={checkin.note} className="text-sm" /> : null}
       {checkin.tasks.length > 0 ? (
-        <ul className="flex flex-col gap-1.5">
-          {checkin.tasks.map((item) => (
-            <li key={item.task.id} className="flex flex-col text-sm">
-              <Link
-                to="/app/tasks/$taskId"
-                params={{ taskId: item.task.id }}
-                className="inline-flex min-h-6 items-center self-start rounded-sm break-words text-foreground underline underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {item.task.title}
-              </Link>
-              <span className="flex flex-wrap items-center gap-x-2 text-text-secondary">
-                <span className="[overflow-wrap:anywhere]">{item.project.name}</span>·
-                <TaskStatusLabel status={item.toStatus} />
-              </span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul id={listId} className="flex flex-col gap-1.5">
+            {shown.map((item) => (
+              <li key={item.task.id} className="flex flex-col text-sm">
+                <Link
+                  to="/app/tasks/$taskId"
+                  params={{ taskId: item.task.id }}
+                  className="inline-flex min-h-11 items-center self-start rounded-sm font-medium break-words text-foreground underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand hover:underline focus-visible:text-brand focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-6"
+                >
+                  {item.task.title}
+                  <ChevronRight aria-hidden="true" className="ms-0.5 size-3.5 shrink-0 text-text-muted" />
+                </Link>
+                <span className="flex flex-wrap items-center gap-x-2 text-text-secondary">
+                  <span className="[overflow-wrap:anywhere]">{item.project.name}</span>·
+                  <TaskStatusLabel status={item.toStatus} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          {collapsible ? (
+            <Button
+              type="button"
+              variant="link"
+              aria-expanded={expanded}
+              aria-controls={listId}
+              className="h-11 self-start px-0 md:h-9"
+              onClick={() => setExpanded((current) => !current)}
+            >
+              {expanded ? "Show fewer task changes" : `Show all ${checkin.tasks.length} task changes`}
+            </Button>
+          ) : null}
+        </>
       ) : (
         <p className="text-sm text-text-secondary">No task changed status that day.</p>
       )}

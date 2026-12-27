@@ -1,4 +1,5 @@
 import { ROLE_LABELS } from "@dotteam/shared";
+import { formatRoleLabel } from "../../lib/format";
 import {
   ASSIGNABLE_MEMBER_ROLES,
   MEMBER_ADMIN_REASONS,
@@ -181,7 +182,7 @@ export function ChangeRoleDialog({ member: openedMember, returnFocusRef, onClose
   return (
     <MemberDialog
       title={`Change role of ${name}`}
-      description={`Current role: ${ROLE_LABELS[member.role]}. Directors and CTOs lead their teams' projects; Staff work on assigned tasks and cannot own projects.`}
+      description={`Current role: ${formatRoleLabel(member.role)}. Directors and CTOs lead their teams' projects; Staff work on assigned tasks and cannot own projects.`}
       returnFocusRef={returnFocusRef}
       onClose={onClose}
     >
@@ -216,7 +217,7 @@ export function ChangeRoleDialog({ member: openedMember, returnFocusRef, onClose
                   <SelectContent>
                     {roleChoices.map((candidate) => (
                       <SelectItem key={candidate} value={candidate}>
-                        {ROLE_LABELS[candidate]}
+                        {formatRoleLabel(candidate)}
                       </SelectItem>
                     ))}
                   </SelectContent>

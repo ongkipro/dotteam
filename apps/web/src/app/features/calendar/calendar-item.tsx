@@ -65,6 +65,34 @@ function ItemLink({
   );
 }
 
+/** Compact desktop week entry: icon (from lg), title (up to 4 lines, breaking between words) and status word; full description in its accessible name. */
+export function CalendarItemWeekCompact({ item, className }: { item: CalendarItem; className?: string }) {
+  const Icon = KIND_ICONS[item.kind];
+  return (
+    <ItemLink
+      item={item}
+      aria-label={calendarItemDescription(item)}
+      className={cn(
+        "flex min-h-11 min-w-0 flex-col gap-0.5 rounded-md px-1.5 py-1 text-xs leading-4 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring lg:px-2 lg:py-1.5 lg:text-sm lg:leading-5",
+        className,
+      )}
+    >
+      <span className="flex min-w-0 items-start gap-1.5">
+        <Icon aria-hidden="true" className="mt-0.5 hidden size-3.5 shrink-0 text-text-secondary lg:block" />
+        <span
+          data-slot="calendar-item-title"
+          className="line-clamp-4 min-w-0 font-medium break-words text-foreground"
+        >
+          {item.title}
+        </span>
+      </span>
+      <span data-slot="calendar-item-status" className="text-xs text-text-secondary lg:ps-5">
+        {calendarItemStatusLabel(item)}
+      </span>
+    </ItemLink>
+  );
+}
+
 /** Month cell entry: icon and title on one line; full description as its name. */
 export function CalendarItemCompact({ item }: { item: CalendarItem }) {
   const Icon = KIND_ICONS[item.kind];

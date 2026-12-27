@@ -1,7 +1,8 @@
 import type { CalendarDate } from "@dotteam/shared";
 import type { CalendarItem } from "@dotteam/shared/contracts/coordination";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { CalendarItemCompact, CalendarItemFull } from "./calendar-item";
+import { CalendarItemCompact, CalendarItemWeekCompact } from "./calendar-item";
 import {
   dayOfMonth,
   daysOf,
@@ -16,10 +17,12 @@ import {
 // Monday-first columns. Month: one cell per day of the covering weeks, days
 // outside the month in muted text, at most `MONTH_CELL_ITEMS` entries per
 // cell and a "N more" control that opens that day's week, so no entry is
-// hidden without a count. Week: one column per day with every entry in full.
+// hidden without a count. Week: one column per day with compact entries
+// (title + status word), capped at `WEEK_DAY_ITEMS` with a "Show N more" toggle.
 // Today (WIB, from the API) is marked in words and with `aria-current`.
 
 export const MONTH_CELL_ITEMS = 3;
+export const WEEK_DAY_ITEMS = 8;
 
 function TodayMark() {
   return <span className="text-xs font-medium text-brand">Today</span>;
@@ -74,6 +77,21 @@ export function CalendarGrid({
   onOpenWeek: (date: CalendarDate) => void;
 }) {
   const days = daysOf(range);
+  const [expandedDays, setExpandedDays] = useState<ReadonlySet<CalendarDate>>(() => new Set());
+
+  useEffect(() => {
+    setExpandedDays(new Set());
+  }, [range.from, view]);
+
+  function toggleDay(date: CalendarDate) {
+    setExpandedDays((current) => {
+      const next = new Set(current);
+      if (next.has(date)) next.delete(date);
+      else next.add(date);
+      return next;
+    });
+  }
+
   return (
     <div data-slot="calendar-grid" data-calendar-view={view} className="min-w-0 overflow-hidden rounded-lg border border-border">
       <WeekdayHeader />
@@ -85,6 +103,10 @@ export function CalendarGrid({
           const lastColumn = index % 7 === 6;
           const lastRow = index >= days.length - 7;
           if (view === "week") {
+            const expanded = expandedDays.has(date);
+            const shownWeek = expanded ? items : items.slice(0, WEEK_DAY_ITEMS);
+            const moreWeek = items.length - shownWeek.length;
+            const listId = `calendar-week-day-${date}`;
             return (
               <li
                 key={date}
@@ -98,16 +120,40 @@ export function CalendarGrid({
                 <span className="px-1.5 pt-0.5">
                   <DayLabel date={date} today={isToday} muted={false} />
                 </span>
+                {items.length > WEEK_DAY_ITEMS ? (
+                  <span data-slot="calendar-day-total" className="px-1.5 text-xs text-text-secondary tabular-nums">
+                    {items.length} {items.length === 1 ? "item" : "items"}
+                  </span>
+                ) : null}
                 {items.length === 0 ? (
                   <span className="px-1.5 text-xs text-text-muted">Nothing due</span>
                 ) : (
-                  <ul className="flex min-w-0 flex-col gap-1">
-                    {items.map((item) => (
-                      <li key={`${item.kind}-${item.id}`} className="min-w-0">
-                        <CalendarItemFull item={item} className="border border-border" />
-                      </li>
-                    ))}
-                  </ul>
+                  <>
+                    <ul id={listId} className="flex min-w-0 flex-col gap-1">
+                      {shownWeek.map((item) => (
+                        <li key={`${item.kind}-${item.id}`} className="min-w-0">
+                          <CalendarItemWeekCompact item={item} className="border border-border" />
+                        </li>
+                      ))}
+                    </ul>
+                    {items.length > WEEK_DAY_ITEMS ? (
+                      <button
+                        type="button"
+                        data-slot="calendar-day-expand"
+                        aria-expanded={expanded}
+                        aria-controls={listId}
+                        aria-label={
+                          expanded
+                            ? `Show fewer on ${longDayLabel(date)}`
+                            : `Show ${moreWeek} more on ${longDayLabel(date)}`
+                        }
+                        onClick={() => toggleDay(date)}
+                        className="min-h-8 self-start rounded-sm px-1.5 text-xs font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {expanded ? "Show fewer" : `Show ${moreWeek} more`}
+                      </button>
+                    ) : null}
+                  </>
                 )}
               </li>
             );

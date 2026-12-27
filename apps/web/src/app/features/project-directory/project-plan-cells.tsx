@@ -1,13 +1,18 @@
 import type { NextMilestone } from "@dotteam/shared/contracts/milestones";
 import type { ProjectHealthView } from "@dotteam/shared/contracts/projects";
+import { useRef, useState } from "react";
+import { healthDisplay } from "@/components/coordination/logic/health";
 import { ProjectHealthBadge } from "@/components/coordination/project-health-badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { formatCalendarDate } from "../../lib/format";
 
 // Health and next milestone of one UI-02 row (`ui.project-directory`,
 // TASK-092, DEC-022, `B03-L2-07`), from the live values of the project list.
 // A row shows the kit `ProjectHealthBadge` with its computed reason clamped
-// to two lines; under an active override the `Manual override by <Role>
+// to two lines from `lg`, hidden in the narrow 768–1023 px rail table so it
+// never cuts to "Computed reason:…", with the full text reachable on hover and
+// focus via tooltip. Under an active override the `Manual override by <Role>
 // (computed: <Base>)` attribution stays, so the base health is never hidden,
 // while the override reason and expiry move to the peek. The next milestone
 // is a one-line truncated name over its WIB target date (the 1366 px
@@ -17,11 +22,47 @@ import { formatCalendarDate } from "../../lib/format";
 export const NO_NEXT_MILESTONE = "None";
 
 const ROW_HEALTH =
-  "[&_[data-slot=health-override-expiry]]:hidden [&_[data-slot=health-override-reason]]:hidden [&_[data-slot=health-reason]]:line-clamp-2";
+  "[&_[data-slot=health-override-expiry]]:hidden [&_[data-slot=health-override-reason]]:hidden md:max-lg:[&_[data-slot=health-reason]]:hidden lg:[&_[data-slot=health-reason]]:line-clamp-2";
 
-/** The kit badge for a table row or card: label, attribution and the computed reason. */
+/** The kit badge for a table row or card: label, attribution and the computed reason (with tooltip when hidden or clipped). */
 export function RowHealth({ health, className }: { health: ProjectHealthView; className?: string }) {
-  return <ProjectHealthBadge health={health} className={cn(ROW_HEALTH, className)} />;
+  const ref = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const { reason, override } = healthDisplay(health);
+  const tooltipText = override === null ? reason : `${override.attribution}. Computed reason: ${reason}`;
+
+  function changeOpen(next: boolean) {
+    if (!next) {
+      setOpen(false);
+      return;
+    }
+    const reasonEl = ref.current?.querySelector<HTMLElement>("[data-slot=health-reason]");
+    if (!reasonEl) {
+      setOpen(false);
+      return;
+    }
+    const hidden = reasonEl.getClientRects().length === 0;
+    const clipped = reasonEl.scrollHeight > reasonEl.clientHeight + 1 || reasonEl.scrollWidth > reasonEl.clientWidth + 1;
+    setOpen(hidden || clipped);
+  }
+
+  return (
+    <Tooltip open={open} onOpenChange={changeOpen}>
+      <TooltipTrigger asChild>
+        <span
+          ref={ref}
+          tabIndex={0}
+          data-slot="health-tooltip-trigger"
+          className="block min-w-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <ProjectHealthBadge health={health} className={cn(ROW_HEALTH, className)} />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start" className="max-w-sm text-sm">
+        {tooltipText}
+      </TooltipContent>
+    </Tooltip>
+  );
 }
 
 export function NextMilestoneText({

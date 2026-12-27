@@ -1,4 +1,4 @@
-import { ROLE_LABELS } from "@dotteam/shared";
+import { formatRoleLabel } from "../../lib/format";
 import type { OwnerTeamListItem } from "@dotteam/shared/contracts/teams";
 import { useId, useState, type FormEvent, type RefObject } from "react";
 import { toast } from "sonner";
@@ -166,7 +166,7 @@ export function AddTeamMemberDialog({ team: openedTeam, returnFocusRef, onClose 
                 <SelectContent>
                   {candidates.map((member) => (
                     <SelectItem key={member.id} value={member.id}>
-                      {memberDisplayName(member)} · {ROLE_LABELS[member.role]}
+                      {memberDisplayName(member)} · {formatRoleLabel(member.role)}
                     </SelectItem>
                   ))}
                 </SelectContent>

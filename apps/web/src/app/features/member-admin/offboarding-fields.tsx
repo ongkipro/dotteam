@@ -1,4 +1,5 @@
-import { PROJECT_LIFECYCLE_LABELS, ROLE_LABELS } from "@dotteam/shared";
+import { PROJECT_LIFECYCLE_LABELS } from "@dotteam/shared";
+import { formatRoleLabel } from "../../lib/format";
 import {
   MEMBER_ADMIN_REASON_MAX_LENGTH,
   type MemberOwnedProject,
@@ -90,8 +91,8 @@ export function OwnedProjectList({ projects, label }: { projects: readonly Membe
 
 function leaderDetail(leader: EligibleLeader): string {
   return leader.role === "owner"
-    ? ROLE_LABELS.owner
-    : `${ROLE_LABELS[leader.role]} · ${leader.sharedTeamNames.join(", ")}`;
+    ? formatRoleLabel("owner")
+    : `${formatRoleLabel(leader.role)} · ${leader.sharedTeamNames.join(", ")}`;
 }
 
 /** New-owner choices of a transfer form: project id → user id. */

@@ -73,6 +73,9 @@ export type CheckinFailure =
 
 export const CHECKIN_SAVE_FAILED_MESSAGE = "Your check-in could not be saved. Check your connection, then try again.";
 
+export const CHECKIN_ALREADY_SUBMITTED_MESSAGE =
+  "You already checked in today in another window. Your note is kept: save it as an amendment, or cancel.";
+
 /** A refused save whose reload of today's check-in failed too: nothing to carry the note into yet. */
 export const CHECKIN_RELOAD_FAILED_MESSAGE =
   "Your check-in changed, and the latest version could not be loaded. Check your connection, then try again.";
@@ -85,7 +88,7 @@ export function checkinFailure(error: unknown): CheckinFailure {
       if (error.reason === CHECKIN_CONFLICT_REASONS.alreadySubmitted) {
         return {
           kind: "already-submitted",
-          message: "You already checked in today in another window. Your note is kept: save it as an amendment, or cancel.",
+          message: CHECKIN_ALREADY_SUBMITTED_MESSAGE,
         };
       }
       if (error.reason === CHECKIN_CONFLICT_REASONS.notSubmitted) {

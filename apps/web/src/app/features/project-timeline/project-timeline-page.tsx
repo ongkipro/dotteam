@@ -3,7 +3,7 @@ import type { Milestone, MilestoneListResponse, PeriodKpi } from "@dotteam/share
 import type { ProjectDetail } from "@dotteam/shared/contracts/projects";
 import { useMatches } from "@tanstack/react-router";
 import { CircleCheck, Link2, Pencil, Plus } from "lucide-react";
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ProjectProgressDisplay } from "@/components/coordination/project-progress-display";
 import { DataState } from "@/components/data-state/data-state";
 import { wibToday } from "@/components/execution/logic/due-date";
@@ -20,7 +20,13 @@ import { MilestoneTasksDialog, VerifyMilestoneDialog } from "./milestone-dialogs
 import { PeriodKpiDialog } from "./period-kpi-dialog";
 import { MilestoneList, StageMap } from "./stage-map";
 import { focusTriggerOr } from "./timeline-dialog";
-import { OWNER_APPROVAL_REFUSAL, orderStages, TIMELINE_WRITABLE_LIFECYCLES } from "./timeline-logic";
+import {
+  OWNER_APPROVAL_REFUSAL,
+  orderStages,
+  primaryVerifyMilestoneId,
+  TIMELINE_WRITABLE_LIFECYCLES,
+  unfinishedRequiredTasks,
+} from "./timeline-logic";
 
 // UI-08 project Timeline tab (`ui.project-timeline`, TASK-089, AC-03, AC-05,
 // AC-15, AC-17, DEC-020, DEC-024, `B03-L2-04`–`06`, `docs/spec/04` UI-08):
@@ -144,6 +150,7 @@ function TimelineContent({ project, routeId }: { project: ProjectDetail; routeId
   const me = useShellMe();
   const plan = useProjectMilestones(project.id);
   const [selectedId, setSelectedId] = useState<string | null | undefined>(undefined);
+  const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [notice, setNotice] = useState("");
   const dialogTrigger = useRef<HTMLElement | null>(null);
@@ -151,6 +158,14 @@ function TimelineContent({ project, routeId }: { project: ProjectDetail; routeId
   const progressHeadingId = useId();
   const listPrefix = useId();
   const today = wibToday();
+
+  useEffect(() => {
+    if (scrollTargetId === null) return;
+    document
+      .getElementById(`${listPrefix}-${scrollTargetId.replace(/[^A-Za-z0-9_-]/g, "_")}`)
+      ?.scrollIntoView({ block: "nearest" });
+    setScrollTargetId(null);
+  }, [scrollTargetId, listPrefix]);
 
   const state = timelineState(plan);
   const leaderOpen = project.allowedActions.editTeams;
@@ -203,9 +218,7 @@ function TimelineContent({ project, routeId }: { project: ProjectDetail; routeId
 
   function selectFromMap(milestoneId: string) {
     setSelectedId(milestoneId);
-    requestAnimationFrame(() => {
-      document.getElementById(`${listPrefix}-${milestoneId.replace(/[^A-Za-z0-9_-]/g, "_")}`)?.scrollIntoView({ block: "nearest" });
-    });
+    setScrollTargetId(milestoneId);
   }
 
   let baselineAction: ReactNode = null;
@@ -225,6 +238,7 @@ function TimelineContent({ project, routeId }: { project: ProjectDetail; routeId
     baselineAction = <OwnerApprovalRefusal message={OWNER_APPROVAL_REFUSAL} />;
   }
 
+  const primaryVerifyId = primaryVerifyMilestoneId(stages);
   const linkedElsewhere = new Set(
     data.milestones
       .filter((milestone) => milestone.id !== dialogMilestone?.id)
@@ -298,31 +312,42 @@ function TimelineContent({ project, routeId }: { project: ProjectDetail; routeId
             selectedId={selected}
             listPrefix={listPrefix}
             onSelect={setSelectedId}
-            renderActions={(milestone) => (
-              <>
-                {milestone.allowedActions.editTasks ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11 md:h-9"
-                    onClick={(event) => open({ kind: "tasks", milestoneId: milestone.id }, event.currentTarget)}
-                  >
-                    <Link2 aria-hidden="true" />
-                    Edit tasks<span className="sr-only"> of {milestone.name}</span>
-                  </Button>
-                ) : null}
-                {milestone.allowedActions.verify ? (
-                  <Button
-                    type="button"
-                    className="h-11 md:h-9"
-                    onClick={(event) => open({ kind: "verify", milestoneId: milestone.id }, event.currentTarget)}
-                  >
-                    <CircleCheck aria-hidden="true" />
-                    Verify<span className="sr-only"> {milestone.name}</span>
-                  </Button>
-                ) : null}
-              </>
-            )}
+            renderActions={(milestone) => {
+              const openRequired = unfinishedRequiredTasks(milestone).length;
+              const isPrimaryVerify = milestone.id === primaryVerifyId;
+              return (
+                <>
+                  {milestone.status === "active" && openRequired > 0 ? (
+                    <span data-slot="milestone-open-required" className="self-center text-xs text-text-secondary">
+                      {openRequired} required {openRequired === 1 ? "task" : "tasks"} open
+                    </span>
+                  ) : null}
+                  {milestone.allowedActions.editTasks ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 md:h-9"
+                      onClick={(event) => open({ kind: "tasks", milestoneId: milestone.id }, event.currentTarget)}
+                    >
+                      <Link2 aria-hidden="true" />
+                      Edit tasks<span className="sr-only"> of {milestone.name}</span>
+                    </Button>
+                  ) : null}
+                  {milestone.allowedActions.verify ? (
+                    <Button
+                      type="button"
+                      variant={isPrimaryVerify ? "default" : "outline"}
+                      data-verify-emphasis={isPrimaryVerify ? "primary" : "secondary"}
+                      className="h-11 md:h-9"
+                      onClick={(event) => open({ kind: "verify", milestoneId: milestone.id }, event.currentTarget)}
+                    >
+                      <CircleCheck aria-hidden="true" />
+                      Verify<span className="sr-only"> {milestone.name}</span>
+                    </Button>
+                  ) : null}
+                </>
+              );
+            }}
           />
         </>
       ) : null}

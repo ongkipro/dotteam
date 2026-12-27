@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ROLE_LABELS } from "@dotteam/shared";
+import { formatRoleLabel } from "../../lib/format";
 import { INVITABLE_ROLES } from "@dotteam/shared/contracts/members";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -171,7 +171,7 @@ export function InviteDialog({ returnFocusRef, onClose }: InviteDialogProps) {
                     <SelectContent>
                       {INVITABLE_ROLES.map((role) => (
                         <SelectItem key={role} value={role}>
-                          {ROLE_LABELS[role]}
+                          {formatRoleLabel(role)}
                         </SelectItem>
                       ))}
                     </SelectContent>

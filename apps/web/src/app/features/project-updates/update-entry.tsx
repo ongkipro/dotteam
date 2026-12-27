@@ -1,6 +1,6 @@
 import type { ProjectUpdate } from "@dotteam/shared/contracts/updates";
 import { Link } from "@tanstack/react-router";
-import { History, MessageSquare, PencilLine } from "lucide-react";
+import { ChevronRight, History, MessageSquare, PencilLine } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { CommentThread } from "@/components/execution/comment-thread";
 import { personName } from "@/components/execution/logic/task-labels";
@@ -173,9 +173,10 @@ export function UpdateEntry({
                     <Link
                       to="/app/tasks/$taskId"
                       params={{ taskId: task.id }}
-                      className="inline-flex min-h-6 items-center rounded-sm break-words text-foreground underline underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand focus-visible:ring-2 focus-visible:ring-ring"
+                      className="inline-flex min-h-11 items-center rounded-sm font-medium break-words text-foreground underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand hover:underline focus-visible:text-brand focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-6"
                     >
                       {task.title}
+                      <ChevronRight aria-hidden="true" className="ms-0.5 size-3.5 shrink-0 text-text-muted" />
                     </Link>
                     <TaskStatusLabel status={task.status} className="text-sm" />
                   </li>

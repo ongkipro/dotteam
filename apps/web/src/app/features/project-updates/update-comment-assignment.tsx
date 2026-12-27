@@ -3,7 +3,7 @@ import {
   type CommentThread,
 } from "@dotteam/shared/contracts/comments";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AssignCommentDialog,
   type AssignCommentDialogCopy,
@@ -104,6 +104,10 @@ export function UpdateCommentAssignment({ thread, updateId, projectId }: {
   const [notice, setNotice] = useState<{ alert: boolean; text: string } | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
 
+  useEffect(() => {
+    if (notice !== null) noticeRef.current?.focus();
+  }, [notice]);
+
   async function reload() {
     await queryClient.invalidateQueries({ queryKey: commentQueryKeys.list(parent) });
   }
@@ -115,9 +119,8 @@ export function UpdateCommentAssignment({ thread, updateId, projectId }: {
   }
 
   function announce(text: string, alert: boolean) {
+    // Focus moves to the notice in the effect after commit.
     setNotice({ alert, text });
-    // The pressed button may be gone with the new status: focus goes to the message.
-    requestAnimationFrame(() => noticeRef.current?.focus());
   }
 
   async function runDirect(action: "acknowledge" | "resolve") {

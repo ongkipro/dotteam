@@ -1,9 +1,8 @@
-import { ROLE_LABELS } from "@dotteam/shared";
 import type { InvitationListItem } from "@dotteam/shared/contracts/members";
 import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatWibInstant } from "../../lib/format";
+import { formatRoleLabel, formatWibInstant } from "../../lib/format";
 import { INVITATION_STATUS_TEXT } from "./member-admin-queries";
 
 export interface InvitationTableProps {
@@ -56,11 +55,11 @@ function InvitationRow({
         <div className="grid gap-0.5">
           <span className="font-medium break-all text-foreground">{invitation.email}</span>
           <span className="text-text-secondary md:hidden">
-            {ROLE_LABELS[invitation.role]} · {status} · Expires {expires}
+            {formatRoleLabel(invitation.role)} · {status} · Expires {expires}
           </span>
         </div>
       </TableCell>
-      <TableCell className="hidden text-foreground md:table-cell">{ROLE_LABELS[invitation.role]}</TableCell>
+      <TableCell className="hidden text-foreground md:table-cell">{formatRoleLabel(invitation.role)}</TableCell>
       <TableCell className="hidden text-foreground md:table-cell">{status}</TableCell>
       <TableCell className="hidden text-text-secondary tabular-nums md:table-cell">{expires}</TableCell>
       <TableCell className="text-end">

@@ -170,7 +170,7 @@ test("remove needs a reason and an eligible owner per project; a project added b
   await firstPicker.click();
   // Eligible: the workspace owner and the team's CTO, never the leaving Director.
   await expect(page.getByRole("option")).toHaveText([
-    `${OWNER_PERSONA.name} · owner`,
+    `${OWNER_PERSONA.name} · Owner`,
     `${cto.name} · CTO · ${team.name}`,
   ]);
   await page.keyboard.press("Escape");
@@ -210,7 +210,7 @@ test("remove needs a reason and an eligible owner per project; a project added b
   }
   await page.setViewportSize(DESKTOP);
 
-  await chooseOption(page, latePicker, `${OWNER_PERSONA.name} · owner`);
+  await chooseOption(page, latePicker, `${OWNER_PERSONA.name} · Owner`);
   const removed = page.waitForResponse((response) => commandPath("remove")(new URL(response.url()).pathname));
   await dialog.getByRole("button", { name: "Remove member" }).click();
   expect((await removed).status()).toBe(200);

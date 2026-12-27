@@ -28,6 +28,8 @@ declare module "@tanstack/react-table" {
   interface ColumnMeta<TData extends RowData, TValue> {
     /** Classes of the column's `<th>` (for example a fixed width). */
     headClassName?: string;
+    /** Accessible label of `<th>` when the visible header is shortened. */
+    headerAriaLabel?: string;
     /** Classes of each `<td>` of the column. */
     cellClassName?: string;
   }
@@ -85,6 +87,7 @@ export function DataTable<Row>({
                 <TableHead
                   key={header.id}
                   scope="col"
+                  aria-label={header.column.columnDef.meta?.headerAriaLabel}
                   className={cn(
                     "px-3 text-xs font-medium text-text-secondary",
                     header.column.columnDef.meta?.headClassName,
@@ -111,7 +114,7 @@ export function DataTable<Row>({
                 <TableCell
                   key={cell.id}
                   className={cn(
-                    "px-3 py-2.5 text-sm text-foreground",
+                    "min-w-0 px-3 py-2.5 text-sm text-foreground",
                     cell.column.columnDef.meta?.cellClassName,
                   )}
                 >

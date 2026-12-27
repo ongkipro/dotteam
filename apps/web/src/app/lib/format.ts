@@ -1,4 +1,4 @@
-import { isCalendarDate, isInstant, WIB_TIME_ZONE } from "@dotteam/shared";
+import { isCalendarDate, isInstant, ROLE_LABELS, WIB_TIME_ZONE, type OrgRole } from "@dotteam/shared";
 
 // Display formats of the web client (`ui.format`, docs/spec/03 "Approved UI
 // locale"): one `en` calendar-date format and one WIB instant format, both
@@ -50,4 +50,14 @@ export function formatWibInstantWithSeconds(instant: string): string {
     throw new RangeError(`Invalid UTC instant: ${instant}`);
   }
   return `${wibInstantWithSecondsFormat.format(new Date(instant))} WIB`;
+}
+
+/**
+ * Standalone role label (table cell, select option, radio choice, badge):
+ * capitalizes `ROLE_LABELS` so `owner` reads `Owner` alongside `Director`,
+ * `CTO` and `Staff`. Keep `ROLE_LABELS` lowercase inside sentences.
+ */
+export function formatRoleLabel(role: OrgRole): string {
+  const label = ROLE_LABELS[role];
+  return label.charAt(0).toUpperCase() + label.slice(1);
 }

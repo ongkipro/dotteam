@@ -1,4 +1,5 @@
-import { ROLE_LABELS, type OrgRole } from "@dotteam/shared";
+import type { OrgRole } from "@dotteam/shared";
+import { formatRoleLabel } from "../../lib/format";
 import { PROJECT_BRIEF_MAX_LENGTH, PROJECT_NAME_MAX_LENGTH } from "@dotteam/shared/contracts/projects";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -323,7 +324,7 @@ function CreateProjectFields({
                 <SelectContent>
                   {(owners ?? []).map((member) => (
                     <SelectItem key={member.id} value={member.id}>
-                      {member.name} · {ROLE_LABELS[member.role]}
+                      {member.name} · {formatRoleLabel(member.role)}
                       {member.id === me.user.id ? " (you)" : ""}
                     </SelectItem>
                   ))}

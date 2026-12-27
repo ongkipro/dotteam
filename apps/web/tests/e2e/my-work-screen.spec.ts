@@ -273,6 +273,7 @@ test("Delivery Staff: the API's groups in order with empty groups hidden, kit ro
   await snapshotWork(page, testInfo, "staff", GATE_VIEWPORTS);
   for (const viewport of GATE_VIEWPORTS) {
     await page.setViewportSize(viewport);
+    await expect(workMain(page)).toHaveAttribute("data-my-work-layout", viewport.width < 768 ? "cards" : "rows");
     await expectDueChipsOnOneLine(page);
   }
   expect(errors).toEqual([]);
@@ -393,6 +394,10 @@ test("daily check-in: Delivery Staff submits then amends; the auto list is read-
   await expect(card).toHaveAttribute("data-checkin-state", "open");
   await expect(card).toHaveAttribute("data-prompt-open", String(before.promptOpen));
   await expect(card.getByRole("heading", { level: 2, name: "Daily check-in" })).toBeVisible();
+  const toggle = card.locator("[data-slot=checkin-toggle]");
+  if ((await toggle.getAttribute("aria-expanded")) === "false") {
+    await toggle.click();
+  }
   // The five most recent changes show first; the rest open on request.
   const autoItems = card.locator("[data-slot=checkin-auto-item]");
   const autoIds = () => autoItems.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-task-id")));
@@ -445,6 +450,8 @@ test("daily check-in: Delivery Staff submits then amends; the auto list is read-
   await expect(receipt).toHaveText(`Checked in at ${wibTime(submitted.checkin!.createdAt)}`);
   await expect(receipt).toHaveText(/^Checked in at \d{2}:\d{2} WIB$/);
   await expect(receipt).toBeFocused();
+  await expect(card).toHaveAttribute("data-checkin-expanded", "false");
+  await card.locator("[data-slot=checkin-toggle]").click();
   await expect(card.locator("[data-slot=checkin-note]")).toHaveText(note);
   await expect(card.locator("textarea")).toHaveCount(0);
   await expect(card).toHaveAttribute("data-prompt-open", "false");
@@ -474,6 +481,8 @@ test("daily check-in: Delivery Staff submits then amends; the auto list is read-
   await expect(receipt).toHaveText(
     `Checked in at ${wibTime(amended.checkin!.createdAt)} · Amended at ${wibTime(amended.checkin!.updatedAt)}`,
   );
+  await expect(card).toHaveAttribute("data-checkin-expanded", "false");
+  await card.locator("[data-slot=checkin-toggle]").click();
   await expect(card.locator("[data-slot=checkin-note]")).toHaveText(amendedNote);
   await snapshotWork(page, testInfo, "checkin-amended", [MOBILE, DESKTOP]);
   await page.setViewportSize(DESKTOP);
@@ -500,6 +509,10 @@ test("a check-in refused because another window checked in keeps the form disabl
     await openWorkAs(page, member, DESKTOP);
     const card = checkinCard(page);
     await expect(card).toHaveAttribute("data-checkin-state", "open");
+    const toggle = card.locator("[data-slot=checkin-toggle]");
+    if ((await toggle.getAttribute("aria-expanded")) === "false") {
+      await toggle.click();
+    }
     const note = `Synthetic note typed before the other window ${Date.now()}.`;
     await card.getByLabel("Note (optional)").fill(note);
 

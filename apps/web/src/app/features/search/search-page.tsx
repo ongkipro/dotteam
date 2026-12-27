@@ -370,10 +370,18 @@ export function SearchPage({
           </p>
         ) : null}
         <Tabs value={type} onValueChange={(next) => patch({ type: SEARCH_TYPES.find((value) => value === next) ?? "all" })}>
-          {/* `relative` tabs keep the count's screen-reader text inside the scrolling strip. */}
-          <TabsList aria-label="Result types" className="relative h-11 max-w-full justify-start overflow-x-auto [scrollbar-width:none] md:h-9">
+          {/* Wrap on phones so all six entity types and counts stay visible with 44 px targets. */}
+          <TabsList
+            aria-label="Result types"
+            className="relative flex h-auto w-full flex-wrap justify-start gap-1 p-1 md:h-9 md:w-fit md:flex-nowrap md:gap-0 md:p-0.75"
+          >
             {SEARCH_TYPES.map((value) => (
-              <TabsTrigger key={value} value={value} data-search-tab={value} className="relative min-w-11 flex-none px-3">
+              <TabsTrigger
+                key={value}
+                value={value}
+                data-search-tab={value}
+                className="relative h-auto min-h-11 min-w-11 flex-none px-3 md:h-full md:min-h-0"
+              >
                 <TabLabel type={value} counts={counts} />
               </TabsTrigger>
             ))}

@@ -1,6 +1,6 @@
 import type { Comment, CommentThread as CommentThreadRecord } from "@dotteam/shared/contracts/comments";
 import { Reply } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -39,12 +39,25 @@ export function CommentThread({
 }: CommentThreadProps) {
   const comments = useComments(parent);
   const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [focusReplyThreadId, setFocusReplyThreadId] = useState<string | null>(null);
   const replyTriggers = useRef(new Map<string, HTMLButtonElement>());
+
+  useEffect(() => {
+    if (focusReplyThreadId === null || replyTo !== null) return;
+    if (!canComment) {
+      setFocusReplyThreadId(null);
+      return;
+    }
+    const trigger = replyTriggers.current.get(focusReplyThreadId);
+    if (trigger === undefined) return;
+    trigger.focus();
+    setFocusReplyThreadId(null);
+  }, [focusReplyThreadId, replyTo, canComment, comments.data]);
 
   function closeReply(threadId: string) {
     setReplyTo(null);
-    // Focus returns to the Reply button that opened the composer.
-    requestAnimationFrame(() => replyTriggers.current.get(threadId)?.focus());
+    // Focus returns after commit so the Reply trigger is mounted again.
+    setFocusReplyThreadId(threadId);
   }
 
   let content;

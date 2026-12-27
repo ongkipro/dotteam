@@ -1,9 +1,10 @@
-import { ROLE_LABELS, type OrgRole } from "@dotteam/shared";
+import type { OrgRole } from "@dotteam/shared";
 import { ChevronsUpDown } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { formatRoleLabel } from "../../lib/format";
 import type { MeResponse } from "../session/session-query";
 import { SignOutButton } from "../session/sign-out-button";
 
@@ -25,8 +26,7 @@ export function initialsOf(name: string): string {
  * `ROLE_LABELS` itself stays unchanged for the sentences that use it.
  */
 export function accountRoleLabel(role: OrgRole): string {
-  const label = ROLE_LABELS[role];
-  return label.charAt(0).toUpperCase() + label.slice(1);
+  return formatRoleLabel(role);
 }
 
 /**

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { DataTable } from "@/components/data-table/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatCalendarDate } from "../../lib/format";
+import { formatCalendarDate, formatRoleLabel } from "../../lib/format";
 import { lifecycleLabel, NOT_SET, teamNames } from "./project-display";
 import { NextMilestoneText, RowHealth } from "./project-plan-cells";
 
@@ -28,7 +28,11 @@ function ProjectNameButton({ name }: { name: string }) {
   // Only a name that is actually cut gets the tooltip.
   function changeOpen(next: boolean) {
     const element = ref.current;
-    setOpen(next && element !== null && element.scrollWidth > element.clientWidth);
+    setOpen(
+      next &&
+        element !== null &&
+        (element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1),
+    );
   }
   return (
     <Tooltip open={open} onOpenChange={changeOpen}>
@@ -37,7 +41,7 @@ function ProjectNameButton({ name }: { name: string }) {
           ref={ref}
           type="button"
           data-peek-trigger=""
-          className="-my-0.5 block w-full truncate rounded-sm py-0.5 text-start font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="-my-0.5 line-clamp-3 w-full rounded-sm py-0.5 text-start font-medium break-words text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {name}
         </button>
@@ -64,7 +68,7 @@ function DateText({ value, format }: { value: string | null; format: (value: str
 export function OwnerText({ project }: { project: ProjectListItem }) {
   return (
     <>
-      <span className="block truncate">{project.owner.name}</span>
+      <span className="block break-words">{project.owner.name}</span>
       {project.needsOwner ? (
         <span className="block text-xs font-medium text-warning-text">Needs owner</span>
       ) : null}
@@ -89,37 +93,41 @@ const PROJECT_COLUMNS = [
         ) : null}
       </>
     ),
-    meta: { headClassName: "w-[22%]", cellClassName: ROW_TOP },
+    meta: { cellClassName: `${ROW_TOP} whitespace-normal` },
   }),
   column.accessor("lifecycle", {
     id: "lifecycle",
     header: "Lifecycle",
     cell: (info) => lifecycleLabel(info.getValue()),
-    meta: { headClassName: "w-25", cellClassName: ROW_TOP },
+    meta: { headClassName: "w-24", cellClassName: ROW_TOP },
   }),
   column.accessor("health", {
     id: "health",
     header: "Health",
     cell: (info) => <RowHealth health={info.getValue()} />,
-    meta: { headClassName: "w-[18%]", cellClassName: `${ROW_TOP} whitespace-normal` },
+    meta: { headClassName: "w-[18%] lg:w-[16%]", cellClassName: `${ROW_TOP} whitespace-normal` },
   }),
   column.accessor((project) => project.owner.name, {
     id: "owner",
-    header: "Accountable owner",
+    header: () => formatRoleLabel("owner"),
     cell: (info) => <OwnerText project={info.row.original} />,
-    meta: { headClassName: "w-[13%]", cellClassName: ROW_TOP },
+    meta: {
+      headClassName: "w-[18%] lg:w-[13%]",
+      headerAriaLabel: "Accountable owner",
+      cellClassName: `${ROW_TOP} whitespace-normal`,
+    },
   }),
   column.accessor(teamNames, {
     id: "teams",
     header: "Teams",
-    cell: (info) => <span className="block truncate">{info.getValue()}</span>,
-    meta: { headClassName: "w-[9%]", cellClassName: ROW_TOP },
+    cell: (info) => <span className="block break-words [overflow-wrap:anywhere]">{info.getValue()}</span>,
+    meta: { headClassName: "w-[11%]", cellClassName: `${ROW_TOP} whitespace-normal` },
   }),
   column.accessor("nextMilestone", {
     id: "nextMilestone",
     header: "Next milestone",
     cell: (info) => <NextMilestoneText milestone={info.getValue()} layout="cell" />,
-    meta: { headClassName: "w-[14%]", cellClassName: ROW_TOP },
+    meta: { headClassName: "w-[18%] lg:w-[14%]", cellClassName: ROW_TOP },
   }),
   column.accessor("targetDate", {
     id: "targetDate",

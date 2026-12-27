@@ -1,5 +1,5 @@
 import { MISSING_CHECKINS_DISCLAIMER, type MissingCheckins } from "@dotteam/shared/contracts/coordination";
-import { ROLE_LABELS, type CalendarDate } from "@dotteam/shared";
+import type { CalendarDate } from "@dotteam/shared";
 import { ChevronLeft, ChevronRight, Info } from "lucide-react";
 import { useId, useState } from "react";
 import { DataState } from "@/components/data-state/data-state";
@@ -8,7 +8,7 @@ import { personName } from "@/components/execution/logic/task-labels";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "../../api/client";
 import { useMissingCheckins } from "../../api/coordination";
-import { formatWibInstant } from "../../lib/format";
+import { formatRoleLabel, formatWibInstant } from "../../lib/format";
 import { formatWeekdayDate, nextWorkday, previousWorkday } from "./weekly-summary-logic";
 
 // Missing check-ins (`ui.project-updates`, TASK-093, `B03-L2-11`, AC-15):
@@ -78,7 +78,7 @@ export function MissingCheckinsSection() {
                   {personName(item.user.name)}
                 </span>
                 <span className="text-sm break-words text-text-secondary [overflow-wrap:anywhere]">
-                  {ROLE_LABELS[item.role]}
+                  {formatRoleLabel(item.role)}
                   {item.teams.length > 0 ? ` · ${item.teams.map((team) => team.name).join(", ")}` : ""}
                 </span>
               </li>

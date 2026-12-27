@@ -1,4 +1,4 @@
-import { ROLE_LABELS } from "@dotteam/shared";
+import { formatRoleLabel } from "../../lib/format";
 import type { OwnerMemberDirectoryItem } from "@dotteam/shared/contracts/members";
 import type { OwnerTeamListItem } from "@dotteam/shared/contracts/teams";
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -36,7 +36,7 @@ const STATUS_LABELS: Readonly<Record<OwnerMemberDirectoryItem["status"], string 
 
 function memberDetail(member: OwnerMemberDirectoryItem): string {
   const status = STATUS_LABELS[member.status];
-  return status ? `${ROLE_LABELS[member.role]} · ${status}` : ROLE_LABELS[member.role];
+  return status ? `${formatRoleLabel(member.role)} · ${status}` : formatRoleLabel(member.role);
 }
 
 export interface RemoveTeamMemberDialogProps {

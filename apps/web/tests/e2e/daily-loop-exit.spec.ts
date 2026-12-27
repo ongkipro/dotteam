@@ -361,6 +361,10 @@ test("4. Staff's daily check-in lists the accepted task as a read-only link; no 
   await expect(workMain(page)).toHaveAttribute("data-my-work-state", "ready");
   const card = workMain(page).locator("[data-slot=daily-checkin]");
   await expect(card).toHaveAttribute("data-checkin-state", "open");
+  const toggle = card.locator("[data-slot=checkin-toggle]");
+  if ((await toggle.getAttribute("aria-expanded")) === "false") {
+    await toggle.click();
+  }
   if (position >= CHECKIN_AUTO_LIST_SHOWN) {
     await card.getByRole("button", { name: "Show all task changes" }).click();
   }
