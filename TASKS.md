@@ -69,29 +69,9 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations closed `PASS` with `TASK-133` on 2026-12-27** ([summary](docs/evidence/batch-05/summary.md); contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)). `REPAIR-UI-LOWS` closed `PASS` after it. Two small repairs stay open and block nothing: `REPAIR-CHECKIN-ORDERS` and `REPAIR-BODY-LIMIT`.
+**Batch 05 — Integrations closed `PASS` with `TASK-133` on 2026-12-27** ([summary](docs/evidence/batch-05/summary.md); contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)). `REPAIR-UI-LOWS` and `REPAIR-CHECKIN-ORDERS` closed `PASS` after it. One small repair stays open and blocks nothing: `REPAIR-BODY-LIMIT`.
 
 **Hybrid Messages (`DEC-033`, `DEC-034`, `DEC-036`–`DEC-039`; in execution).** Decisions, shared rules (`HM-R*`), registers and all contracts stay in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md); part 1 (waves H.1 and H.2) is below, part 2 follows when it closes. `TASK-117` (DMs) stays `DEFERRED`.
-
-### REPAIR-CHECKIN-ORDERS: Answer the last rare event orders of the check-in card
-- **Requirement:** AC-17 (constraints: AC-16)
-- **Risk Level:** R2
-- **Job:** repair
-- **Capability:** `admin-product-ux`, `ui-validation`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/daily-checkin/**`, `apps/web/tests/unit/checkin-model.test.ts`, `apps/web/tests/e2e/repair-ui-screens.spec.ts`
-- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `packages/**`
-- **Canonical Contract Owners:** `ui.daily-checkin-card`
-- **Accepted Invariants:** (1) A refused save (`refused`, `reload-failed`) is still unanswered when a later refetch finds this window's own earlier save: the text stays and the card says that the earlier save went through and this note is not saved. (2) One rule for focus: when any load removes the focused control of the card, also Cancel, focus goes to the receipt, or to the Open/Hide button when there is no check-in, or to the note field while the card must stay open and that button is disabled. It replaces the special cases. Focus outside the card never moves.
-- **Depends On:** REPAIR-UI-LOWS
-- **Regression Checks:** `checkin-model-unit`, `repair-ui-screens-e2e`, `typecheck`, `lint`
-- **Done when:** Reducer tests cover both forms after `429` and after a failed reload; browser tests cover a prompt that ends, a new day over the submitted view and a new day under Cancel, each failing on the old code.
-- **Verification:** `unit:checkin-model`, `e2e:repair-ui-screens`, `typecheck`, `lint`
-- **Reopen Conditions:** A check-in note is lost or overwritten without the user's Save.
-- **Rollback/Migration State:** Revert the files; no data.
-- **Non-Scope:** Any other screen.
-- **Escalation Conditions:** The rule needs an API change.
 
 ### REPAIR-BODY-LIMIT: Bound the request body of every session command
 - **Requirement:** AC-19

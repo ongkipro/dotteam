@@ -251,3 +251,8 @@ starting `TASK-122`.
   resource types `conversation` and `message`, owner-only, before anything writes
   them. `gemini-4-neon` `APPROVE` in the first round. A list without a type filter
   leaves `message` out in the page SQL, so limits and cursors never count such rows.
+- `REPAIR-CHECKIN-ORDERS` (`RUN-20261227T153656Z-594c7eac`, R2, `PASS`): the last
+  rare event orders of the check-in card. A refused save stays unanswered when a
+  refetch finds the window's own earlier save, and one focus rule replaces the
+  special cases. Checks: reducer unit tests, `repair-ui-screens` in the browser,
+  typecheck and lint.

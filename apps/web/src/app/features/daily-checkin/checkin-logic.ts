@@ -199,6 +199,11 @@ export function withConfirmedCheckin(today: CheckinTodayResponse, checkin: Check
   return today.wibDate === checkin.wibDate ? confirmed : { ...confirmed, autoList: [], autoListTruncated: false };
 }
 
+/** The save that just ended, or a refusal still on screen, waits for an answer. */
+function isUnanswered(model: CheckinModel, outcome: SaveOutcome | null): boolean {
+  return outcome !== null || model.notice?.kind === "refused" || model.notice?.kind === "reload-failed";
+}
+
 /**
  * Takes in a load; one older than what is known changes nothing. `outcome` is
  * set when it ends a save: then the user is waiting for an answer, so what
@@ -219,19 +224,18 @@ function takeToday(model: CheckinModel, today: CheckinTodayResponse, outcome: Sa
   if (!submitting && !model.editing) return next;
 
   if (model.sent.some((save) => save.mayBeStored && checkinMatchesSentSave(stored, save))) {
-    if (model.note === stored.note || (submitting && !isTyped(model) && outcome === null)) return intoReceipt(next);
-    // Text that was just sent and refused is kept, also when it equals the prefill.
-    return isTyped(model) || outcome !== null
-      ? { ...next, editing: true, filled: stored.note, notice: outcome === null ? null : { kind: "earlier-saved" } }
+    const unanswered = isUnanswered(model, outcome);
+    if (model.note === stored.note || (submitting && !isTyped(model) && !unanswered)) return intoReceipt(next);
+    // Text that was sent and refused is kept, also when it equals the prefill.
+    return isTyped(model) || unanswered
+      ? { ...next, editing: true, filled: stored.note, notice: unanswered ? { kind: "earlier-saved" } : null }
       : { ...next, editing: true, note: stored.note, filled: stored.note, notice: null };
   }
   if (isTyped(model)) {
     return { ...next, editing: true, notice: { kind: submitting ? "already-submitted" : "conflict" } };
   }
   // Nothing typed and nothing to answer for: the submitted view shows it all.
-  if (submitting && outcome === null && model.notice === null) {
-    return { ...next, ...EMPTY_FORM, focus: { on: "receipt", ifLost: true } };
-  }
+  if (submitting && outcome === null && model.notice === null) return { ...next, ...EMPTY_FORM };
   return { ...next, editing: true, note: stored.note, filled: stored.note, notice: { kind: "updated" } };
 }
 
@@ -244,12 +248,7 @@ function takeNewDay(
 ): CheckinModel {
   const next = { ...model, ...EMPTY_FORM, today, expanded: null };
   const noteKept = isTyped(model) && model.note !== "";
-  if (!noteKept && outcome === null) {
-    const submitting = model.today?.checkin === null;
-    if ((!submitting && !model.editing) || (submitting && today.checkin === null && today.promptOpen)) return next;
-    // An open form closes or collapses; without a check-in there is no receipt.
-    return { ...next, focus: { on: today.checkin === null ? "toggle" : "receipt", ifLost: true } };
-  }
+  if (!noteKept && outcome === null) return next;
   const prefill = today.checkin?.note ?? "";
   return {
     ...next,
@@ -264,6 +263,16 @@ function takeNewDay(
 /** A confirmed save: the form closes and the receipt takes focus, so it is announced. */
 function intoReceipt(model: CheckinModel): CheckinModel {
   return { ...model, ...EMPTY_FORM, expanded: false, focus: { on: "receipt" } };
+}
+
+/**
+ * The one focus rule of a load: focus it takes away by removing the control
+ * goes to the receipt, or without a check-in to the toggle. A card that must
+ * stay open disables the toggle; then the note field takes it.
+ */
+function keepFocusInCard(model: CheckinModel): CheckinModel {
+  const on = model.today?.checkin ? "receipt" : mustStayOpen(model) ? "note" : "toggle";
+  return { ...model, focus: { on, ifLost: true } };
 }
 
 /** Keeps the newest load for when the save in flight has its outcome. */
@@ -312,7 +321,9 @@ export function checkinReducer(model: CheckinModel, event: CheckinEvent): Checki
       if (event.today === model.today) return model;
       if (model.busy !== null) return hold(model, event.today);
       const next = takeToday(model, event.today, null);
-      return event.focusInCard ? next : { ...next, focus: model.focus };
+      if (next === model) return model;
+      if (!event.focusInCard) return { ...next, focus: model.focus };
+      return next.focus === model.focus ? keepFocusInCard(next) : next;
     }
     case "toggled":
       return { ...model, expanded: event.expanded };

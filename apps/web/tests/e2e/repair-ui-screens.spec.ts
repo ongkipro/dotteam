@@ -2021,6 +2021,39 @@ test("LOWS-C-14: a load that removes the focused field hands focus on inside the
   ui.expectNoPageErrors();
 });
 
+test("LOWS-C-15: focus stays in the card when the prompt ends", async ({ page }) => {
+  const ui = await openSyntheticCheckin(page, TODAY_EMPTY());
+  // Opened by the prompt, not by the user.
+  ui.server.state = makeCheckinState({ promptOpen: true });
+  await page.goto("/app/work");
+  await ui.note.focus();
+  await ui.refetch(TODAY_EMPTY());
+  await expect(ui.card).toHaveAttribute("data-checkin-expanded", "false");
+  await expect(ui.toggle).toBeFocused();
+  ui.expectNoPageErrors();
+});
+
+test("LOWS-C-16: focus stays in the card when a new day replaces the submitted view", async ({ page }) => {
+  const ui = await openSyntheticCheckin(page, TODAY_WITH("Yesterday's note"));
+  await ui.button("Amend check-in").focus();
+  await ui.refetch(NEXT_DAY_EMPTY());
+  await expect(ui.card).toHaveAttribute("data-checkin-state", "open");
+  await expect(ui.toggle).toBeFocused();
+  ui.expectNoPageErrors();
+});
+
+test("LOWS-C-17: focus on Cancel goes to the kept note when a new day removes Cancel", async ({ page }) => {
+  const ui = await openSyntheticCheckin(page, TODAY_WITH("Yesterday's note"));
+  await ui.button("Amend check-in").click();
+  await ui.note.fill("Typed text");
+  await ui.button("Cancel").focus();
+  await ui.refetch(NEXT_DAY_EMPTY());
+  await expect(ui.button("Cancel")).toHaveCount(0);
+  await expect(ui.note).toHaveValue("Typed text");
+  await expect(ui.note).toBeFocused();
+  ui.expectNoPageErrors();
+});
+
 test("LOWS-3: health badge is focusable with an accessible name only while its reason is hidden or clipped", async ({
   page,
 }) => {

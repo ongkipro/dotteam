@@ -313,7 +313,7 @@ describe("R3: another window's check-in", () => {
   it("keeps typed text beside the labelled stored note, for a submit and for an amendment", () => {
     const submit = new Window(day()).type("mine").load(day(stored("theirs")));
     expect(submit.state).toBe("amending");
-    expect(submit.model).toMatchObject({ note: "mine", notice: { kind: "already-submitted" }, focus: null });
+    expect(submit.model).toMatchObject({ note: "mine", notice: { kind: "already-submitted" } });
     expect(submit.message).toContain("another window");
     expect(storedNoteBeside(submit.model)).toEqual({ label: "Saved in another window", note: "theirs" });
 
@@ -364,7 +364,7 @@ describe("R3: another window's check-in", () => {
   it("the submitted view just follows the newest version", () => {
     const w = new Window(day(stored("v1"))).load(day(stored("v2", 2)));
     expect(w.state).toBe("amended");
-    expect(w.model).toMatchObject({ notice: null, focus: null });
+    expect(w.model.notice).toBeNull();
   });
 
   it("a 409 whose reload shows nothing new is a refusal", () => {
@@ -385,9 +385,10 @@ describe("R4: every sent save of the day is remembered", () => {
   });
 
   it("holds when B was lost or rate limited, and for amendments", () => {
-    for (const failure of [LOST, REFUSED]) {
+    // Only the refusal still waits for an answer.
+    for (const [failure, notice] of [[LOST, null], [REFUSED, { kind: "earlier-saved" }]] as const) {
       const w = new Window(day()).type("A").send().fail(LOST).type("B").send().fail(failure).load(day(stored("A")));
-      expect(w.model).toMatchObject({ note: "B", editing: true, notice: null });
+      expect(w.model).toMatchObject({ note: "B", editing: true, notice });
     }
     const amend = new Window(day(stored("v1"))).amend().type("A").send().fail(LOST).type("B").send();
     amend.refusedAsMoved(day(stored("A", 2)));
@@ -409,6 +410,21 @@ describe("R4: every sent save of the day is remembered", () => {
     amend.refusedAsMoved(day(stored("B", 2)));
     expect(amend.model).toMatchObject({ note: "A", filled: "B", editing: true, notice: { kind: "earlier-saved" } });
     expect(mustStayOpen(amend.model)).toBe(true);
+  });
+
+  it("a refusal settled before the own earlier save is found is still answered, in both forms", () => {
+    const refusals: [string, (w: Window) => Window][] = [
+      ["429", (w) => w.fail(REFUSED)],
+      ["409 and a failed reload", (w) => w.refusedAsMoved(null)],
+    ];
+    for (const [name, refuse] of refusals) {
+      const submit = refuse(new Window(day()).type("A").send().fail(LOST).type("").send()).load(day(stored("A")));
+      expect(submit.state, name).toBe("amending");
+      expect(submit.model, name).toMatchObject({ note: "", filled: "A", notice: { kind: "earlier-saved" } });
+      const amend = new Window(day(stored("A"))).amend().type("B").send().fail(LOST);
+      refuse(amend.type("A").send()).load(day(stored("B", 2)));
+      expect(amend.model, name).toMatchObject({ note: "A", filled: "B", editing: true, notice: { kind: "earlier-saved" } });
+    }
   });
 
   it("still recognizes a lost amendment after Cancel and a new Amend", () => {
@@ -674,31 +690,36 @@ describe("R7: the model is stable", () => {
     };
     for (const [name, [w, equal]] of Object.entries(states)) {
       const before = w.model;
-      expect(w.load(equal).model, name).toEqual(before);
+      expect(w.load(equal, false).model, name).toEqual(before);
       // Focus moves once per request object, so a refetch never moves it again.
       expect(w.model.focus, name).toBe(before.focus);
     }
   });
 
-  it("a load that removes the open form sends lost focus to the receipt, or to the toggle without one", () => {
-    const amending = () => new Window(day(stored("v1"))).amend();
-    const receipt = { on: "receipt", ifLost: true };
-    expect(new Window(day()).load(day(stored("theirs"))).model.focus).toEqual(receipt);
-    expect(new Window(day()).load(day(stored("today", 1, NEXT_DAY))).model.focus).toEqual(receipt);
-    expect(amending().load(day(stored("today", 1, NEXT_DAY))).model.focus).toEqual(receipt);
-    for (const collapsed of [amending(), new Window(day())]) {
-      expect(collapsed.load(day(null, NEXT_DAY)).model.focus).toEqual({ on: "toggle", ifLost: true });
+  it("one rule for focus a load takes away: the receipt, else the toggle, else the note field", () => {
+    const submit = (promptOpen = false) => new Window(day(null, DAY, promptOpen));
+    const view = () => new Window(day(stored("v1")));
+    const nextDay = day(null, NEXT_DAY);
+    const cases: [string, Window, CheckinTodayResponse, "receipt" | "toggle" | "note"][] = [
+      ["another check-in closes the submit form", submit(), day(stored("theirs")), "receipt"],
+      ["the prompt ends", submit(true), day(), "toggle"],
+      ["new day under a submit form", submit(), nextDay, "toggle"],
+      ["new day under an untouched amend form", view().amend(), nextDay, "toggle"],
+      ["new day under a typed amend form (Cancel goes, the toggle is disabled)", view().amend().type("mine"), nextDay, "note"],
+      ["new day under the submitted view", view(), nextDay, "toggle"],
+      ["new day with a check-in under the submitted view", view(), day(stored("today", 1, NEXT_DAY)), "receipt"],
+    ];
+    for (const [name, w, today, on] of cases) {
+      const before = w.model;
+      expect(checkinReducer(before, { type: "loaded", today, focusInCard: true }).focus, name).toEqual({ on, ifLost: true });
+      expect(checkinReducer(before, { type: "loaded", today, focusInCard: false }).focus, name).toBe(before.focus);
     }
-    // Focus outside the card, a submit form that stays open, and the submitted view ask for nothing.
-    expect(new Window(day()).load(day(stored("theirs")), false).model.focus).toBeNull();
-    expect(new Window(day(null, DAY, true)).load(day(null, NEXT_DAY, true)).model.focus).toBeNull();
-    expect(new Window(day(stored("v1"))).load(day(null, NEXT_DAY)).model.focus).toBeNull();
   });
 
   it("a request to move focus is not repeated by later events", () => {
     const w = new Window(day()).type("A").send().confirm(stored("A"));
     const { focus } = w.model;
-    w.do({ type: "toggled", expanded: true }).load(day(stored("theirs", 2)));
+    w.do({ type: "toggled", expanded: true }).load(day(stored("theirs", 2)), false);
     expect(w.model.focus).toBe(focus);
   });
 
