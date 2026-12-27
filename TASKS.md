@@ -82,7 +82,7 @@ and browser suites never run together (A7).
 - **Model / Provider / Reasoning:** resolved at run start
 - **Allowed Paths:** `apps/web/tests/e2e/ui-gate.mjs`
 - **Canonical Contract Owners:** `delivery.ui-gate`
-- **Accepted Invariants:** Every snapshot still runs the same `ui-audit` command, contract and light-canvas check at its own width, and every result still decides the exit code. Only the waiting overlaps: a fixed pool of 8 snapshots replaces the one-by-one loop, each snapshot's output stays one unbroken block, and the summary keeps its sorted order. No threshold, contract, filter or skip changes.
+- **Accepted Invariants:** Every snapshot still runs the same `ui-audit` command, contract and light-canvas check at its own width, and every result still decides the exit code. Only the waiting overlaps: a fixed pool of 32 snapshots (measured: about 4 busy CPU threads, 7 GB peak) replaces the one-by-one loop, each snapshot's output stays one unbroken block, and the summary keeps its sorted order. No threshold, contract, filter or skip changes.
 - **Depends On:** TASK-109
 - **Regression Checks:** `ui-gate-root-e2e`, `ui-gate-baseline`, `lint`
 - **Done when:** The gate self-test still fails each breach fixture on exactly its own check and passes the clean ones; the stored 814-snapshot Batch 04 set still reports 814 `PASS` and 0 `FAIL`, with the same sorted summary list as the recorded sequential run.

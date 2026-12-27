@@ -40,6 +40,12 @@ const PUBLIC_SNAPSHOT_PREFIX = "public-";
 /** Narrowest snapshot width the gate accepts (the smallest phone viewport). */
 const MIN_SNAPSHOT_WIDTH = 320;
 const UI_AUDIT_TIMEOUT_MS = 300_000;
+/**
+ * Snapshots gated at the same time. One check takes about 5 s, nearly all of it waiting for its own
+ * headless Chrome (own profile and port) to settle: a pool of 32 keeps about 4 CPU threads busy and
+ * peaked at 7 GB, and cuts the full gate from over an hour to minutes without changing any check.
+ */
+const POOL_SIZE = 32;
 /** Relative luminance at or below which a background counts as dark (#7C8CA3 is about 0.25). */
 const DARK_LUMINANCE_MAX = 0.2;
 /** Share of the viewport a dark surface may not reach. */
@@ -192,6 +198,28 @@ async function checkLightCanvas(browser, snapshot) {
   return failures;
 }
 
+/** Runs both checks of one snapshot; its output is one block, so pooled checks never interleave lines. */
+async function gateSnapshot(browser, snapshot) {
+  const relative = path.relative(process.cwd(), snapshot.file);
+  const label = `${relative.startsWith("..") ? snapshot.file : relative} (${snapshot.width} px)`;
+  const audit = await runUiAudit(snapshot);
+  const canvasFailures = await checkLightCanvas(browser, snapshot);
+  const canvasLines = canvasFailures.length
+    ? canvasFailures.map((failure) => `- FAIL ${snapshot.width}px light-canvas (${failure})\n`)
+    : [`- PASS ${snapshot.width}px light-canvas (light and dark scheme: canvas #FFFFFF)\n`];
+  const status =
+    audit.code !== 0 && audit.code !== 1
+      ? "ERROR"
+      : audit.code === 1 || canvasFailures.length
+        ? "FAIL"
+        : "PASS";
+  const heading = `\n=== ui-gate: ${label} [${snapshot.surface} surface${snapshot.surface === "admin" ? " + admin contract" : ", no contract"}]\n`;
+  return {
+    output: `${heading}${audit.output}${canvasLines.join("")}`,
+    result: { label, status, auditCode: audit.code },
+  };
+}
+
 async function main() {
   const [dirArg, ...extra] = process.argv.slice(2);
   if (!dirArg || extra.length) {
@@ -206,30 +234,20 @@ async function main() {
     throw new UsageError(`no <name>-<width>.html snapshot under ${dir}`);
   }
 
-  const results = [];
+  // Results keep the sorted snapshot order, whichever check finishes first.
+  const results = new Array(snapshots.length);
+  let next = 0;
   const browser = await chromium.launch({ channel: "chrome", headless: true });
   try {
-    for (const snapshot of snapshots) {
-      const relative = path.relative(process.cwd(), snapshot.file);
-      const label = `${relative.startsWith("..") ? snapshot.file : relative} (${snapshot.width} px)`;
-      console.log(`\n=== ui-gate: ${label} [${snapshot.surface} surface${snapshot.surface === "admin" ? " + admin contract" : ", no contract"}]`);
-      const audit = await runUiAudit(snapshot);
-      process.stdout.write(audit.output);
-      const canvasFailures = await checkLightCanvas(browser, snapshot);
-      for (const failure of canvasFailures) {
-        console.log(`- FAIL ${snapshot.width}px light-canvas (${failure})`);
+    const drainQueue = async () => {
+      while (next < snapshots.length) {
+        const index = next++;
+        const { output, result } = await gateSnapshot(browser, snapshots[index]);
+        process.stdout.write(output);
+        results[index] = result;
       }
-      if (!canvasFailures.length) {
-        console.log(`- PASS ${snapshot.width}px light-canvas (light and dark scheme: canvas #FFFFFF)`);
-      }
-      const status =
-        audit.code !== 0 && audit.code !== 1
-          ? "ERROR"
-          : audit.code === 1 || canvasFailures.length
-            ? "FAIL"
-            : "PASS";
-      results.push({ label, status, auditCode: audit.code });
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(POOL_SIZE, snapshots.length) }, drainQueue));
   } finally {
     await browser.close();
   }
