@@ -157,7 +157,7 @@ describe("Worker-first route handlers on direct navigation", () => {
   });
 
   it.each(["/mcp", "/mcp/session"])(
-    "answers MCP route %s with private JSON 404 until Batch 05",
+    "answers MCP route %s with private JSON 404 on a host that is not the app's",
     async (path) => {
       const response = await navigate(path);
 

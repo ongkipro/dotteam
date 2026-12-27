@@ -679,11 +679,11 @@ describe("last_used_at", () => {
 });
 
 describe("/mcp gate and the pre-mounted sub-apps", () => {
-  it.each(["mcp", "both"] as const)("lets a %s token reach the neutral 404 and records its use", async (transportScope) => {
+  it.each(["mcp", "both"] as const)("lets a %s token through to the endpoint and records its use", async (transportScope) => {
     const pat = await insertPat({ userId: fixture.deliveryStaff.userId, scopes: ["tasks:read"], transportScope });
-    for (const path of ["/mcp", "/mcp/x"]) {
-      await expectApiError(await patApi(pat.token, path, { method: "POST" }), 404, "NOT_FOUND");
-    }
+    // `{}` is no MCP message, so the protocol handler refuses it (TASK-125).
+    expect((await patApi(pat.token, "/mcp", { method: "POST" })).status).toBe(400);
+    await expectApiError(await patApi(pat.token, "/mcp/x", { method: "POST" }), 404, "NOT_FOUND");
     expect((await readPat(pat.id)).last_used_at).not.toBeNull();
   });
 

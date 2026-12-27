@@ -497,3 +497,11 @@ starting `TASK-122`.
   fails otherwise. The Activity page reads the whole log per page (p95 17 ms for
   an owner and 25 ms for a Director over 50,000 events on local D1; hosted D1
   not measured).
+- `TASK-125` (`RUN-20261227T080521Z-918ed964`, R3, `PASS`): stateless `/mcp` with
+  34 tools over the REST services, protocol revision `2026-07-28` only. The first
+  review (`gemini-4-neon`) found that the tool list ignored the member's role and
+  that the tests accepted unmarked stored text; both corrected and approved. A
+  person whose role may not use a tool gets the answer for an unknown tool. The
+  Worker bundle grew from 662 KB to 816 KB gzip (+23 %) through the MCP packages.
+  The first `project-check` failed because the audit-action scan read the server
+  version `1.0.0` as an action name; the pattern now needs a leading letter.

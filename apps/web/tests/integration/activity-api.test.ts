@@ -307,10 +307,10 @@ describe("what a row shows", () => {
       ],
       { query: "?raw", import: "default", eager: true },
     );
-    // Every quoted dotted name outside a comment, whatever its prefix or quotes.
+    // Every quoted dotted name outside a comment, whatever its prefix or quotes; a number is a version.
     const code = Object.values(sources).map((source) => source.replace(/^\s*(?:\/\/|\/?\*).*$/gm, ""));
     const dotted = code.flatMap((source) =>
-      [...source.matchAll(/(["'`])([a-z0-9_]+(?:\.[a-z0-9_]+)+)\1/g)].map((match) => match[2] ?? ""),
+      [...source.matchAll(/(["'`])([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)\1/g)].map((match) => match[2] ?? ""),
     );
     const actions = [...new Set(dotted)].filter((name) => !NOT_ACTIONS.includes(name));
     expect(Object.keys(ACTIVITY_FIELDS).sort()).toEqual(actions.sort());

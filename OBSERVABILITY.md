@@ -88,6 +88,13 @@ sequence, move it into a script and name the script.
 - Rollback: RELEASE.md Rollback-Command; no migration involved.
 - Escalation: owner.
 
+### mcp-endpoint (an MCP client cannot connect or a tool refuses)
+- Symptom and impact: a client reports a protocol, authorization or tool error. The web app and REST keep working.
+- Check: HTTP 401 is a missing, expired or revoked token; 403 a token without MCP transport; 400 usually a client that does not speak protocol revision `2026-07-28`; 413 a body over 1 MiB. A tool error with `FORBIDDEN` means the name is unknown, outside the token's scope or not allowed for the member's role; the answer does not say which. Failures inside the Worker log only the error name and request id.
+- Mitigation: issue a token with transport `mcp` or `both` and the needed scopes; update the client; retry a write only with the same `idempotencyKey`.
+- Rollback: answer 404 from the `/mcp` handler; no schema change. Revoking a token stops it on the next request.
+- Escalation: owner.
+
 ### github-webhook (deliveries fail or attach nothing)
 - Symptom and impact: GitHub shows red deliveries, or a pull request or check does not appear as candidate evidence. Tasks keep working; evidence can be added by hand.
 - Check: Worker logs hold one line `github webhook delivery <requestId> <outcome>` per delivery. `not_configured` (503): `GITHUB_WEBHOOK_MASTER_SECRET` is unset or shorter than 32 characters. `bad_signature` (401): the secret in GitHub is not the mapping's. `not_found` (404): the mapping is revoked or its creator is no longer an active member. `payload_too_large` (413). `validation_failed` (422): headers or body are not a GitHub delivery, for example a form-encoded webhook. `failed` (503): D1 refused the batch and nothing was stored. For a 200 without evidence read `integration_receipt.outcome` by `delivery_id`: `ignored` (author, fork, URL, event, or no open task named), `out_of_order`, `duplicate`, `unmapped` (another repository).
