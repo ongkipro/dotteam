@@ -70,7 +70,7 @@ function blockerCommandResponse(c: Context<WorkerEnv>, outcome: BlockerCommandOu
 async function commandBase(c: Context<WorkerEnv>) {
   return {
     actorId: c.get("principal").user.id,
-    transport: "web" as const,
+    transport: c.get("principal").transport,
     idempotencyKey: c.req.header(IDEMPOTENCY_KEY_HEADER),
     bodyText: await c.req.text(),
   };

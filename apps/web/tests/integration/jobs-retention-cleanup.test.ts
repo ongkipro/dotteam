@@ -1,6 +1,8 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { countJobsRows, insertJobsUser, readJobsRuns, resetJobsState, runJobsScheduledTick } from "../helpers/jobs-fixture";
+import { JOB_BATCH_LIMIT } from "@dotteam/shared/contracts/jobs";
+import { resetIntegrationTables } from "../helpers/db-integrations-reset";
+import { countJobsRows, insertJobsProject, insertJobsTask, insertJobsUser, readJobsRuns, resetJobsState, runJobsScheduledTick } from "../helpers/jobs-fixture";
 
 // TASK-080 `ephemeral_retention_cleanup` (DEC-027): sessions expired over 30
 // days, mutation receipts older than 30 days and `pending` invitations expired
@@ -58,6 +60,7 @@ async function ids(table: string): Promise<string[]> {
 }
 
 beforeEach(async () => {
+  await resetIntegrationTables();
   await resetJobsState();
   await insertJobsUser(OWNER, "owner");
   await insertJobsUser(INVITEE, "staff");
@@ -90,6 +93,59 @@ describe("ephemeral_retention_cleanup", () => {
     expect(await readJobsRuns("ephemeral_retention_cleanup")).toEqual([
       expect.objectContaining({ status: "succeeded", processedCount: 3 }),
     ]);
+  });
+
+  describe("webhook delivery receipts (TASK-123)", () => {
+    const PROJECT = "retention-project";
+    const TASK = "retention-task";
+
+    beforeEach(async () => {
+      await insertJobsProject(PROJECT, OWNER, []);
+      await insertJobsTask(TASK, PROJECT, OWNER);
+      await env.DB.prepare(
+        `INSERT INTO github_repo_mapping (id, project_id, repo_full_name, allowed_events_json, created_by_user_id)
+         VALUES ('mapping', ?, 'org/repo', '["pull_request"]', ?)`,
+      )
+        .bind(PROJECT, OWNER)
+        .run();
+    });
+
+    const insertDeliveries = (prefix: string, ageDays: number, total = 1) =>
+      env.DB.prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+         INSERT INTO integration_receipt (id, provider, delivery_id, mapping_id, event_type, outcome, created_at)
+         SELECT ? || '-' || i, 'github', ? || '-' || i, 'mapping', 'pull_request', 'unmapped', ${daysAgo(ageDays)} FROM n`,
+      )
+        .bind(total, prefix, prefix)
+        .run();
+
+    it("purges those received over 30 days ago and keeps the durable provenance", async () => {
+      await insertDeliveries("delivery-31d", 31);
+      await insertDeliveries("delivery-29d", 29);
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO task_evidence (id, task_id, kind, url, label, added_by_user_id, created_at)
+           VALUES ('evidence', ?, 'external_url', 'https://example.test/pull/1', 'PR 1', ?, ${daysAgo(400)})`,
+        ).bind(TASK, OWNER),
+        env.DB.prepare(
+          `INSERT INTO task_evidence_provenance (id, task_evidence_id, task_id, provider, repo_full_name, external_id,
+             event_type, source_actor, source_state, source_updated_at, delivery_id, created_at)
+           VALUES ('provenance', 'evidence', ?, 'github', 'org/repo', 'pr:1', 'pull_request', 'synthetic', 'open',
+             ${daysAgo(400)}, 'delivery-31d-1', ${daysAgo(400)})`,
+        ).bind(TASK),
+      ]);
+      await runJobsScheduledTick();
+      expect(await ids("integration_receipt")).toEqual(["delivery-29d-1"]);
+      expect(await ids("task_evidence_provenance")).toEqual(["provenance"]);
+      expect(await ids("github_repo_mapping")).toEqual(["mapping"]);
+      expect((await readJobsRuns("ephemeral_retention_cleanup")).map((run) => run.processedCount)).toEqual([1]);
+    });
+
+    it("deletes at most one bounded batch per run", async () => {
+      await insertDeliveries("old", 31, JOB_BATCH_LIMIT + 1);
+      await runJobsScheduledTick();
+      expect(await countJobsRows("integration_receipt")).toBe(1);
+    });
   });
 
   it("deletes nothing more on a repeated run", async () => {

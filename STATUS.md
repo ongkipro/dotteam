@@ -19,9 +19,11 @@ the immediate continuation into Hybrid Messages (`TASK-110`–`121`,
 (DMs) stays `DEFERRED`. `git push`, hosted deploy or provisioning, real
 credentials and `sudo` are not authorized.
 
-- Active wave: Batch 05 Tranche A in [`TASKS.md`](TASKS.md). `TASK-122` closed
-  `PASS` (contracts, OpenAPI, migration `0008`); `TASK-123` is next. Side lane:
-  `REPAIR-UI-DIALOG-CONTROLS` and `REPAIR-E2E-SHARDS`.
+- Active wave: Batch 05 Tranche A in [`TASKS.md`](TASKS.md). `TASK-122`
+  (contracts, OpenAPI, migration `0008`) and `TASK-123` (access tokens, guard
+  v5) closed `PASS`; `TASK-124`, `TASK-125` and `TASK-128` run in parallel.
+  Until `TASK-124` closes, a request with `?dryRun=1` on the six allowed routes
+  still commits. Side lane: `REPAIR-E2E-SHARDS`, `REPAIR-UI-SCREENS`.
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may
   go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.

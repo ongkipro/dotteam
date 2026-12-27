@@ -137,12 +137,17 @@ describe("error envelope", () => {
     await expectApiError(response, 403, "FORBIDDEN", { reason: "ORIGIN_MISMATCH" });
   });
 
-  it.each(["/api", "/api/unknown", "/mcp/session", "/.well-known/unknown-thing"])(
+  it.each(["/api", "/api/unknown", "/.well-known/unknown-thing"])(
     "answers 404 NOT_FOUND on %s",
     async (path) => {
       await expectApiError(await getApi(path), 404, "NOT_FOUND");
     },
   );
+
+  it("answers 401 AUTH_REQUIRED on /mcp/session without a token, before the 404 behind its gate (TASK-123)", async () => {
+    await expectApiError(await getApi("/mcp/session"), 401, "AUTH_REQUIRED");
+    await expectApiError(await getApi("/mcp/session", await signedInOwnerCookie()), 401, "AUTH_REQUIRED");
+  });
 
   it("answers 404 NOT_FOUND for an unknown file of an active member", async () => {
     const cookie = await signedInOwnerCookie();

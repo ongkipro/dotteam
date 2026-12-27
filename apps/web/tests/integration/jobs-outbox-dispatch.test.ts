@@ -2,6 +2,7 @@ import { JOB_BATCH_LIMIT, OUTBOX_MAX_ATTEMPTS } from "@dotteam/shared/contracts/
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetClientJourneyTables } from "../helpers/db-client-journey-reset";
+import { resetIntegrationTables } from "../helpers/db-integrations-reset";
 import {
   countJobsRows,
   insertJobsOutboxEvent,
@@ -46,6 +47,7 @@ async function effectCounts(): Promise<Record<string, number>> {
 beforeEach(async () => {
   // Client-journey rows reference the project and users `resetJobsState()` deletes.
   await resetClientJourneyTables();
+  await resetIntegrationTables();
   await resetJobsState();
   await insertJobsUser(OWNER, "owner");
   await insertJobsUser(DIRECTOR, "director");
@@ -216,6 +218,32 @@ describe("outbox_dispatch authorization recheck", () => {
       expect(await effectCounts()).toEqual(before);
     },
   );
+
+  it("lets only the owner's token events and visible mapping events through (TASK-123)", async () => {
+    await env.DB.prepare(
+      `INSERT INTO github_repo_mapping (id, project_id, repo_full_name, allowed_events_json, created_by_user_id)
+       VALUES ('jobs-mapping', ?, 'org/repo', '["pull_request"]', ?)`,
+    )
+      .bind(PROJECT, DIRECTOR)
+      .run();
+    const event = (resourceType: string, resourceId: string, actorId: string) =>
+      insertJobsOutboxEvent({ resourceType, resourceId, actorId });
+    const allowed = [
+      await event("personal_access_token", "jobs-token", OWNER),
+      await event("github_repo_mapping", "jobs-mapping", DIRECTOR),
+    ];
+    const denied = [
+      await event("personal_access_token", "jobs-token", DIRECTOR),
+      await event("github_repo_mapping", "jobs-mapping", OUTSIDER),
+    ];
+    const before = await effectCounts();
+    await runJobsScheduledTick();
+    const outcomes = async (eventIds: string[]) =>
+      (await Promise.all(eventIds.map(readJobsOutboxState))).map((state) => state.receipts.map((receipt) => receipt.outcome));
+    expect(await outcomes(allowed)).toEqual([["dispatched"], ["dispatched"]]);
+    expect(await outcomes(denied)).toEqual([["skipped_unauthorized"], ["skipped_unauthorized"]]);
+    expect(await effectCounts()).toEqual(before);
+  });
 
   it("skips an event without an initiating audit event", async () => {
     const eventId = await insertJobsOutboxEvent({ resourceType: "task", resourceId: TASK, actorId: null });

@@ -329,8 +329,8 @@ export async function prepareGuardedCreate<TTable extends GuardedResourceTable>(
         values: command.values,
         children: command.children,
         rootConditions: command.rootConditions,
-        auditPayloadJson: canonicalJson({ values: command.values, children }),
-        outboxPayloadJson: canonicalJson({ values: command.values, children }),
+        auditPayloadJson: canonicalJson({ values: auditedValues(command), children }),
+        outboxPayloadJson: canonicalJson({ values: auditedValues(command), children }),
       }),
   });
 }
@@ -618,6 +618,12 @@ export function constraintFieldErrors(
     return [{ field: "references", message: "references a row that does not exist" }];
   }
   return [{ field: "row", message: "violates a stored-data rule" }];
+}
+
+/** The create values an audit or outbox payload may hold: without the table's `unauditedColumns`. */
+function auditedValues<TTable extends GuardedResourceTable>(command: GuardedCreateCommand<TTable>): object {
+  const hidden = guardedTableSpec(command.resourceTable).unauditedColumns ?? [];
+  return Object.fromEntries(Object.entries(command.values).filter(([column]) => !hidden.includes(column)));
 }
 
 /**

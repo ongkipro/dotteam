@@ -115,7 +115,7 @@ async function postComment(c: Context<WorkerEnv>, parent: CommentParent | null):
   }
   const outcome = await createComment(c.env.DB, {
     actorId: c.get("principal").user.id,
-    transport: "web",
+    transport: c.get("principal").transport,
     parent,
     idempotencyKey: c.req.header(IDEMPOTENCY_KEY_HEADER),
     bodyText: await c.req.text(),
@@ -170,7 +170,7 @@ function commentAssignmentResponse(
 async function assignmentCommandBase(c: Context<WorkerEnv>) {
   return {
     actorId: c.get("principal").user.id,
-    transport: "web" as const,
+    transport: c.get("principal").transport,
     commentId: c.req.param("commentId") ?? "",
     idempotencyKey: c.req.header(IDEMPOTENCY_KEY_HEADER),
     bodyText: await c.req.text(),

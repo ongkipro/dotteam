@@ -347,13 +347,34 @@ function addChildStatements(
     }
     const childTable = quoteIdentifier(child.table);
     const parentColumn = spec.parentColumn === null ? null : quoteIdentifier(spec.parentColumn);
+    if ((child.kind === "update") !== (spec.fixedUpdate !== undefined)) {
+      throw new TypeError(`${child.table} rows of ${table} ${spec.fixedUpdate ? "can only be updated" : "cannot be updated"}`);
+    }
     if (child.kind === "insert" && spec.deleteOnly === true) {
       throw new TypeError(`${child.table} rows of ${table} can only be deleted`);
     }
     if (child.kind !== "insert" && spec.insertOnly === true) {
       throw new TypeError(`${child.table} rows of ${table} can only be inserted`);
     }
-    if (child.kind === "insert") {
+    if (spec.fixedUpdate !== undefined) {
+      // One set-based statement over fixed SQL. The parent key is read from the
+      // stamped root row, so a rejected root guard updates nothing.
+      const set = Object.entries(spec.fixedUpdate.set).map(
+        ([column, derivedColumn]) => [column, renderDerivedColumn(derivedColumn, identity.actorId, {})] as const,
+      );
+      plan.add(
+        prepareBound(
+          d1,
+          `UPDATE ${childTable}
+           SET ${set.map(([column, rendered]) => `${quoteIdentifier(column)} = ${rendered.sql}, `).join("")}"version" = "version" + 1,
+             "last_mutation_id" = ?, "updated_at" = ${UTC_ISO_NOW_SQL_TEXT}
+           WHERE ${quoteIdentifier(spec.parentColumn ?? "")} IN (SELECT ${quoteIdentifier(spec.rootKeyColumn ?? "id")} ${stampedRowSql(table)})
+             AND ${spec.fixedUpdate.where}`,
+          [...set.flatMap(([, rendered]) => rendered.params), mutationId, resourceId, mutationId],
+        ),
+        "other",
+      );
+    } else if (child.kind === "insert") {
       // Parent key, derived columns and scoped references are read from the
       // stamped root row `"root"`; caller values are bound parameters only.
       const values = (child.values ?? {}) as Record<string, GuardedColumnValue | undefined>;

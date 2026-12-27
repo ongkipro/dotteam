@@ -8,7 +8,7 @@
     "APP_ENV": "local"
   },
   "secrets": {
-    "required": ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL"]
+    "required": ["BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "GITHUB_WEBHOOK_MASTER_SECRET"]
   },
   "assets": {
     "not_found_handling": "single-page-application",

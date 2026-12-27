@@ -92,6 +92,15 @@ import {
 // race kinds `publication_is_current`, `project_active_share_links_listed`
 // and `client_sources_unchanged` (409) rank last, so a write reports 404,
 // then 403, then 422, then 409.
+//
+// TASK-123 adds `actor_is_owner` (`B05-L1-04`): every write of a
+// `personal_access_token` re-checks that the actor is the active workspace
+// `owner`, ranked first so it is a 403 before the token's member is judged by
+// `active_member`, which a token create now also uses. `github_repo_mapping`
+// is a project-row table whose writes use `actor_sees_project` and
+// `client_journey_leader` (`B05-L1-07`: owner, Director or CTO who sees the
+// project). A revocation of either also uses `integration_active`, so the first
+// revocation stamp is never written over.
 
 /**
  * Canonical evaluation order: authority (`actor_in_teams`) before input
@@ -110,6 +119,7 @@ import {
  * reports a failed visibility kind before any other failure.
  */
 export const GUARDED_ROOT_CONDITION_KINDS = [
+  "actor_is_owner",
   "actor_in_teams",
   "eligible_project_owner",
   "eligible_project_owner_of_row",
@@ -131,6 +141,7 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "task_in_statuses",
   "milestone_in_statuses",
   "handover_in_statuses",
+  "integration_active",
   "project_not_archived",
   "project_archived",
   "project_closed",
@@ -190,6 +201,8 @@ export const MAX_ELIGIBLE_TASK_MEMBERS = 20;
 export type GuardedRootConditionShape = "create" | "update" | "composite";
 
 export type GuardedRootCondition =
+  /** The acting user is an active `owner`, read at write time. */
+  | { kind: "actor_is_owner" }
   /** The acting user is an active `owner`, or belongs to every listed team. */
   | { kind: "actor_in_teams"; teamIds: readonly string[] }
   /**
@@ -197,7 +210,9 @@ export type GuardedRootCondition =
    * who belongs to at least one listed team (TASK-050 accountable-owner rule).
    */
   | { kind: "eligible_project_owner"; userId: string; teamIds: readonly string[] }
-  /** `userId` has an active `member` row (a team member add). */
+  /** The written token or mapping is still `active`, so a revoked one is never revoked again. */
+  | { kind: "integration_active" }
+  /** `userId` has an active `member` row (a team member add, or the member a new token acts as). */
   | { kind: "active_member"; userId: string }
   /** `userId` belongs to the updated team (a team member removal). */
   | { kind: "team_has_member"; userId: string }
@@ -240,8 +255,8 @@ export type GuardedRootCondition =
   | { kind: "eligible_task_member"; userId: string }
   /**
    * The written task has ready evidence (`isReadyEvidence`): a non-withdrawn
-   * http(s) URL, a non-withdrawn file revision whose `file_object` is not
-   * tombstoned, or at least one required checklist item with all required
+   * http(s) URL or a non-withdrawn file revision whose `file_object` is not
+   * tombstoned, neither with a GitHub provenance no person accepted yet, or at least one required checklist item with all required
    * items complete.
    */
   | { kind: "task_has_ready_evidence" }
@@ -402,7 +417,7 @@ export type GuardedConditionSubject =
 
 const TASK_ROW_TABLES = ["task_checklist_item", "task_evidence", "blocker"] as const;
 const TASK_WRITE_TABLES = ["task", ...TASK_ROW_TABLES] as const;
-/** Roots whose row carries its own `project_id`: the 0006 coordination roots and the 0007 client-journey roots. */
+/** Roots whose row carries its own `project_id`: the 0006 coordination, 0007 client-journey and 0008 mapping roots. */
 const PROJECT_ROW_TABLES = [
   "milestone",
   "project_period_kpi",
@@ -410,6 +425,7 @@ const PROJECT_ROW_TABLES = [
   "comment_assignment",
   "client_journey",
   "share_link",
+  "github_repo_mapping",
 ] as const;
 /** Tables whose rows a project condition can be anchored on, per write shape. */
 const PROJECT_CREATE_TABLES = [...TASK_WRITE_TABLES, ...PROJECT_ROW_TABLES] as const;
@@ -419,8 +435,10 @@ const PROJECT_UPDATE_TABLES = [...TASK_WRITE_TABLES, "project", ...PROJECT_ROW_T
 const ROOT_CONDITION_TARGETS: Readonly<
   Record<GuardedRootConditionKind, Partial<Record<GuardedRootConditionShape, readonly GuardedResourceTable[]>>>
 > = {
+  actor_is_owner: { create: ["personal_access_token"], update: ["personal_access_token"] },
   // TASK-078: on a project update, `teamIds` is the team delta (`B03-L2-02`).
   actor_in_teams: { create: ["project"], update: ["project"] },
+  integration_active: { update: ["personal_access_token", "github_repo_mapping"] },
   eligible_project_owner: { create: ["project"] },
   // TASK-081: the project-plan leader rule on the project and its plan rows.
   eligible_project_owner_of_row: {
@@ -428,7 +446,7 @@ const ROOT_CONDITION_TARGETS: Readonly<
     update: ["project", "milestone", "project_period_kpi"],
     composite: ["project", "milestone"],
   },
-  active_member: { update: ["team"] },
+  active_member: { create: ["personal_access_token"], update: ["team"] },
   team_has_member: { update: ["team"] },
   keeps_project_owners_in_teams: { update: ["team"] },
   owns_only_listed_projects: { composite: ["member"] },
@@ -479,8 +497,8 @@ const ROOT_CONDITION_TARGETS: Readonly<
   // link create and revoke (`share_link`), archive, unarchive and cadence
   // (`project`), and the archive and revoke-all composites.
   client_journey_leader: {
-    create: ["client_journey", "share_link"],
-    update: ["client_journey", "share_link", "project"],
+    create: ["client_journey", "share_link", "github_repo_mapping"],
+    update: ["client_journey", "share_link", "project", "github_repo_mapping"],
     composite: ["share_link", "project"],
   },
   project_not_archived: {
@@ -499,7 +517,9 @@ const ROOT_CONDITION_TARGETS: Readonly<
 };
 
 const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly string[]>> = {
+  actor_is_owner: ["kind"],
   actor_in_teams: ["kind", "teamIds"],
+  integration_active: ["kind"],
   eligible_project_owner: ["kind", "userId", "teamIds"],
   eligible_project_owner_of_row: ["kind", "userId"],
   active_member: ["kind", "userId"],
@@ -581,6 +601,7 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "publication_is_current",
   "project_active_share_links_listed",
   "share_link_count_below",
+  "integration_active",
 ];
 
 /** Kinds rendered against the updated root row's id. */
@@ -1041,9 +1062,19 @@ function httpUrlSql(column: string, scheme: "http://" | "https://"): string {
 
 const READY_URL_COLUMN = `"ready_url"."url"`;
 
+/**
+ * The evidence row is not GitHub candidate evidence that no person accepted
+ * yet (`B05-L1-03`, DEC-022); a row without provenance was added by a person.
+ */
+function noUnacceptedProvenanceSql(alias: string): string {
+  return `NOT EXISTS (SELECT 1 FROM "task_evidence_provenance" AS "${alias}_provenance"
+            WHERE "${alias}_provenance"."task_evidence_id" = "${alias}"."id" AND "${alias}_provenance"."accepted_at" IS NULL)`;
+}
+
 const READY_EVIDENCE_PREDICATE = `(EXISTS (SELECT 1 FROM "task_evidence" AS "ready_url"
         WHERE "ready_url"."task_id" = "gate_task"."id" AND "ready_url"."kind" = 'external_url'
           AND "ready_url"."withdrawn_at" IS NULL
+          AND ${noUnacceptedProvenanceSql("ready_url")}
           AND ${noJsWhitespaceSql(READY_URL_COLUMN)}
           AND (${httpUrlSql(READY_URL_COLUMN, "http://")}
             OR ${httpUrlSql(READY_URL_COLUMN, "https://")}))
@@ -1051,7 +1082,8 @@ const READY_EVIDENCE_PREDICATE = `(EXISTS (SELECT 1 FROM "task_evidence" AS "rea
         INNER JOIN "file_revision" AS "ready_revision" ON "ready_revision"."id" = "ready_file"."file_revision_id"
         INNER JOIN "file_object" AS "ready_object" ON "ready_object"."id" = "ready_revision"."file_object_id"
         WHERE "ready_file"."task_id" = "gate_task"."id" AND "ready_file"."kind" = 'file_revision'
-          AND "ready_file"."withdrawn_at" IS NULL AND "ready_object"."deleted_at" IS NULL)
+          AND "ready_file"."withdrawn_at" IS NULL AND "ready_object"."deleted_at" IS NULL
+          AND ${noUnacceptedProvenanceSql("ready_file")})
       OR (EXISTS (SELECT 1 FROM "task_checklist_item" AS "ready_item"
           WHERE "ready_item"."task_id" = "gate_task"."id" AND "ready_item"."required" = 1)
         AND ${noIncompleteRequiredItem("ready_open_item")}))`;
@@ -1119,6 +1151,22 @@ export function renderGuardedRootCondition(
   const rowId = rootId ?? "";
   const target = typeof subject === "object" ? subject : undefined;
   switch (condition.kind) {
+    case "actor_is_owner":
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "member" AS "owner_actor"
+          WHERE "owner_actor"."user_id" = ? AND "owner_actor"."role" = 'owner' AND "owner_actor"."status" = 'active'))`,
+        params: [actorId],
+      };
+    case "integration_active": {
+      if (target === undefined || !("rowId" in target)) {
+        throw new TypeError("root condition integration_active needs the updated row");
+      }
+      return {
+        sql: `(EXISTS (SELECT 1 FROM "${target.table}" AS "active_row"
+          WHERE "active_row"."id" = ? AND "active_row"."status" = 'active'))`,
+        params: [target.rowId],
+      };
+    }
     case "actor_in_teams": {
       const teamIdsJson = JSON.stringify(condition.teamIds);
       // A listed value that is not a JSON string (e.g. `null`) counts as a

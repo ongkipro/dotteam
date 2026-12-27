@@ -83,8 +83,11 @@ const OUTBOX_AUTHORITY: Readonly<Record<GuardedResourceTable, OutboxAuthority>> 
   // the in-app consumer has no effect for them (no client notifications).
   client_journey: projectColumnOf("client_journey"),
   share_link: projectColumnOf("share_link"),
+  // TASK-123: a mapping belongs to its project; tokens are the owner's.
+  github_repo_mapping: projectColumnOf("github_repo_mapping"),
   team: { kind: "owner" },
   member: { kind: "owner" },
+  personal_access_token: { kind: "owner" },
   daily_checkin: { kind: "active_member" },
 };
 

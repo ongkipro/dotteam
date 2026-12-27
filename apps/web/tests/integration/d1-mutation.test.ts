@@ -73,8 +73,8 @@ beforeEach(async () => {
   await seedTeam(TEAM, "Original");
 });
 
-describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078, TASK-097)", () => {
-  it("allows only the Batch 01–04 update columns", () => {
+describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078, TASK-097, TASK-123)", () => {
+  it("allows only the Batch 01–05 update columns", () => {
     expect(
       Object.fromEntries(
         Object.entries(GUARDED_RESOURCE_TABLES).map(([table, spec]) => [table, spec.updateColumns]),
@@ -179,6 +179,8 @@ describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078, TASK-097)", 
         "final_handover",
         "pinned_publication_id",
       ],
+      personal_access_token: ["status", "revoked_at", "revoked_by_user_id", "revoke_reason"],
+      github_repo_mapping: ["status", "revoked_at", "revoked_by_user_id", "revoke_reason"],
     });
   });
 

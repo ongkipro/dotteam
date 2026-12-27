@@ -1,5 +1,6 @@
 import type { CoordinationApiMember } from "./coordination-fixture";
 import { isolationApi, type IsolationTargets } from "./isolation-fixture";
+import { ACTIVITY_ISOLATION_ROUTES } from "./isolation-routes-activity";
 import { BLOCKERS_ISOLATION_ROUTES } from "./isolation-routes-blockers";
 import { CLIENT_JOURNEY_ISOLATION_ROUTES } from "./isolation-routes-client-journey";
 import { CLIENT_SHARING_ISOLATION_ROUTES } from "./isolation-routes-client-sharing";
@@ -9,6 +10,7 @@ import type { IsolationRoute } from "./isolation-routes-core";
 import { HANDOVERS_ISOLATION_ROUTES } from "./isolation-routes-handovers";
 import { INBOX_ISOLATION_ROUTES } from "./isolation-routes-inbox";
 import { INDEX_ISOLATION_ROUTES } from "./isolation-routes-index";
+import { INTEGRATIONS_ISOLATION_ROUTES } from "./isolation-routes-integrations";
 import { JOBS_ISOLATION_ROUTES } from "./isolation-routes-jobs";
 import { PROJECT_PLAN_ISOLATION_ROUTES } from "./isolation-routes-project-plan";
 import { SEARCH_ISOLATION_ROUTES } from "./isolation-routes-search";
@@ -45,6 +47,8 @@ export const ISOLATION_ROUTES_BY_MODULE = {
   jobsApi: JOBS_ISOLATION_ROUTES,
   clientJourneyApi: CLIENT_JOURNEY_ISOLATION_ROUTES,
   clientSharingApi: CLIENT_SHARING_ISOLATION_ROUTES,
+  integrationsApi: INTEGRATIONS_ISOLATION_ROUTES,
+  activityApi: ACTIVITY_ISOLATION_ROUTES,
 } as const satisfies Readonly<Record<string, readonly IsolationRoute[]>>;
 
 export type IsolationRouteModule = keyof typeof ISOLATION_ROUTES_BY_MODULE;

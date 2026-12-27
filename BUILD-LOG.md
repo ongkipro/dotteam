@@ -461,3 +461,14 @@ starting `TASK-122`.
   768 px; primary buttons use the brand hover and pressed tokens. The full
   browser suite and the UI gate passed on `main`. The smaller audit findings
   (project table at tablet width, search tabs, task project name) are still open.
+- `TASK-123` (`RUN-20261227T055919Z-54750140`, R3, `PASS`, 11/11 checks): REST
+  accepts personal access tokens on the routes of `PAT_SCOPE_ROUTES` only; every
+  request reads token and member from D1, a bad token never falls back to the
+  cookie, and suspension or removal revokes all tokens in the same batch. The
+  independent review (`gemini-4-neon`) needed three passes. Corrected: a revoke
+  with a version from the future could write over the first revocation stamp in a
+  race (now the SQL root condition `integration_active`); `?dryrun=1` in another
+  letter case was ignored and committed; a reused idempotency key was answered as
+  a version conflict; 13 gaps in tests. Not taken: a dry-run refusal before the
+  scope check is the contract's order. Local development needs a new
+  `GITHUB_WEBHOOK_MASTER_SECRET` (at least 32 characters) in `apps/web/.dev.vars`.

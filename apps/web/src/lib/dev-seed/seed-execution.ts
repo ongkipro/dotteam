@@ -279,6 +279,7 @@ export class SeedExecutionRun {
         return this.once(step.actor, key, async (base) => {
           const outcome = await transitionTaskCommand(this.d1, {
             ...base,
+            operatorScript: true,
             taskId,
             now,
             bodyText: JSON.stringify({

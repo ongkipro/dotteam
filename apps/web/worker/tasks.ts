@@ -113,7 +113,7 @@ function commandResponse(c: Context<WorkerEnv>, outcome: TaskCommandOutcome, sta
 function commandBase(c: Context<WorkerEnv>, bodyText: string) {
   return {
     actorId: c.get("principal").user.id,
-    transport: "web" as const,
+    transport: c.get("principal").transport,
     idempotencyKey: c.req.header(IDEMPOTENCY_KEY_HEADER),
     bodyText,
   };

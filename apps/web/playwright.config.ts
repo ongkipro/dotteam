@@ -13,6 +13,8 @@ export const E2E_OWNER = {
 
 /** Test-only secret (never a real or `.dev.vars` value). */
 const E2E_BETTER_AUTH_SECRET = "e2e-only-synthetic-secret-0123456789abcdefghij";
+/** Test-only, like the secret above. */
+const E2E_GITHUB_WEBHOOK_MASTER_SECRET = "e2e-only-synthetic-webhook-master-0123456789";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -40,6 +42,7 @@ export default defineConfig({
       CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
       BETTER_AUTH_SECRET: E2E_BETTER_AUTH_SECRET,
       BETTER_AUTH_URL: E2E_ORIGIN,
+      GITHUB_WEBHOOK_MASTER_SECRET: E2E_GITHUB_WEBHOOK_MASTER_SECRET,
       DOTTEAM_E2E_OWNER_EMAIL: E2E_OWNER.email,
       DOTTEAM_E2E_OWNER_NAME: E2E_OWNER.name,
       DOTTEAM_E2E_OWNER_PASSWORD: E2E_OWNER.password,

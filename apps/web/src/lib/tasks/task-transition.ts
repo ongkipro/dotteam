@@ -7,6 +7,7 @@ import {
   type TaskStatus,
   type TaskTransitionKind,
 } from "@dotteam/shared";
+import { PAT_REFUSED_TRANSITION_TARGETS } from "@dotteam/shared/contracts/integrations";
 import {
   TASK_FLOW_REJECTION_REASONS,
   TASK_STATUSES,
@@ -93,7 +94,26 @@ const TRANSITION_NOTIFICATIONS: Partial<Record<TaskTransitionKind, NotificationK
   reopen: "task_reopened",
 };
 
-export type TransitionTaskCommand = TaskFlowCommandBase;
+export interface TransitionTaskCommand extends TaskFlowCommandBase {
+  /**
+   * Only the local dev seed sets this: its `cli` transport is a script run by
+   * the operator, not a token. Never set it for a request.
+   */
+  operatorScript?: true;
+}
+
+/**
+ * Finishing or canceling a task is a person's decision (DEC-022, `B05-L1-05`):
+ * no token does it on any transport. The gate cannot see the body, so this is
+ * the one check for REST, MCP and dry runs.
+ */
+function refusesTokenTarget(command: TransitionTaskCommand, to: TaskStatus): boolean {
+  return (
+    command.transport !== "web" &&
+    command.operatorScript !== true &&
+    (PAT_REFUSED_TRANSITION_TARGETS as readonly TaskStatus[]).includes(to)
+  );
+}
 
 /** The inputs of `transitionTask` read from D1 for the submit and accept gates. */
 export interface TransitionGateState {
@@ -335,6 +355,9 @@ export async function prepareTransitionTask(
     return decided(prepared.outcome);
   }
   const { db, scope, idempotencyKey, request, task } = prepared.loaded;
+  if (refusesTokenTarget(command, request.to)) {
+    return decided(FORBIDDEN);
+  }
   // A version the row has not reached cannot belong to a committed retry, and
   // writing at it would not be pinned to the row the decision was read from.
   if (request.expectedVersion > task.version) {

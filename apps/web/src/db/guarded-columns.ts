@@ -1,4 +1,12 @@
 import { CLIENT_DELIVERABLES_MAX, PUBLICATION_CADENCE_DAYS_MAX } from "@dotteam/shared/contracts/client-journey";
+import { GITHUB_REPO_FULL_NAME_MAX_LENGTH } from "@dotteam/shared/contracts/github-evidence";
+import {
+  INTEGRATION_REVOKE_REASON_MAX_LENGTH,
+  PAT_DISPLAY_PREFIX_LENGTH,
+  PAT_LABEL_MAX_LENGTH,
+  PAT_TRANSPORT_SCOPES,
+  type IntegrationStatus,
+} from "@dotteam/shared/contracts/integrations";
 import { MEMBER_ROLES, MEMBER_STATUSES } from "./auth-schema";
 import {
   CLIENT_ASSET_KINDS,
@@ -53,14 +61,16 @@ import {
   TASK_STATUSES,
   TASK_TITLE_MAX_LENGTH,
 } from "./execution-schema";
-import { UTC_ISO_FORMAT_SQL_TEXT } from "./utc-timestamp";
+import { INTEGRATION_JSON_LIST_MAX_LENGTH } from "./integrations-schema";
+import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 
 // Allowlist and typed column specs for the guarded D1 mutation (TASK-006,
 // TASK-033, TASK-036, TASK-057; TASK-078 adds the 0006 coordination roots and
 // children; TASK-097 adds the 0007 client-journey roots `client_journey` and
-// `share_link` and the project archive and cadence columns). Every SQL
-// identifier the guard writes comes
-// from this file, never from caller input, and every value is checked against
+// `share_link` and the project archive and cadence columns; TASK-123 adds the
+// 0008 integration roots `personal_access_token` and `github_repo_mapping` and
+// the set-based token revocation of a suspended or removed member). Every SQL
+// identifier the guard writes comes from this file, never from caller input, and every value is checked against
 // its column spec before any SQL runs, so a bad value is a field error instead
 // of a raw SQLite constraint error. Every SQL fragment in a spec here is fixed
 // text over allowlisted identifiers; caller values reach it only as bound
@@ -324,6 +334,20 @@ function notificationChild<const TKinds extends readonly string[]>(
   } as const satisfies GuardedChildTableSpec;
 }
 
+/** Fixed `revoke_reason` of a token the suspension or removal of its member revoked. */
+export const MEMBER_ACCESS_ENDED_REVOKE_REASON = "Member suspended or removed";
+
+/** Statuses a guarded write may set on a token or mapping; `active` is the column default only. */
+const INTEGRATION_WRITABLE_STATUSES = ["revoked"] as const satisfies readonly IntegrationStatus[];
+const revocationColumns = {
+  status: textEnumColumn(INTEGRATION_WRITABLE_STATUSES),
+  revoked_at: { type: "utc_timestamp", nullable: false },
+  revoked_by_user_id: identifierColumn,
+  revoke_reason: textColumn(1, INTEGRATION_REVOKE_REASON_MAX_LENGTH, true),
+} as const satisfies Record<string, GuardedColumnSpec>;
+const REQUIRED_REVOCATION_COLUMNS = ["status", "revoked_at", "revoked_by_user_id"] as const;
+const REVOCATION_UPDATE_COLUMNS = [...REQUIRED_REVOCATION_COLUMNS, "revoke_reason"] as const;
+
 interface GuardedChildTableSpec {
   /**
    * Child column that always holds the root row's key; bound by the guard.
@@ -358,6 +382,14 @@ interface GuardedChildTableSpec {
   deleteOnly?: true;
   /** Append-only history: the guard only inserts rows of this child table. */
   insertOnly?: true;
+  /**
+   * The guard only runs this one fixed, set-based update of the child rows: a
+   * caller names the statement and gives no value and no filter. `where` is
+   * fixed SQL over unqualified child columns; the builder always adds the
+   * parent key and stamps `version`, `last_mutation_id` and `updated_at`, so
+   * the child must be a versioned table.
+   */
+  fixedUpdate?: { set: Readonly<Record<string, GuardedDerivedColumn>>; where: string };
   /** Upper bound of inserts, and separately of deletes, of this child table in one root write. */
   maxStatementsPerKind?: number;
 }
@@ -386,6 +418,10 @@ interface GuardedResourceTableSpec {
   derivedCreateColumns?: Record<string, GuardedDerivedColumn>;
   /** Writable columns whose non-null value must be the acting user's id. */
   actorColumns?: readonly string[];
+  /** Columns every guarded update must set, so a table can allow exactly one kind of update (a revocation). */
+  requiredUpdateColumns?: readonly string[];
+  /** Create columns the guard writes but keeps out of the audit and outbox payloads (a credential hash). */
+  unauditedColumns?: readonly string[];
   /** Calendar-date pair that must satisfy `start <= end` when both are set. */
   dateOrder?: readonly [start: string, end: string];
   /** Child tables whose rows belong to one root row through `parentColumn`. */
@@ -569,6 +605,22 @@ export const GUARDED_RESOURCE_TABLES = {
       // Auth plugin adds `verification` rows.
       verification: { parentColumn: "value", rootKeyColumn: "user_id", columns: {}, deleteOnly: true },
       team_membership: { parentColumn: "user_id", rootKeyColumn: "user_id", columns: {}, deleteOnly: true },
+      // TASK-123 (`B05-L1-10`): every active token of the member, however many,
+      // is revoked by one statement in the batch that suspends or removes them.
+      personal_access_token: {
+        parentColumn: "user_id",
+        rootKeyColumn: "user_id",
+        columns: {},
+        fixedUpdate: {
+          set: {
+            status: { sql: "'revoked'", params: [] },
+            revoked_at: { sql: UTC_ISO_NOW_SQL_TEXT, params: [] },
+            revoked_by_user_id: ACTOR_ID,
+            revoke_reason: { sql: `'${MEMBER_ACCESS_ENDED_REVOKE_REASON}'`, params: [] },
+          },
+          where: `"status" = 'active'`,
+        },
+      },
     },
   },
   // TASK-057 daily-execution roots (migration 0005). Creator columns, every
@@ -1146,6 +1198,57 @@ export const GUARDED_RESOURCE_TABLES = {
     actorColumns: ["revoked_by_user_id"],
     children: {},
   },
+  // TASK-123 (0008): a personal access token (`B05-L1-04`). Only its SHA-256
+  // hex is written, and never into an audit or outbox payload. The one update
+  // is a revocation: hash, member, scopes, transport and expiry never change,
+  // and no write turns a revoked token active. `last_used_at` is telemetry
+  // that the token gate writes outside the guard.
+  personal_access_token: {
+    columns: {
+      token_hash: textColumn(64, 64),
+      token_prefix: textColumn(PAT_DISPLAY_PREFIX_LENGTH, PAT_DISPLAY_PREFIX_LENGTH),
+      label: textColumn(1, PAT_LABEL_MAX_LENGTH),
+      user_id: identifierColumn,
+      transport_scope: textEnumColumn(PAT_TRANSPORT_SCOPES),
+      scopes_json: textColumn(2, INTEGRATION_JSON_LIST_MAX_LENGTH),
+      expires_at: { type: "utc_timestamp", nullable: false },
+      ...revocationColumns,
+    },
+    createColumns: ["token_hash", "token_prefix", "label", "user_id", "transport_scope", "scopes_json", "expires_at"],
+    requiredCreateColumns: [
+      "token_hash",
+      "token_prefix",
+      "label",
+      "user_id",
+      "transport_scope",
+      "scopes_json",
+      "expires_at",
+    ],
+    updateColumns: REVOCATION_UPDATE_COLUMNS,
+    requiredUpdateColumns: REQUIRED_REVOCATION_COLUMNS,
+    createdByColumn: "created_by_user_id",
+    actorColumns: ["revoked_by_user_id"],
+    unauditedColumns: ["token_hash"],
+    children: {},
+  },
+  // TASK-123 (0008): one repository attached to one project (`B05-L1-07`).
+  // The one update is a revocation; the repository, project and events of a
+  // mapping never change.
+  github_repo_mapping: {
+    columns: {
+      project_id: identifierColumn,
+      repo_full_name: textColumn(3, GITHUB_REPO_FULL_NAME_MAX_LENGTH),
+      allowed_events_json: textColumn(2, INTEGRATION_JSON_LIST_MAX_LENGTH),
+      ...revocationColumns,
+    },
+    createColumns: ["project_id", "repo_full_name", "allowed_events_json"],
+    requiredCreateColumns: ["project_id", "repo_full_name", "allowed_events_json"],
+    updateColumns: REVOCATION_UPDATE_COLUMNS,
+    requiredUpdateColumns: REQUIRED_REVOCATION_COLUMNS,
+    createdByColumn: "created_by_user_id",
+    actorColumns: ["revoked_by_user_id"],
+    children: {},
+  },
 } as const satisfies Record<string, GuardedResourceTableSpec>;
 
 type Tables = typeof GUARDED_RESOURCE_TABLES;
@@ -1174,9 +1277,12 @@ export type GuardedCreateValues<TTable extends GuardedResourceTable> = Partial<
  * A child row write gated on the root row's `last_mutation_id` stamp. Inserts
  * set every caller column (never `parentColumn` or a derived column); deletes
  * match on at least one child column and always on `parentColumn = root id`.
+ * A child with a `fixedUpdate` accepts only that update, without any value.
  */
 export type GuardedChildStatement<TTable extends GuardedResourceTable> = {
-  [TChild in GuardedChildTable<TTable>]:
+  [TChild in GuardedChildTable<TTable>]: Tables[TTable]["children"][TChild] extends { fixedUpdate: object }
+    ? { kind: "update"; table: TChild }
+    :
     | (Tables[TTable]["children"][TChild] extends { deleteOnly: true }
         ? never
         : {
@@ -1420,6 +1526,7 @@ function validateChildColumns(
 const CHILD_STATEMENT_FIELDS = {
   insert: ["kind", "table", "values"],
   delete: ["kind", "table", "where"],
+  update: ["kind", "table"],
 } as const;
 
 function validateChildStatement(
@@ -1431,8 +1538,8 @@ function validateChildStatement(
     return [{ field: childPath, message: "must be an object" }];
   }
   const kind = child.kind;
-  if (kind !== "insert" && kind !== "delete") {
-    return [{ field: fieldPath(childPath, "kind"), message: "must be insert or delete" }];
+  if (kind !== "insert" && kind !== "delete" && kind !== "update") {
+    return [{ field: fieldPath(childPath, "kind"), message: "must be insert, delete or update" }];
   }
   const allowedFields: readonly string[] = CHILD_STATEMENT_FIELDS[kind];
   const errors = definedEntries(child)
@@ -1441,6 +1548,16 @@ function validateChildStatement(
   const spec = guardedChildTableSpec(table, child.table);
   if (spec === null) {
     errors.push({ field: fieldPath(childPath, "table"), message: `is not a child table of ${table}` });
+    return errors;
+  }
+  if ((kind === "update") !== (spec.fixedUpdate !== undefined)) {
+    errors.push({
+      field: fieldPath(childPath, "kind"),
+      message: kind === "update" ? "must be insert or delete for this child table" : "must be update for this child table",
+    });
+    return errors;
+  }
+  if (kind === "update") {
     return errors;
   }
   if (kind === "insert" && spec.deleteOnly === true) {
@@ -1480,7 +1597,7 @@ export function validateGuardedChildren(
   for (let index = 0; index < children.length; index += 1) {
     const child: unknown = Object.hasOwn(children, index) ? children[index] : undefined;
     errors.push(...validateChildStatement(table, child, `${path}[${index}]`));
-    if (!isPlainRecord(child) || (child.kind !== "insert" && child.kind !== "delete")) {
+    if (!isPlainRecord(child) || (child.kind !== "insert" && child.kind !== "delete" && child.kind !== "update")) {
       continue;
     }
     const limit = guardedChildTableSpec(table, child.table)?.maxStatementsPerKind;
@@ -1517,6 +1634,13 @@ export function validateGuardedUpdate(
     ...validateColumns(table, changes, guardedTableSpec(table).updateColumns, changesPath),
     ...validateGuardedChildren(table, children, fieldPath(path, "children")),
   ];
+  if (isPlainRecord(changes)) {
+    for (const column of guardedTableSpec(table).requiredUpdateColumns ?? []) {
+      if (changes[column] === undefined) {
+        errors.push({ field: fieldPath(changesPath, column), message: "is required" });
+      }
+    }
+  }
   const hasChildren = Array.isArray(children) && children.length > 0;
   if (isPlainRecord(changes) && definedEntries(changes).length === 0 && !hasChildren) {
     errors.push({

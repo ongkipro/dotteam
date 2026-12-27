@@ -35,6 +35,7 @@ export default defineConfig(async () => {
                   // Synthetic test-only auth bindings; never read .dev.vars.
                   BETTER_AUTH_SECRET: "test-only-synthetic-secret-0123456789abcdefghij",
                   BETTER_AUTH_URL: "https://dotteam.test",
+                  GITHUB_WEBHOOK_MASTER_SECRET: "test-only-synthetic-webhook-master-0123456789",
                   TEST_D1_MIGRATIONS: d1Migrations,
                 },
               },

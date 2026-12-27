@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { beforeAll, describe, expect, it } from "vitest";
+import { activityApi } from "../../worker/activity";
 import { API_ME_PATH } from "../../worker/auth";
 import { blockersApi } from "../../worker/blockers";
 import { clientJourneyApi } from "../../worker/client-journey";
@@ -15,6 +16,7 @@ import {
 } from "../../worker/files";
 import { handoversApi } from "../../worker/handovers";
 import { inboxApi } from "../../worker/inbox";
+import { integrationsApi } from "../../worker/integrations";
 import { jobsApi } from "../../worker/jobs";
 import {
   API_MEMBER_OWNED_PROJECTS_PATH,
@@ -101,14 +103,22 @@ const MODULE_SUB_APPS: Readonly<Record<string, { routes: readonly { method: stri
   jobsApi,
   clientJourneyApi,
   clientSharingApi,
+  integrationsApi,
+  activityApi,
 };
 
 /**
  * `app.route(<base>, <name>)` mounts outside `/api/v1`: the public journey
  * sub-app at `/p`, whose routes are public by design and covered by the
- * `public-journey-*` and `client-leakage-*` suites, not this matrix.
+ * `public-journey-*` and `client-leakage-*` suites, not this matrix. The
+ * GitHub webhook app (authenticated by signature) and the MCP app (token gate
+ * only) hold no `/api/v1` route either; TASK-128 and TASK-125 cover them.
  */
-const PUBLIC_MOUNTS = new Set(["PUBLIC_JOURNEY_BASE_PATH publicJourneyApp"]);
+const PUBLIC_MOUNTS = new Set([
+  "PUBLIC_JOURNEY_BASE_PATH publicJourneyApp",
+  "GITHUB_WEBHOOK_BASE_PATH githubWebhookApp",
+  "MCP_BASE_PATH mcpApp",
+]);
 
 /**
  * The only `worker/index.ts` registrations outside the catalogue:
@@ -287,7 +297,7 @@ describe("route catalogue", () => {
     );
     expect(added.unknown).toEqual(['get "/api/v1/new"', "app.mount"]);
     expect(added.mounts).toContain("newApi");
-    // Only the `/p` public journey mount is allowlisted; any other base is unknown.
+    // Only the named mounts outside `/api/v1` are allowlisted; any other base is unknown.
     const publicMount = parseIndexRoutes(`app.route(PUBLIC_JOURNEY_BASE_PATH, publicJourneyApp);\napp.route("/x", otherApi);`);
     expect(publicMount.mounts).toEqual(["otherApi"]);
     expect(publicMount.unknown).toEqual(['route "/x"']);

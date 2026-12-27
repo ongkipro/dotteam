@@ -1,10 +1,12 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { apiError, assignRequestId, logFailure } from "./api-error";
+import { activityApi } from "./activity";
 import {
   API_ME_PATH,
   handleAuthRequest,
   handleMe,
   requireActiveMember,
+  requireMcpToken,
   type WorkerEnv,
 } from "./auth";
 import {
@@ -24,10 +26,13 @@ import { clientJourneyApi } from "./client-journey";
 import { clientSharingApi } from "./client-sharing";
 import { commentsApi } from "./comments";
 import { coordinationApi } from "./coordination";
+import { GITHUB_WEBHOOK_BASE_PATH, githubWebhookApp } from "./github-webhook";
 import { handoversApi } from "./handovers";
 import { API_HEALTH_PATH, createHealthPayload } from "./health";
 import { inboxApi } from "./inbox";
+import { integrationsApi } from "./integrations";
 import { jobsApi } from "./jobs";
+import { MCP_BASE_PATH, mcpApp } from "./mcp";
 import {
   API_MEMBER_OWNED_PROJECTS_PATH,
   API_MEMBER_REINSTATE_PATH,
@@ -129,7 +134,12 @@ app.get(API_HEALTH_PATH, (c) => c.json(createHealthPayload(), 200));
 // Better Auth (TASK-007): sign-in, sign-out, session and reset flows.
 app.on(["GET", "POST"], "/api/auth/*", handleAuthRequest);
 
-// Every versioned API route requires a session plus an active D1 membership.
+// GitHub webhooks (TASK-123 mount, TASK-128 handler), outside the member gate:
+// a delivery is authenticated by its signature.
+app.route(GITHUB_WEBHOOK_BASE_PATH, githubWebhookApp);
+
+// Every versioned API route requires a session or a personal access token
+// (TASK-123, only on routes its scopes open) plus an active D1 membership.
 app.use("/api/v1/*", requireActiveMember);
 app.get(API_ME_PATH, handleMe);
 app.post(API_FILES_PATH, handleCreateFile);
@@ -172,17 +182,24 @@ app.route(API_V1_BASE_PATH, jobsApi);
 // Batch 04 module sub-apps (TASK-097), mounted the same way.
 app.route(API_V1_BASE_PATH, clientJourneyApi);
 app.route(API_V1_BASE_PATH, clientSharingApi);
+// Batch 05 module sub-apps (TASK-123), mounted the same way.
+app.route(API_V1_BASE_PATH, integrationsApi);
+app.route(API_V1_BASE_PATH, activityApi);
 
 app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 
-// Remote MCP endpoint arrives in Batch 05 / TASK-014.
+// Remote MCP endpoint (TASK-123 gate and mount, TASK-125 handler): a token
+// with an MCP transport scope, never a cookie.
+app.use("/mcp/*", requireMcpToken);
+app.route(MCP_BASE_PATH, mcpApp);
 app.all("/mcp/*", (c) => apiError(c, "NOT_FOUND"));
 
 // Includes `/.well-known/oauth-protected-resource`: absent metadata is a 404
 // (RFC 9728) until TASK-014 publishes it; never the SPA `index.html`.
 app.all("/.well-known/*", (c) => apiError(c, "NOT_FOUND"));
 
-// Private file downloads (TASK-009): same session + active-member gate, then a
+// Private file downloads (TASK-009): same member gate (no token scope opens
+// them), then a
 // D1 lookup of the allowed revision on every request; never a public R2 URL.
 app.use("/files/*", requireActiveMember);
 app.get(FILE_DOWNLOAD_PATH, handleDownloadLatestRevision);

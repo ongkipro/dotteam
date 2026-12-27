@@ -136,10 +136,11 @@ function memberStep(
   return { resourceTable: "member", resourceId: target.memberId, expectedVersion, changes, ...extra };
 }
 
-/** Deletes every session and pending reset row of the member's user, gated on the member stamp. */
+/** Deletes every session and pending reset row of the member's user and revokes every active token, gated on the member stamp. */
 const REVOKE_ACCESS_CHILDREN: readonly GuardedChildStatement<"member">[] = [
   { kind: "delete", table: "session", where: {} },
   { kind: "delete", table: "verification", where: {} },
+  { kind: "update", table: "personal_access_token" },
 ];
 
 const sortTransfers = (transfers: readonly ProjectTransfer[]): ProjectTransfer[] =>
