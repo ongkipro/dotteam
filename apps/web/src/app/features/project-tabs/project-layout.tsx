@@ -1,11 +1,17 @@
+import type { ProjectLifecycle } from "@dotteam/shared";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { cn } from "@/lib/utils";
 import { ApiError } from "../../api/client";
+import { useProjectDiscussion } from "../../api/conversations";
 import { useProject } from "../../api/projects";
+import { PROJECT_RETURN_TABS } from "../messages/messages-search";
 import { useShellNotFound } from "../shell/shell-not-found";
+import { useShellFeatures } from "../shell/use-shell-features";
+import { useShellMe } from "../shell/use-shell-me";
+import { StartDiscussionDialog } from "./start-discussion-dialog";
 
 // Project layout (`ui.project-tabs`, TASK-055, TASK-077, TASK-099) around
 // every `/app/projects/$projectId/*` page: the way back to Projects and the
@@ -21,6 +27,10 @@ import { useShellNotFound } from "../shell/shell-not-found";
 // whole subtree with the neutral not-found: no tabs, no project data, no id.
 // Tabs appear only once the project has loaded, so they never render for a
 // hidden project.
+// TASK-190: while Messages is on, Discussion after Overview leads to the
+// project's room in Messages and back to the tab it was opened from. Before
+// there is a room, whoever may administer rooms gets Start discussion in its
+// place while the project is open; everyone else gets nothing.
 
 /**
  * `data-route-id` of the project overview and of the project not-found: the
@@ -147,7 +157,7 @@ function useCurrentTabInView(tabs: readonly ProjectTab[]) {
   }, []);
   const revealCurrentTab = useCallback(() => {
     const list = listRef.current;
-    const current = list?.querySelectorAll<HTMLElement>("li > a")[currentIndex];
+    const current = list?.querySelectorAll<HTMLElement>("[data-project-tab]")[currentIndex];
     if (list && current) revealTabInStrip(list, current);
     updateEdges();
   }, [currentIndex, updateEdges]);
@@ -161,11 +171,100 @@ function useCurrentTabInView(tabs: readonly ProjectTab[]) {
     observer.observe(list);
     return () => observer.disconnect();
   }, [revealCurrentTab]);
-  return { listRef, edges, updateEdges };
+  return { listRef, edges, updateEdges, revealCurrentTab };
 }
 
-function ProjectTabList({ projectId, tabs }: { projectId: string; tabs: readonly ProjectTab[] }) {
-  const { listRef, edges, updateEdges } = useCurrentTabInView(tabs);
+/** The project lifecycles with an open discussion; in the others nobody may start one. */
+const OPEN_LIFECYCLES: readonly ProjectLifecycle[] = ["draft", "active", "on_hold"];
+
+/** The way into the project discussion, or its start; `null` without either. It is no page of the project, so it is never current. */
+function DiscussionTab({
+  projectId,
+  projectName,
+  open,
+  onShown,
+}: {
+  projectId: string;
+  projectName: string;
+  open: boolean;
+  onShown: () => void;
+}) {
+  const roomsOn = useShellFeatures().has("rooms");
+  const discussion = useProjectDiscussion(projectId, roomsOn);
+  const mayStart = useShellMe().membership.role !== "staff" && open;
+  const { segment, returned } = useRouterState({
+    select: ({ location }) => ({
+      segment: projectTabSegment(location.pathname),
+      returned: location.state.fromDiscussion === true,
+    }),
+    structuralSharing: true,
+  });
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  const startRef = useRef<HTMLButtonElement>(null);
+  const [starting, setStarting] = useState(false);
+  const roomId = roomsOn && !discussion.isError ? discussion.data : undefined;
+  const linked = typeof roomId === "string";
+  useEffect(() => {
+    if (returned && linked && document.activeElement === document.body) linkRef.current?.focus({ preventScroll: true });
+  }, [returned, linked]);
+  const hidden = roomId === undefined || (roomId === null && !mayStart);
+  useLayoutEffect(() => {
+    if (!hidden) onShown();
+  }, [hidden, linked, onShown]);
+  // The dialog stays until its own navigation, also when the room exists meanwhile.
+  const dialog = starting ? (
+    <StartDiscussionDialog
+      projectId={projectId}
+      projectName={projectName}
+      from={returnTabOf(segment)}
+      returnFocusTo={() =>
+        startRef.current ?? linkRef.current ?? document.querySelector<HTMLElement>("[data-slot=project-tabs] [aria-current=page]")
+      }
+      onClose={() => setStarting(false)}
+    />
+  ) : null;
+  return (
+    <>
+      {hidden ? null : (
+        <li>
+          {roomId === null ? (
+            <button ref={startRef} type="button" className={TAB_LINK_CLASS} onClick={() => setStarting(true)}>
+              Start discussion
+            </button>
+          ) : (
+            <Link
+              ref={linkRef}
+              to="/app/messages/$conversationId"
+              params={{ conversationId: roomId }}
+              search={{ from: returnTabOf(segment) }}
+              className={TAB_LINK_CLASS}
+            >
+              Discussion
+            </Link>
+          )}
+        </li>
+      )}
+      {/* At the same place in both cases, so it keeps its state and its key. */}
+      {dialog}
+    </>
+  );
+}
+
+function returnTabOf(segment: string) {
+  return (segment in PROJECT_RETURN_TABS ? PROJECT_RETURN_TABS[segment as keyof typeof PROJECT_RETURN_TABS] : PROJECT_RETURN_TABS[""]).from;
+}
+
+function ProjectTabList({
+  projectId,
+  tabs,
+  discussion,
+}: {
+  projectId: string;
+  tabs: readonly ProjectTab[];
+  /** The Discussion tab; it says when it takes its place, because that moves the tabs after it. */
+  discussion: (onShown: () => void) => ReactNode;
+}) {
+  const { listRef, edges, updateEdges, revealCurrentTab } = useCurrentTabInView(tabs);
   return (
     <ul
       ref={listRef}
@@ -180,17 +279,21 @@ function ProjectTabList({ projectId, tabs }: { projectId: string; tabs: readonly
       )}
     >
       {tabs.map((tab) => (
-        <li key={tab.to}>
-          <Link
-            to={tab.to}
-            params={{ projectId }}
-            activeOptions={{ exact: tab.exact, includeSearch: false }}
-            activeProps={{}}
-            className={TAB_LINK_CLASS}
-          >
-            {tab.label}
-          </Link>
-        </li>
+        <Fragment key={tab.to}>
+          <li>
+            <Link
+              data-project-tab={tab.segment}
+              to={tab.to}
+              params={{ projectId }}
+              activeOptions={{ exact: tab.exact, includeSearch: false }}
+              activeProps={{}}
+              className={TAB_LINK_CLASS}
+            >
+              {tab.label}
+            </Link>
+          </li>
+          {tab.segment === "" ? discussion(revealCurrentTab) : null}
+        </Fragment>
       ))}
     </ul>
   );
@@ -237,6 +340,14 @@ export function ProjectLayout({ projectId, children }: { projectId: string; chil
               <ProjectTabList
                 projectId={projectId}
                 tabs={visibleProjectTabs(projectQuery.data.allowedActions.clientJourney.view)}
+                discussion={(onShown) => (
+                  <DiscussionTab
+                    projectId={projectId}
+                    projectName={projectQuery.data.name}
+                    open={projectQuery.data.archivedAt === null && OPEN_LIFECYCLES.includes(projectQuery.data.lifecycle)}
+                    onShown={onShown}
+                  />
+                )}
               />
             </div>
           )}

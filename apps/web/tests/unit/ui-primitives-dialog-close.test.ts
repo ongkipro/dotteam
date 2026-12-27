@@ -40,6 +40,7 @@ const HIDDEN_CLOSE_DIALOGS = [
   "app/features/project-directory/create-project-dialog.tsx",
   "app/features/project-overview/assign-owner-dialog.tsx",
   "app/features/project-overview/overview-dialog.tsx",
+  "app/features/project-tabs/start-discussion-dialog.tsx",
   "app/features/project-tasks/new-task-dialog.tsx",
   "app/features/task-detail/task-command-dialog.tsx",
   "app/features/team-admin/team-dialog.tsx",

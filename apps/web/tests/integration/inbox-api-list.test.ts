@@ -1,5 +1,6 @@
 import { PAGE_CURSOR_INVALID_MESSAGE } from "@dotteam/shared/contracts/common";
 import {
+  INBOX_FILTER_INVALID_MESSAGE,
   INBOX_TAB_INVALID_MESSAGE,
   inboxListResponseSchema,
   inboxUnreadCountResponseSchema,
@@ -60,11 +61,12 @@ async function listTab(member: InboxApiMember, tab: string, query = ""): Promise
   return inboxListResponseSchema.parse(await response.json());
 }
 
-async function unreadCount(member: InboxApiMember): Promise<number> {
+async function unread(member: InboxApiMember) {
   const response = await inboxApi(member, "/api/v1/inbox/unread-count");
   expect(response.status).toBe(200);
-  return inboxUnreadCountResponseSchema.parse(await response.json()).unreadCount;
+  return inboxUnreadCountResponseSchema.parse(await response.json());
 }
+const unreadCount = async (member: InboxApiMember) => (await unread(member)).unreadCount;
 
 describe("inbox tabs and item shape", () => {
   it("splits action items from updates and joins current titles, names and projects", async () => {
@@ -184,6 +186,12 @@ describe("inbox tabs and item shape", () => {
         fieldErrors: { tab: [INBOX_TAB_INVALID_MESSAGE] },
       });
     }
+  });
+});
+
+it("refuses an unknown filter with a field error", async () => {
+  await expectApiError(await inboxApi(fixture.staffA, "/api/v1/inbox?tab=updates&filter=tasks"), 422, "VALIDATION_FAILED", {
+    fieldErrors: { filter: [INBOX_FILTER_INVALID_MESSAGE] },
   });
 });
 
@@ -325,8 +333,12 @@ describe("unread count", () => {
     ];
     expect(visible).toHaveLength(3);
     expect(await unreadCount(fixture.staffA)).toBe(visible.filter((item) => item.readAt === null).length);
-    expect(await unreadCount(fixture.staffA)).toBe(2);
-    expect(await selectNotifications(staffA)).toHaveLength(4);
+    // One assignment left on "Action needed", one mention on "Updates".
+    expect(await unread(fixture.staffA)).toEqual({ ok: true, unreadCount: 2, byTab: { action: 1, updates: 1 } });
+    await insertInboxTask({ id: "task-c3", status: "backlog" });
+    await assignInboxTask(directorX, "task-c3", staffA);
+    expect(await unread(fixture.staffA)).toEqual({ ok: true, unreadCount: 3, byTab: { action: 2, updates: 1 } });
+    expect(await selectNotifications(staffA)).toHaveLength(5);
   });
 });
 

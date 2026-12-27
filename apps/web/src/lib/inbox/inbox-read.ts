@@ -1,4 +1,4 @@
-import type { InboxItem, InboxItemKind, InboxTab } from "@dotteam/shared/contracts/inbox";
+import type { InboxFilter, InboxItem, InboxItemKind, InboxTab, InboxUnreadCountResponse } from "@dotteam/shared/contracts/inbox";
 import { and, desc, eq, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { alias, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { DotteamDb } from "../../db/client";
@@ -189,8 +189,13 @@ export function inboxRowsQuery(
   tab: InboxTab,
   page: { after: InboxListAfter | null; fetchLimit: number },
   includeMessages = false,
+  filter?: InboxFilter,
 ) {
   const conditions = visibleInboxConditions(scope, tab, includeMessages);
+  // It only narrows what is visible: without `includeMessages` it leaves nothing.
+  if (filter === "messages") {
+    conditions.push(isNotNull(notification.messageId));
+  }
   if (page.after !== null) {
     conditions.push(afterCondition(page.after));
   }
@@ -310,8 +315,9 @@ export async function listInboxItems(
   tab: InboxTab,
   page: { after: InboxListAfter | null; fetchLimit: number },
   includeMessages = false,
+  filter?: InboxFilter,
 ): Promise<InboxItem[]> {
-  const rows = await inboxRowsQuery(db, scope, tab, page, includeMessages);
+  const rows = await inboxRowsQuery(db, scope, tab, page, includeMessages, filter);
   return rows.map(toInboxItem);
 }
 
@@ -323,18 +329,23 @@ export function inboxItemPosition(item: InboxItem): CursorPosition {
 /** The unread-count query of `countUnreadInboxItems`, exposed for the plan test. */
 export function unreadInboxCountQuery(db: DotteamDb, scope: ActorScope, includeMessages = false) {
   return db
-    .select({ unreadCount: sql<number>`count(*)` })
+    .select({
+      unreadCount: sql<number>`count(*)`,
+      action: sql<number>`count(CASE WHEN ${notification.actionRequired} THEN 1 END)`,
+    })
     .from(notification)
     .leftJoin(project, eq(project.id, notification.projectId))
     .where(and(...visibleInboxConditions(scope, null, includeMessages), isNull(notification.readAt)));
 }
 
-/** Unread items of both tabs the caller can see now: exactly what the lists show unread. */
+/** Unread items the caller can see now, both tabs together and each: exactly what the lists show unread. */
 export async function countUnreadInboxItems(
   db: DotteamDb,
   scope: ActorScope,
   includeMessages = false,
-): Promise<number> {
+): Promise<Pick<InboxUnreadCountResponse, "unreadCount" | "byTab">> {
   const [row] = await unreadInboxCountQuery(db, scope, includeMessages);
-  return Number(row?.unreadCount ?? 0);
+  const unreadCount = Number(row?.unreadCount ?? 0);
+  const action = Number(row?.action ?? 0);
+  return { unreadCount, byTab: { action, updates: unreadCount - action } };
 }

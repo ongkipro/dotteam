@@ -11,6 +11,46 @@ export function firstUnreadId(items: readonly Message[], readerId: string, unrea
   return others.at(-unread)?.id ?? others[0]?.id ?? null;
 }
 
+/**
+ * Sequence of the first of `unread` messages of other people: how far up the
+ * reader must have looked. `-Infinity` when it is further back than the held
+ * messages, `Infinity` when nobody else wrote any of them.
+ */
+export function unreadStart(
+  reading: { items: readonly Message[]; olderCursor: string | null },
+  readerId: string,
+  unread: number,
+): number {
+  const others = reading.items.filter(({ sender }) => sender.id !== readerId);
+  if (others.length < unread && reading.olderCursor !== null) return -Infinity;
+  return (others.at(-unread) ?? others[0])?.sequence ?? Infinity;
+}
+
+/** What a stream shows after it moved. */
+export interface StreamView {
+  atEnd: boolean;
+  /** Sequence of the first message whose start is in view; `Infinity` without one. */
+  from: number;
+  /** The screen went there by itself, at opening or to a linked message, so what lies between was not seen. */
+  jumped: boolean;
+}
+
+/** How far up the reader has looked since the last jump, and whether the end is in view. */
+export interface SeenPart {
+  atEnd: boolean;
+  from: number;
+}
+
+export function seenAfter(seen: SeenPart, { atEnd, from, jumped }: StreamView): SeenPart {
+  const next = jumped ? from : Math.min(seen.from, from);
+  return next === seen.from && atEnd === seen.atEnd ? seen : { atEnd, from: next };
+}
+
+/** The one rule for a room and a thread: read to the end, and no unread message passed over on the way. */
+export function hasReadToEnd(seen: SeenPart, start: number): boolean {
+  return seen.atEnd && start >= seen.from;
+}
+
 export interface MessageGroup {
   /** Id of its first message. */
   id: string;

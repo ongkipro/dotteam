@@ -37,14 +37,15 @@ function noticeText(notice: DraftNotice): string {
 }
 
 export function MessageComposer({
-  roomName,
+  label,
   draft,
   connection,
   onChange,
   onSubmit,
   onRetry,
 }: {
-  roomName: string;
+  /** Names the destination. */
+  label: string;
   draft: DraftModel;
   connection: Connection;
   onChange: (event: DraftEvent) => void;
@@ -157,7 +158,7 @@ export function MessageComposer({
         )}
         {waiting === null ? noticeBlock : null}
         <label htmlFor={fieldId} className="line-clamp-1 text-sm font-medium text-foreground [overflow-wrap:anywhere]">
-          Message {roomName}
+          {label}
         </label>
         <div className="flex items-end gap-2">
           <Textarea

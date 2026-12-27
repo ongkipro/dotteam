@@ -4506,6 +4506,7 @@
       "get": {
         "operationId": "listInbox",
         "summary": "The caller's notifications of one tab, newest first.",
+        "description": "`filter=messages` leaves only items about messages, which a personal token never gets.",
         "tags": [
           "Inbox"
         ],
@@ -4532,6 +4533,16 @@
               "enum": [
                 "action",
                 "updates"
+              ]
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "messages"
               ]
             }
           },
@@ -4574,7 +4585,7 @@
     "/api/v1/inbox/unread-count": {
       "get": {
         "operationId": "getInboxUnreadCount",
-        "summary": "Number of unread notifications.",
+        "summary": "Number of unread notifications, in total and per tab.",
         "tags": [
           "Inbox"
         ],
@@ -15685,11 +15696,32 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "byTab": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "updates": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "action",
+              "updates"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "ok",
-          "unreadCount"
+          "unreadCount",
+          "byTab"
         ],
         "additionalProperties": false
       },

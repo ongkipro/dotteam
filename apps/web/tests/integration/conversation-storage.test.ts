@@ -777,7 +777,7 @@ describe("message alerts while `rooms` is off", () => {
     const scope = { userId: OWNER, role: "owner" as const, teamIds: ["team-1"] };
     const items = await listInboxItems(db, scope, "updates", { after: null, fetchLimit: 10 });
     expect(items.map((item) => item.id)).toEqual(["notification-task"]);
-    expect(await countUnreadInboxItems(db, scope)).toBe(1);
+    expect(await countUnreadInboxItems(db, scope)).toEqual({ unreadCount: 1, byTab: { action: 0, updates: 1 } });
   });
 });
 

@@ -335,3 +335,14 @@ starting `TASK-122`.
   `TASK-192` debounces. The first `project-check` failed on two tests that this change
   does not touch: a page compared across a minute change (repair follows with
   `TASK-190`), and one stdio parity test whose cause is open; the second run passed.
+- `TASK-190` (`RUN-20261227T231223Z-3e6493f0`, R3, `PASS`): threads on the room route,
+  the project Discussion tab with Start discussion, links from and to the Inbox, a
+  Messages filter inside the Inbox query, the Unread filter and Copy link. `gemini-4-neon`:
+  tests and look `APPROVE` in round 2, the source in round 6. The last rounds were all
+  about one rule, when a message counts as read: rows of a burst are in the layout before
+  they are painted, a room under a thread on a phone scrolls unseen, the button to the end
+  jumps, and opening near the end follows the last bit. Lane 1: what was not in view from
+  the first unread message to the end stays unread; `use-read-mark.ts` and
+  `message-stream.tsx` hold it for rooms and threads, with four tests that fail on the
+  earlier code. Repair on the way: `client-leakage-github.test.ts` compared a page across a
+  minute change.

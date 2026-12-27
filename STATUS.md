@@ -20,10 +20,11 @@ hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
 - Active wave: H.3 in [`TASKS.md`](TASKS.md) (part 2). Part 1 is `PASS`:
   `TASK-110`–`TASK-113`, `TASK-188`, `TASK-189`, `TASK-191` and `TASK-194`. `TASK-114`
-  (first screen), `TASK-115` (task links, saves) and `TASK-119` (search, integrated early) are
-  `PASS`; `TASK-190` (threads) is in work. All Messages flags stay off in `wrangler.jsonc`.
+  (first screen), `TASK-190` (threads), `TASK-115` (task links, saves) and `TASK-119` (search,
+  integrated early) are `PASS`; `TASK-193` (room administration) is in review and `TASK-116` in work. All Messages flags stay off in `wrangler.jsonc`.
 - No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`, `TASK-135`,
-  `TASK-197`, `TASK-199`) are built and reviewed ahead in worktrees, `TASK-136` is in review; they
+  `TASK-197`, `TASK-199`, `TASK-136`, `TASK-137`, `TASK-202`, `TASK-206`) and `TASK-150` of
+  Batch 07 are built and reviewed ahead in worktrees; they
   integrate after the Hybrid gate (`TASK-121`).
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may

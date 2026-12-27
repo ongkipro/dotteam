@@ -1,6 +1,7 @@
 import type { ConversationKind } from "@dotteam/shared/contracts/conversations";
 import {
   INBOX_TABS,
+  type InboxFilter,
   type InboxItem,
   type InboxItemKind,
   type InboxTab,
@@ -14,8 +15,8 @@ import { formatCalendarDate } from "../../lib/format";
 // request time, so nothing here survives access loss. TASK-093: the Batch 03
 // handover and assigned-comment kinds (`B03-L2-08`–`10`) link to the
 // project's Handovers tab with the handover open, or to the commented task or
-// update. TASK-113: a message item names its conversation and has no link
-// until Messages has a screen (TASK-114, TASK-190).
+// update. TASK-113: a message item names its conversation; since TASK-190 it
+// opens the message there, with this tab and filter as the way back.
 
 /** Tab labels in display order ("Action needed" first). */
 export const INBOX_TAB_LABELS: Readonly<Record<InboxTab, string>> = {
@@ -67,14 +68,16 @@ export function inboxActorName(item: InboxItem): string {
   return item.actor === null ? "System" : item.actor.name;
 }
 
-/** `/app/inbox` search: `tab` is `updates` or absent (Action needed). */
+/** `/app/inbox` search: `tab` is `updates` or absent (Action needed); only Updates has the Messages filter. */
 export interface InboxSearch {
   tab?: "updates";
+  filter?: InboxFilter;
 }
 
-/** Any value but `updates` falls back to the default Action needed tab. */
-export function validateInboxSearch(search: Record<string, unknown>): InboxSearch {
-  return search.tab === "updates" ? { tab: "updates" } : {};
+/** Any value but `updates` falls back to the default Action needed tab, any other filter to none. */
+export function validateInboxSearch(search: { tab?: unknown; filter?: unknown }): InboxSearch {
+  if (search.tab !== "updates") return {};
+  return { tab: "updates", ...(search.filter === "messages" && { filter: "messages" }) };
 }
 
 export function inboxTabOf(search: InboxSearch): InboxTab {

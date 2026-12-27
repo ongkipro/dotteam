@@ -22,7 +22,16 @@ const SHELL_HEADER_HEIGHT = "4rem";
 /** Skeletons stay still (WCAG 2.2.2, the UI gate's `loop-pause`). */
 export const STILL_LOADING_STATE = "[&_[data-slot=skeleton]]:animate-none";
 
-export function MessagesPage({ openRoomId, children }: { openRoomId: string | null; children: ReactNode }) {
+export interface MessagesPageProps {
+  openRoomId: string | null;
+  /** A thread takes the place of the list where the three do not fit side by side. */
+  threadOpen: boolean;
+  onlyUnread: boolean;
+  onOnlyUnread: (onlyUnread: boolean) => void;
+  children: ReactNode;
+}
+
+export function MessagesPage(props: MessagesPageProps) {
   const capabilities = useConversationCapabilities();
   if (capabilities.isError || capabilities.data === undefined) {
     return (
@@ -41,10 +50,10 @@ export function MessagesPage({ openRoomId, children }: { openRoomId: string | nu
     );
   }
   if (!capabilities.data.rooms) return <ShellNotFound />;
-  return <Messages openRoomId={openRoomId}>{children}</Messages>;
+  return <Messages {...props} />;
 }
 
-function Messages({ openRoomId, children }: { openRoomId: string | null; children: ReactNode }) {
+function Messages({ openRoomId, threadOpen, onlyUnread, onOnlyUnread, children }: MessagesPageProps) {
   const list = useRoomList();
   const { role } = useShellMe().membership;
   // The server's rule: the owner for every team, a Director or CTO for their own. Staff ask for nothing.
@@ -68,7 +77,8 @@ function Messages({ openRoomId, children }: { openRoomId: string | null; childre
       <div className="flex h-full min-w-0">
         <div
           className={cn(
-            "min-h-0 w-full min-w-0 shrink-0 flex-col @3xl:flex @3xl:w-80 @3xl:border-e @3xl:border-border",
+            "min-h-0 w-full min-w-0 shrink-0 flex-col @3xl:w-80 @3xl:border-e @3xl:border-border",
+            threadOpen ? "@6xl:flex" : "@3xl:flex",
             openRoomId === null ? "flex" : "hidden",
           )}
         >
@@ -81,6 +91,8 @@ function Messages({ openRoomId, children }: { openRoomId: string | null; childre
             updatedAt={list.dataUpdatedAt}
             onRetry={() => void list.refetch()}
             openRoomId={openRoomId}
+            onlyUnread={onlyUnread}
+            onOnlyUnread={onOnlyUnread}
             newChannelRef={newChannelRef}
             onNewChannel={teams.length > 0 ? () => setCreating(true) : undefined}
           />

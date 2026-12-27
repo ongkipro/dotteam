@@ -6,6 +6,7 @@ import {
   myWorkResponseSchema,
   type InboxMarkAllReadResponse,
   type InboxMarkReadResponse,
+  type InboxFilter,
   type InboxTab,
 } from "@dotteam/shared/contracts/inbox";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,7 +22,7 @@ const INBOX_KEY = ["inbox"] as const;
 
 export const inboxQueryKeys = {
   all: INBOX_KEY,
-  list: (tab: InboxTab) => [...INBOX_KEY, "list", tab] as const,
+  list: (tab: InboxTab, filter?: InboxFilter) => [...INBOX_KEY, "list", tab, filter ?? null] as const,
   unreadCount: () => [...INBOX_KEY, "unread-count"] as const,
 };
 
@@ -29,20 +30,21 @@ export const myWorkQueryKeys = {
   all: ["my-work"] as const,
 };
 
-function inboxListPath(tab: InboxTab, cursor: string | null): string {
-  const query = new URLSearchParams({ tab });
+function inboxListPath(tab: InboxTab, filter: InboxFilter | undefined, cursor: string | null): string {
+  const query = new URLSearchParams({ tab, ...(filter !== undefined && { filter }) });
   if (cursor !== null) {
     query.set("cursor", cursor);
   }
   return `/api/v1/inbox?${query.toString()}`;
 }
 
-/** Paged inbox items of one tab, newest first; `fetchNextPage` follows `nextCursor`. */
-export function useInbox(tab: InboxTab) {
+/** Paged inbox items of one tab, or of one filter in it, newest first; `fetchNextPage` follows `nextCursor`. */
+export function useInbox(tab: InboxTab, filter?: InboxFilter, enabled = true) {
   return useInfiniteQuery({
-    queryKey: inboxQueryKeys.list(tab),
+    queryKey: inboxQueryKeys.list(tab, filter),
     queryFn: ({ pageParam, signal }) =>
-      apiRequest(inboxListPath(tab, pageParam), { schema: inboxListResponseSchema, signal }),
+      apiRequest(inboxListPath(tab, filter, pageParam), { schema: inboxListResponseSchema, signal }),
+    enabled,
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
   });
@@ -56,6 +58,16 @@ export function useInboxUnreadCount(options: { refetchInterval?: number | false 
       apiRequest("/api/v1/inbox/unread-count", { schema: inboxUnreadCountResponseSchema, signal }),
     select: (response) => response.unreadCount,
     refetchInterval: options.refetchInterval,
+  });
+}
+
+/** The same count for each tab, from the same request. */
+export function useInboxUnreadByTab() {
+  return useQuery({
+    queryKey: inboxQueryKeys.unreadCount(),
+    queryFn: ({ signal }) =>
+      apiRequest("/api/v1/inbox/unread-count", { schema: inboxUnreadCountResponseSchema, signal }),
+    select: (response) => response.byTab,
   });
 }
 

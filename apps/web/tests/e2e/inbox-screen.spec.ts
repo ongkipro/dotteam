@@ -637,7 +637,8 @@ test("message items: a followed reply and a mention name their conversation, are
     await expect(row.locator("[data-slot=inbox-conversation-kind]")).toHaveText(conversation);
     await expect(row.locator("[data-slot=inbox-actor]")).toHaveText(fixture.assignee.name);
     await expect(row.locator("[data-slot=inbox-unread]")).toHaveText("Unread");
-    await expect(row.getByRole("link")).toHaveCount(0);
+    // Since TASK-190 the row leads to its message; the button marks it read in place.
+    await expect(row.getByRole("link")).toHaveAttribute("href", /^\/app\/messages\/[^/?]+\?.*at=[^&]+&from=inbox$/);
     await expect(row.getByRole("button", { name: `Mark read ${kind}, ${title}` })).toBeVisible();
   }
   for (const text of ["The matte one.", "The proof is ready.", "Which paper do we use?"]) {

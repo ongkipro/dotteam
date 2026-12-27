@@ -203,8 +203,8 @@ const ROUTES = {
     "GET /api/v1/checkins/missing": read("listMissingCheckins", "Members without a check-in on a working day.", "MissingCheckinsResponse", { query: "MissingCheckinsQuery" }),
   },
   Inbox: {
-    "GET /api/v1/inbox": read("listInbox", "The caller's notifications of one tab, newest first.", "InboxListResponse", { query: "InboxListQuery", ...PAGE }),
-    "GET /api/v1/inbox/unread-count": read("getInboxUnreadCount", "Number of unread notifications.", "InboxUnreadCountResponse"),
+    "GET /api/v1/inbox": read("listInbox", "The caller's notifications of one tab, newest first.", "InboxListResponse", { query: "InboxListQuery", ...PAGE, description: "`filter=messages` leaves only items about messages, which a personal token never gets." }),
+    "GET /api/v1/inbox/unread-count": read("getInboxUnreadCount", "Number of unread notifications, in total and per tab.", "InboxUnreadCountResponse"),
     "POST /api/v1/inbox/read-all": act("markInboxRead", "Mark every notification as read.", "InboxReadRequest", "InboxMarkAllReadResponse"),
     "POST /api/v1/inbox/:notificationId/read": act("markNotificationRead", "Mark one notification as read.", "InboxReadRequest", "InboxMarkReadResponse"),
   },

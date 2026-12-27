@@ -1,16 +1,13 @@
 import { epochMsToInstant } from "@dotteam/shared";
-import {
-  CONVERSATION_READ_ONLY_REASONS,
-  RETAINED_HISTORY_DISCLOSURE,
-  type ConversationDetail,
-} from "@dotteam/shared/contracts/conversations";
+import { RETAINED_HISTORY_DISCLOSURE, type ConversationDetail } from "@dotteam/shared/contracts/conversations";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft, Eye, Lock, UsersRound } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { personName } from "@/components/execution/logic/task-labels";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   conversationQueryKeys,
@@ -23,12 +20,19 @@ import {
 import { formatWibInstant } from "../../lib/format";
 import { useShellMe } from "../shell/use-shell-me";
 import { useDraft } from "./draft-store";
+import { LinkedMessageNotice, UntilLinked, useLinkedMessage } from "./linked-message";
+import type { MessagePlace } from "./message-actions";
 import { MessageComposer } from "./message-composer";
 import { firstUnreadId } from "./message-history";
 import { MessageStream } from "./message-stream";
 import { STILL_LOADING_STATE } from "./messages-page";
+import { returnTargetOf, type RoomSearch } from "./messages-search";
+import { NoPost, noPostReason } from "./no-post";
+import { ReturnLink } from "./return-link";
+import { ThreadPane } from "./thread-pane";
 import { unsentText, type DraftModel } from "./message-draft";
 import { useConnection } from "./use-connection";
+import { useReadMark } from "./use-read-mark";
 
 /** The heading of the open room; it takes focus when a room opens or its content is cleared. */
 export const ROOM_HEADING_ID = "messages-room-heading";
@@ -77,21 +81,6 @@ function RoomScope({ room }: { room: ConversationDetail }) {
   );
 }
 
-/** Why there is no composer; `null` when the person can post. */
-function noPostReason(room: ConversationDetail): string | null {
-  if (room.kind === "team" && room.access === "oversight") {
-    return `Only members of ${room.team.name} can post here. Your reading of this channel is recorded.`;
-  }
-  switch (room.readOnlyReason) {
-    case CONVERSATION_READ_ONLY_REASONS.archived:
-      return "This channel is archived. You can read it, but nobody can post in it.";
-    case CONVERSATION_READ_ONLY_REASONS.projectClosed:
-      return "This project is closed. You can read its discussion, but nobody can post in it.";
-    case null:
-      return room.allowedActions.post ? null : "You cannot post in this conversation.";
-  }
-}
-
 /** Says in the header, in words and with an icon, that nobody or not this person can post. */
 function ReadOnlySign({ recorded }: { recorded: boolean }) {
   const Icon = recorded ? Eye : Lock;
@@ -106,36 +95,27 @@ function ReadOnlySign({ recorded }: { recorded: boolean }) {
   );
 }
 
-/** Takes the place of the composer, with text the person had not sent yet. */
-function NoPost({ reason, readAt, draft }: { reason: string; readAt: number | null; draft: DraftModel }) {
-  const unsent = unsentText(draft);
-  return (
-    <div className="shrink-0 border-t border-border bg-surface px-4 py-3 text-sm md:px-6">
-      <p data-slot="no-post" className="text-foreground">
-        {reason}
-      </p>
-      {readAt === null ? null : (
-        <p data-slot="read-at" className="text-text-secondary">
-          You see the messages of {formatWibInstant(epochMsToInstant(readAt))}. To load newer ones, choose the channel in
-          the list again.
-        </p>
-      )}
-      {unsent === "" ? null : (
-        <div data-slot="unsent-text" className="mt-2 flex flex-col gap-1">
-          <p className="font-medium text-foreground">You did not send this text:</p>
-          <p
-            tabIndex={0}
-            className="max-h-32 overflow-y-auto rounded-md border border-border bg-background px-3 py-2 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {unsent}
-          </p>
-        </div>
-      )}
-    </div>
-  );
+/** After a thread closed, focus goes to its message in the room: its replies, else its actions. */
+function focusRoot(rootId: string): void {
+  const focused = document.activeElement;
+  if (focused !== null && focused !== document.body && focused.checkVisibility({ visibilityProperty: true })) return;
+  const row = document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(rootId)}"]`);
+  const target =
+    row?.querySelector<HTMLElement>("[data-slot=message-replies]") ??
+    row?.querySelector<HTMLElement>("[data-slot=message-actions]") ??
+    document.querySelector<HTMLElement>("[data-slot=message-stream]") ??
+    document.getElementById(ROOM_HEADING_ID);
+  target?.focus();
 }
 
-export function RoomPane({ conversationId }: { conversationId: string }) {
+/** One room, with the thread that `search` names beside it. */
+export function RoomPane({ conversationId, search }: { conversationId: string; search: RoomSearch }) {
+  const { thread: rootId, at, from } = search;
+  // The Inbox row to return to stays the same, whatever is opened in the room meanwhile.
+  const [openedAt] = useState(at);
+  const router = useRouter();
+  const navigate = useNavigate();
+  const threadFromRoom = useRouterState({ select: ({ location }) => location.state.threadFromRoom === true });
   const queryClient = useQueryClient();
   const me = useShellMe();
   const query = useRoom(conversationId);
@@ -166,6 +146,36 @@ export function RoomPane({ conversationId }: { conversationId: string }) {
   }, [isDenied]);
 
   const room = open?.room;
+  const place: MessagePlace = {
+    conversationId,
+    roomName: room?.name ?? "",
+    from,
+    canPost: room !== undefined && noPostReason(room) === null,
+    decisionProjectId: room?.kind === "project" && noPostReason(room) === null ? room.project.id : null,
+    openThread: rootId,
+    threadFromRoom,
+  };
+
+  const shownThread = useRef(rootId);
+  useEffect(() => {
+    const closed = shownThread.current;
+    shownThread.current = rootId;
+    if (closed !== undefined && rootId === undefined) focusRoot(closed);
+  }, [rootId]);
+
+  function closeThread() {
+    // Back keeps the history short; a thread opened by its link has no room before it.
+    if (threadFromRoom && router.history.canGoBack()) router.history.back();
+    else {
+      void navigate({
+        to: "/app/messages/$conversationId",
+        params: { conversationId },
+        search: { from },
+        replace: true,
+      });
+    }
+  }
+
   let state: "loading" | "error" | "denied" | "open";
   let body: ReactNode;
   // The list has the unread count, which decides where the room opens and what
@@ -193,16 +203,18 @@ export function RoomPane({ conversationId }: { conversationId: string }) {
         ) : null}
         <OpenRoom
           reading={open}
+          place={place}
+          at={rootId === undefined ? at : undefined}
           readerId={me.user.id}
           readerName={me.user.name}
           unread={lacksCounted ? null : (listed?.unread?.messages ?? null)}
           draft={draft}
-          canPost={reason === null}
           updatedAt={query.dataUpdatedAt}
+          refreshFailed={query.isError || query.fetchStatus === "paused"}
         />
         {reason === null ? (
           <MessageComposer
-            roomName={open.room.name}
+            label={`Message ${open.room.name}`}
             draft={draft}
             connection={connection}
             onChange={change}
@@ -213,6 +225,7 @@ export function RoomPane({ conversationId }: { conversationId: string }) {
           <NoPost
             reason={reason}
             readAt={open.room.access === "oversight" ? query.dataUpdatedAt : null}
+            readAgain="To load newer ones, choose the channel in the list again."
             draft={draft}
           />
         )}
@@ -275,19 +288,26 @@ export function RoomPane({ conversationId }: { conversationId: string }) {
     );
   }
 
-  return (
+  const target = returnTargetOf(from, room);
+  const threadShown = rootId !== undefined && room !== undefined;
+  const roomSection = (
     <section
       aria-labelledby={ROOM_HEADING_ID}
       data-room-state={state}
       data-room-access={room?.access}
-      className="flex min-h-0 min-w-0 flex-1 flex-col"
+      // Below 768 px the thread lies over the room, which keeps its scroll position.
+      className={cn("flex min-h-0 min-w-0 flex-1 flex-col", threadShown && "@max-3xl:invisible")}
     >
       <div data-slot="room-header" className="flex shrink-0 flex-col gap-1 border-b border-border px-4 py-2 md:px-6">
         <div className="flex min-h-12 min-w-0 items-center gap-2">
           <Link
             to="/app/messages"
             aria-label="Back to all conversations"
-            className="-ms-3 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-text-secondary outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring @3xl:hidden"
+            className={cn(
+              "-ms-3 inline-flex size-11 shrink-0 items-center justify-center rounded-md text-text-secondary outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+              // Beside a thread the list shows only where three panes fit.
+              rootId === undefined ? "@3xl:hidden" : "@6xl:hidden",
+            )}
           >
             <ChevronLeft aria-hidden="true" className="size-5" />
           </Link>
@@ -320,55 +340,110 @@ export function RoomPane({ conversationId }: { conversationId: string }) {
       {body}
     </section>
   );
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {target === null ? null : <ReturnLink target={target} messageId={openedAt} />}
+      <div className="relative flex min-h-0 min-w-0 flex-1">
+        {roomSection}
+        {threadShown ? (
+          <ThreadPane
+            key={rootId}
+            room={room}
+            rootId={rootId}
+            at={at}
+            place={place}
+            readerId={me.user.id}
+            readerName={me.user.name}
+            unreadReplies={listed?.unread?.replies ?? null}
+            countSettled={countSettled}
+            onClose={closeThread}
+            className="absolute inset-0 @3xl:static @3xl:w-80 @3xl:shrink-0 @3xl:border-s @3xl:border-border @4xl:w-96"
+          />
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 /** The messages, and how far the person has read them. */
 function OpenRoom({
   reading,
+  place,
+  at,
   readerId,
   readerName,
   unread,
   draft,
-  canPost,
   updatedAt,
+  refreshFailed,
 }: {
   reading: OpenRoomReading;
+  place: MessagePlace;
+  /** The linked message; none while a thread is open, which has its own. */
+  at: string | undefined;
   readerId: string;
   readerName: string;
   unread: number | null;
   draft: DraftModel;
-  canPost: boolean;
   updatedAt: number;
+  refreshFailed: boolean;
 }) {
+  const queryClient = useQueryClient();
   const { room, items } = reading;
+  const isMember = room.access === "member";
+  const linked = useLinkedMessage(place, at, reading, isMember, {
+    failed: refreshFailed || !isMember,
+    again: () => {
+      if (isMember) void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.room(room.id) });
+      else openRoomAnew(queryClient, room.id);
+    },
+  });
   // Where the unread part began when the room was opened; it stays there while the room is open.
   const [unreadId] = useState(() => firstUnreadId(items, readerId, unread ?? 0));
-  // Without a count the room opened at its end and may have passed over unread
-  // messages, so this visit marks nothing; the next one opens at them.
-  const [counted] = useState(unread !== null);
-  const [atEnd, setAtEnd] = useState(false);
-  const { mutate: markRead } = useMarkRoomRead(room.id);
-  const reported = useRef<string | null>(null);
-  const newestId = items.at(-1)?.id;
-
   // Only a member has a count, so a read under oversight moves nothing.
-  // `updatedAt` asks again after a failure, with the next refresh.
-  useEffect(() => {
-    if (!counted || !atEnd || newestId === undefined || !unread || document.visibilityState !== "visible") return;
-    if (reported.current === newestId) return;
-    reported.current = newestId;
-    markRead(newestId, { onError: () => (reported.current = null) });
-  }, [counted, atEnd, newestId, unread, updatedAt, markRead]);
+  const { mutate: markRead } = useMarkRoomRead(room.id);
+  const onView = useReadMark({
+    reading,
+    readerId,
+    unread,
+    updatedAt,
+    headingId: ROOM_HEADING_ID,
+    // Below 768 px an open thread lies over the room.
+    covered: place.openThread !== undefined,
+    markRead,
+  });
 
   return (
-    <MessageStream
-      reading={reading}
-      readerId={readerId}
-      readerName={readerName}
-      unreadId={unreadId}
-      outbox={draft.outbox}
-      canPost={canPost}
-      onAtEnd={setAtEnd}
-    />
+    <>
+      <LinkedMessageNotice
+        linked={linked}
+        openAlone={
+          <Link
+            to="/app/messages/$conversationId"
+            params={{ conversationId: room.id }}
+            search={{ thread: at, from: place.from }}
+            state={{ threadFromRoom: true }}
+            className="inline-flex min-h-11 items-center rounded-sm font-medium text-brand underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-6"
+          >
+            Show it with its replies
+          </Link>
+        }
+      />
+      <UntilLinked linked={linked}>
+        <MessageStream
+          reading={reading}
+          place={place}
+          label={`Messages in ${room.name}`}
+          listLabel="Messages"
+          emptyText={place.canPost ? "No messages yet. Write the first one." : "No messages yet."}
+          readerId={readerId}
+          readerName={readerName}
+          unreadId={unreadId}
+          anchorId={linked.state === "ready" ? at : undefined}
+          outbox={draft.outbox}
+          onView={onView}
+        />
+      </UntilLinked>
+    </>
   );
 }

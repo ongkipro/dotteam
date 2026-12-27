@@ -42,9 +42,16 @@ export type InboxTab = (typeof INBOX_TABS)[number];
 
 export const INBOX_TAB_INVALID_MESSAGE = "Choose the action or updates tab.";
 
-/** `GET /api/v1/inbox?tab=action|updates&cursor&limit`: `tab` is required. */
+/** `messages`: only items about a message. The tab "Action needed" has none. */
+export const INBOX_FILTERS = ["messages"] as const;
+export type InboxFilter = (typeof INBOX_FILTERS)[number];
+
+export const INBOX_FILTER_INVALID_MESSAGE = "Use the messages filter or none.";
+
+/** `GET /api/v1/inbox?tab=action|updates&filter=messages&cursor&limit`: `tab` is required. */
 export const inboxListQuerySchema = z.object({
   tab: z.enum(INBOX_TABS, INBOX_TAB_INVALID_MESSAGE),
+  filter: z.enum(INBOX_FILTERS, INBOX_FILTER_INVALID_MESSAGE).optional(),
 });
 
 /** UTC instant in the D1 text form `YYYY-MM-DDTHH:MM:SSZ` (DEC-029). */
@@ -121,10 +128,11 @@ export type InboxItem = z.infer<typeof inboxItemSchema>;
 export const inboxListResponseSchema = pageSchema(inboxItemSchema);
 export type InboxListResponse = z.infer<typeof inboxListResponseSchema>;
 
-/** `GET /api/v1/inbox/unread-count`: unread items the caller can see now, both tabs. */
+/** `GET /api/v1/inbox/unread-count`: unread items the caller can see now, both tabs together and each. */
 export const inboxUnreadCountResponseSchema = z.strictObject({
   ok: z.literal(true),
   unreadCount: z.number().int().min(0),
+  byTab: z.strictObject({ action: z.number().int().min(0), updates: z.number().int().min(0) }),
 });
 export type InboxUnreadCountResponse = z.infer<typeof inboxUnreadCountResponseSchema>;
 

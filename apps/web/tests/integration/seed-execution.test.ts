@@ -373,9 +373,9 @@ describe("seedSyntheticWorkspace daily-execution data", { timeout: SEED_RUN_TIME
     const feedBody = (await feed.json()) as { items: { project: { id: string } }[] };
     expect(feedBody.items.some((item) => deliveryProjectIds.has(item.project.id))).toBe(false);
 
-    let inboxUnread = 0;
+    const byTab = { action: 0, updates: 0 };
     let inboxItems = 0;
-    for (const tab of ["action", "updates"]) {
+    for (const tab of ["action", "updates"] as const) {
       const inbox = await getApi(`/api/v1/inbox?tab=${tab}&limit=100`, cookie);
       expect(inbox.status).toBe(200);
       const body = (await inbox.json()) as {
@@ -385,12 +385,12 @@ describe("seedSyntheticWorkspace daily-execution data", { timeout: SEED_RUN_TIME
       expect(body.nextCursor).toBeNull();
       expect(body.items.some((item) => deliveryProjectIds.has(item.project.id))).toBe(false);
       inboxItems += body.items.length;
-      inboxUnread += body.items.filter((item) => item.readAt === null).length;
+      byTab[tab] += body.items.filter((item) => item.readAt === null).length;
     }
     // The unread badge counts exactly the visible unread items, none from Delivery.
     const unread = await getApi("/api/v1/inbox/unread-count", cookie);
     expect(unread.status).toBe(200);
-    expect(await unread.json()).toEqual({ ok: true, unreadCount: inboxUnread });
+    expect(await unread.json()).toEqual({ ok: true, unreadCount: byTab.action + byTab.updates, byTab });
     expect(
       await value(
         `SELECT COUNT(*) AS value FROM notification WHERE recipient_user_id = ?
@@ -408,7 +408,7 @@ describe("seedSyntheticWorkspace daily-execution data", { timeout: SEED_RUN_TIME
 
     // Positive controls: the same session sees its own Ops tasks, work and inbox items.
     expect(inboxItems).toBeGreaterThan(0);
-    expect(inboxUnread).toBeGreaterThan(0);
+    expect(byTab.action + byTab.updates).toBeGreaterThan(0);
     expect(myWorkItems.length).toBeGreaterThan(0);
     const [opsTask] = await rows<{ id: string }>(
       "SELECT id FROM task WHERE assignee_user_id = ? LIMIT 1",

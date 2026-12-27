@@ -1,3 +1,4 @@
+import { PAGE_CURSOR_INVALID_MESSAGE } from "@dotteam/shared/contracts/common";
 import {
   conversationListResponseSchema,
   messageProgressResponseSchema,
@@ -385,6 +386,112 @@ describe("who sees an Inbox item", () => {
   });
 });
 
+describe("the Messages filter of the Inbox", () => {
+  const page = async (member: CoordinationApiMember, query: string, overrides: Partial<Env> = {}) =>
+    ok(await conversationApi(member, `/api/v1/inbox?tab=updates&filter=messages${query}`, overrides), inboxListResponseSchema);
+
+  /**
+   * Seven mentions of one person: five in the channel, and before and after
+   * them one in the discussion of the shared project. Four other updates stand
+   * between and around them, so a filter applied after the page leaves gaps.
+   * Newest first by `index`; the messages 2 and 3 share a time.
+   */
+  async function alerts(member: CoordinationApiMember = director): Promise<{ channel: string[]; discussion: string[] }> {
+    const mention = (room: string, index: number) => send(staff, room, { text: `Look ${index}`, mentionUserIds: [member.userId] });
+    const channel: string[] = [];
+    const discussion: string[] = [];
+    for (let index = 0; index < 5; index += 1) channel.push(await mention(ROOMS.delivery, index));
+    for (let index = 5; index < 7; index += 1) discussion.push(await mention(ROOMS.shared, index));
+    const at = (minute: number) => `2026-12-20T08:${String(minute).padStart(2, "0")}:00Z`;
+    for (const [index, minute] of [50, 40, 30, 30, 20, 10, 5].entries()) {
+      const id = [discussion[0]!, ...channel, discussion[1]!][index]!;
+      await run("UPDATE notification SET created_at = ? WHERE recipient_user_id = ? AND message_id = ?", at(minute), member.userId, id);
+    }
+    for (const [index, minute] of [55, 45, 25, 1].entries()) {
+      await run(
+        `INSERT INTO notification (id, recipient_user_id, kind, action_required, project_id, actor_user_id, dedup_key, created_at)
+         VALUES (?, ?, 'mentioned', 0, ?, ?, ?, ?)`,
+        `other-${index}`,
+        member.userId,
+        COORD_PROJECTS.shared,
+        staff.userId,
+        `other-${index}`,
+        at(minute),
+      );
+    }
+    return { channel, discussion };
+  }
+
+  it("fills every page with message items, past the first page, without gap or repeat", async () => {
+    const { channel, discussion } = await alerts();
+    const seen: string[] = [];
+    const sizes: number[] = [];
+    let cursor: string | null = null;
+    do {
+      const next = await page(director, `&limit=3${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`);
+      sizes.push(next.items.length);
+      seen.push(...next.items.map((item) => (item.project === null ? item.message.id : `project item ${item.id}`)));
+      cursor = next.nextCursor;
+    } while (cursor !== null);
+    expect(sizes).toEqual([3, 3, 1]);
+    // The two that share a time come by their ids.
+    const tied = [channel[1]!, channel[2]!];
+    expect(seen.toSpliced(2, 2, ...seen.slice(2, 4).toSorted())).toEqual([discussion[0], channel[0], ...tied.toSorted(), channel[3], channel[4], discussion[1]]);
+    // Without the filter the same tab has the other items too, where they belong.
+    const everything = (await updates(director)).map((item) => (item.project === null ? "message" : item.id));
+    expect(everything).toEqual(["other-0", "message", "other-1", "message", "message", "message", "other-2", "message", "message", "message", "other-3"]);
+  });
+
+  it("shows on a later page only what the person may read by then", async () => {
+    // A member of both teams of the shared project, who still sees it after losing one.
+    const { channel, discussion } = await alerts(dual);
+    const idsOf = ({ items }: Awaited<ReturnType<typeof page>>) => items.map((item) => (item.project === null ? item.message.id : item.id));
+    const first = await page(dual, "&limit=2");
+    expect(idsOf(first)).toEqual([discussion[0], channel[0]]);
+    await removeTeamMembership(COORD_TEAMS.delivery, dual.userId);
+    expect(idsOf(await page(dual, `&limit=100&cursor=${encodeURIComponent(first.nextCursor!)}`))).toEqual([discussion[1]]);
+    expect(idsOf(await page(dual, "&limit=100"))).toEqual(discussion);
+  });
+
+  it("counts unread messages on the Updates tab only, and only those the person may read now", async () => {
+    const counts = async () => {
+      const { unreadCount, byTab } = await ok(await conversationApi(dual, "/api/v1/inbox/unread-count"), inboxUnreadCountResponseSchema);
+      expect(unreadCount).toBe(byTab.action + byTab.updates);
+      return byTab;
+    };
+    const before = await counts();
+    const { channel } = await alerts(dual);
+    expect(await counts()).toEqual({ action: before.action, updates: before.updates + 11 });
+    const [{ id }] = await all<{ id: string }>("SELECT id FROM notification WHERE recipient_user_id = ? AND message_id = ?", dual.userId, channel[0]!) as [{ id: string }];
+    await ok(await post(dual, `/api/v1/inbox/${id}/read`, {}), inboxMarkReadResponseSchema);
+    expect(await counts()).toEqual({ action: before.action, updates: before.updates + 10 });
+    await removeTeamMembership(COORD_TEAMS.delivery, dual.userId);
+    expect(await counts()).toEqual({ action: before.action, updates: before.updates + 6 });
+  });
+
+  it("has nothing without `rooms`, for a personal token and on the other tab", async () => {
+    await alerts();
+    expect((await page(director, "", OFF)).items).toEqual([]);
+    const { token } = await insertPat({ userId: director.userId });
+    const answer = await patApi(token, "/api/v1/inbox?tab=updates&filter=messages");
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ ok: true, items: [], nextCursor: null });
+    const action = await ok(await conversationApi(director, "/api/v1/inbox?tab=action&filter=messages"), inboxListResponseSchema);
+    expect(action.items).toEqual([]);
+  });
+
+  it("takes no cursor of the list without it, and gives none to that list", async () => {
+    await alerts();
+    const filtered = (await page(director, "&limit=2")).nextCursor!;
+    const plain = (await ok(await conversationApi(director, "/api/v1/inbox?tab=updates&limit=2"), inboxListResponseSchema)).nextCursor!;
+    const refused = { fieldErrors: { cursor: [PAGE_CURSOR_INVALID_MESSAGE] } };
+    for (const [query, cursor] of [["", filtered], ["&filter=messages", plain]] as const) {
+      const response = await conversationApi(director, `/api/v1/inbox?tab=updates${query}&cursor=${encodeURIComponent(cursor)}`);
+      await expectApiError(response, 422, "VALIDATION_FAILED", refused);
+    }
+  });
+});
+
 describe("the three kinds of state", () => {
   it("stay apart: Inbox read, read-all and the room position leave the thread position alone, and the thread leaves them alone", async () => {
     await choose(director, "root", "follow", 0);
@@ -728,7 +835,7 @@ describe("offboarding and restore", () => {
 it("reads the Inbox with messages through the recipient index", async () => {
   const db = createDb(env.DB);
   const scope = { userId: director.userId, role: "director" as const, teamIds: [COORD_TEAMS.delivery] };
-  for (const query of [inboxRowsQuery(db, scope, "updates", { after: null, fetchLimit: 51 }, true), unreadInboxCountQuery(db, scope, true)]) {
+  for (const query of [inboxRowsQuery(db, scope, "updates", { after: null, fetchLimit: 51 }, true), inboxRowsQuery(db, scope, "updates", { after: null, fetchLimit: 51 }, true, "messages"), unreadInboxCountQuery(db, scope, true)]) {
     const { sql, params } = query.toSQL();
     const plan = (await all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, ...params)).map(({ detail }) => detail);
     expect(plan.some((detail) => /^SEARCH notification USING INDEX notification_recipient_user_id_\w+ \(recipient_user_id=\?/.test(detail))).toBe(true);

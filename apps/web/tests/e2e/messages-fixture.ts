@@ -25,9 +25,9 @@ import { addTeamMember, commandHeaders, createProject, createTeam, shortId, type
 
 // `messages-*` fixture (TASK-114): fresh people, a team and its rooms, written
 // through the Worker's own routes, so every room and message passed the real
-// guard. Only three things use the local D1 directly, on rows of this fixture:
-// message times (to spread a conversation over two days), a closed project, and
-// counts that no API shows. Everything is synthetic.
+// guard. Only four things use the local D1 directly, on rows of this fixture:
+// message times (to spread a conversation over two days), a closed project, the
+// hourly limit of new channels, and counts that no API shows. Everything is synthetic.
 
 export const TABS = { width: 390, height: 844 } as const;
 export const DESKTOP = { width: 1366, height: 768 } as const;
@@ -90,6 +90,54 @@ export async function post(api: APIRequestContext, roomId: string, text: string,
   const response = await api.post(`${ROOMS_API}/${roomId}/messages`, { headers: commandHeaders(), data: { text, rootId } });
   expect(response.status(), await response.text()).toBe(201);
   return ((await response.json()) as { messageId: string }).messageId;
+}
+
+/** Mentions one person in a top-level message, which reaches their Inbox. */
+export async function mention(api: APIRequestContext, roomId: string, text: string, userId: string): Promise<string> {
+  const response = await api.post(`${ROOMS_API}/${roomId}/messages`, {
+    headers: commandHeaders(),
+    data: { text, mentionUserIds: [userId] },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return ((await response.json()) as { messageId: string }).messageId;
+}
+
+/** A task for one person, which reaches the "Action needed" tab of their Inbox. */
+export async function assignTask(owner: APIRequestContext, projectId: string, title: string, assigneeUserId: string): Promise<string> {
+  const response = await owner.post(`/api/v1/projects/${projectId}/tasks`, { headers: commandHeaders(), data: { title, assigneeUserId } });
+  expect(response.status(), await response.text()).toBe(201);
+  return ((await response.json()) as { task: { id: string } }).task.id;
+}
+
+/** Mentions one person in a comment on a task: an item of the "Updates" tab that is no message. */
+export async function mentionOnTask(api: APIRequestContext, taskId: string, userId: string): Promise<void> {
+  const response = await api.post(`/api/v1/tasks/${taskId}/comments`, {
+    headers: commandHeaders(),
+    data: { body: "Please look at the notes.", mentionUserIds: [userId] },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+}
+
+/** Starts the hourly window for new channels of a leader over. */
+export async function forgetChannelLimit(userId: string): Promise<void> {
+  await executeOnE2eState(`DELETE FROM conversation_rate_limit WHERE bucket_kind = 'team_room_create' AND actor_id = ${sqlId(userId)}`);
+}
+
+/** Starts the window for new messages of a person over. */
+export async function forgetSendLimit(userId: string): Promise<void> {
+  await executeOnE2eState(`DELETE FROM conversation_rate_limit WHERE bucket_kind = 'message_send' AND actor_id = ${sqlId(userId)}`);
+}
+
+/** A project discussion put into the store, for the profile in which the Worker opens none. */
+export async function storeDiscussion(projectId: string, creatorId: string): Promise<void> {
+  await executeOnE2eState(
+    `INSERT INTO conversation (id, kind, project_id, created_by_user_id) VALUES ('${randomUUID()}', 'project', ${sqlId(projectId)}, ${sqlId(creatorId)})`,
+  );
+}
+
+/** Closes a project, straight in the store. */
+export async function closeProject(projectId: string): Promise<void> {
+  await executeOnE2eState(`UPDATE project SET lifecycle = 'canceled' WHERE id = ${sqlId(projectId)}`);
 }
 
 /** Bodies of a room in order, straight from the store. */
@@ -177,7 +225,7 @@ export async function createMessagesFixture(): Promise<MessagesFixture> {
           expect(archiving.status()).toBe(200);
           const closedRoom = await openRoom(directorApi, { kind: "project", projectId: closed.id });
           await post(directorApi, closedRoom.id, "We stop here. Thank you all.");
-          await executeOnE2eState(`UPDATE project SET lifecycle = 'canceled' WHERE id = ${sqlId(closed.id)}`);
+          await closeProject(closed.id);
           const projectRoom = await openRoom(directorApi, { kind: "project", projectId: project.id });
           await post(colleagueApi, projectRoom.id, "The first draft of the home page is online.");
           const long = await channel(LONG_CHANNEL_NAME);

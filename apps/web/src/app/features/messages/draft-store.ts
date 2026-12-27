@@ -23,14 +23,15 @@ import {
 
 const DRAFTS_KEY = ["message-drafts"] as const;
 
-/** Where a draft goes. TASK-190 adds the root of a thread as a further part. */
+/** Where a draft goes: a room, or with `rootId` one thread of it. */
 export interface DraftPlace {
   actorId: string;
   conversationId: string;
+  rootId?: string;
 }
 
-function draftKey({ actorId, conversationId }: DraftPlace) {
-  return [...DRAFTS_KEY, actorId, conversationId] as const;
+function draftKey({ actorId, conversationId, rootId }: DraftPlace) {
+  return [...DRAFTS_KEY, actorId, conversationId, rootId ?? null] as const;
 }
 
 /**
@@ -68,12 +69,12 @@ function dispatch(queryClient: QueryClient, place: DraftPlace, event: DraftEvent
 }
 
 async function send(queryClient: QueryClient, place: DraftPlace, attempt: Attempt): Promise<void> {
-  const { conversationId } = place;
+  const { conversationId, rootId } = place;
   dispatch(queryClient, place, { type: "sending", attempt });
   let event: DraftEvent;
   let denied: 403 | 404 | null = null;
   try {
-    const { sequence } = await sendMessageRequest(conversationId, { text: attempt.text }, attempt.key);
+    const { sequence } = await sendMessageRequest(conversationId, { text: attempt.text, rootId }, attempt.key);
     event = { type: "delivered", key: attempt.key, sequence };
   } catch (error) {
     handleSessionBoundaryError(queryClient, error, undefined);
@@ -93,11 +94,12 @@ async function send(queryClient: QueryClient, place: DraftPlace, attempt: Attemp
   }
   // Also after a refusal: it can mean that the room was closed.
   void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.room(conversationId) });
+  if (rootId !== undefined) void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.thread(conversationId, rootId) });
   void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
 }
 
 /** The draft of one destination with its commands. */
-export function useDraft({ actorId, conversationId }: DraftPlace) {
+export function useDraft({ actorId, conversationId, rootId }: DraftPlace) {
   const queryClient = useQueryClient();
   const subscribe = useCallback(
     (listener: () => void) => {
@@ -114,17 +116,17 @@ export function useDraft({ actorId, conversationId }: DraftPlace) {
   );
   const draft = useSyncExternalStore(
     subscribe,
-    () => queryClient.getQueryData<DraftModel>(draftKey({ actorId, conversationId })) ?? EMPTY_DRAFT,
+    () => queryClient.getQueryData<DraftModel>(draftKey({ actorId, conversationId, rootId })) ?? EMPTY_DRAFT,
   );
 
   const change = useCallback(
-    (event: DraftEvent) => void dispatch(queryClient, { actorId, conversationId }, event),
-    [queryClient, actorId, conversationId],
+    (event: DraftEvent) => void dispatch(queryClient, { actorId, conversationId, rootId }, event),
+    [queryClient, actorId, conversationId, rootId],
   );
 
   /** Sends the field. Reads the stored model, so two quick calls send once. */
   function submit(): void {
-    const place = { actorId, conversationId };
+    const place = { actorId, conversationId, rootId };
     const model = queryClient.getQueryData<DraftModel>(draftKey(place)) ?? EMPTY_DRAFT;
     if (sendBlock(model) !== null) return;
     const next = nextAttempt(model);
@@ -134,7 +136,7 @@ export function useDraft({ actorId, conversationId }: DraftPlace) {
 
   /** Sends the waiting message again. */
   function retry(): void {
-    const place = { actorId, conversationId };
+    const place = { actorId, conversationId, rootId };
     const attempt = retryAttempt(queryClient.getQueryData<DraftModel>(draftKey(place)) ?? EMPTY_DRAFT);
     if (attempt !== null) void send(queryClient, place, attempt);
   }

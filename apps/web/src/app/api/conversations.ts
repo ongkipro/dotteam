@@ -8,6 +8,7 @@ import {
   messageProgressResponseSchema,
   openConversationResponseSchema,
   sendMessageResponseSchema,
+  threadSubscriptionResponseSchema,
   type ConversationDetail,
   type ConversationListItem,
   type Message,
@@ -15,6 +16,8 @@ import {
   type OpenConversationInput,
   type OpenConversationResponse,
   type SendMessageInput,
+  type ThreadSubscription,
+  type ThreadSubscriptionChoice,
 } from "@dotteam/shared/contracts/conversations";
 import { PAGE_LIMIT_MAX } from "@dotteam/shared/contracts/common";
 import { teamListResponseSchema } from "@dotteam/shared/contracts/teams";
@@ -34,6 +37,12 @@ export const conversationQueryKeys = {
   capabilities: () => [...CONVERSATIONS_KEY, "capabilities"] as const,
   list: () => [...CONVERSATIONS_KEY, "list"] as const,
   room: (conversationId: string) => [...CONVERSATIONS_KEY, "room", conversationId] as const,
+  /** Every thread held of a room. */
+  threads: (conversationId: string) => [...CONVERSATIONS_KEY, "thread", conversationId] as const,
+  thread: (conversationId: string, rootId: string) => [...CONVERSATIONS_KEY, "thread", conversationId, rootId] as const,
+  anchor: (conversationId: string, rootId: string | undefined, messageId: string) =>
+    [...CONVERSATIONS_KEY, "anchor", conversationId, rootId ?? null, messageId] as const,
+  discussion: (projectId: string) => [...CONVERSATIONS_KEY, "discussion", projectId] as const,
   channelTeams: () => [...CONVERSATIONS_KEY, "channel-teams"] as const,
 };
 
@@ -108,10 +117,28 @@ export function useRoomList() {
 
 /** Takes a room and its preview out of the list now, then asks for the list again. */
 function dropFromList(queryClient: QueryClient, conversationId: string): void {
+  dropThreads(queryClient, conversationId);
   queryClient.setQueryData<RoomListReading>(conversationQueryKeys.list(), (list) =>
     list?.state === "open" ? { ...list, rooms: list.rooms.filter(({ id }) => id !== conversationId) } : list,
   );
   void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
+}
+
+/**
+ * Takes the text of every held thread of a room away, and what was found out
+ * about linked messages. One on the screen says that it is `denied`, or is as
+ * if it was never read, because its room is read anew.
+ */
+function dropThreads(queryClient: QueryClient, conversationId: string, shown: "denied" | "unread" = "denied"): void {
+  queryClient.removeQueries({ queryKey: [...CONVERSATIONS_KEY, "anchor", conversationId], type: "inactive" });
+  const queryKey = conversationQueryKeys.threads(conversationId);
+  void queryClient.cancelQueries({ queryKey });
+  for (const query of queryClient.getQueryCache().findAll({ queryKey })) {
+    if (query.getObserversCount() === 0) queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+    else if (shown === "denied") queryClient.setQueryData<ThreadReading>(query.queryKey, { state: "denied" });
+    // Not `resetQueries`, which reads at once: the thread waits for its room.
+    else query.reset();
+  }
 }
 
 /** Clears a room after a denial, wherever it came from. */
@@ -125,6 +152,7 @@ function clearRoom(queryClient: QueryClient, conversationId: string, reason: "go
   // A read under way would bring the content back.
   void queryClient.cancelQueries({ queryKey });
   queryClient.setQueryData<RoomReading>(queryKey, { state: "denied", reason });
+  dropThreads(queryClient, conversationId);
 }
 
 /**
@@ -148,6 +176,8 @@ export function openRoomAnew(queryClient: QueryClient, conversationId: string, a
   // Never read, or read right now for the first time.
   if (state === undefined || (state.data === undefined && state.status !== "error")) return;
   if (state.data?.state === "open" && state.data.room.access === "member" && access === "member") return;
+  // A thread was read with the access of that time.
+  dropThreads(queryClient, conversationId, "unread");
   void queryClient.resetQueries({ queryKey });
 }
 
@@ -165,8 +195,10 @@ export function dropUnconfirmedRooms(queryClient: QueryClient, list: RoomListRea
     const listed = access.get(reading.room.id);
     if (listed === reading.room.access) continue;
     if (list.state === "open" && query.state.dataUpdatedAt >= askedAt) continue;
-    if (query.getObserversCount() === 0) queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
-    else clearRoom(queryClient, reading.room.id, listed === undefined ? "gone" : "changed");
+    if (query.getObserversCount() === 0) {
+      queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+      dropThreads(queryClient, reading.room.id);
+    } else clearRoom(queryClient, reading.room.id, listed === undefined ? "gone" : "changed");
   }
 }
 
@@ -181,24 +213,51 @@ export type RoomReading =
 
 export type OpenRoomReading = Extract<RoomReading, { state: "open" }>;
 
+/** The held messages of a room or thread: one run without a gap up to the newest. */
+interface MessageRun {
+  items: readonly Message[];
+  olderCursor: string | null;
+}
+
+/**
+ * A thread as last read: its root once, and its replies as one run. `denied`
+ * holds nothing of it and says only that it is not available.
+ */
+export type ThreadReading =
+  | ({ state: "open"; root: Message; subscription: ThreadSubscription | null } & MessageRun)
+  | { state: "denied" };
+
+export type OpenThreadReading = Extract<ThreadReading, { state: "open" }>;
+
 /** Earlier messages put before `reading`, unless it changed at its start since they were asked for. */
-export function withEarlier(
-  reading: RoomReading | undefined,
+export function withEarlier<Reading extends ({ state: "open" } & MessageRun) | { state: "denied" }>(
+  reading: Reading | undefined,
   askedBefore: string,
-  page: { items: readonly Message[]; olderCursor: string | null },
-): RoomReading | undefined {
+  page: MessageRun,
+): Reading | undefined {
   if (reading?.state !== "open" || reading.olderCursor !== askedBefore) return reading;
   return { ...reading, items: [...page.items, ...reading.items], olderCursor: page.olderCursor };
 }
 
 /** A refresh, with the earlier messages that were loaded while it ran. Runs that do not overlap are never joined over the gap. */
-export function withLoadedMeanwhile(fresh: OpenRoomReading, current: RoomReading | undefined): OpenRoomReading {
+export function withLoadedMeanwhile<Open extends { state: "open" } & MessageRun>(
+  fresh: Open,
+  current: Open | { state: "denied"; reason?: string } | undefined,
+): Open {
   const start = fresh.items[0]?.sequence;
   if (start === undefined || current?.state !== "open" || !current.items.some(({ sequence }) => sequence === start)) return fresh;
   const earlier = current.items.filter(({ sequence }) => sequence < start);
   return earlier.length === 0
     ? fresh
     : { ...fresh, items: [...earlier, ...fresh.items], olderCursor: current.olderCursor };
+}
+
+/** A refresh of a thread, with the choice of alerts that was stored while it ran. */
+export function withNewerChoice(fresh: OpenThreadReading, current: ThreadReading | undefined): OpenThreadReading {
+  const held = current?.state === "open" ? current.subscription : null;
+  return held !== null && fresh.subscription !== null && held.version > fresh.subscription.version
+    ? { ...fresh, subscription: held }
+    : fresh;
 }
 
 function readHistory(conversationId: string, query: MessageHistoryQueryInput, signal?: AbortSignal) {
@@ -209,17 +268,21 @@ function readHistory(conversationId: string, query: MessageHistoryQueryInput, si
   });
 }
 
-/** The newest messages; with `downTo` everything from the newest to that message, so no gap and no old reply count stays. */
-async function readNewest(conversationId: string, downTo: number | undefined, signal: AbortSignal) {
+/**
+ * The newest messages of a room, or replies of the thread `rootId`; with
+ * `downTo` everything from the newest to that message, so no gap and no old
+ * reply count stays.
+ */
+async function readNewest(conversationId: string, downTo: number | undefined, signal: AbortSignal, rootId?: string) {
   const limit = String(MESSAGE_PAGE_LIMIT_MAX);
-  const newest = await readHistory(conversationId, downTo === undefined ? {} : { limit }, signal);
+  const newest = await readHistory(conversationId, downTo === undefined ? { rootId } : { rootId, limit }, signal);
   let { items, olderCursor } = newest;
   while (downTo !== undefined && olderCursor !== null && items[0] !== undefined && items[0].sequence > downTo) {
-    const page = await readHistory(conversationId, { before: olderCursor, limit }, signal);
+    const page = await readHistory(conversationId, { rootId, before: olderCursor, limit }, signal);
     items = [...page.items, ...items];
     olderCursor = page.olderCursor;
   }
-  return { items, olderCursor };
+  return { items, olderCursor, thread: newest.thread };
 }
 
 /**
@@ -239,17 +302,17 @@ export function useRoom(conversationId: string) {
         (await apiRequest(roomPath(conversationId), { schema: conversationDetailResponseSchema, signal })).conversation;
       try {
         if (held?.state !== "open") {
-          const [room, history] = await Promise.all([readRoom(), readNewest(conversationId, undefined, signal)]);
-          return { state: "open", room, ...history };
+          const [room, { items, olderCursor }] = await Promise.all([readRoom(), readNewest(conversationId, undefined, signal)]);
+          return { state: "open", room, items, olderCursor };
         }
         const room = await readRoom();
         if (held.room.access === "member" && room.access === "oversight") {
           dropFromList(queryClient, conversationId);
           return { state: "denied", reason: "changed" };
         }
-        const history = await readNewest(conversationId, held.items[0]?.sequence, signal);
-        const fresh: OpenRoomReading = { state: "open", room, ...history };
-        return withLoadedMeanwhile(fresh, queryClient.getQueryData<RoomReading>(queryKey));
+        const { items, olderCursor } = await readNewest(conversationId, held.items[0]?.sequence, signal);
+        const fresh: OpenRoomReading = { state: "open", room, items, olderCursor };
+        return withLoadedMeanwhile<OpenRoomReading>(fresh, queryClient.getQueryData<RoomReading>(queryKey));
       } catch (error) {
         if (!isDenial(error)) throw error;
         dropFromList(queryClient, conversationId);
@@ -262,17 +325,126 @@ export function useRoom(conversationId: string) {
   });
 }
 
-/** Loads the messages before the ones an open room holds. */
-export function useEarlierMessages(conversationId: string) {
+/**
+ * The way to every read of messages in a room that is open already: a thread,
+ * a linked message, earlier messages. It asks first whether the person is
+ * still a member of a room they hold as a member. The access may have become
+ * oversight, whose reads are recorded, and such a read only the person starts.
+ * A room held under oversight needs no question, they opened it that way.
+ * `null` without a read when the room is not open to them as before; it is
+ * cleared then. Only the refresh of the room does not come here, it asks for
+ * the room itself.
+ */
+async function readAsBefore<Result>(
+  queryClient: QueryClient,
+  conversationId: string,
+  read: () => Promise<Result>,
+  signal?: AbortSignal,
+): Promise<Result | null> {
+  const held = queryClient.getQueryData<RoomReading>(conversationQueryKeys.room(conversationId));
+  if (held?.state !== "open") return null;
+  if (held.room.access === "member") {
+    try {
+      const { conversation } = await apiRequest(roomPath(conversationId), { schema: conversationDetailResponseSchema, signal });
+      if (conversation.access !== "member") {
+        denyRoom(queryClient, conversationId, "changed");
+        return null;
+      }
+    } catch (error) {
+      if (!isDenial(error)) throw error;
+      denyRoom(queryClient, conversationId, error.status === 404 ? "gone" : "changed");
+      return null;
+    }
+  }
+  return read();
+}
+
+/**
+ * One thread of an open room. It refreshes by the rule of its room,
+ * `mayReadByItself`: never under oversight and never after a denial.
+ */
+export function useThread(conversationId: string, rootId: string) {
   const queryClient = useQueryClient();
-  const queryKey = conversationQueryKeys.room(conversationId);
+  const queryKey = conversationQueryKeys.thread(conversationId, rootId);
+  return useQuery({
+    queryKey,
+    queryFn: async ({ signal }): Promise<ThreadReading> => {
+      const held = queryClient.getQueryData<ThreadReading>(queryKey);
+      const downTo = held?.state === "open" ? held.items[0]?.sequence : undefined;
+      try {
+        const newest = await readAsBefore(queryClient, conversationId, () => readNewest(conversationId, downTo, signal, rootId), signal);
+        if (newest === null || newest.thread === null) return { state: "denied" };
+        const { items, olderCursor, thread } = newest;
+        const fresh: OpenThreadReading = { state: "open", ...thread, items, olderCursor };
+        const current = queryClient.getQueryData<ThreadReading>(queryKey);
+        return withNewerChoice(withLoadedMeanwhile<OpenThreadReading>(fresh, current), current);
+      } catch (error) {
+        if (!isDenial(error)) throw error;
+        // No such thread in this room, or no such room any more: the room's own refresh tells which.
+        void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.room(conversationId) });
+        return { state: "denied" };
+      }
+    },
+    enabled: ({ state }) =>
+      state.data === undefined
+        ? state.status !== "error"
+        : state.data.state === "open" &&
+          mayReadByItself(queryClient.getQueryData<RoomReading>(conversationQueryKeys.room(conversationId))),
+    refetchInterval: REFRESH_MS,
+  });
+}
+
+/** The person opens a thread: one that does not refresh by itself, or is not available, is read once as it is now. */
+export function openThreadAnew(queryClient: QueryClient, conversationId: string, rootId: string): void {
+  const queryKey = conversationQueryKeys.thread(conversationId, rootId);
+  const held = queryClient.getQueryData<ThreadReading>(queryKey);
+  const room = queryClient.getQueryData<RoomReading>(conversationQueryKeys.room(conversationId));
+  if (held?.state === "open" && mayReadByItself(room)) return;
+  void queryClient.resetQueries({ queryKey });
+}
+
+/** Where a linked message stands; never its text. */
+export type AnchorReading = { state: "found"; sequence: number } | { state: "unavailable" };
+
+/**
+ * Looks a linked message up in the top level of a room, or in the thread
+ * `rootId`. A message of another room or thread is as unavailable as one that
+ * never was. Only for an open room, and asked once: no message ever moves.
+ */
+export function useAnchor(conversationId: string, rootId: string | undefined, messageId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: conversationQueryKeys.anchor(conversationId, rootId, messageId ?? ""),
+    queryFn: async ({ signal }): Promise<AnchorReading> => {
+      if (messageId === undefined) return { state: "unavailable" };
+      try {
+        const around = () => readHistory(conversationId, { rootId, around: messageId, limit: "1" }, signal);
+        const found = (await readAsBefore(queryClient, conversationId, around, signal))?.items.find(({ id }) => id === messageId);
+        return found === undefined ? { state: "unavailable" } : { state: "found", sequence: found.sequence };
+      } catch (error) {
+        if (!isDenial(error)) throw error;
+        return { state: "unavailable" };
+      }
+    },
+    // Once: under oversight each question is a recorded read. After a failure the person asks again.
+    enabled: ({ state }) => messageId !== undefined && state.data === undefined && state.status !== "error",
+    staleTime: Infinity,
+  });
+}
+
+/** Loads the messages before the ones an open room, or its thread `rootId`, holds. */
+export function useEarlierMessages(conversationId: string, rootId?: string) {
+  const queryClient = useQueryClient();
+  const queryKey =
+    rootId === undefined ? conversationQueryKeys.room(conversationId) : conversationQueryKeys.thread(conversationId, rootId);
   return useMutation<void, Error, string>({
     mutationFn: async (before) => {
       try {
-        const page = await readHistory(conversationId, { before });
+        const page = await readAsBefore(queryClient, conversationId, () => readHistory(conversationId, { rootId, before }));
+        if (page === null) return;
         // The time of the last refresh stays: this read says nothing about newer messages.
         const updatedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt;
-        queryClient.setQueryData<RoomReading>(queryKey, (current) => withEarlier(current, before, page), { updatedAt });
+        queryClient.setQueryData<RoomReading | ThreadReading>(queryKey, (current) => withEarlier(current, before, page), { updatedAt });
       } catch (error) {
         if (!isDenial(error)) throw error;
         denyRoom(queryClient, conversationId, error.status === 404 ? "gone" : "changed");
@@ -308,6 +480,69 @@ export function useMarkRoomRead(conversationId: string) {
   });
 }
 
+/**
+ * Tells the server how far the person has read a thread, so its replies leave
+ * the count of the room. Only a member has such a position: a refusal means
+ * that they are none any more.
+ */
+export function useMarkThreadRead(conversationId: string, rootId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (messageId: string) =>
+      apiRequest(`/api/v1/messages/${encodeURIComponent(rootId)}/read`, {
+        method: "POST",
+        json: { messageId },
+        schema: messageProgressResponseSchema,
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() }),
+    onError: (error) => {
+      if (isDenial(error)) denyRoom(queryClient, conversationId, "changed");
+    },
+  });
+}
+
+/** Follows or mutes a thread, against the version of the choice on the screen. */
+export function useChooseThreadAlerts(conversationId: string, rootId: string) {
+  const queryClient = useQueryClient();
+  const queryKey = conversationQueryKeys.thread(conversationId, rootId);
+  return useMutation<ThreadSubscription, Error, { choice: ThreadSubscriptionChoice; expectedVersion: number }>({
+    mutationFn: async (input) =>
+      (
+        await apiRequest(`/api/v1/messages/${encodeURIComponent(rootId)}/subscription`, {
+          method: "POST",
+          json: input,
+          schema: threadSubscriptionResponseSchema,
+        })
+      ).subscription,
+    onMutate: () => queryClient.cancelQueries({ queryKey }),
+    onSuccess: (subscription) => {
+      queryClient.setQueryData<ThreadReading>(queryKey, (current) =>
+        current?.state === "open" ? { ...current, subscription } : current,
+      );
+      // Replies count for the room only while the thread is followed.
+      void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
+    },
+    onError: (error) => {
+      if (isDenial(error)) denyRoom(queryClient, conversationId, "changed");
+      // Also after a lost answer: the choice may be stored, with the next version. Awaited, so the message fits what shows.
+      else return queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
+
+/** The discussion of a project the person sees; `null` before someone starts it. Only its id: the preview stays out of the cache. */
+export function useProjectDiscussion(projectId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: conversationQueryKeys.discussion(projectId),
+    enabled,
+    queryFn: async ({ signal }): Promise<string | null> => {
+      const query = new URLSearchParams({ projectId });
+      const { items } = await apiRequest(`${CONVERSATIONS_PATH}?${query}`, { schema: conversationListResponseSchema, signal });
+      return items[0]?.id ?? null;
+    },
+  });
+}
+
 export interface ChannelTeam {
   id: string;
   name: string;
@@ -337,6 +572,11 @@ export function useOpenConversation() {
         schema: openConversationResponseSchema,
       }),
     // Awaited, so the list holds the new room before the dialog closes.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() }),
+    onSuccess: ({ conversation }) => {
+      if (conversation.kind === "project") {
+        queryClient.setQueryData(conversationQueryKeys.discussion(conversation.project.id), conversation.id);
+      }
+      return queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
+    },
   });
 }

@@ -1,8 +1,9 @@
 import type { ProjectUpdate, UpdateSuggestedBlocker } from "@dotteam/shared/contracts/updates";
-import { Link, useMatches } from "@tanstack/react-router";
+import { Link, useMatches, useNavigate } from "@tanstack/react-router";
 import { ArrowLeftRight, Plus } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { toast } from "sonner";
 import { DataState } from "@/components/data-state/data-state";
 import { wibToday } from "@/components/execution/logic/due-date";
 import { personName } from "@/components/execution/logic/task-labels";
@@ -11,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { useProject } from "../../api/projects";
 import { useProjectUpdates, useUpdateSuggestions } from "../../api/updates";
 import { formatCalendarDate, formatWibInstant } from "../../lib/format";
+import type { DecisionSearch } from "../messages/messages-search";
+import { useShellFeatures } from "../shell/use-shell-features";
 import { useShellMe } from "../shell/use-shell-me";
 import { UpdateComposer, type UpdateComposerMode, type UpdateComposerOutcome } from "./update-composer";
 import { defaultUpdatePeriod } from "./update-composer-logic";
@@ -26,6 +29,8 @@ import { UpdateEntry } from "./update-entry";
 // renders the neutral not-found for a hidden project, so this page never
 // shows a hidden project's data. TASK-093: comments on posted updates carry
 // their assignment bar, and a link leads to the project's Handovers tab.
+// TASK-190: Record decision in the project discussion opens a blank composer
+// here. No message text comes along, and closing it returns to the message.
 
 /** `data-updates-state` of the page `main`. */
 export type ProjectUpdatesState = "loading" | "error" | "empty" | "ready";
@@ -150,7 +155,7 @@ function DraftList({
   );
 }
 
-export function ProjectUpdatesPage({ projectId }: { projectId: string }) {
+export function ProjectUpdatesPage({ projectId, decision }: { projectId: string; decision: DecisionSearch }) {
   const routeId = useMatches({ select: (matches) => matches.at(-1)?.routeId });
   const me = useShellMe();
   const project = useProject(projectId);
@@ -167,6 +172,17 @@ export function ProjectUpdatesPage({ projectId }: { projectId: string }) {
   const mainRef = useRef<HTMLElement>(null);
   const composerTrigger = useRef<HTMLElement | null>(null);
   const feedHeadingId = useId();
+  const navigate = useNavigate();
+  const roomsOn = useShellFeatures().has("rooms");
+  const { discussion, message } = decision;
+  /** The message a decision is recorded from; nothing while Messages is off. */
+  const source = roomsOn && discussion !== undefined && message !== undefined ? { ...decision, discussion, message } : null;
+  const opensDecision = source !== null && projectKnown;
+  const decisionKey = opensDecision ? source.message : null;
+  useEffect(() => {
+    // A composer that is open already keeps its text.
+    if (decisionKey !== null) setComposer((current) => current ?? { mode: { kind: "new" }, key: Date.now(), recordId: null });
+  }, [decisionKey]);
 
   const updates = posted.data?.pages.flatMap((page) => page.items) ?? [];
   const draftItems = drafts.data?.pages.flatMap((page) => page.items) ?? [];
@@ -186,6 +202,16 @@ export function ProjectUpdatesPage({ projectId }: { projectId: string }) {
   }
 
   function closeComposer(outcome: UpdateComposerOutcome) {
+    if (source !== null) {
+      if (outcome === "posted") toast.success("Update posted.");
+      void navigate({
+        to: "/app/messages/$conversationId",
+        params: { conversationId: source.discussion },
+        search: { thread: source.thread, at: source.message, from: source.from },
+        replace: true,
+      });
+      return;
+    }
     const recordId = composer?.recordId ?? null;
     // Rendered at once: the buttons below exist only while no composer is open.
     flushSync(() => {
@@ -303,6 +329,12 @@ export function ProjectUpdatesPage({ projectId }: { projectId: string }) {
 
         <OpenBlockersSection projectId={projectId} />
 
+        {composer !== null && source !== null ? (
+          <p data-slot="decision-source" className="text-sm text-text-secondary">
+            You are recording a decision from the project discussion. The message is not copied: write the decision in your
+            own words. Close brings you back to the message.
+          </p>
+        ) : null}
         {composer !== null ? (
           <UpdateComposer
             key={composer.key}

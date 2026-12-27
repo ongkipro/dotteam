@@ -300,7 +300,12 @@ describe("/p/*", () => {
   it("does not change by a byte when evidence arrives", () => {
     expect(pageBeforeGithub.status).toBe(200);
     expect(pageAfterGithub.headers).toEqual(pageBeforeGithub.headers);
-    expect(pageAfterGithub.body).toBe(pageBeforeGithub.body);
+    // Only the minute of the request may differ between the two reads.
+    const generated = /<dt>Generated<\/dt><dd>[^<]+<\/dd>/g;
+    const bodies = [pageBeforeGithub.body, pageAfterGithub.body];
+    expect(bodies.map((body) => body.match(generated)?.length)).toEqual([1, 1]);
+    const [before, after] = bodies.map((body) => body.replace(generated, ""));
+    expect(after).toBe(before);
   });
 
   it("shows no GitHub text on a page published after it, which is also the printed page", async () => {

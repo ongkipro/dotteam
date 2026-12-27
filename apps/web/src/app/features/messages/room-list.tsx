@@ -3,7 +3,7 @@ import type { ConversationListItem } from "@dotteam/shared/contracts/conversatio
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useId, type MouseEvent, type RefObject } from "react";
+import { useEffect, useId, useRef, type MouseEvent, type RefObject } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { personName } from "@/components/execution/logic/task-labels";
 import { Button } from "@/components/ui/button";
@@ -124,6 +124,24 @@ function RoomGroup({
   );
 }
 
+/** Brings the row of the open room into view when the room opens, or when the list shows again beside it. */
+function useOpenRowInView(openRoomId: string | null, listed: boolean): RefObject<HTMLDivElement | null> {
+  const regionRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const region = regionRef.current!;
+    if (openRoomId === null || !listed) return undefined;
+    let visible = false;
+    const observer = new ResizeObserver(() => {
+      const before = visible;
+      visible = region.clientHeight > 0;
+      if (visible && !before) region.querySelector("[aria-current=page]")?.scrollIntoView({ block: "nearest" });
+    });
+    observer.observe(region);
+    return () => observer.disconnect();
+  }, [openRoomId, listed]);
+  return regionRef;
+}
+
 export interface RoomListProps {
   headingId: string;
   /** 1 while the list is the page, 2 beside an open room. */
@@ -135,6 +153,9 @@ export interface RoomListProps {
   updatedAt: number;
   onRetry: () => void;
   openRoomId: string | null;
+  /** Leaves the rooms with something new, and the open one. */
+  onlyUnread: boolean;
+  onOnlyUnread: (onlyUnread: boolean) => void;
   newChannelRef: RefObject<HTMLButtonElement | null>;
   /** Absent for a person who may not create a channel in any team. */
   onNewChannel: (() => void) | undefined;
@@ -142,7 +163,11 @@ export interface RoomListProps {
 
 /** The rooms of the person, team channels before project discussions, each with the latest activity first. */
 export function RoomList(props: RoomListProps) {
-  const { reading, failed, onNewChannel } = props;
+  const { reading, failed, onNewChannel, onlyUnread, onOnlyUnread } = props;
+  const filterRef = useRef<HTMLButtonElement>(null);
+  const shown =
+    reading?.rooms.filter((room) => !onlyUnread || room.id === props.openRoomId || unreadOf(room) !== null) ?? [];
+  const regionRef = useOpenRowInView(props.openRoomId, shown.some(({ id }) => id === props.openRoomId));
   const Heading = props.headingLevel === 1 ? "h1" : "h2";
   const groupLevel = props.headingLevel === 1 ? 2 : 3;
   let state: "loading" | "error" | "empty" | "ready";
@@ -180,18 +205,39 @@ export function RoomList(props: RoomListProps) {
             }
             className="px-3"
           />
+        ) : shown.length === 0 ? (
+          <DataState
+            state="empty"
+            title="No unread conversations."
+            description="The Unread filter hides the others."
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 md:h-9"
+                onClick={() => {
+                  // This button goes away with the filter.
+                  filterRef.current?.focus();
+                  onOnlyUnread(false);
+                }}
+              >
+                Clear filters
+              </Button>
+            }
+            className="px-3"
+          />
         ) : (
           <>
             <RoomGroup
               title="Team channels"
               headingLevel={groupLevel}
-              rooms={reading.rooms.filter(({ kind }) => kind === "team")}
+              rooms={shown.filter(({ kind }) => kind === "team")}
               openRoomId={props.openRoomId}
             />
             <RoomGroup
               title="Project discussions"
               headingLevel={groupLevel}
-              rooms={reading.rooms.filter(({ kind }) => kind === "project")}
+              rooms={shown.filter(({ kind }) => kind === "project")}
               openRoomId={props.openRoomId}
             />
           </>
@@ -222,7 +268,21 @@ export function RoomList(props: RoomListProps) {
           </Button>
         )}
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1 py-3 md:px-2">{body}</div>
+      {state === "ready" || onlyUnread ? (
+        <div className="flex shrink-0 px-4 pt-1 @3xl:pt-3">
+          <Button
+            ref={filterRef}
+            type="button"
+            variant="outline"
+            aria-pressed={onlyUnread}
+            className={cn("h-11 font-normal md:h-9", onlyUnread && "border-brand text-brand hover:text-brand-hover")}
+            onClick={() => onOnlyUnread(!onlyUnread)}
+          >
+            Unread
+          </Button>
+        </div>
+      ) : null}
+      <div ref={regionRef} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1 py-3 md:px-2">{body}</div>
     </nav>
   );
 }

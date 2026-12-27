@@ -56,21 +56,22 @@ export const API_INBOX_READ_ALL_PATH = "/inbox/read-all" as const;
 export const API_INBOX_ITEM_READ_PATH = "/inbox/:notificationId/read" as const;
 export const API_MY_WORK_PATH = "/me/work" as const;
 
-/** `GET /api/v1/inbox?tab=action|updates&cursor&limit`: newest first. */
+/** `GET /api/v1/inbox?tab=action|updates&filter=messages&cursor&limit`: newest first. */
 inboxApi.get(
   API_INBOX_PATH,
   withActorScope(async (c, db, scope) => {
-    const query = inboxListQuerySchema.safeParse({ tab: c.req.query("tab") });
+    const query = inboxListQuerySchema.safeParse({ tab: c.req.query("tab"), filter: c.req.query("filter") });
     if (!query.success) {
       return apiError(c, "VALIDATION_FAILED", {
         fieldErrors: z.flattenError(query.error).fieldErrors as FieldErrors,
       });
     }
-    const { tab } = query.data;
+    const { tab, filter } = query.data;
     const page = await readTextKeyedPage(c, {
       actorId: scope.userId,
       resource: INBOX_LIST_RESOURCE,
-      filters: { tab },
+      // A cursor belongs to its filter too.
+      filters: { tab, filter },
       sort: INBOX_LIST_SORT,
     });
     if (!page.ok) {
@@ -82,17 +83,18 @@ inboxApi.get(
       tab,
       { after: page.after, fetchLimit: page.page.fetchLimit },
       includesMessages(c),
+      filter,
     );
     const body: InboxListResponse = await page.page.toPage(items, inboxItemPosition);
     return c.json(body, 200);
   }),
 );
 
-/** `GET /api/v1/inbox/unread-count`: the visible unread items of both tabs. */
+/** `GET /api/v1/inbox/unread-count`: the visible unread items of both tabs, together and each. */
 inboxApi.get(
   API_INBOX_UNREAD_COUNT_PATH,
   withActorScope(async (c, db, scope) => {
-    const body: InboxUnreadCountResponse = { ok: true, unreadCount: await countUnreadInboxItems(db, scope, includesMessages(c)) };
+    const body: InboxUnreadCountResponse = { ok: true, ...(await countUnreadInboxItems(db, scope, includesMessages(c))) };
     return c.json(body, 200);
   }),
 );
