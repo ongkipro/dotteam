@@ -486,3 +486,14 @@ starting `TASK-122`.
   race and ordering test now compares all tables, and a write before the batch
   is caught. A check whose `details_url` is not on `github.com` (external CI)
   never attaches; this is the accepted URL rule.
+- `TASK-124` (`RUN-20261227T080110Z-b0478fae`, R3, `PASS`): tokens (owner) and
+  repository mappings (owner and scoped leaders), secret reveal with a committed
+  audit row, the Activity log and the strict dry run. A dry run executes the real
+  command over a D1 binding that cannot write, so there is no second validator.
+  The first review (`gemini-4-neon`) found that SQL comments and bracket quotes
+  could pass a write off as a read; the check now fails closed. The corrected
+  delta was approved. A dry run of an already committed request answers with no
+  changes. Every new audit action must be listed in `ACTIVITY_FIELDS`; a test
+  fails otherwise. The Activity page reads the whole log per page (p95 17 ms for
+  an owner and 25 ms for a Director over 50,000 events on local D1; hosted D1
+  not measured).

@@ -21,6 +21,7 @@ import {
   isProjectVisible,
   listProjectBlockers,
 } from "../src/lib/blockers/blocker-read";
+import { runCommand } from "../src/lib/integrations/dry-run";
 import { loadActorScope } from "../src/lib/permissions/actor-scope";
 import { apiError } from "./api-error";
 import type { WorkerEnv } from "./auth";
@@ -76,10 +77,13 @@ async function commandBase(c: Context<WorkerEnv>) {
   };
 }
 
-/** `POST /api/v1/tasks/:taskId/blockers` with an `Idempotency-Key` header. */
+/** `POST /api/v1/tasks/:taskId/blockers` with an `Idempotency-Key` header; has a dry run. */
 export async function handleRaiseBlocker(c: Context<WorkerEnv>): Promise<Response> {
-  const outcome = await raiseBlocker(c.env.DB, { ...(await commandBase(c)), taskId: c.req.param("taskId") ?? "" });
-  return blockerCommandResponse(c, outcome, 201);
+  const command = { ...(await commandBase(c)), taskId: c.req.param("taskId") ?? "" };
+  const result = await runCommand(c.env.DB, c.get("dryRun"), (d1) =>
+    raiseBlocker(d1, command),
+  );
+  return "dryRun" in result ? c.json(result.dryRun, 200) : blockerCommandResponse(c, result.outcome, 201);
 }
 
 /** `PATCH /api/v1/blockers/:blockerId` with the changed fields and `expectedVersion`. */

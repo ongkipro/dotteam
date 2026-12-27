@@ -91,6 +91,19 @@ const OUTBOX_AUTHORITY: Readonly<Record<GuardedResourceTable, OutboxAuthority>> 
   daily_checkin: { kind: "active_member" },
 };
 
+/**
+ * The project of an event row aliased `"dispatch_event"` (columns
+ * `resource_type`, `resource_id`), as one scalar SQL expression without a
+ * parameter; `null` for a type whose authority is not a project. The activity
+ * log (TASK-124) scopes `audit_event` rows with it, so both read one map.
+ */
+export function eventProjectSql(resourceType: string): string | null {
+  const authority = isGuardedResourceTable(resourceType) ? OUTBOX_AUTHORITY[resourceType] : null;
+  return authority?.kind === "project"
+    ? `(SELECT ${authority.projectIdColumn} FROM (SELECT 1) AS "dispatch_one" ${authority.joins})`
+    : null;
+}
+
 const ACTOR = `"dispatch_audit"."actor_id"`;
 
 function activeMemberSql(roleCondition: string): string {

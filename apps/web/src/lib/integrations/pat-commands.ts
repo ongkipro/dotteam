@@ -6,10 +6,11 @@ import {
   revokePersonalAccessTokenRequestSchema,
   type PersonalAccessToken,
 } from "@dotteam/shared/contracts/integrations";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, lt, or, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { createDb, type DotteamDb } from "../../db/client";
 import { personalAccessToken, user } from "../../db/schema";
+import type { CursorPosition } from "../api/cursor";
 import { generatePatToken, hashPatToken, parsePatScopes, patDisplayPrefix } from "../auth/pat-token";
 import { prepareGuardedMutation, runGuardedCreate, type GuardedMutationFailure } from "../guarded-mutation";
 import { loadActorScope } from "../permissions/actor-scope";
@@ -34,7 +35,7 @@ import {
 // committed create is recognized, cannot show the token again and makes no
 // second one. The guarded write re-checks in SQL that the actor is the active
 // owner and that the token's member is active. Nothing turns a revoked token
-// active again.
+// active again. The list (TASK-124) is the owner's too and selects no hash.
 
 export const PAT_OPERATIONS = {
   created: "personal_access_token.created",
@@ -46,13 +47,18 @@ export const TOKEN_MEMBER_INACTIVE_MESSAGE = "Choose an active member.";
 const creator = alias(user, "token_creator");
 const revoker = alias(user, "token_revoker");
 
-/** One token without its hash, or `null` when there is none. */
-export async function findPersonalAccessToken(
+/** Cursor binding of the token list (`api.pagination`). */
+export const PAT_LIST_RESOURCE = "personal-access-tokens";
+export const PAT_LIST_SORT = "created_at:desc,id:desc";
+
+/** Up to `limit` tokens under `where`, newest first, without their hash; `expired` is computed at `nowMs`. */
+async function selectTokens(
   db: DotteamDb,
-  tokenId: string,
+  where: SQL | undefined,
+  limit: number,
   nowMs: number,
-): Promise<PersonalAccessToken | null> {
-  const [row] = await db
+): Promise<PersonalAccessToken[]> {
+  const rows = await db
     .select({
       id: personalAccessToken.id,
       label: personalAccessToken.label,
@@ -77,19 +83,18 @@ export async function findPersonalAccessToken(
     .innerJoin(user, eq(user.id, personalAccessToken.userId))
     .innerJoin(creator, eq(creator.id, personalAccessToken.createdByUserId))
     .leftJoin(revoker, eq(revoker.id, personalAccessToken.revokedByUserId))
-    .where(eq(personalAccessToken.id, tokenId))
-    .limit(1);
-  if (row === undefined) {
-    return null;
-  }
-  return {
+    .where(where)
+    .orderBy(desc(personalAccessToken.createdAt), desc(personalAccessToken.id))
+    .limit(limit);
+  const now = epochMsToInstant(nowMs);
+  return rows.map((row) => ({
     id: row.id,
     label: row.label,
     tokenPrefix: row.tokenPrefix,
     user: { id: row.userId, name: row.userName },
     transportScope: row.transportScope,
     scopes: parsePatScopes(row.scopesJson),
-    status: row.status === "active" && row.expiresAt <= epochMsToInstant(nowMs) ? "expired" : row.status,
+    status: row.status === "active" && row.expiresAt <= now ? "expired" : row.status,
     createdAt: row.createdAt,
     createdBy: { id: row.createdByUserId, name: row.createdByName },
     expiresAt: row.expiresAt,
@@ -98,7 +103,37 @@ export async function findPersonalAccessToken(
     revokedBy: row.revokedByUserId === null ? null : { id: row.revokedByUserId, name: row.revokedByName ?? "" },
     revokeReason: row.revokeReason,
     version: row.version,
-  };
+  }));
+}
+
+/** One token without its hash, or `null` when there is none. */
+export async function findPersonalAccessToken(
+  db: DotteamDb,
+  tokenId: string,
+  nowMs: number,
+): Promise<PersonalAccessToken | null> {
+  const [found] = await selectTokens(db, eq(personalAccessToken.id, tokenId), 1, nowMs);
+  return found ?? null;
+}
+
+/**
+ * Up to `fetchLimit` tokens after `after`, whose `sortValue` is the previous
+ * row's `createdAt`. The caller must have checked that the reader is the `owner`.
+ */
+export function listPersonalAccessTokens(
+  db: DotteamDb,
+  page: { after: (CursorPosition & { sortValue: string }) | null; fetchLimit: number },
+  nowMs: number,
+): Promise<PersonalAccessToken[]> {
+  const { after } = page;
+  const where =
+    after === null
+      ? undefined
+      : or(
+          lt(personalAccessToken.createdAt, after.sortValue),
+          and(eq(personalAccessToken.createdAt, after.sortValue), lt(personalAccessToken.id, after.id)),
+        );
+  return selectTokens(db, where, page.fetchLimit, nowMs);
 }
 
 async function isActiveOwner(db: DotteamDb, actorId: string): Promise<boolean> {

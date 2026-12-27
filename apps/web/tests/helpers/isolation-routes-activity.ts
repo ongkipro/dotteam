@@ -1,6 +1,8 @@
-import type { IsolationRoute } from "./isolation-routes-core";
+import { V1, route, type IsolationRoute } from "./isolation-routes-core";
 
-// `worker/activity.ts` (`activityApi`): mounted without a route by TASK-123.
-// TASK-124 adds its routes here with their handlers.
+// `worker/activity.ts` (`activityApi`, TASK-124): no id in the path. Staff get
+// 403; the rows each leader sees are asserted in `activity-api.test.ts`.
 
-export const ACTIVITY_ISOLATION_ROUTES: readonly IsolationRoute[] = [];
+export const ACTIVITY_ISOLATION_ROUTES: readonly IsolationRoute[] = [
+  route("GET", `${V1}/activity`, "collection", () => `${V1}/activity`),
+];

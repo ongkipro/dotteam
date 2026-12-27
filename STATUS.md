@@ -20,11 +20,10 @@ the immediate continuation into Hybrid Messages (`TASK-110`–`121`,
 credentials and `sudo` are not authorized.
 
 - Active wave: Batch 05 Tranche A in [`TASKS.md`](TASKS.md). `TASK-122`
-  (contracts, OpenAPI, migration `0008`), `TASK-123` (access tokens, guard v5)
-  and `TASK-128` (GitHub webhook) closed `PASS`; `TASK-124` and `TASK-125` are
-  in review.
-  Until `TASK-124` closes, a request with `?dryRun=1` on the six allowed routes
-  still commits. Side lane: `REPAIR-UI-SCREENS`.
+  (contracts, OpenAPI, migration `0008`), `TASK-123` (access tokens, guard v5),
+  `TASK-124` (Integrations and Activity API, dry run) and `TASK-128` (GitHub
+  webhook) closed `PASS`; `TASK-125` (`/mcp`) is in review. Side lane:
+  `REPAIR-UI-SCREENS`.
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may
   go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.

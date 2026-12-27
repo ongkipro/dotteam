@@ -738,7 +738,6 @@ describe("/mcp gate and the pre-mounted sub-apps", () => {
     }
     for (const path of ["/api/v1/integrations/tokens", "/api/v1/activity"]) {
       await expectApiError(await exports.default.fetch(`${AUTH_ORIGIN}${path}`), 401, "AUTH_REQUIRED");
-      await expectApiError(await isolationApi(fixture.owner, "GET", path), 404, "NOT_FOUND");
     }
   });
 

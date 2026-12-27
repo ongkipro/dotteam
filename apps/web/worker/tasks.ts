@@ -14,6 +14,7 @@ import {
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { readPageRequest } from "../src/lib/api/page-request";
+import { runCommand } from "../src/lib/integrations/dry-run";
 import {
   createChecklistItem,
   deleteChecklistItem,
@@ -119,22 +120,22 @@ function commandBase(c: Context<WorkerEnv>, bodyText: string) {
   };
 }
 
-/** `POST /api/v1/projects/:projectId/tasks` with an `Idempotency-Key` header. */
+/** `POST /api/v1/projects/:projectId/tasks` with an `Idempotency-Key` header; has a dry run. */
 tasksApi.post(PROJECT_TASKS_PATH, async (c) => {
-  const outcome = await createTask(c.env.DB, {
-    ...commandBase(c, await c.req.text()),
-    projectId: c.req.param("projectId"),
-  });
-  return commandResponse(c, outcome, 201);
+  const command = { ...commandBase(c, await c.req.text()), projectId: c.req.param("projectId") };
+  const result = await runCommand(c.env.DB, c.get("dryRun"), (d1) =>
+    createTask(d1, command),
+  );
+  return "dryRun" in result ? c.json(result.dryRun, 200) : commandResponse(c, result.outcome, 201);
 });
 
-/** `PATCH /api/v1/tasks/:taskId` with `{ expectedVersion, …fields }`. */
+/** `PATCH /api/v1/tasks/:taskId` with `{ expectedVersion, …fields }`; has a dry run. */
 tasksApi.patch(TASK_PATH, async (c) => {
-  const outcome = await updateTask(c.env.DB, {
-    ...commandBase(c, await c.req.text()),
-    taskId: c.req.param("taskId"),
-  });
-  return commandResponse(c, outcome, 200);
+  const command = { ...commandBase(c, await c.req.text()), taskId: c.req.param("taskId") };
+  const result = await runCommand(c.env.DB, c.get("dryRun"), (d1) =>
+    updateTask(d1, command),
+  );
+  return "dryRun" in result ? c.json(result.dryRun, 200) : commandResponse(c, result.outcome, 200);
 });
 
 /** `PUT /api/v1/tasks/:taskId/assignee` with `{ assigneeUserId, expectedVersion }`. */
@@ -322,13 +323,13 @@ function flowResponse(c: Context<WorkerEnv>, outcome: TaskFlowOutcome, status: 2
   return c.json(body, status);
 }
 
-/** `POST /api/v1/tasks/:taskId/transitions` with `{ to, reason?, expectedVersion }`. */
+/** `POST /api/v1/tasks/:taskId/transitions` with `{ to, reason?, expectedVersion }`; has a dry run. */
 tasksApi.post(TASK_TRANSITIONS_PATH, async (c) => {
-  const outcome = await transitionTaskCommand(c.env.DB, {
-    ...commandBase(c, await c.req.text()),
-    taskId: c.req.param("taskId"),
-  });
-  return flowResponse(c, outcome, 200);
+  const command = { ...commandBase(c, await c.req.text()), taskId: c.req.param("taskId") };
+  const result = await runCommand(c.env.DB, c.get("dryRun"), (d1) =>
+    transitionTaskCommand(d1, command),
+  );
+  return "dryRun" in result ? c.json(result.dryRun, 200) : flowResponse(c, result.outcome, 200);
 });
 
 /** `POST /api/v1/tasks/:taskId/evidence` with an external URL or an own file revision. */

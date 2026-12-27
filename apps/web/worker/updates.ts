@@ -21,6 +21,7 @@ import {
   listCheckins,
   readCheckinToday,
 } from "../src/lib/checkins/checkin-read";
+import { runCommand } from "../src/lib/integrations/dry-run";
 import { loadActorScope, type ActorScope } from "../src/lib/permissions/actor-scope";
 import {
   createUpdate,
@@ -140,10 +141,13 @@ function textAfter(page: PageRequest): { id: string; sortValue: string } | null 
   return { id: after.id, sortValue: after.sortValue };
 }
 
-/** `POST /api/v1/projects/:projectId/updates` with an `Idempotency-Key` header: a new draft. */
+/** `POST /api/v1/projects/:projectId/updates` with an `Idempotency-Key` header: a new draft; has a dry run. */
 export async function handleCreateUpdate(c: Context<WorkerEnv>): Promise<Response> {
-  const outcome = await createUpdate(c.env.DB, { ...(await commandBase(c)), projectId: c.req.param("projectId") ?? "" });
-  return updateCommandResponse(c, outcome, 201);
+  const command = { ...(await commandBase(c)), projectId: c.req.param("projectId") ?? "" };
+  const result = await runCommand(c.env.DB, c.get("dryRun"), (d1) =>
+    createUpdate(d1, command),
+  );
+  return "dryRun" in result ? c.json(result.dryRun, 200) : updateCommandResponse(c, result.outcome, 201);
 }
 
 /** `PATCH /api/v1/updates/:updateId`: the author edits a draft or amends a posted update. */
@@ -252,9 +256,16 @@ export async function handleGetTodayCheckin(c: Context<WorkerEnv>): Promise<Resp
   return c.json(await readCheckinToday(actor.db, actor.scope, Date.now()), 200);
 }
 
-/** `PUT /api/v1/checkins/today` with an `Idempotency-Key` header: create (201) or amend (200). */
+/** `PUT /api/v1/checkins/today` with an `Idempotency-Key` header: create (201) or amend (200); has a dry run. */
 export async function handlePutTodayCheckin(c: Context<WorkerEnv>): Promise<Response> {
-  const outcome = await putTodayCheckin(c.env.DB, await commandBase(c));
+  const command = await commandBase(c);
+  const result = await runCommand(c.env.DB, c.get("dryRun"), (d1) =>
+    putTodayCheckin(d1, command),
+  );
+  if ("dryRun" in result) {
+    return c.json(result.dryRun, 200);
+  }
+  const { outcome } = result;
   if (!outcome.ok) {
     switch (outcome.code) {
       case "VALIDATION_FAILED":

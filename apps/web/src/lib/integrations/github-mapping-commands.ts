@@ -3,22 +3,19 @@ import { GITHUB_EVENTS, GITHUB_WEBHOOK_PATH_PREFIX } from "@dotteam/shared/contr
 import {
   INTEGRATION_REJECTION_REASONS,
   createGithubMappingRequestSchema,
+  revealGithubMappingSecretRequestSchema,
   revokeGithubMappingRequestSchema,
   type GithubMapping,
 } from "@dotteam/shared/contracts/integrations";
-import { and, desc, eq } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
-import { createDb, type DotteamDb } from "../../db/client";
-import { githubRepoMapping, integrationReceipt, project, user } from "../../db/schema";
+import { createDb } from "../../db/client";
+import { renderGuardedRootCondition, type GuardedRootCondition } from "../../db/guarded-root-conditions";
 import { prepareGuardedMutation, runGuardedCreate, type GuardedMutationFailure } from "../guarded-mutation";
-import { loadActorScope, type ActorScope } from "../permissions/actor-scope";
-import { CLIENT_JOURNEY_LEADER_ROLES } from "../permissions/project-authority";
-import { projectVisibility } from "../permissions/project-visibility";
 import {
   FORBIDDEN,
   NOT_FOUND,
   VERSION_CONFLICT,
   guardFieldErrors,
+  invalid,
   isPathId,
   parsePlanRequest,
   planGuardFailure,
@@ -26,6 +23,8 @@ import {
   type PlanCommandBase,
   type PlanFailure,
 } from "../projects/plan-command";
+import { BODY_INVALID_MESSAGE } from "../projects/project-create";
+import { findGithubMapping, mappingLeaderScope } from "./github-mapping-read";
 import { deriveWebhookSecret, usableWebhookMasterSecret } from "./github-signature";
 
 // GitHub repository mapping commands (TASK-123, `B05-L1-07`, `B05-L2-01`,
@@ -35,79 +34,16 @@ import { deriveWebhookSecret, usableWebhookMasterSecret } from "./github-signatu
 // caller can see the other project. The webhook secret is derived, never
 // stored, so a retry of a committed create can answer with it again, but only
 // while the caller still leads and sees the project and the mapping is active.
+// Showing the secret again later (TASK-124) needs the same rights and is
+// audited before the secret is returned.
 
 export const GITHUB_MAPPING_OPERATIONS = {
   created: "github_repo_mapping.created",
   revoked: "github_repo_mapping.revoked",
 } as const;
 
-const creator = alias(user, "mapping_creator");
-const revoker = alias(user, "mapping_revoker");
-
-/** The actor's scope when their role may manage mappings; a project check follows on every use. */
-async function mappingLeaderScope(db: DotteamDb, actorId: string): Promise<ActorScope | null> {
-  const scope = await loadActorScope(db, actorId);
-  return scope !== null && (CLIENT_JOURNEY_LEADER_ROLES as readonly string[]).includes(scope.role) ? scope : null;
-}
-
-/** One mapping of a project `scope` sees; a hidden and an absent mapping are both `null`. */
-export async function findGithubMapping(
-  db: DotteamDb,
-  scope: ActorScope,
-  mappingId: string,
-): Promise<GithubMapping | null> {
-  const [row] = await db
-    .select({
-      id: githubRepoMapping.id,
-      repoFullName: githubRepoMapping.repoFullName,
-      projectId: githubRepoMapping.projectId,
-      projectName: project.name,
-      allowedEventsJson: githubRepoMapping.allowedEventsJson,
-      status: githubRepoMapping.status,
-      createdAt: githubRepoMapping.createdAt,
-      createdByUserId: githubRepoMapping.createdByUserId,
-      createdByName: creator.name,
-      revokedAt: githubRepoMapping.revokedAt,
-      revokedByUserId: githubRepoMapping.revokedByUserId,
-      revokedByName: revoker.name,
-      revokeReason: githubRepoMapping.revokeReason,
-      version: githubRepoMapping.version,
-    })
-    .from(githubRepoMapping)
-    .innerJoin(project, eq(project.id, githubRepoMapping.projectId))
-    .innerJoin(creator, eq(creator.id, githubRepoMapping.createdByUserId))
-    .leftJoin(revoker, eq(revoker.id, githubRepoMapping.revokedByUserId))
-    .where(and(eq(githubRepoMapping.id, mappingId), projectVisibility(scope)))
-    .limit(1);
-  if (row === undefined) {
-    return null;
-  }
-  const [delivery] = await db
-    .select({
-      event: integrationReceipt.eventType,
-      outcome: integrationReceipt.outcome,
-      receivedAt: integrationReceipt.createdAt,
-    })
-    .from(integrationReceipt)
-    .where(eq(integrationReceipt.mappingId, mappingId))
-    .orderBy(desc(integrationReceipt.createdAt), desc(integrationReceipt.id))
-    .limit(1);
-  const allowed = JSON.parse(row.allowedEventsJson) as unknown[];
-  return {
-    id: row.id,
-    repoFullName: row.repoFullName,
-    project: { id: row.projectId, name: row.projectName },
-    allowedEvents: GITHUB_EVENTS.filter((event) => allowed.includes(event)),
-    status: row.status,
-    createdAt: row.createdAt,
-    createdBy: { id: row.createdByUserId, name: row.createdByName },
-    revokedAt: row.revokedAt,
-    revokedBy: row.revokedByUserId === null ? null : { id: row.revokedByUserId, name: row.revokedByName ?? "" },
-    revokeReason: row.revokeReason,
-    lastDelivery: delivery ?? null,
-    version: row.version,
-  };
-}
+/** Audit action of a secret reveal; it changes no row, so it is not a guarded operation. */
+export const GITHUB_MAPPING_SECRET_REVEALED_ACTION = "github_mapping.secret_revealed";
 
 function mappingGuardFailure(result: GuardedMutationFailure): PlanFailure {
   // The request is already validated, so an error on the repository column is
@@ -240,4 +176,101 @@ export async function revokeGithubMapping(
   }
   const mapping = await findGithubMapping(db, scope, command.mappingId);
   return mapping === null ? NOT_FOUND : { ok: true, mapping, mutationId: result.result.mutationId };
+}
+
+export type RevealGithubMappingSecretOutcome =
+  | { ok: true; webhookSecret: string }
+  | { ok: false; code: "TEMPORARILY_UNAVAILABLE" }
+  /** The mapping is revoked: a `422 VALIDATION_FAILED` without a field, because no field can fix it. */
+  | { ok: false; code: "VALIDATION_FAILED"; reason: typeof INTEGRATION_REJECTION_REASONS.mappingRevoked }
+  | PlanFailure;
+
+const REVEAL_REVOKED: RevealGithubMappingSecretOutcome = {
+  ok: false,
+  code: "VALIDATION_FAILED",
+  reason: INTEGRATION_REJECTION_REASONS.mappingRevoked,
+};
+
+/** The revoke rules, re-checked by the statement that writes the reveal's audit event. */
+const REVEAL_CONDITIONS: readonly GuardedRootCondition[] = [
+  { kind: "actor_sees_project" },
+  { kind: "client_journey_leader" },
+  { kind: "integration_active" },
+];
+
+/** An empty body or `{}`: a reveal takes no fields. */
+function isRevealBody(bodyText: string): boolean {
+  if (bodyText === "") {
+    return true;
+  }
+  try {
+    return revealGithubMappingSecretRequestSchema.safeParse(JSON.parse(bodyText)).success;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `POST /api/v1/integrations/github-mappings/:mappingId/reveal-secret`. Every
+ * reveal commits its own `audit_event` first, without the secret; it changes
+ * no row, so there is no version, receipt or outbox event. The INSERT holds
+ * the same conditions as a revoke, so access lost or a mapping revoked after
+ * the read writes nothing and shows nothing.
+ */
+export async function revealGithubMappingSecret(
+  d1: D1Database,
+  command: Pick<PlanCommandBase, "actorId" | "transport" | "bodyText"> & {
+    mappingId: string;
+    masterSecret: string | undefined;
+  },
+): Promise<RevealGithubMappingSecretOutcome> {
+  const db = createDb(d1);
+  const { actorId, mappingId } = command;
+  const scope = await mappingLeaderScope(db, actorId);
+  if (scope === null) {
+    return FORBIDDEN;
+  }
+  const mapping = isPathId(mappingId) ? await findGithubMapping(db, scope, mappingId) : null;
+  if (mapping === null) {
+    return NOT_FOUND;
+  }
+  if (!isRevealBody(command.bodyText)) {
+    return invalid({ body: [BODY_INVALID_MESSAGE] });
+  }
+  if (mapping.status === "revoked") {
+    return REVEAL_REVOKED;
+  }
+  if (usableWebhookMasterSecret(command.masterSecret) === null) {
+    return { ok: false, code: "TEMPORARILY_UNAVAILABLE" };
+  }
+  const webhookSecret = await deriveWebhookSecret(command.masterSecret, mappingId);
+  const conditions = REVEAL_CONDITIONS.map((condition) =>
+    renderGuardedRootCondition(condition, actorId, { table: "github_repo_mapping", rowId: mappingId }),
+  );
+  const audited = await d1
+    .prepare(
+      `INSERT INTO "audit_event"
+         ("id", "actor_id", "transport", "action", "resource_type", "resource_id", "resource_version", "mutation_id", "payload_json")
+       SELECT ?, ?, ?, ?, 'github_repo_mapping', "id", "version", ?, '{}'
+       FROM "github_repo_mapping" WHERE "id" = ?${conditions.map(({ sql }) => ` AND ${sql}`).join("")}`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      actorId,
+      command.transport,
+      GITHUB_MAPPING_SECRET_REVEALED_ACTION,
+      crypto.randomUUID(),
+      mappingId,
+      ...conditions.flatMap(({ params }) => params),
+    )
+    .run();
+  if (audited.meta.changes === 1) {
+    return { ok: true, webhookSecret };
+  }
+  // Something changed after the read: answer what a new request would get.
+  const scopeNow = await mappingLeaderScope(db, actorId);
+  if (scopeNow === null) {
+    return FORBIDDEN;
+  }
+  return (await findGithubMapping(db, scopeNow, mappingId)) === null ? NOT_FOUND : REVEAL_REVOKED;
 }
