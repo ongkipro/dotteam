@@ -9,7 +9,7 @@
     "../helpers/**/*.ts",
     "../../worker-configuration.d.ts"
   ],
-  // Node-side helper for the unit seed CLI tests (node:child_process); it is
-  // type-checked by tsconfig.node.json through tests/unit imports.
-  "exclude": ["../helpers/seed-cli.ts"]
+  // Node-side helpers (node:child_process), type-checked by tsconfig.node.json:
+  // the first through tests/unit imports, the second through vitest.config.ts.
+  "exclude": ["../helpers/seed-cli.ts", "../helpers/cli-host.ts"]
 }

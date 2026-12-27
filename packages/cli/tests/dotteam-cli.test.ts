@@ -522,6 +522,23 @@ describe("dry run", () => {
     expect(result).toMatchObject({ code: 1, stdout: "" });
   });
 
+  // Reading the version would record the use of the token, and a dry run writes nothing at all.
+  it("is refused without the version that a command would read first, before any request", async () => {
+    const reading = COMMANDS.filter((command) => command.route !== undefined && command.currentVersion !== undefined);
+    expect(reading.map(({ name }) => name)).toEqual(["task start", "task submit"]);
+    for (const { name } of reading) {
+      expect(await dotteam([...name.split(" "), "task-1", "--dry-run"])).toEqual({
+        code: 2,
+        stdout: "",
+        stderr:
+          'dotteam: --dry-run needs --expected-version <n>, the version the change is based on. "dotteam task show <task-id>" shows it.\n' +
+          `Run "dotteam ${name} --help" for the options.\n`,
+      });
+      expect((await dotteam([...name.split(" "), "--help"])).stdout).toContain("(default: read now; required with --dry-run)");
+    }
+    expect(received).toEqual([]);
+  });
+
   it("is refused on a read before any request", async () => {
     for (const args of ["whoami", "task list --project project-1", "mcp serve --stdio"]) {
       expect(await dotteam([...args.split(" "), "--dry-run"]), args).toMatchObject({ code: 2, stdout: "" });

@@ -1,0 +1,225 @@
+{
+  "versions": {
+    "node": "24.22.3",
+    "client": "2.6.0",
+    "server": "2.6.0",
+    "core": "2.6.0",
+    "workerd": "1.20261208.1",
+    "vitestPlugin": "1.11.3"
+  },
+  "observed": [
+    {
+      "client": "@modelcontextprotocol/client",
+      "over": "http",
+      "mode": {
+        "pin": "2026-07-28"
+      },
+      "revision": "2026-07-28",
+      "server": {
+        "name": "dotteam",
+        "version": "1.0.0"
+      },
+      "error": null,
+      "tools": 34,
+      "wire": [
+        {
+          "method": "server/discover",
+          "protocolVersion": "2026-07-28",
+          "status": 200,
+          "supportedVersions": [
+            "2026-07-28"
+          ]
+        },
+        {
+          "method": "tools/list",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        },
+        {
+          "method": "tools/call",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "client": "@modelcontextprotocol/client",
+      "over": "http",
+      "mode": "auto",
+      "revision": "2026-07-28",
+      "server": {
+        "name": "dotteam",
+        "version": "1.0.0"
+      },
+      "error": null,
+      "tools": 34,
+      "wire": [
+        {
+          "method": "server/discover",
+          "protocolVersion": "2026-07-28",
+          "status": 200,
+          "supportedVersions": [
+            "2026-07-28"
+          ]
+        },
+        {
+          "method": "tools/list",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        },
+        {
+          "method": "tools/call",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "client": "@modelcontextprotocol/client",
+      "over": "stdio",
+      "mode": {
+        "pin": "2026-07-28"
+      },
+      "revision": "2026-07-28",
+      "server": {
+        "name": "dotteam",
+        "version": "1.0.0"
+      },
+      "error": null,
+      "tools": 34,
+      "wire": [
+        {
+          "method": "server/discover",
+          "protocolVersion": "2026-07-28",
+          "status": 200,
+          "supportedVersions": [
+            "2026-07-28"
+          ]
+        },
+        {
+          "method": "tools/list",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        },
+        {
+          "method": "tools/call",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "client": "@modelcontextprotocol/client",
+      "over": "stdio",
+      "mode": "auto",
+      "revision": "2026-07-28",
+      "server": {
+        "name": "dotteam",
+        "version": "1.0.0"
+      },
+      "error": null,
+      "tools": 34,
+      "wire": [
+        {
+          "method": "server/discover",
+          "protocolVersion": "2026-07-28",
+          "status": 200,
+          "supportedVersions": [
+            "2026-07-28"
+          ]
+        },
+        {
+          "method": "tools/list",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        },
+        {
+          "method": "tools/call",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        }
+      ]
+    },
+    {
+      "client": "@modelcontextprotocol/client",
+      "over": "http",
+      "mode": "client default",
+      "revision": null,
+      "server": null,
+      "error": {
+        "name": "SdkHttpError",
+        "message": "Error POSTing to endpoint: {\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version: 2025-11-25\",\"data\":{\"supported\":[\"2026-07-28\"],\"requested\":\"2025-11-25\"}},\"id\":0}",
+        "code": "CLIENT_HTTP_NOT_IMPLEMENTED",
+        "data": {
+          "status": 400,
+          "statusText": "Bad Request",
+          "text": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32022,\"message\":\"Unsupported protocol version: 2025-11-25\",\"data\":{\"supported\":[\"2026-07-28\"],\"requested\":\"2025-11-25\"}},\"id\":0}"
+        }
+      },
+      "tools": null,
+      "wire": [
+        {
+          "method": "initialize",
+          "protocolVersion": null,
+          "requested": "2025-11-25",
+          "status": 400
+        }
+      ]
+    },
+    {
+      "client": "@modelcontextprotocol/client",
+      "over": "stdio",
+      "mode": "client default",
+      "revision": null,
+      "server": null,
+      "error": {
+        "name": "ProtocolError",
+        "message": "Unsupported protocol version: 2025-11-25",
+        "code": -32022,
+        "data": {
+          "supported": [
+            "2026-07-28"
+          ],
+          "requested": "2025-11-25"
+        }
+      },
+      "tools": null,
+      "wire": [
+        {
+          "method": "initialize",
+          "protocolVersion": null,
+          "requested": "2025-11-25",
+          "status": 400
+        }
+      ]
+    },
+    {
+      "client": "raw JSON-RPC lines",
+      "over": "stdio",
+      "mode": "_meta 2026-07-28",
+      "revision": "2026-07-28",
+      "error": null,
+      "tools": 34,
+      "wire": [
+        {
+          "method": "server/discover",
+          "protocolVersion": "2026-07-28",
+          "status": 200,
+          "supportedVersions": [
+            "2026-07-28"
+          ]
+        },
+        {
+          "method": "tools/list",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        },
+        {
+          "method": "tools/call",
+          "protocolVersion": "2026-07-28",
+          "status": 200
+        }
+      ]
+    }
+  ]
+}

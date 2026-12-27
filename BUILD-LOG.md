@@ -532,3 +532,12 @@ starting `TASK-122`.
   `provider`, `event` and `sourceState` stay marked as untrusted text for MCP
   clients, because their contracts allow free text. A new required field in a
   shared answer also needs the CLI test data (`packages/cli/tests`).
+- `TASK-127` (`RUN-20261227T114157Z-0248e285`, R2, `PASS`): one command table runs
+  over the web API, the real `dotteam`, its stdio proxy and `/mcp` and compares
+  answers, refusals and every table. Found and repaired here: `--dry-run` without
+  `--expected-version` read the version first and so touched `last_used_at`; the
+  CLI now refuses it. The official MCP client 2.6.0 reaches `/mcp` only with
+  `versionNegotiation` `auto` or pinned to `2026-07-28`. Posting an update twice
+  with one key and another version answers `422 UPDATE_ALREADY_POSTED` on every
+  transport and writes nothing. Three review rounds (`gemini-4-neon`), last
+  `APPROVE`.

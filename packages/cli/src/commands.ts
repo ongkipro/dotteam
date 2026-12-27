@@ -67,8 +67,12 @@ export interface RestCommand extends CommandBase {
   request?: z.ZodType;
   /** Body fields the command itself decides. */
   fixed?: Readonly<Record<string, unknown>>;
-  /** Reads the version to send when `--expected-version` is not given. */
-  currentVersion?: { route: ApiRoute; response: z.ZodType; versionOf: (body: unknown) => number };
+  /**
+   * Reads the version to send when `--expected-version` is not given; `shownBy`
+   * is the command that shows it. That read records the use of the token, so a
+   * dry run, which leaves no trace, needs the version from the caller.
+   */
+  currentVersion?: { route: ApiRoute; response: z.ZodType; versionOf: (body: unknown) => number; shownBy: string };
   response: z.ZodType;
   /** Narrows the answer before it is shown in any format. */
   select?: (body: unknown) => unknown;
@@ -164,13 +168,14 @@ function transition(name: string, summary: string, to: "in_progress" | "in_revie
     summary,
     argument: { field: "taskId", value: "task-id" },
     route: "POST /api/v1/tasks/:taskId/transitions",
-    options: { "expected-version": { ...expectedVersionOption, help: "Version the change is based on (default: read now)" } },
+    options: { "expected-version": { ...expectedVersionOption, help: "Version the change is based on (default: read now; required with --dry-run)" } },
     request: transitionTaskRequestSchema,
     fixed: { to },
     currentVersion: {
       route: "GET /api/v1/tasks/:taskId",
       response: taskDetailResponseSchema,
       versionOf: (body) => (body as z.output<typeof taskDetailResponseSchema>).task.version,
+      shownBy: "task show <task-id>",
     },
     response: taskCommandResponseSchema,
     view: ({ task }) => taskView(task),

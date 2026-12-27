@@ -69,29 +69,9 @@ width, 390/1366/1536 px (`DEC-031` (7)). Each wave ends with `project-check`,
 `codemap-check`, `delivery-ledger --repo . verify` and `ci-local`; integration
 and browser suites never run together (A7).
 
-**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-127`, `130`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
+**Batch 05 — Integrations (in execution; owner start command given 2026-12-27; finished contracts in [`docs/archive/TASKS-2026-12-27.md`](docs/archive/TASKS-2026-12-27.md)).** Open: `TASK-130`–`133`. Decisions (`B05-L1-01`–`10`, `B05-L2-01`–`06`), carries and spec 12 mapping stay in [`docs/research/2026-12-26-batch-05-tranche-b.md`](docs/research/2026-12-26-batch-05-tranche-b.md).
 
 **Hybrid Messages (`DEC-033` & `DEC-034` Accepted — reserved `TASK-110`–`121`, staged after Batch 05).** Full technical entry decisions (`HM-L1-01`–`05`, `HM-L2-01`–`02`) and contracts (`TASK-110`–`121`, with `TASK-110` pinning `Depends On: TASK-109, TASK-133` plus explicit owner start authorization) are staged in [`docs/research/2026-12-26-hybrid-messages-queue.md`](docs/research/2026-12-26-hybrid-messages-queue.md) and move verbatim into `TASKS.md` immediately after `TASK-133` closes `PASS` and Batch 05 archives (before Batch 06); the 2026-12-27 start command covers `TASK-110`, so no separate go-ahead is needed. `TASK-117` DMs remain `DEFERRED` unless separately authorized with oversight, disclosure, and retention evidence.
-
-### TASK-127: Wave 1 thin CLI/MCP parity, revocation and `2026-07-28` client matrix
-- **Requirement:** AC-INT-01 (constraints: AC-02, AC-11, AC-INT-02, AC-INT-03, AC-INT-04, AC-INT-08, AC-INT-09, `DEC-018`, `DEC-031`, `DEC-032` (9))
-- **Risk Level:** R2
-- **Job:** validation
-- **Capability:** `testing-engineering`, `application-security`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/tests/integration/cli-mcp-parity*.test.ts`, `docs/evidence/batch-05/mcp-client-matrix.md`, `docs/evidence/task-127/**`
-- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `apps/web/wrangler.jsonc`, `.github/**`
-- **Canonical Contract Owners:** `delivery.wave-1-integration`
-- **Accepted Invariants:** Exercises real Web HTTP, real `dotteam` CLI, real `mcp serve --stdio` proxy, and `@modelcontextprotocol/client@2.6.0` against local `workerd`: identical resource version and validation across transports; `--dry-run` leaves all D1 table counts and `last_used_at` identical; `24h` idempotency replay & `IDEMPOTENCY_CONFLICT`; stale `expectedVersion` conflict (`409`); immediate next-request denial after PAT revoke AND member suspend; `stdio` stdout JSON-RPC purity; asserts negotiated protocol revision `2026-07-28` and records exact tested client/SDK/protocol versions and results in `docs/evidence/batch-05/mcp-client-matrix.md`. Closes the Wave 1 thin CLI/MCP milestone (`DEC-018`).
-- **Depends On:** TASK-126
-- **Regression Checks:** `cli-mcp-parity-tests`, `typecheck`, `lint`
-- **Done when:** All cross-transport parity, dry-run, idempotency, conflict, revocation, `2026-07-28` negotiation, and stdio-purity assertions pass locally and `mcp-client-matrix.md` records actual tested versions and outcomes (marking unexercised external clients `Not tested`).
-- **Verification:** `int:cli-mcp-parity`, `typecheck`, `lint`
-- **Reopen Conditions:** Web, CLI, and MCP return divergent versions/errors for the same command, or negotiated MCP revision is not `2026-07-28`.
-- **Rollback/Migration State:** Not applicable (validation task).
-- **Non-Scope:** Remote OAuth staging clients (`TASK-014`), GitHub webhook (`TASK-128`), UI pages (`TASK-130`–`131`).
-- **Escalation Conditions:** A parity mismatch surfaces a bug in `TASK-124`–`126`; queue targeted repair task before `TASK-133` (Lane 1).
 
 ### TASK-130: Settings navigation extension and Integrations page (PAT + GitHub mappings)
 - **Requirement:** AC-17 (constraints: AC-02, AC-11, `DEC-027`, `DEC-029`, `DEC-031`, `DEC-032` (9))

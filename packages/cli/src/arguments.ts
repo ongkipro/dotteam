@@ -171,6 +171,14 @@ export function parseCommandLine(args: readonly string[]): Parsed {
     }
   }
 
+  const dryRun = values["dry-run"] === true;
+  if (dryRun && command.route !== undefined && command.currentVersion !== undefined && body.expectedVersion === undefined) {
+    throw usageError(
+      command,
+      `--dry-run needs --expected-version <n>, the version the change is based on. "dotteam ${command.currentVersion.shownBy}" shows it.`,
+    );
+  }
+
   const format = values.format ?? (values.json ? "json" : "table");
   if (!(OUTPUT_FORMATS as readonly unknown[]).includes(format) || (values.json && format !== "json")) {
     throw usageError(command, `--format: Use one of ${OUTPUT_FORMATS.join(", ")}.`);
@@ -188,7 +196,7 @@ export function parseCommandLine(args: readonly string[]): Parsed {
     command,
     timeoutSeconds,
     format: format as OutputFormat,
-    dryRun: values["dry-run"] === true,
+    dryRun,
     idempotencyKey,
     path,
     query,
