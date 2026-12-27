@@ -39,7 +39,7 @@ One private organization supports many users, teams and shared projects. Apply D
 | Assignment, review and milestone verification | Authorized across scope; enforce command, evidence and blocker rules | Authorized within assigned scope; enforce command, evidence and blocker rules | Denied on assignment, milestone verification and Done sign-off; may submit own assigned work for review with ready evidence |
 | Finance and correction | Audited organization view; exclusive correction approval under the ledger rules | Authorized scoped summaries and standard approvals, never ledger correction | No financial access |
 | Client publication | Explicit action on a current, approved preview where required | Only where authorized; no unilateral strategic publication | Denied |
-| Internal conversation, when enabled | Explicit oversight under the applicable policy, not automatic subscription or DM access | Current room grants only | Current room grants only |
+| Internal conversation, when enabled | Reads every team channel and project discussion; outside their own teams only under recorded oversight, without posting. No automatic subscription, no DM access | Current room grants only | Current room grants only |
 
 Each cell describes an authority ceiling, not an endpoint or a positive grant. Apply the resource, action, version and lifecycle checks on the server, including search, totals, exports and direct URLs. Never infer membership, another person's Inbox, saves, local drafts or credentials from portfolio access. For optional domains, keep disabled operations unavailable even to the owner. Follow [message access](#message-access-and-disclosure) before enabling any oversight. No delegated global administrator, impersonation mode or second owner provisioning is introduced. Emergency recovery remains separate from routine member management.
 
@@ -117,9 +117,21 @@ An initial incident runbook must name an owner and steps to contain access, disa
 **Proposed · FR-03.** A room ID, notification, save, mention, previous membership or task link is never a credential. Enforce current permissions on reads, each page, writes, retries, search, counts, deep links and realtime subscription renewal. Fail closed if authorization cannot be established. Recheck within guarded writes, including revocation between form open and submit.
 
 - Use the [scope matrix](02-feature-specification.md#internal-messages). Team or project management does not grant DM read access. Preserve the existing audited owner rule (DEC-015). Before enabling DMs, document the exact oversight path, audit access, retention and participant-facing disclosure. If unresolved, leave DMs disabled. Do not promise end-to-end encryption or disappearing messages.
+- **Oversight ([DEC-036](../../DECISIONS.md)).** When the `owner` reads the history or a thread of a team channel without belonging to the team, the same D1 batch first writes `conversation.oversight_read`: identifiers only, at most one row per owner, room and UTC clock hour. If that write fails, the read is refused (`503`). Previews, unread counts, Inbox, saves, task sources and search cover only rooms the `owner` belongs to. Posting needs membership of the team (`403 FORBIDDEN` otherwise). Project discussions are not affected, because the `owner` sees every project.
+- **Order of checks ([DEC-039](../../DECISIONS.md)).** The first step that fails gives the answer:
+  1. No session `401`; personal token, CLI or MCP `403`. Task creation stays open to tokens and refuses either source field with `422`.
+  2. Feature off `404`; only the capabilities read answers `200`.
+  3. Request shape `422`.
+  4. Room absent or not readable: the same `404`.
+  5. Action not allowed `403`.
+  6. A stored receipt: the same payload returns it, another payload is `409 IDEMPOTENCY_CONFLICT`.
+  7. Stale version `409`, closed or archived room `422`, reply target that is no root of this room `404`, ineligible mention `422`, rate limit `429`, changed audience `409`.
+- A message named without its room (save, follow or mute, thread progress, task source) is the same `404` when it is absent and when the actor is no room member, for the `owner` under oversight too; removing a save always succeeds. A closed or archived room refuses only sending, replies, rename and archive.
+- **Opening a room.** Creating a channel for another or an unknown team is `403`; the `owner` gets `404` for an unknown team. A hidden project is `404`, then missing authority `403`. After the receipt check an existing room is returned with `200`; only then is a new discussion on a closed project `422` and a full window `429`.
 - Check both sides of every projection. A project-only reader gets the independently authored task, not a quote, room name or source ID. A room-only reader gets no restricted task metadata, including counts. On denial clear cached rows, drafts, previews and badges; disconnect active subscriptions. Never claim to recall content already seen.
 - Treat text as untrusted plain text. No raw HTML, active embeds, unfurl fetches or automatic tool execution. Never copy conversation content to public snapshots, public media, generic exports, analytics, operational logs, service-worker caches or agent contexts. Audit identifiers and outcomes, not bodies. Apply existing origin, session, no-store and rate controls.
-- Use synthetic content locally. Before real use classify message retention under the existing policy, define offboarding, backup/restore and authorized removal for bodies and derived indexes, and test them together. Removing a personal save does not erase the source. No automatic 30-day content purge.
+- Use synthetic content locally. Messages, rooms and task-source links are kept permanently ([DEC-027](../../DECISIONS.md)). Before real use define offboarding, backup/restore and authorized removal for bodies and derived indexes, and test them together. Removing a personal save does not erase the source. No automatic 30-day content purge.
+- **Measurement envelope.** 1 organization, 10 teams, 50 users, 100 projects (25 active), 50,000 synthetic messages and 20 concurrent sessions; read p95 at most 750 ms, mutation p95 at most 1,500 ms, foreground freshness at most 30 s over HTTP refresh.
 
 ## Verification matrix
 

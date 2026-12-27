@@ -115,27 +115,6 @@ and browser suites never run together (A7).
 
 **Hybrid Messages, part 1 of 2 (waves H.1 and H.2).**
 
-### TASK-110: Freeze conversation scope and compatibility
-- **Requirement:** FR-03
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `testing-engineering`, `workers-best-practices`, `application-security`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `docs/spec/02-feature-specification.md`, `docs/spec/07-api-cli-mcp.md`, `docs/spec/08-security-quality.md`, `packages/shared/src/contracts/conversations.ts`, `apps/web/tests/unit/conversation-contract*.test.ts`, `docs/evidence/task-110/**`, `docs/openapi.json`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`
-- **Canonical Contract Owners:** `shared.conversations`
-- **Accepted Invariants:** Signed-off history, retention, room permissions, paired `audienceRevision` canonical format, atomic rate-limit bounds, server-side disabled-flag behavior, and `TASK-117` `DEFERRED` default per `DEC-033` (`HM-L1-01`–`05`, `HM-L2-01`–`02`). Record fixture volume, concurrency, and p95/freshness targets per spec 12; no implied DM access. The contract also fixes: (a) `docs/spec/07` line 88 ("bound to actor, source and destination") changes to the canonical string of `HM-L1-03`, which has no actor; (b) `sortedProjectViewerIds` are the active users who see the destination project and `sortedSourceMemberIds` the room members of `HM-R1`, each at most 250 IDs (`422` above); (c) `sourceMessageId` and `audienceRevision` live in a separate web-only request schema, not in `createTaskRequestSchema`; (d) message search has its own item and response variant, and the existing kinds, `all` and `counts` stay unchanged; (e) the retained-history text and the flag names; (f) `docs/spec/02` and `docs/spec/08` state the oversight and posting rules of `DEC-036` and the order of `HM-R2`; (g) `body_normalized` is the existing `normalizeName()` of the trimmed text, the function that search already applies to its query. (h) duplicate mention IDs are removed before the limit of 20 is checked; (i) thread progress has its own route, `POST /messages/:rootId/read`, taking a message ID, never a sequence number; the subscription route takes the root message ID (no room ID), the choice and an `expectedVersion` of 0 or more (0 for the first follow or mute); the thread read returns the actor's choice and its version. The orchestrator writes the `docs/spec/**` changes from the worker's proposed text.
-- **Depends On:** TASK-109, TASK-133
-- **Blocked by:** `TASK-133` closure (`PASS`, Batch 05 gate and Wave 1 thin CLI/MCP integration). The owner start command of 2026-12-27 covers this task.
-- **Done when:** Schema fixtures reject unknown fields, enforce both-or-neither `sourceMessageId` + `audienceRevision`, verify canonical serialization stability, and prove legacy readers compatible. 21 mention IDs with one duplicate pass, 21 different ones fail. `expectedVersion` 0 passes on the subscription schema; a progress request without a message ID fails.
-- **Verification:** unit:conversation-contract, unit:integrations-contract, openapi-check, typecheck, lint
-- **Regression Checks:** `conversation-contract-unit`, `integrations-contract-unit`, `openapi-check`, `typecheck`, `lint`
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes, agent/CLI/MCP access, manual hard-purge UI/API (deferred to Batch 08/admin).
-- **Escalation Conditions:** Conflicting grant, destructive migration, or scope change.
-
 ### TASK-111: Add guarded room, message, progress, rate-limit and discovery storage
 - **Requirement:** AC-21
 - **Risk Level:** R3

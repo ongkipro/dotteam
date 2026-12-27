@@ -233,3 +233,10 @@ starting `TASK-122`.
   crosses midnight needs one model with every event, not effects that watch each
   other. The last review still named three rare orders without data loss after a
   double failure or under focus; they are queued as `REPAIR-CHECKIN-ORDERS`.
+- `TASK-110` (`RUN-20261227T151031Z-9105f173`, R3, `PASS`): the conversation
+  contract. Two review rounds of the source and three of the tests
+  (`gemini-4-neon`), all last `APPROVE`. Lane 1: `taskAudienceCanonicalString()`
+  parses its own input, duplicates go before the 250 limit, and the room schemas
+  refuse a preview, count or action that the access does not allow. The installed
+  Zod counts code points in `.max()`, which tests with astral characters pin.
+  Found on the way: session commands read a body of any size (`REPAIR-BODY-LIMIT`).
