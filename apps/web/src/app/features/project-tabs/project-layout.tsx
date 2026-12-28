@@ -1,16 +1,18 @@
 import type { ProjectLifecycle } from "@dotteam/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { cn } from "@/lib/utils";
 import { ApiError } from "../../api/client";
-import { useProjectDiscussion } from "../../api/conversations";
+import { openRoomAnew, useProjectDiscussion } from "../../api/conversations";
 import { useProject } from "../../api/projects";
 import { PROJECT_RETURN_TABS } from "../messages/messages-search";
+import { opensElsewhere } from "../messages/return-link";
 import { useShellNotFound } from "../shell/shell-not-found";
-import { useShellFeatures } from "../shell/use-shell-features";
 import { useShellMe } from "../shell/use-shell-me";
+import { useMessagesFeature } from "../workspace-overview/attention-state";
 import { StartDiscussionDialog } from "./start-discussion-dialog";
 
 // Project layout (`ui.project-tabs`, TASK-055, TASK-077, TASK-099) around
@@ -189,7 +191,8 @@ function DiscussionTab({
   open: boolean;
   onShown: () => void;
 }) {
-  const roomsOn = useShellFeatures().has("rooms");
+  const queryClient = useQueryClient();
+  const roomsOn = useMessagesFeature("rooms");
   const discussion = useProjectDiscussion(projectId, roomsOn);
   const mayStart = useShellMe().membership.role !== "staff" && open;
   const { segment, returned } = useRouterState({
@@ -237,6 +240,10 @@ function DiscussionTab({
               to="/app/messages/$conversationId"
               params={{ conversationId: roomId }}
               search={{ from: returnTabOf(segment) }}
+              onClick={(event) => {
+                // The room may be held as denied from before; who sees the project is a member now.
+                if (!opensElsewhere(event)) openRoomAnew(queryClient, roomId, "member");
+              }}
               className={TAB_LINK_CLASS}
             >
               Discussion

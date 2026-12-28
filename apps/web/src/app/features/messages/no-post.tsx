@@ -1,7 +1,8 @@
 import { epochMsToInstant } from "@dotteam/shared";
 import { CONVERSATION_READ_ONLY_REASONS, type ConversationDetail } from "@dotteam/shared/contracts/conversations";
+import { useMemo } from "react";
 import { formatWibInstant } from "../../lib/format";
-import { unsentText, type DraftModel } from "./message-draft";
+import { openEntry, unsentText, type DraftModel, type OutboxEntry } from "./message-draft";
 
 /** Why there is no composer; `null` when the person can post. The one answer for a room and its threads. */
 export function noPostReason(room: ConversationDetail): string | null {
@@ -18,7 +19,26 @@ export function noPostReason(room: ConversationDetail): string | null {
   }
 }
 
-/** Takes the place of the composer, with text the person had not sent yet. */
+/** The outbox as the stream lists it: where nobody can post, `NoPost` has the message that is not confirmed. */
+export function useStreamOutbox({ outbox }: DraftModel, canPost: boolean): readonly OutboxEntry[] {
+  return useMemo(() => (canPost ? outbox : outbox.filter(({ status }) => status === "sent")), [outbox, canPost]);
+}
+
+function KeptText({ label, text }: { label: string; text: string }) {
+  return (
+    <>
+      <p className="font-medium text-foreground">{label}</p>
+      <p
+        tabIndex={0}
+        className="max-h-32 overflow-y-auto rounded-md border border-border bg-background px-3 py-2 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {text}
+      </p>
+    </>
+  );
+}
+
+/** Takes the place of the composer, with text the person had not sent yet and a message that may be sent. */
 export function NoPost({
   reason,
   readAt,
@@ -32,7 +52,9 @@ export function NoPost({
   readAgain: string;
   draft: DraftModel;
 }) {
-  const unsent = unsentText(draft);
+  const waiting = openEntry(draft);
+  const unconfirmed = waiting?.status === "unknown" || waiting?.status === "sending" ? waiting.text : "";
+  const unsent = unconfirmed === "" ? unsentText(draft) : draft.text.trim();
   return (
     <div className="shrink-0 border-t border-border bg-surface px-4 py-3 text-sm md:px-6">
       <p data-slot="no-post" className="text-foreground">
@@ -43,15 +65,12 @@ export function NoPost({
           You see the messages of {formatWibInstant(epochMsToInstant(readAt))}. {readAgain}
         </p>
       )}
-      {unsent === "" ? null : (
+      {unsent === "" && unconfirmed === "" ? null : (
         <div data-slot="unsent-text" className="mt-2 flex flex-col gap-1">
-          <p className="font-medium text-foreground">You did not send this text:</p>
-          <p
-            tabIndex={0}
-            className="max-h-32 overflow-y-auto rounded-md border border-border bg-background px-3 py-2 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {unsent}
-          </p>
+          {unconfirmed === "" ? null : (
+            <KeptText label="No confirmation came back for this text. It may be sent already:" text={unconfirmed} />
+          )}
+          {unsent === "" ? null : <KeptText label="You did not send this text:" text={unsent} />}
         </div>
       )}
     </div>

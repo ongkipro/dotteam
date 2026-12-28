@@ -24,7 +24,7 @@ import { unsentText, type DraftModel } from "./message-draft";
 import { firstUnreadId } from "./message-history";
 import { MessageRow, MessageStream } from "./message-stream";
 import { STILL_LOADING_STATE } from "./messages-page";
-import { NoPost, noPostReason } from "./no-post";
+import { NoPost, noPostReason, useStreamOutbox } from "./no-post";
 import { useConnection } from "./use-connection";
 import { useReadMark } from "./use-read-mark";
 
@@ -88,7 +88,7 @@ export function ThreadPane({
   place,
   readerId,
   readerName,
-  unreadReplies,
+  unreadInRoom,
   countSettled,
   onClose,
   className,
@@ -101,8 +101,8 @@ export function ThreadPane({
   place: MessagePlace;
   readerId: string;
   readerName: string;
-  /** Unread replies in all followed threads of the room; `null` while there is no count. */
-  unreadReplies: number | null;
+  /** Unread replies in all followed threads of the room; `null` while there is no count. It only says whether to wait for the read. */
+  unreadInRoom: number | null;
   /** Whether that count is known or known not to come. It decides where the thread opens. */
   countSettled: boolean;
   onClose: () => void;
@@ -145,10 +145,15 @@ export function ThreadPane({
   const [shown, setShown] = useState(false);
   const shows =
     open !== null &&
-    (shown || open.subscription === null || (countSettled && (visit !== "pending" || unreadReplies === 0)));
+    (shown || open.subscription === null || (countSettled && (visit !== "pending" || unreadInRoom === 0)));
   if (shows !== shown) setShown(shows);
-  // A count of nothing holds before the read, any other only after it.
-  const holdsCounted = (visit === "loaded" || (visit === "pending" && unreadReplies === 0)) && !query.isError;
+  // The thread's own count belongs to the replies that came with it. Before the
+  // read of this visit only a room without unread replies says something: none.
+  let unreadReplies: number | null = null;
+  if (room.access === "member" && !query.isError) {
+    if (visit === "loaded") unreadReplies = open?.unreadReplies ?? null;
+    else if (visit === "pending" && unreadInRoom === 0) unreadReplies = 0;
+  }
 
   const reason = noPostReason(room);
   let state: "loading" | "error" | "denied" | "open";
@@ -171,7 +176,7 @@ export function ThreadPane({
           readerId={readerId}
           readerName={readerName}
           draft={draft}
-          unreadReplies={room.access === "member" && holdsCounted ? unreadReplies : null}
+          unreadReplies={unreadReplies}
           updatedAt={query.dataUpdatedAt}
           refreshFailed={query.isError || query.fetchStatus === "paused"}
         />
@@ -208,7 +213,7 @@ export function ThreadPane({
         )}
       </div>
     );
-  } else if (query.isError) {
+  } else if (query.isError || (open === null && query.fetchStatus === "paused")) {
     state = "error";
     body = (
       <DataState
@@ -283,9 +288,9 @@ function OpenThread({
   readerName: string;
   draft: DraftModel;
   /**
-   * Unread replies in all followed threads of the room, so this thread has at
-   * most that many. `null` when this visit may not mark: nothing is counted for
-   * the reader, or the counted replies may be missing.
+   * Unread replies of this thread, 0 while it is not followed. `null` when this
+   * visit may not mark: nothing is counted for the reader, or the counted
+   * replies may be missing.
    */
   unreadReplies: number | null;
   updatedAt: number;
@@ -302,7 +307,7 @@ function OpenThread({
       else openThreadAnew(queryClient, conversationId, rootId);
     },
   });
-  // No line marks it: the unread replies may be fewer, with the others in another thread.
+  // The thread opens there, without a line.
   const [openAtId] = useState(() => firstUnreadId(reading.items, readerId, unreadReplies ?? 0));
   const { mutate: markRead } = useMarkThreadRead(conversationId, rootId);
   const onView = useReadMark({
@@ -312,8 +317,10 @@ function OpenThread({
     updatedAt,
     headingId: THREAD_HEADING_ID,
     covered: false,
+    followed: reading.subscription?.choice === "follow",
     markRead,
   });
+  const outbox = useStreamOutbox(draft, place.canPost);
 
   const count = root.replyCount ?? 0;
   const anchorId = linked.state === "ready" ? at : undefined;
@@ -340,7 +347,7 @@ function OpenThread({
           unreadId={null}
           openAtId={openAtId}
           anchorId={anchorId}
-          outbox={draft.outbox}
+          outbox={outbox}
           onView={onView}
         />
       </UntilLinked>

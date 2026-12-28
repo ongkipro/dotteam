@@ -109,6 +109,7 @@ interface ProbeRow {
   newest_sequence: number | null;
   choice: ThreadSubscriptionChoice | null;
   subscription_version: number | null;
+  unread_replies: number;
 }
 
 interface MessageRow {
@@ -148,6 +149,16 @@ function savedByActor(read: MessageHistoryRead): SQL {
         AND ${actorAccess(read, "member")})`;
 }
 
+/** The unread replies of the read thread, by the rule of `unreadColumns` in `room-read.ts` for the whole room. */
+function unreadReplies(read: MessageHistoryRead): SQL {
+  if (read.query.rootId === undefined) {
+    return sql`0`;
+  }
+  return sql`(SELECT COUNT(*) FROM "message" AS "unseen"
+          WHERE ${listedIn(read, "unseen")} AND "subscription"."choice" = 'follow'
+            AND "unseen"."sequence" > "subscription"."last_read_sequence" AND "unseen"."sender_user_id" <> ${read.actorId})`;
+}
+
 /** The statements of one read in batch order; exposed so the plan test reads the exact SQL the route runs. */
 export function messageHistorySql(read: MessageHistoryRead): { oversight: SQL | null; probe: SQL; messages: SQL } {
   const window = windowOf(read.query);
@@ -178,7 +189,7 @@ export function messageHistorySql(read: MessageHistoryRead): { oversight: SQL | 
     probe: sql`SELECT ${actorAccess(read, "member")} AS "is_member", ${anchorSequence} AS "anchor_sequence",
         (SELECT MIN("first"."sequence") FROM "message" AS "first" WHERE ${listedIn(read, "first")}) AS "oldest_sequence",
         "newest"."id" AS "newest_id", "newest"."sequence" AS "newest_sequence",
-        "subscription"."choice", "subscription"."version" AS "subscription_version"
+        "subscription"."choice", "subscription"."version" AS "subscription_version", ${unreadReplies(read)} AS "unread_replies"
       FROM (SELECT 1) AS "probe"
       LEFT JOIN "message" AS "newest" ON "newest"."id" = (SELECT "last"."id" FROM "message" AS "last"
         WHERE ${listedIn(read, "last")} ORDER BY "last"."sequence" DESC LIMIT 1)
@@ -251,6 +262,7 @@ export async function readMessageHistory(
             root: toMessage(root),
             subscription:
               access.is_member === 1 ? { choice: access.choice, version: access.subscription_version ?? 0 } : null,
+            unreadReplies: access.is_member === 1 ? access.unread_replies : null,
           },
   };
 }

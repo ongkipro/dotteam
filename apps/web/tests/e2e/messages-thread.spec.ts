@@ -140,6 +140,33 @@ async function ownerChannel(messages: number) {
   });
 }
 
+/** The page asks again which features are on, and all four attempts fail. It needs an installed clock. */
+async function failFeatures(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === `${ROOMS_API}/capabilities`,
+    (route) => route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE")),
+  );
+  // They are asked again only after a minute.
+  let answer = capabilitiesAnswer(page);
+  await page.clock.fastForward(61_000);
+  await comeBack(page);
+  // The next attempt waits for a timer that starts only when the page has the answer.
+  for (const wait of [1_000, 2_000, 4_000]) {
+    expect((await shown(page, answer)).status()).toBe(503);
+    answer = capabilitiesAnswer(page);
+    await page.clock.runFor(wait);
+  }
+  expect((await shown(page, answer)).status()).toBe(503);
+}
+
+/** Reads a thread up to one message, as another device of the person would. */
+async function readThread(persona: Persona, rootId: string, messageId: string): Promise<void> {
+  await withApi(persona, async (api) => {
+    const response = await api.post(`/api/v1/messages/${rootId}/read`, { headers: { Origin: E2E_ORIGIN }, data: { messageId } });
+    expect(response.status(), await response.text()).toBe(200);
+  });
+}
+
 /** A channel of the team with a root message by the Director and `replies` by the colleague; `before` messages of the colleague stand above it. */
 async function channelWithThread(replies: number, before = 0): Promise<{ roomId: string; rootId: string; name: string }> {
   // This file opens more channels than one leader may in an hour.
@@ -501,6 +528,313 @@ test("a first unread reply that opening pushes just out of view stays unread", a
   await expect(badge).toHaveCount(0);
 });
 
+for (const way of ["Follow", "a first reply"]) {
+  test(`${way} in a thread that was read to its end makes no old reply unread`, async ({ page }) => {
+    const { roomId, rootId } = await channelWithThread(0);
+    const replies = await writeLong(roomId, 15, rootId);
+    const marked = page.waitForResponse(
+      (response) => response.request().method() === "POST" && new URL(response.url()).pathname === `/api/v1/messages/${rootId}/read`,
+    );
+    await openAs(page, fixture.staff, roomPath(roomId, `?thread=${rootId}`));
+    await expect(threadStream(page)).toHaveAttribute("data-at-end", "true");
+    await expect(messageIn(threadPane(page), replies[0]!)).not.toBeInViewport();
+    // Opening it at its end marks it read, before the person follows it.
+    expect((await marked).status()).toBe(200);
+    if (way === "Follow") await page.getByRole("button", { name: "Follow this thread" }).click();
+    else {
+      await replyField(page).fill("I follow this now.");
+      await page.keyboard.press("Enter");
+    }
+    await expect(alerts(page)).toHaveAttribute("data-choice", "follow");
+    await untilListRead(page, () => comeBack(page));
+    await untilListRead(page, () => comeBack(page));
+    await expect(unreadBadge(page, roomId)).toHaveCount(0);
+    // From now on a new reply counts.
+    await page.getByRole("button", { name: "Close thread" }).click();
+    await withApi(fixture.colleague, (api) => post(api, roomId, "One more.", rootId));
+    await untilListRead(page, () => comeBack(page));
+    await expect(unreadBadge(page, roomId)).toHaveText("1 new reply");
+  });
+}
+
+test("Follow in a thread whose end was not in view counts its replies as unread", async ({ page }) => {
+  const { roomId, rootId } = await channelWithThread(0);
+  const replies = await writeLong(roomId, 15, rootId);
+  await openAs(page, fixture.staff, roomPath(roomId, `?thread=${rootId}&at=${replies[0]}`));
+  await expect(messageIn(threadPane(page), replies[0]!)).toBeFocused();
+  await expect(threadStream(page)).toHaveAttribute("data-at-end", "false");
+  await page.getByRole("button", { name: "Follow this thread" }).click();
+  await expect(alerts(page)).toHaveAttribute("data-choice", "follow");
+  await untilListRead(page, () => comeBack(page));
+  await expect(unreadBadge(page, roomId)).toHaveText("15 new replies");
+});
+
+test("a long thread with two new replies is read at its end, whatever waits in another thread", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { roomId, rootId: other } = await channelWithThread(0);
+  const rootId = await withApi(fixture.director, (api) => post(api, roomId, "And which ink?"));
+  await withApi(fixture.staff, async (api) => {
+    for (const root of [other, rootId]) await post(api, roomId, "I follow this.", root);
+  });
+  await writeLong(roomId, 20, other);
+  await writeLong(roomId, 15, other);
+  await writeLong(roomId, 18, rootId);
+  await readThread(fixture.staff, rootId, (await writeLong(roomId, 15, rootId)).at(-1)!);
+  await writeLong(roomId, 2, rootId);
+  const badge = unreadBadge(page, roomId);
+  await openAs(page, fixture.staff, MESSAGES_PAGE);
+  await expect(badge).toHaveText("2 new messages, 37 new replies");
+  await page.goto(roomPath(roomId, `?thread=${rootId}`));
+  await expect(threadPane(page)).toHaveAttribute("data-thread-state", "open");
+  await scrollTo(threadStream(page), "end");
+  await expect(badge).toHaveText("35 new replies");
+  await expect(threadPane(page).getByRole("button", { name: "Show earlier replies" })).toHaveCount(1);
+});
+
+test("a thread opens and is read by its own count, not by that of the other threads", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { roomId, rootId: other } = await channelWithThread(0);
+  const [rootId, plain] = await withApi(fixture.director, async (api) => [
+    await post(api, roomId, "And which ink?"),
+    await post(api, roomId, "And which box?"),
+  ]);
+  await withApi(fixture.staff, async (api) => {
+    for (const root of [other, rootId!]) await post(api, roomId, "I follow this.", root);
+  });
+  await writeLong(roomId, 15, other);
+  await readThread(fixture.staff, rootId!, (await writeLong(roomId, 19, rootId)).at(-1)!);
+  const [newest] = await writeLong(roomId, 1, rootId);
+  await writeLong(roomId, 20, plain);
+  const badge = unreadBadge(page, roomId);
+  // The link leads to the only unread reply, so nothing was passed over.
+  await openAs(page, fixture.staff, roomPath(roomId, `?thread=${rootId}&at=${newest}`));
+  await expect(messageIn(threadPane(page), newest!)).toBeFocused();
+  await expect(badge).toHaveText("15 new replies");
+  // Nothing is counted in a thread that is not followed, so it opens at its end.
+  await page.goto(roomPath(roomId, `?thread=${plain}`));
+  await expect(threadPane(page)).toHaveAttribute("data-thread-state", "open");
+  await expect(threadStream(page)).toHaveAttribute("data-at-end", "true");
+  await expect(badge).toHaveText("15 new replies");
+});
+
+for (const othersWait of [false, true]) test(`a thread that was read a moment ago opens at its end ${othersWait ? "after its read, while another thread has new replies" : "before it is read again"}`, async ({ page }) => {
+  const { roomId, rootId } = await channelWithThread(0);
+  await withApi(fixture.staff, (api) => post(api, roomId, "I follow this.", rootId));
+  if (othersWait) {
+    const other = await withApi(fixture.director, (api) => post(api, roomId, "And which ink?"));
+    await withApi(fixture.staff, (api) => post(api, roomId, "I follow this too.", other));
+    await writeLong(roomId, 1, other);
+  }
+  await writeLong(roomId, 15, rootId);
+  await openAs(page, fixture.staff, roomPath(roomId));
+  await repliesLink(page, rootId).click();
+  await expect(threadStream(page)).toHaveAttribute("data-at-end", "false");
+  await scrollTo(threadStream(page), "end");
+  if (othersWait) await expect(unreadBadge(page, roomId)).toHaveText("1 new reply");
+  else await expect(unreadBadge(page, roomId)).toHaveCount(0);
+  await page.getByRole("button", { name: "Close thread" }).click();
+  // What is held still says 15 unread. A list that says none is enough; one that counts another thread is not.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route((url) => url.pathname === `${ROOMS_API}/${roomId}/messages` && url.searchParams.has("rootId"), async (route) => {
+    await released;
+    return route.fallback().catch(() => undefined);
+  });
+  try {
+    await repliesLink(page, rootId).click();
+    if (othersWait) {
+      await expect(threadPane(page)).toHaveAttribute("data-thread-state", "loading");
+      release();
+    }
+    await expect(threadPane(page)).toHaveAttribute("data-thread-state", "open");
+    await expect(threadStream(page)).toHaveAttribute("data-at-end", "true");
+  } finally {
+    release();
+  }
+});
+
+test("offline, a room and a thread that were never read say so, and open once the network is back", async ({ page }) => {
+  const { roomId, rootId } = await channelWithThread(1);
+  await openAs(page, fixture.staff, roomPath(roomId));
+  await expect(repliesLink(page, rootId)).toBeVisible();
+  await page.context().setOffline(true);
+  await repliesLink(page, rootId).click();
+  await expect(threadPane(page)).toHaveAttribute("data-thread-state", "error");
+  await expect(threadPane(page).getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(threadPane(page)).toContainText("Reply 1 about the paper.");
+  // The thread stands where the list was.
+  await page.getByRole("button", { name: "Close thread" }).click();
+  await page.context().setOffline(true);
+  await listRow(page, fixture.review.id).getByRole("link").click();
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "error");
+  await expect(roomPane(page).getByRole("button", { name: "Retry" })).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "open");
+});
+
+/** A team of its own with the person and the colleague, its channel, its project with a discussion, and the way out and back in. */
+async function ownRooms(personId: string) {
+  return withApi(OWNER_PERSONA, async (owner) => {
+    const ownerId = await userIdOf(owner);
+    await forgetChannelLimit(ownerId);
+    let team = await createTeam(owner, `Back again ${shortId()}`);
+    for (const id of [personId, fixture.colleagueId]) team = await addTeamMember(owner, team, id);
+    const channel = await openRoom(owner, { kind: "team", teamId: team.id, name: `Return ${shortId()}` });
+    const project = await createProject(owner, { name: `Return project ${shortId()}`, teamIds: [team.id], ownerUserId: ownerId });
+    const discussion = await openRoom(owner, { kind: "project", projectId: project.id });
+    return {
+      team,
+      channel,
+      project,
+      discussion,
+      leave: async () => void (team = await removeFromTeam(team, personId)),
+      rejoin: () => withApi(OWNER_PERSONA, async (api) => void (team = await addTeamMember(api, team, personId))),
+    };
+  });
+}
+
+/** The person loses the access to the open room and gets it back, in a page that is never loaded again. */
+async function loseAndRegain(page: Page, { leave, rejoin }: { leave: () => Promise<void>; rejoin: () => Promise<void> }): Promise<void> {
+  await leave();
+  await comeBack(page);
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "denied");
+  await expect(page.getByText("This conversation is not available.")).toBeVisible();
+  await rejoin();
+}
+
+test("a room that was denied opens again from the Inbox and from its project once the person is back", async ({ page }) => {
+  test.setTimeout(60_000);
+  const rooms = await ownRooms(fixture.staffId);
+  const { channel, project, discussion } = rooms;
+  const [asked, rootId, reply] = await withApi(fixture.colleague, async (api) => {
+    const root = await post(api, channel.id, "Who has the samples?");
+    const response = await api.post(`${ROOMS_API}/${channel.id}/messages`, {
+      headers: commandHeaders(),
+      data: { text: "Perhaps you?", rootId: root, mentionUserIds: [fixture.staffId] },
+    });
+    expect(response.status(), await response.text()).toBe(201);
+    await post(api, discussion.id, "The plan is ready.");
+    return [await mention(api, channel.id, "Please bring the samples.", fixture.staffId), root, ((await response.json()) as { messageId: string }).messageId];
+  });
+  const toInbox = async () => {
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Inbox" }).click();
+    await page.getByRole("tab", { name: /^Updates/ }).click();
+    await comeBack(page);
+  };
+  await openAs(page, fixture.staff, roomPath(channel.id));
+  await expect(messageIn(roomPane(page), asked!)).toBeVisible();
+  await loseAndRegain(page, rooms);
+  await toInbox();
+  await inboxRow(page, asked!, channel.id).click();
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "open");
+  await expect(messageIn(roomPane(page), asked!)).toBeFocused();
+
+  // One thread alone was refused, the room is still open.
+  await page.route(
+    (url) => url.pathname === `${ROOMS_API}/${channel.id}/messages` && url.searchParams.has("rootId"),
+    (route) => route.fulfill(errorEnvelope(404, "NOT_FOUND")),
+    { times: 1 },
+  );
+  await repliesLink(page, rootId!).click();
+  await expect(threadPane(page)).toHaveAttribute("data-thread-state", "denied");
+  await toInbox();
+  await inboxRow(page, reply!, channel.id).click();
+  await expect(messageIn(threadPane(page), reply!)).toBeFocused();
+  // The thread stands where the list was.
+  await page.getByRole("button", { name: "Close thread" }).click();
+
+  await listRow(page, discussion.id).getByRole("link").click();
+  await expect(roomPane(page)).toContainText("The plan is ready.");
+  await loseAndRegain(page, rooms);
+  await goInApp(page, `/app/projects/${project.id}`);
+  await page.getByRole("navigation", { name: "Project", exact: true }).getByRole("link", { name: "Discussion" }).click();
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "open");
+  await expect(roomPane(page)).toContainText("The plan is ready.");
+});
+
+test("1366 px: a room that was denied with its thread open has its way back to the list, and opens from there", async ({ page }) => {
+  const rooms = await ownRooms(fixture.staffId);
+  const rootId = await withApi(fixture.colleague, (api) => post(api, rooms.channel.id, "Who has the samples?"));
+  await openAs(page, fixture.staff, roomPath(rooms.channel.id, `?thread=${rootId}`));
+  await expect(threadPane(page)).toHaveAttribute("data-thread-state", "open");
+  await expect(listRow(page, rooms.channel.id)).toBeHidden();
+  await loseAndRegain(page, rooms);
+  await expect(threadPane(page)).toHaveCount(0);
+  await untilListRead(page, () => comeBack(page));
+  // The list is still away, so the room itself has the way to it.
+  await expect(listRow(page, rooms.channel.id)).toBeHidden();
+  await page.getByRole("link", { name: "Back to all conversations" }).click();
+  await listRow(page, rooms.channel.id).getByRole("link").click();
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "open");
+  await expect(messageIn(roomPane(page), rootId)).toBeVisible();
+});
+
+test("New channel with the name of a room that was denied opens it once the person is back", async ({ page }) => {
+  const rooms = await ownRooms(fixture.directorId);
+  await openAs(page, fixture.director, roomPath(rooms.channel.id));
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "open");
+  await loseAndRegain(page, rooms);
+  await untilListRead(page, () => comeBack(page));
+  // The list names the room again; the room itself waits for the person.
+  await expect(listRow(page, rooms.channel.id)).toBeVisible();
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "denied");
+  const dialog = page.getByRole("dialog", { name: "New team channel" });
+  await page.getByRole("button", { name: "New channel" }).click();
+  await dialog.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: rooms.team.name }).click();
+  await dialog.getByRole("textbox", { name: "Channel name" }).fill(rooms.channel.name);
+  await dialog.getByRole("button", { name: "Create channel" }).click();
+  await expect(page.getByText(`“${rooms.channel.name}” exists already, so it was opened.`)).toBeVisible();
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "open");
+});
+
+test("New channel with the name of a channel that is open under oversight starts no recorded read", async ({ page }) => {
+  const { roomId, name } = await channelWithThread(0);
+  await openAs(page, OWNER_PERSONA, roomPath(roomId));
+  await expect(roomPane(page)).toHaveAttribute("data-room-access", "oversight");
+  const reads = readsOf(page, roomId);
+  const dialog = page.getByRole("dialog", { name: "New team channel" });
+  await page.getByRole("button", { name: "New channel" }).click();
+  await dialog.getByRole("combobox", { name: "Team" }).click();
+  await page.getByRole("option", { name: fixture.team.name }).click();
+  await dialog.getByRole("textbox", { name: "Channel name" }).fill(name);
+  await dialog.getByRole("button", { name: "Create channel" }).click();
+  await expect(page.getByText(`“${name}” exists already. It is in the list.`)).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await untilListRead(page, () => comeBack(page));
+  expect(reads).toEqual([]);
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "open");
+});
+
+test("under oversight a far message that is shown with its replies again is read again, once", async ({ page }) => {
+  const { roomId, rootId } = await channelWithThread(0);
+  await writeLong(roomId, 30);
+  await writeLong(roomId, 5);
+  await openAs(page, OWNER_PERSONA, roomPath(roomId, `?at=${rootId}`));
+  const link = page.getByRole("link", { name: "Show it with its replies" });
+  // A refusal is not kept either: the link asks again.
+  await page.route(
+    (url) => url.pathname === `${ROOMS_API}/${roomId}/messages` && url.searchParams.has("rootId"),
+    (route) => route.fulfill(errorEnvelope(404, "NOT_FOUND")),
+    { times: 1 },
+  );
+  await link.click();
+  await expect(threadPane(page)).toHaveAttribute("data-thread-state", "denied");
+  await page.getByRole("button", { name: "Close thread" }).click();
+  await expect(threadPane(page)).toHaveCount(0);
+  await link.click();
+  await expect(threadPane(page)).toContainText("No replies yet");
+  await page.getByRole("button", { name: "Close thread" }).click();
+  await expect(threadPane(page)).toHaveCount(0);
+  await withApi(fixture.colleague, (api) => post(api, roomId, "Written later.", rootId));
+  const reads = readsOf(page, roomId);
+  await link.click();
+  await expect(threadPane(page)).toContainText("Written later.");
+  expect(reads).toHaveLength(1);
+  expect(reads[0]).toContain(`rootId=${rootId}`);
+});
+
 test("a copied link opens its message, in the room and in a thread, also far back", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: E2E_ORIGIN });
   const history = await messagesOf(fixture.staff, fixture.review.id);
@@ -729,6 +1063,55 @@ test("Record decision opens a blank update; Close creates nothing and returns to
   await plain.hover();
   await plain.getByRole("button", { name: /^Actions/ }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Reply in thread", "Save", "Create task", "Copy link"]);
+});
+
+test("Record decision returns to its message, and Discussion stays, when the features could not be asked again", async ({ page }) => {
+  test.setTimeout(60_000);
+  const [message] = await messagesOf(fixture.director, fixture.project.roomId);
+  await page.clock.install();
+  await openAs(page, fixture.director, roomPath(fixture.project.roomId, "?from=project-overview"));
+  const source = messageIn(roomPane(page), message!.id);
+  const composer = page.locator("[data-slot=update-composer]");
+  await chooseAction(page, source, "Record decision");
+  await composer.getByRole("textbox", { name: /^Summary/ }).fill("We keep the second draft as well.");
+  await failFeatures(page);
+  await expect(page.getByRole("navigation", { name: "Project", exact: true }).getByRole("link", { name: "Discussion" })).toBeVisible();
+  await composer.getByRole("button", { name: "Post update" }).click();
+  await expect(page.getByText("Update posted.")).toBeVisible();
+  await expect(source).toBeFocused();
+  expect(search(page)).toEqual({ at: message!.id, from: "project-overview" });
+});
+
+for (const rooms of [false, true]) test(`a refused question for the discussion of a project asks once which features are on${rooms ? ", also when rooms are said to be on" : ", and is not repeated"}`, async ({ page }) => {
+  await page.clock.install();
+  await openAs(page, fixture.staff, `/app/projects/${fixture.project.id}`);
+  const tab = page.getByRole("navigation", { name: "Project", exact: true }).getByRole("link", { name: "Discussion" });
+  await expect(tab).toBeVisible();
+  const asked: string[] = [];
+  await page.route((url) => url.pathname === ROOMS_API, (route) => {
+    asked.push(route.request().url());
+    return route.fulfill(errorEnvelope(404, "NOT_FOUND"));
+  });
+  let featuresAsked = 0;
+  await page.route(`**${ROOMS_API}/capabilities`, (route) => {
+    featuresAsked += 1;
+    return route.fulfill({ json: { ok: true, rooms, dms: false, saves: false, taskLinking: false, messageSearch: false } });
+  });
+  const features = capabilitiesAnswer(page);
+  await comeBack(page);
+  await shown(page, features);
+  await expect(tab).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Messages" })).toHaveCount(rooms ? 1 : 0);
+  // Neither question leads to the other one again.
+  await page.clock.runFor(60_000);
+  expect(asked).toHaveLength(1);
+  expect(featuresAsked).toBe(1);
+  // While rooms are said to be on, coming back asks again, as for any question that failed.
+  if (rooms) return;
+  const project = page.waitForResponse((response) => new URL(response.url()).pathname === `/api/v1/projects/${fixture.project.id}`);
+  await comeBack(page);
+  await shown(page, project);
+  expect(asked).toHaveLength(1);
 });
 
 test("under oversight a thread has no composer and no Follow, and nothing reads it by itself", async ({ page }) => {

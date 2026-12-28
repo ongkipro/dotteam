@@ -3,7 +3,7 @@ import { RETAINED_HISTORY_DISCLOSURE, type ConversationDetail } from "@dotteam/s
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { ChevronLeft, Eye, Lock, UsersRound } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { personName } from "@/components/execution/logic/task-labels";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,9 @@ import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   conversationQueryKeys,
+  mayReadByItself,
   openRoomAnew,
+  openThreadAnew,
   useConversationCapabilities,
   useMarkRoomRead,
   useRoom,
@@ -28,11 +30,11 @@ import { THREAD_HEADING_ID, type MessagePlace } from "./message-actions";
 import { MessageComposer } from "./message-composer";
 import { firstUnreadId } from "./message-history";
 import { MessageStream } from "./message-stream";
-import { STILL_LOADING_STATE } from "./messages-page";
+import { MessagesVisit, STILL_LOADING_STATE } from "./messages-page";
 import { returnTargetOf, type RoomSearch } from "./messages-search";
-import { NoPost, noPostReason } from "./no-post";
+import { NoPost, noPostReason, useStreamOutbox } from "./no-post";
 import { RoomAdmin } from "./room-admin";
-import { ReturnLink } from "./return-link";
+import { opensElsewhere, ReturnLink } from "./return-link";
 import { ThreadPane } from "./thread-pane";
 import { unsentText, type DraftModel } from "./message-draft";
 import { useConnection } from "./use-connection";
@@ -138,7 +140,9 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
   const me = useShellMe();
   const query = useRoom(conversationId);
   const rooms = useRoomList();
-  const list = rooms.data;
+  const visitStart = useContext(MessagesVisit);
+  const isListConfirmed = rooms.dataUpdatedAt >= visitStart;
+  const list = isListConfirmed ? rooms.data : undefined;
   const listed = list?.state === "open" ? list.rooms.find(({ id }) => id === conversationId) : undefined;
   const { draft, change, submit, retry } = useDraft({ actorId: me.user.id, conversationId });
   const connection = useConnection(async () => {
@@ -148,7 +152,9 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
   useEffect(() => change({ type: "opened", now: Date.now() }), [change]);
 
   const reading = query.data;
-  const open = reading?.state === "open" ? reading : null;
+  const held = reading?.state === "open" ? reading : null;
+  // A fresh list drops the held rooms it does not name, so it confirms the others as a read of the room does.
+  const open = isListConfirmed || query.dataUpdatedAt >= visitStart ? held : null;
   const denied = reading?.state === "denied" ? reading : null;
   const newest = open?.items.at(-1);
 
@@ -164,10 +170,10 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
   }, [isDenied]);
 
   const room = open?.room;
-  const { data: features, isError: featuresUnknown } = useConversationCapabilities();
+  const { data: features } = useConversationCapabilities();
   const isMember = room?.access === "member";
-  const linksTasks = !featuresUnknown && features?.taskLinking === true;
-  const savesOn = !featuresUnknown && features?.saves === true;
+  const linksTasks = features?.taskLinking === true;
+  const savesOn = features?.saves === true;
   const [taskOrigin, setTaskOrigin] = useState<TaskOrigin | null>(null);
   const place: MessagePlace = {
     conversationId,
@@ -204,9 +210,17 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
   let state: "loading" | "error" | "denied" | "open";
   let body: ReactNode;
   // The list has the unread count, which decides where the room opens and what
-  // counts as read. Only a list that failed with all its retries, or cannot be
-  // asked, does not hold the room back: `errorUpdateCount` counts those alone.
-  const countSettled = list !== undefined || rooms.errorUpdateCount > 0 || rooms.fetchStatus === "paused";
+  // counts as read. Only a list that failed with all its retries in this visit,
+  // or cannot be asked, does not hold the room back: `errorUpdatedAt` is the time of those alone.
+  const listFailed = rooms.errorUpdatedAt >= visitStart || rooms.fetchStatus === "paused";
+  const countSettled = list !== undefined || listFailed;
+  // What an earlier visit left waits for whichever read can confirm it. A room
+  // under oversight is not read by itself, so there only the list can.
+  const waitsForList = held !== null && !mayReadByItself(held);
+  const roomFailed = query.errorUpdatedAt >= visitStart || query.fetchStatus === "paused";
+  // Without anything held, a room that failed before is not read by itself, so its error stays until "Retry".
+  const neverRead = query.isError || query.fetchStatus === "paused";
+  const couldNotRead = held === null ? neverRead : waitsForList ? listFailed : roomFailed;
   // Messages held from an earlier visit may lack the ones that were counted.
   const holdsCounted = !listed?.unread?.messages || query.isFetchedAfterMount || query.fetchStatus === "paused";
   // Shown from an earlier visit because the read failed or cannot start: the
@@ -301,14 +315,14 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
         ) : null}
       </div>
     );
-  } else if (open === null && query.isError) {
+  } else if (open === null && couldNotRead) {
     state = "error";
     body = (
       <DataState
         state="error"
         title="This conversation could not be loaded."
-        onRetry={() => void query.refetch()}
-        retrying={query.isFetching}
+        onRetry={() => void (waitsForList ? rooms.refetch() : query.refetch())}
+        retrying={waitsForList ? rooms.isFetching : query.isFetching}
         className="px-4 md:px-6"
       />
     );
@@ -396,7 +410,7 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
             place={place}
             readerId={me.user.id}
             readerName={me.user.name}
-            unreadReplies={listed?.unread?.replies ?? null}
+            unreadInRoom={listed?.unread?.replies ?? null}
             countSettled={countSettled}
             onClose={closeThread}
             className="absolute inset-0 @3xl:static @3xl:w-80 @3xl:shrink-0 @3xl:border-s @3xl:border-border @4xl:w-96"
@@ -407,7 +421,8 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
         <CreateTaskDialog
           conversationId={conversationId}
           origin={taskOrigin}
-          defaultProjectId={room?.kind === "project" ? room.project.id : null}
+          // A closed project takes no task, so it is no choice.
+          defaultProjectId={room?.kind === "project" && room.readOnlyReason === null ? room.project.id : null}
           available={isMember && linksTasks}
           returnFocus={() => focusActionsOf(taskOrigin)}
           onClose={() => setTaskOrigin(null)}
@@ -462,8 +477,10 @@ function OpenRoom({
     headingId: ROOM_HEADING_ID,
     // Below 768 px an open thread lies over the room.
     covered: place.openThread !== undefined,
+    followed: true,
     markRead,
   });
+  const outbox = useStreamOutbox(draft, place.canPost);
 
   return (
     <>
@@ -475,6 +492,9 @@ function OpenRoom({
             params={{ conversationId: room.id }}
             search={{ thread: at, from: place.from }}
             state={{ threadFromRoom: true }}
+            onClick={(event) => {
+              if (at !== undefined && !opensElsewhere(event)) openThreadAnew(queryClient, room.id, at);
+            }}
             className="inline-flex min-h-11 items-center rounded-sm font-medium text-brand underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-6"
           >
             Show it with its replies
@@ -492,7 +512,7 @@ function OpenRoom({
           readerName={readerName}
           unreadId={unreadId}
           anchorId={linked.state === "ready" ? at : undefined}
-          outbox={draft.outbox}
+          outbox={outbox}
           onView={onView}
         />
       </UntilLinked>

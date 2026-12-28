@@ -13,8 +13,8 @@ import { useProject } from "../../api/projects";
 import { useProjectUpdates, useUpdateSuggestions } from "../../api/updates";
 import { formatCalendarDate, formatWibInstant } from "../../lib/format";
 import type { DecisionSearch } from "../messages/messages-search";
-import { useShellFeatures } from "../shell/use-shell-features";
 import { useShellMe } from "../shell/use-shell-me";
+import { useMessagesFeature } from "../workspace-overview/attention-state";
 import { UpdateComposer, type UpdateComposerMode, type UpdateComposerOutcome } from "./update-composer";
 import { defaultUpdatePeriod } from "./update-composer-logic";
 import { updatePeriodText } from "./update-display";
@@ -173,7 +173,7 @@ export function ProjectUpdatesPage({ projectId, decision }: { projectId: string;
   const composerTrigger = useRef<HTMLElement | null>(null);
   const feedHeadingId = useId();
   const navigate = useNavigate();
-  const roomsOn = useShellFeatures().has("rooms");
+  const roomsOn = useMessagesFeature("rooms");
   const { discussion, message } = decision;
   /** The message a decision is recorded from; nothing while Messages is off. */
   const source = roomsOn && discussion !== undefined && message !== undefined ? { ...decision, discussion, message } : null;

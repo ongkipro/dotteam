@@ -5,12 +5,14 @@ import { RETAINED_HISTORY_DISCLOSURE } from "@dotteam/shared/contracts/conversat
 import { collectUnexpectedPageErrors, holdNextRequest } from "./helpers/session-page-checks";
 import { OWNER_PERSONA, userIdOf, type Persona } from "./helpers/session-personas";
 import { captureEvidenceScreenshot, saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
-import { addTeamMember, createTeam, shortId } from "./member-admin-fixture";
+import { addTeamMember, commandHeaders, createTeam, shortId } from "./member-admin-fixture";
 import {
+  capabilitiesAnswer,
   comeBack,
   createMessagesFixture,
   DESKTOP,
   errorEnvelope,
+  forgetChannelLimit,
   GATE_VIEWPORTS,
   HISTORY_LENGTH,
   MESSAGES_PAGE,
@@ -89,6 +91,58 @@ async function holdFailingSend(page: Page, roomId: string) {
   );
   return { arrived, release };
 }
+
+/** Holds every read that `matches` names until `release`. */
+async function holdReads(page: Page, matches: (url: URL) => boolean) {
+  let markArrived = () => {};
+  let release = () => {};
+  const arrived = new Promise<void>((resolve) => (markArrived = resolve));
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(matches, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    markArrived();
+    await released;
+    // A read that was canceled meanwhile has nobody to answer.
+    return route.continue().catch(() => undefined);
+  });
+  return { arrived, release };
+}
+
+const toInbox = async (page: Page) => {
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Inbox" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+};
+
+/** Archives a channel from another place. */
+async function archive({ id, version }: { id: string; version: number }): Promise<void> {
+  await withApi(fixture.director, async (api) => {
+    const response = await api.post(`${ROOMS_API}/${id}/archive`, { headers: commandHeaders(), data: { expectedVersion: version } });
+    expect(response.status(), await response.text()).toBe(200);
+  });
+}
+
+/** The page asks again which features are on, and all four attempts fail. It needs an installed clock. */
+async function failFeatures(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === `${ROOMS_API}/capabilities`,
+    (route) => route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE")),
+  );
+  // They are asked again only after a minute.
+  let answer = capabilitiesAnswer(page);
+  await page.clock.fastForward(61_000);
+  await comeBack(page);
+  // The next attempt waits for a timer that starts only when the page has the answer.
+  for (const wait of [1_000, 2_000, 4_000]) {
+    expect((await shown(page, answer)).status()).toBe(503);
+    answer = capabilitiesAnswer(page);
+    await page.clock.runFor(wait);
+  }
+  expect((await shown(page, answer)).status()).toBe(503);
+}
+
+/** How often the page asked for the room list, and which features are on. */
+const listAndFeatures = (calls: readonly string[]) =>
+  [ROOMS_API, `${ROOMS_API}/capabilities`].map((path) => calls.filter((call) => call === `GET ${path}`).length);
 
 async function expectRoomOpen(page: Page): Promise<void> {
   await expect(roomPane(page)).toHaveAttribute("data-room-state", "open");
@@ -678,6 +732,310 @@ test("a room that the list does not name any more shows nothing old, also when i
   await expect(page.locator("main")).not.toContainText("Guest list");
 });
 
+/** A team of the Staff member alone, with one channel, a message in it and a reply; both texts are nowhere else. */
+async function guestRoom() {
+  const text = `Private to the guests ${shortId()}.`;
+  const name = `Guest list ${shortId()}`;
+  const { team, room } = await withApi(OWNER_PERSONA, async (owner) => {
+    await forgetChannelLimit(await userIdOf(owner));
+    const own = await addTeamMember(owner, await createTeam(owner, `Guests ${shortId()}`), fixture.staffId);
+    return { team: own, room: await openRoom(owner, { kind: "team", teamId: own.id, name }) };
+  });
+  const rootId = await withApi(fixture.staff, async (api) => {
+    const root = await post(api, room.id, text);
+    await post(api, room.id, `Reply. ${text}`, root);
+    return root;
+  });
+  const expectNothingOfIt = async (page: Page) => {
+    await expect(page.locator("main")).not.toContainText(text);
+    await expect(page.locator("main")).not.toContainText(name);
+  };
+  return { roomId: room.id, rootId, text, expectNothingOfIt, leave: () => removeFromTeam(team, fixture.staffId) };
+}
+
+for (const withThread of [false, true]) {
+  test(`a room of an earlier visit${withThread ? ", with a thread," : ""} shows nothing before this visit confirmed it`, async ({ page }) => {
+    const { roomId, rootId, text, expectNothingOfIt, leave } = await guestRoom();
+    // Wide enough for the list beside a thread.
+    await openAs(page, fixture.staff, roomPath(roomId) + (withThread ? `?thread=${rootId}` : ""), WIDE);
+    await expect(stream(page).first()).toContainText(text);
+    if (withThread) await expect(page.locator("[data-slot=thread-pane]")).toContainText(`Reply. ${text}`);
+    await expect(row(page, fixture.handoff.id)).toBeVisible();
+    await toInbox(page);
+    await leave();
+    const list = await holdReads(page, (url) => url.pathname === ROOMS_API);
+    const room = await holdReads(page, (url) => url.pathname.startsWith(`${ROOMS_API}/${roomId}`));
+    await page.goBack();
+    await list.arrived;
+    await room.arrived;
+    await expect(roomPane(page)).toHaveAttribute("data-room-state", "loading");
+    await expect(page.locator("[data-room-list-state]")).toHaveAttribute("data-room-list-state", "loading");
+    await expect(page.locator("[data-slot=thread-pane]")).toHaveCount(0);
+    await expectNothingOfIt(page);
+    // The refusal of this room says nothing about the other ones in the list.
+    room.release();
+    await expect(roomPane(page)).toHaveAttribute("data-room-state", "denied");
+    await expect(page.locator("[data-room-list-state]")).toHaveAttribute("data-room-list-state", "loading");
+    await expectNothingOfIt(page);
+    list.release();
+    await expect(row(page, fixture.handoff.id)).toBeVisible();
+    await expect(roomPane(page)).toHaveAttribute("data-room-state", "denied");
+    await expectNothingOfIt(page);
+  });
+}
+
+test("a thread of an earlier visit shows nothing before its room is confirmed, and goes with its own refusal", async ({ page }) => {
+  const { roomId, rootId, text, expectNothingOfIt } = await guestRoom();
+  await openAs(page, fixture.staff, `${roomPath(roomId)}?thread=${rootId}`);
+  const thread = page.locator("[data-slot=thread-pane]");
+  await expect(thread).toContainText(`Reply. ${text}`);
+  await toInbox(page);
+  const isThread = (url: URL) => url.pathname === messagesApi(roomId) && url.searchParams.has("rootId");
+  let markAsked = () => {};
+  let refuse = () => {};
+  const asked = new Promise<void>((resolve) => (markAsked = resolve));
+  const refused = new Promise<void>((resolve) => (refuse = resolve));
+  const list = await holdReads(page, (url) => url.pathname === ROOMS_API);
+  const room = await holdReads(page, (url) => url.pathname === messagesApi(roomId) && !isThread(url));
+  await page.route(isThread, async (route) => {
+    markAsked();
+    await refused;
+    return route.fulfill(errorEnvelope(404, "NOT_FOUND")).catch(() => undefined);
+  });
+  try {
+    await page.goBack();
+    await list.arrived;
+    await room.arrived;
+    await expect(roomPane(page)).toHaveAttribute("data-room-state", "loading");
+    await expect(thread).toHaveCount(0);
+    await expectNothingOfIt(page);
+    // Who may read the room may read its threads, so the confirmed room confirms what is held of them.
+    list.release();
+    await asked;
+    await expectRoomOpen(page);
+    await expect(thread).toContainText(`Reply. ${text}`);
+    refuse();
+    await expect(thread).toHaveAttribute("data-thread-state", "denied");
+    await expect(thread).not.toContainText(text);
+  } finally {
+    for (const release of [list.release, room.release, refuse]) release();
+  }
+});
+
+test("offline, the list and a room of an earlier visit say that they cannot be read and show no text", async ({ page }) => {
+  const { roomId, text, expectNothingOfIt } = await guestRoom();
+  await openAs(page, fixture.staff, roomPath(roomId));
+  await expect(stream(page)).toContainText(text);
+  await toInbox(page);
+  await page.context().setOffline(true);
+  await page.goBack();
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "error");
+  await expect(roomPane(page).getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(page.locator("[data-room-list-state]")).toHaveAttribute("data-room-list-state", "error");
+  await expect(page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: "Retry" })).toBeVisible();
+  await expectNothingOfIt(page);
+  await page.context().setOffline(false);
+  await expect(stream(page)).toContainText(text);
+  await expect(row(page, roomId)).toBeVisible();
+});
+
+test("a room whose only read failed in an earlier visit keeps its error and Retry in the next one", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { roomId, text } = await guestRoom();
+  let failing = true;
+  await failReads(page, `${ROOMS_API}/${roomId}`, () => failing);
+  await openAs(page, fixture.staff, roomPath(roomId));
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "error", { timeout: 20_000 });
+  await toInbox(page);
+  failing = false;
+  const calls = recordApi(page);
+  await untilListRead(page, () => page.goBack());
+  // Nobody knows yet whether reading it is recorded, so only the person starts it.
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "error");
+  expect(calls.filter((call) => call.includes(roomId))).toEqual([]);
+  await roomPane(page).getByRole("button", { name: "Retry" }).click();
+  await expect(stream(page)).toContainText(text);
+});
+
+test("a room of an earlier visit that cannot be read now says so and shows no text; Retry opens it, and then rooms change at once", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { roomId, text, expectNothingOfIt } = await guestRoom();
+  await openAs(page, fixture.staff, roomPath(roomId));
+  await expect(stream(page)).toContainText(text);
+  await rowLink(page, fixture.handoff.id).click();
+  await expectRoomOpen(page);
+  await rowLink(page, roomId).click();
+  await expect(stream(page)).toContainText(text);
+  await toInbox(page);
+  let failing = true;
+  await page.route(
+    (url) => url.pathname === ROOMS_API || url.pathname.startsWith(`${ROOMS_API}/${roomId}`),
+    (route) => (failing ? route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE")) : route.fallback()),
+  );
+  await page.goBack();
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "error", { timeout: 20_000 });
+  await expect(page.locator("[data-room-list-state=error]")).toBeVisible({ timeout: 20_000 });
+  await expectNothingOfIt(page);
+  failing = false;
+  await roomPane(page).getByRole("button", { name: "Retry" }).click();
+  await expect(stream(page)).toContainText(text);
+  await expect(page.locator("[data-room-list-state]")).toHaveAttribute("data-room-list-state", "error");
+  await untilListRead(page, () => page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: "Retry" }).click());
+
+  // The other room was read in the earlier visit too. The list confirmed it, so it does not wait for its own read.
+  const own = await holdReads(page, (url) => url.pathname.startsWith(`${ROOMS_API}/${fixture.handoff.id}`));
+  await rowLink(page, fixture.handoff.id).click();
+  await own.arrived;
+  await expectRoomOpen(page);
+  own.release();
+});
+
+test("a channel read under oversight in an earlier visit waits for the list, and Retry starts no recorded read", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { roomId, name, leave } = await ownerRoom();
+  await leave();
+  const calls = recordApi(page);
+  const roomCalls = () => calls.filter((call) => call.includes(roomId));
+  await openAs(page, OWNER_PERSONA, roomPath(roomId));
+  await expect(roomPane(page)).toHaveAttribute("data-room-access", "oversight");
+  await toInbox(page);
+  calls.length = 0;
+  let failing = true;
+  await failReads(page, ROOMS_API, () => failing);
+  await page.goBack();
+  const again = roomPane(page).getByRole("button", { name: /^Retry/ });
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "error", { timeout: 20_000 });
+  await expect(page.locator("main")).not.toContainText("Notes of the first meeting.");
+  await expect(page.locator("main")).not.toContainText(name);
+  // The try and its three more all fail, so nothing is under way when the list can be read again.
+  let failures = 0;
+  const lastFailure = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === ROOMS_API && response.status() === 503 && ++failures === 4,
+    { timeout: 20_000 },
+  );
+  await again.click();
+  await shown(page, lastFailure);
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "error");
+  expect(roomCalls()).toEqual([]);
+  failing = false;
+  await again.click();
+  await expect(stream(page)).toContainText("Notes of the first meeting.", { timeout: 20_000 });
+  expect(roomCalls()).toEqual([]);
+  expect(await oversightReads([roomId])).toBe(1);
+});
+
+test("a list that failed in an earlier visit does not open the room without its count in this one", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { id, marks } = await unreadRoom(page, 25);
+  let failing = true;
+  await failReads(page, ROOMS_API, () => failing);
+  await openAs(page, fixture.staff, roomPath(id));
+  await expect(page.locator("[data-room-list-state=error]")).toBeVisible({ timeout: 20_000 });
+  await expectRoomOpen(page);
+  await toInbox(page);
+  failing = false;
+  const list = await holdReads(page, (url) => url.pathname === ROOMS_API);
+  const messages = answerOf(page, messagesApi(id), 200);
+  await page.goBack();
+  await list.arrived;
+  await shown(page, messages);
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "loading");
+  await expect(page.locator("[data-message-id]")).toHaveCount(0);
+  list.release();
+  await expect(stream(page).locator("[data-slot=unread-divider]")).toBeInViewport();
+  await expect(stream(page)).toHaveAttribute("data-at-end", "false");
+  expect(marks).toEqual([]);
+});
+
+test("a failed question about the features leaves the page, the room and an open form as they are", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.clock.install();
+  await openAs(page, fixture.director, roomPath(fixture.handoff.id));
+  await expectRoomOpen(page);
+  await page.getByRole("button", { name: "New channel" }).click();
+  const dialog = page.getByRole("dialog", { name: "New team channel" });
+  const channelName = dialog.getByRole("textbox", { name: "Channel name" });
+  await channelName.fill("Half a name");
+  await failFeatures(page);
+  await expect(page.locator("main")).toHaveAttribute("data-messages-state", "ready");
+  await expect(channelName).toHaveValue("Half a name");
+  await expect(roomPane(page)).toHaveAttribute("data-room-state", "open");
+  await page.keyboard.press("Escape");
+  // Save and Create task stay as well.
+  const message = roomPane(page).getByRole("article").first();
+  await message.hover();
+  await message.getByRole("button", { name: /^Actions/ }).click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Reply in thread", "Save", "Create task", "Copy link"]);
+  await page.keyboard.press("Escape");
+  // The way in keeps its own rule: it goes while the last question failed.
+  await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Messages" })).toHaveCount(0);
+});
+
+test("without a first answer about the features Messages shows no room and asks for none", async ({ page }) => {
+  await page.route(`**${ROOMS_API}/capabilities`, (route) => route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE")));
+  const calls = recordApi(page);
+  // Not `openAs`, which waits for the page to be ready.
+  await signIn(page.context(), fixture.staff);
+  await page.goto(roomPath(fixture.handoff.id));
+  await expect(page.locator("main").getByRole("button", { name: "Retry" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("main")).toHaveAttribute("data-messages-state", "error");
+  await expect(page.locator("[data-room-id], [data-room-state]")).toHaveCount(0);
+  expect(calls.filter((call) => /\/conversations(?!\/capabilities)/.test(call))).toEqual([]);
+});
+
+for (const rooms of [false, true]) test(`a refused room list asks once which features are on${rooms ? ", also when rooms are said to be on" : ", and the way into Messages goes"}`, async ({ page }) => {
+  await page.clock.install();
+  await openAs(page, fixture.staff, MESSAGES_PAGE);
+  await expect(row(page, fixture.handoff.id)).toBeVisible();
+  const entry = page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Messages" });
+  await expect(entry).toBeVisible();
+  await page.route((url) => url.pathname === ROOMS_API, (route) => route.fulfill(errorEnvelope(404, "NOT_FOUND")));
+  await page.route(`**${ROOMS_API}/capabilities`, (route) => route.fulfill({ json: { ok: true, rooms, dms: false, saves: false, taskLinking: false, messageSearch: false } }));
+  const calls = recordApi(page);
+  const features = capabilitiesAnswer(page);
+  await comeBack(page);
+  await shown(page, features);
+  await expect(page.getByText("This page is not available.")).toBeVisible();
+  await expect(entry).toHaveCount(rooms ? 1 : 0);
+  // Longer than two refresh intervals: neither question leads to the other one again.
+  await page.clock.runFor(60_000);
+  expect(listAndFeatures(calls)).toEqual([1, 1]);
+});
+
+for (const newer of ["Newer text", ""]) {
+  test(`a message without an answer stands once in a room that was archived, ${newer === "" ? "alone" : "apart from newer text"}`, async ({ page }) => {
+    await forgetChannelLimit(fixture.directorId);
+    const room = await withApi(fixture.director, (api) =>
+      openRoom(api, { kind: "team", teamId: fixture.team.id, name: `Unsettled ${shortId()}` }),
+    );
+    await openAs(page, fixture.staff, roomPath(room.id));
+    await expectRoomOpen(page);
+    const held = await holdFailingSend(page, room.id);
+    await field(page).fill("Perhaps sent");
+    await page.keyboard.press("Enter");
+    await held.arrived;
+    if (newer !== "") await field(page).fill(newer);
+    await archive(room);
+    const kept = page.locator("[data-slot=unsent-text]");
+    const sentences =
+      "No confirmation came back for this text. It may be sent already:Perhaps sent" +
+      (newer === "" ? "" : `You did not send this text:${newer}`);
+    // First while it is still under way, then after the answer was lost.
+    await comeBack(page);
+    for (const isLost of [false, true]) {
+      if (isLost) {
+        const failed = page.waitForResponse((response) => response.request().method() === "POST" && response.status() === 503);
+        held.release();
+        await shown(page, failed);
+      }
+      await expect(page.locator("[data-slot=no-post]")).toContainText("This channel is archived.");
+      await expect(kept).toHaveText(sentences);
+      await expect(roomPane(page).getByText("Perhaps sent", { exact: true })).toHaveCount(1);
+      await expect(outbox(page)).toHaveCount(0);
+    }
+  });
+}
+
 test("a room opens at its own end after another one was scrolled up and failed to load more", async ({ page }) => {
   await openAs(page, fixture.staff, roomPath(fixture.handoff.id));
   await expectRoomOpen(page);
@@ -738,18 +1096,13 @@ test("archived and closed rooms say why instead of a composer, and keep text tha
   );
 
   // Archived while someone writes: the refused text is still there.
-  const { id, version } = await withApi(fixture.director, (api) =>
+  const shortLived = await withApi(fixture.director, (api) =>
     openRoom(api, { kind: "team", teamId: fixture.team.id, name: `Short lived ${shortId()}` }),
   );
+  const { id } = shortLived;
   await page.goto(roomPath(id));
   await expectRoomOpen(page);
-  await withApi(fixture.director, async (api) => {
-    const response = await api.post(`${ROOMS_API}/${id}/archive`, {
-      headers: { Origin: new URL(page.url()).origin, "Idempotency-Key": crypto.randomUUID() },
-      data: { expectedVersion: version },
-    });
-    expect(response.status()).toBe(200);
-  });
+  await archive(shortLived);
   await field(page).fill("Too late");
   await page.keyboard.press("Enter");
   await expect(page.locator("[data-slot=no-post]")).toContainText("This channel is archived.");

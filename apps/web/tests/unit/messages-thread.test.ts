@@ -12,7 +12,7 @@ import {
   type ThreadReading,
 } from "../../src/app/api/conversations";
 import { inboxTabOf, validateInboxSearch } from "../../src/app/features/inbox/inbox-definitions";
-import { hasReadToEnd, seenAfter, unreadStart } from "../../src/app/features/messages/message-history";
+import { hasReadToEnd, readStart, seenAfter, unreadStart } from "../../src/app/features/messages/message-history";
 import {
   decisionSearchOf,
   messagesOriginOf,
@@ -71,7 +71,7 @@ describe("the search of the Messages URLs", () => {
 
 describe("held threads", () => {
   const root = { id: "m1", text: "Secret root" } as Message;
-  const thread: ThreadReading = { state: "open", root, subscription: null, items: [], olderCursor: null };
+  const thread: ThreadReading = { state: "open", root, subscription: null, unreadReplies: null, items: [], olderCursor: null };
   const open = (access: "member" | "oversight"): RoomReading => ({
     state: "open",
     room: { ...teamRoom, access } as ConversationDetail,
@@ -133,6 +133,7 @@ describe("a thread that was read while the choice of alerts changed", () => {
     state: "open",
     root,
     subscription: { choice, version } as OpenThreadReading["subscription"],
+    unreadReplies: 0,
     items: [],
     olderCursor: null,
   });
@@ -157,6 +158,18 @@ describe("how far a room or a thread was read", () => {
     // Or further back than what is held.
     expect(unreadStart({ items, olderCursor: "m1" }, "me", 9)).toBe(-Infinity);
     expect(unreadStart({ items: [items[3]!], olderCursor: null }, "me", 1)).toBe(Infinity);
+  });
+
+  it("starts nowhere without a count, at the first unread message when followed, and at the end when not", () => {
+    // Without a count nothing is marked, also not in a thread that is not followed.
+    expect(readStart(complete, "me", { unread: null, followed: true })).toBe(-Infinity);
+    expect(readStart(complete, "me", { unread: null, followed: false })).toBe(-Infinity);
+    expect(readStart(complete, "me", { unread: 2, followed: true })).toBe(3);
+    expect(readStart(complete, "me", { unread: 0, followed: true })).toBe(-Infinity);
+    // Not followed or muted: nothing is counted, so the end in view is enough, however the person came there.
+    const atEnd = seenAfter(opened, { atEnd: true, from: 5, jumped: true });
+    expect(hasReadToEnd(atEnd, readStart(complete, "me", { unread: 0, followed: false }))).toBe(true);
+    expect(hasReadToEnd({ ...atEnd, atEnd: false }, readStart(complete, "me", { unread: 0, followed: false }))).toBe(false);
   });
 
   it("needs the end and every unread message from the first one on in view", () => {

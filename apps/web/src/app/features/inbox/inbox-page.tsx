@@ -1,4 +1,5 @@
 import type { InboxFilter, InboxItem, InboxTab, MessageInboxItem } from "@dotteam/shared/contracts/inbox";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useMatches, useRouter, useRouterState } from "@tanstack/react-router";
 import { CircleCheck } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, type MouseEvent, type ReactNode } from "react";
@@ -7,7 +8,7 @@ import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { useConversationCapabilities } from "../../api/conversations";
+import { openRoomAnew, openThreadAnew, useConversationCapabilities } from "../../api/conversations";
 import {
   useInbox,
   useInboxUnreadByTab,
@@ -298,6 +299,7 @@ function InboxList({
   onClearFilter: () => void;
 }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const query = useInbox(tab, filter, filterKnown);
   const markRead = useMarkInboxItemRead();
   const { data } = query;
@@ -318,6 +320,11 @@ function InboxList({
       // Written before the link adds its own entry, so Back finds the row.
       router.history.replace(href, { ...entry, inboxRow: item.id });
       router.history.flush();
+      if (item.project === null) {
+        // Held as denied from before, perhaps; the item shows that the person is a member. The room first, it drops its threads.
+        openRoomAnew(queryClient, item.conversation.id, "member");
+        if (item.message.rootId !== null) openThreadAnew(queryClient, item.conversation.id, item.message.rootId);
+      }
     }
     if (item.readAt === null) {
       markRead.mutate({ notificationId: item.id });

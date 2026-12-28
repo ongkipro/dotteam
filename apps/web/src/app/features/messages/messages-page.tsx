@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { cn } from "@/lib/utils";
 import { useChannelTeams, useConversationCapabilities, useRoomList, type RoomListReading } from "../../api/conversations";
@@ -23,6 +23,13 @@ const SHELL_HEADER_HEIGHT = "4rem";
 /** Skeletons stay still (WCAG 2.2.2, the UI gate's `loop-pause`). */
 export const STILL_LOADING_STATE = "[&_[data-slot=skeleton]]:animate-none";
 
+/**
+ * When this visit to Messages began, in epoch milliseconds. What was read
+ * before may be out of reach by now, so names and texts show only after a read
+ * of this visit confirmed them. Without a visit nothing counts as confirmed.
+ */
+export const MessagesVisit = createContext(Infinity);
+
 export interface MessagesPageProps {
   openRoomId: string | null;
   /** The saved messages are open in the place of a room (TASK-116). */
@@ -36,7 +43,8 @@ export interface MessagesPageProps {
 
 export function MessagesPage(props: MessagesPageProps) {
   const capabilities = useConversationCapabilities();
-  if (capabilities.isError || capabilities.data === undefined) {
+  // The last answer holds when a later question fails: the open room and its forms stay.
+  if (capabilities.data === undefined) {
     return (
       <main data-messages-state={capabilities.isError ? "error" : "loading"} className="bg-background px-4 md:px-6">
         {capabilities.isError ? (
@@ -67,6 +75,8 @@ function Messages({
   children,
 }: MessagesPageProps & { savesOn: boolean }) {
   const list = useRoomList();
+  const [visitStart] = useState(() => Date.now());
+  const isConfirmed = list.dataUpdatedAt >= visitStart;
   const { role } = useShellMe().membership;
   // The server's rule: the owner for every team, a Director or CTO for their own. Staff ask for nothing.
   const teams = useChannelTeams(role !== "staff").data?.filter((team) => role === "owner" || team.isMember) ?? [];
@@ -99,8 +109,8 @@ function Messages({
           <RoomList
             headingId={LIST_HEADING_ID}
             headingLevel={listAlone ? 1 : 2}
-            reading={list.data as Extract<RoomListReading, { state: "open" }> | undefined}
-            failed={list.isError}
+            reading={isConfirmed ? (list.data as Extract<RoomListReading, { state: "open" }> | undefined) : undefined}
+            failed={isConfirmed ? list.isError : list.errorUpdatedAt >= visitStart || list.fetchStatus === "paused"}
             fetching={list.isFetching}
             updatedAt={list.dataUpdatedAt}
             onRetry={() => void list.refetch()}
@@ -113,7 +123,7 @@ function Messages({
           />
         </div>
         <div className={cn("min-h-0 min-w-0 flex-1 flex-col @3xl:flex", listAlone ? "hidden" : "flex")}>
-          {children}
+          <MessagesVisit value={visitStart}>{children}</MessagesVisit>
         </div>
       </div>
       {creating ? (

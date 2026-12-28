@@ -15,7 +15,7 @@ import { TOUCH_BUTTON } from "./task-command-dialog";
 export function TaskSource({ taskId }: { taskId: string }) {
   const queryClient = useQueryClient();
   const features = useConversationCapabilities();
-  const isOn = !features.isError && features.data?.taskLinking === true;
+  const isOn = features.data?.taskLinking === true;
   const { data: source, errorUpdateCount, isFetching, fetchStatus, refetch } = useTaskSource(taskId, isOn);
   const linkRef = useRef<HTMLAnchorElement>(null);
   /** "Try again" has the focus and goes once the source is known. */

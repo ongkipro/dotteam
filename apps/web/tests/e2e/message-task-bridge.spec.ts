@@ -125,6 +125,25 @@ function onCreate(page: Page, projectId: string, handle: (route: Route) => Promi
   );
 }
 
+/** The page asks again which features are on, and all four attempts fail. It needs an installed clock. */
+async function failFeatures(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname === `${ROOMS_API}/capabilities`,
+    (route) => route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE")),
+  );
+  // They are asked again only after a minute.
+  let answer = capabilitiesAnswer(page);
+  await page.clock.fastForward(61_000);
+  await comeBack(page);
+  // The next attempt waits for a timer that starts only when the page has the answer.
+  for (const wait of [1_000, 2_000, 4_000]) {
+    expect((await shown(page, answer)).status()).toBe(503);
+    answer = capabilitiesAnswer(page);
+    await page.clock.runFor(wait);
+  }
+  expect((await shown(page, answer)).status()).toBe(503);
+}
+
 const PHRASE = "The banner loses its last line on small phones.";
 
 /** A new channel of the design team with messages of the colleague. */
@@ -417,6 +436,63 @@ test("projects that could not be loaded: Try again keeps the focus and hands it 
   await again.press("Enter");
   await expect(projectField(page)).toBeFocused();
   await expect(projectField(page)).toHaveText("Choose a project");
+});
+
+test("a closed project is no first choice, also while the projects load and when they cannot be loaded", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { id, roomId } = fixture.closedProject;
+  const calls = recordApi(page);
+  const sent = recordCreates(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/api/v1/projects?*", async (route) => {
+    await held;
+    return route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE")).catch(() => undefined);
+  });
+  try {
+    await openAs(page, fixture.staff, roomPath(roomId));
+    await chooseAction(page, roomPane(page).getByRole("article").first(), "Create task");
+    await expect(audience(page)).toContainText("Choose a project first.");
+    await titleField(page).fill("Pack the samples");
+  } finally {
+    answer();
+  }
+  await expect(button(page, "Try again")).toBeVisible({ timeout: 30_000 });
+  await expect(audience(page)).toContainText("Choose a project first.");
+  await expect(confirmBox(page)).toHaveCount(0);
+  await button(page, "Create task").click();
+  await expect(form(page)).toContainText("Choose a project.");
+  // Nor once the projects are there.
+  await page.unrouteAll();
+  await button(page, "Try again").click();
+  await expect(projectField(page)).toHaveText("Choose a project");
+  await expect(audience(page)).toContainText("Choose a project first.");
+  await expect(confirmBox(page)).toHaveCount(0);
+  await button(page, "Create task").click();
+  await expect(form(page)).toContainText("Choose a project.");
+  expect(sent).toEqual([]);
+  expect(calls.filter((call) => call.endsWith(audiencePath(id)))).toEqual([]);
+});
+
+test("a failed question about the features leaves an open form its message, and a task its source", async ({ page }) => {
+  test.setTimeout(90_000);
+  const { roomId, ids } = await channelWith(PHRASE);
+  const taskId = await linkTask(fixture.staff, fixture.project.id, ids[0]!, "Linked, features unknown");
+  await page.clock.install();
+  await openAs(page, fixture.staff, roomPath(roomId));
+  await chooseAction(page, messageIn(roomPane(page), ids[0]!), "Create task");
+  await titleField(page).fill("Check the banner");
+  await failFeatures(page);
+  await expect(form(page)).toContainText(PHRASE);
+  await expect(form(page)).not.toHaveAttribute("data-task-step", "gone");
+  await expect(titleField(page)).toHaveValue("Check the banner");
+  await expect(button(page, "Create task")).toBeEnabled();
+
+  await page.unrouteAll();
+  await page.goto(`/app/tasks/${taskId}`);
+  await expect(page.locator("[data-task-source=linked]")).toBeVisible();
+  await failFeatures(page);
+  await expect(page.locator("[data-task-source=linked]")).toBeVisible();
 });
 
 test("an audience that could not be checked again confirms nothing", async ({ page }) => {
@@ -880,7 +956,7 @@ test("a refusal of any page of Saved, or of the room list, clears the list and e
       await expect(pane).toHaveAttribute("data-saved-state", "ready");
       await expect(page.locator("[data-room-id]").first()).toBeVisible();
       const listPath = refused === "room list" ? ROOMS_API : savedPath;
-      const reread = refused === "room list" ? null : capabilitiesAnswer(page);
+      const reread = capabilitiesAnswer(page);
       await page.route(
         (url) => url.pathname === listPath && (refused !== "next page" || url.searchParams.has("cursor")),
         (route) => route.fulfill(answer),
@@ -890,9 +966,14 @@ test("a refusal of any page of Saved, or of the room list, clears the list and e
         const asked = recordApi(page);
         await comeBack(page);
         await expect(page.getByText("This page is not available.")).toBeVisible();
+        await reread;
         await expect(page.locator("body")).not.toContainText("of the list.");
         await page.clock.runFor(60_000);
         expect(asked.filter((call) => call.endsWith(savedPath)).length).toBeLessThanOrEqual(1);
+        // The features still say that rooms are on, and that starts no loop.
+        for (const path of [ROOMS_API, `${ROOMS_API}/capabilities`]) {
+          expect(asked.filter((call) => call === `GET ${path}`), path).toHaveLength(1);
+        }
         page.removeAllListeners("request");
         await page.unrouteAll();
         continue;

@@ -414,3 +414,12 @@ starting `TASK-122`.
   true (73 px on arrival, 51 px with a two-line draft; the contract asks for 60 and 44) and stays
   open as A13 of the [UI queue](docs/research/2026-12-28-ui-refinement-queue.md) for `TASK-245`. Gotcha:
   measure a focus style after its 0.15 s transition.
+- `REPAIR-MESSAGES-CONTINUITY` (`RUN-20261228T135715Z-b787771f`, R2, `PASS`): six repairs. A visit shows nothing of an earlier one
+  before it is confirmed; threads open and are read by their own count (`thread.unreadReplies`, the only
+  new field); denied rooms and threads open again from every way in; a failed question about the
+  features keeps the page and its forms; a refused list or discussion asks which features are on;
+  `Create task` never starts with a closed project, and a message without an answer stands once with
+  the right sentence. No permission rule, write or migration changed. 39 of 39 probes went red.
+  Open: a refused room does not say so on other open pages before their refresh; an unfollowed thread
+  counts as read when its end was seen. Gotchas: TanStack Query sets an error back to pending when it
+  fetches without data; `fetchStatus: "paused"` is no error, so offline first reads need an own branch.

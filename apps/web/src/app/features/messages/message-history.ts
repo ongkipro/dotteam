@@ -26,6 +26,22 @@ export function unreadStart(
   return (others.at(-unread) ?? others[0])?.sequence ?? Infinity;
 }
 
+/**
+ * How far up the reader must have looked before the end counts as read. Nothing
+ * does without a count (`-Infinity`). In a thread that is not followed nothing
+ * is counted as unread, so the end in view is enough (`Infinity`); otherwise
+ * following it later would make every reply unread that was on the screen.
+ */
+export function readStart(
+  reading: { items: readonly Message[]; olderCursor: string | null },
+  readerId: string,
+  { unread, followed }: { unread: number | null; followed: boolean },
+): number {
+  if (unread === null) return -Infinity;
+  if (!followed) return Infinity;
+  return unread === 0 ? -Infinity : unreadStart(reading, readerId, unread);
+}
+
 /** What a stream shows after it moved. */
 export interface StreamView {
   atEnd: boolean;

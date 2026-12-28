@@ -124,6 +124,8 @@ export function useRoomList(enabled = true) {
       } catch (error) {
         if (!isDenial(error)) throw error;
         reading = { state: "denied" };
+        // Rooms were turned off, so the ways into Messages go too.
+        void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.capabilities() });
       }
       dropUnconfirmedRooms(queryClient, reading, askedAt);
       return reading;
@@ -137,10 +139,14 @@ export function useRoomList(enabled = true) {
 /** Takes a room and its preview out of the list now, then asks for the list again. */
 function dropFromList(queryClient: QueryClient, conversationId: string): void {
   dropThreads(queryClient, conversationId);
-  queryClient.setQueryData<RoomListReading>(conversationQueryKeys.list(), (list) =>
-    list?.state === "open" ? { ...list, rooms: list.rooms.filter(({ id }) => id !== conversationId) } : list,
+  const queryKey = conversationQueryKeys.list();
+  queryClient.setQueryData<RoomListReading>(
+    queryKey,
+    (list) => (list?.state === "open" ? { ...list, rooms: list.rooms.filter(({ id }) => id !== conversationId) } : list),
+    // The time stays: nothing confirmed the other rooms.
+    { updatedAt: queryClient.getQueryState(queryKey)?.dataUpdatedAt },
   );
-  void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
+  void queryClient.invalidateQueries({ queryKey });
 }
 
 /**
@@ -249,11 +255,12 @@ interface MessageRun {
 }
 
 /**
- * A thread as last read: its root once, and its replies as one run. `denied`
- * holds nothing of it and says only that it is not available.
+ * A thread as last read: its root once, its replies as one run, and how many of
+ * them were unread then, `null` under oversight. `denied` holds nothing of it
+ * and says only that it is not available.
  */
 export type ThreadReading =
-  | ({ state: "open"; root: Message; subscription: ThreadSubscription | null } & MessageRun)
+  | ({ state: "open"; root: Message; subscription: ThreadSubscription | null; unreadReplies: number | null } & MessageRun)
   | { state: "denied" };
 
 export type OpenThreadReading = Extract<ThreadReading, { state: "open" }>;
@@ -627,13 +634,20 @@ export function useChooseThreadAlerts(conversationId: string, rootId: string) {
 
 /** The discussion of a project the person sees; `null` before someone starts it. Only its id: the preview stays out of the cache. */
 export function useProjectDiscussion(projectId: string, enabled: boolean) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: conversationQueryKeys.discussion(projectId),
     enabled,
     queryFn: async ({ signal }): Promise<string | null> => {
       const query = new URLSearchParams({ projectId });
-      const { items } = await apiRequest(`${CONVERSATIONS_PATH}?${query}`, { schema: conversationListResponseSchema, signal });
-      return items[0]?.id ?? null;
+      try {
+        const { items } = await apiRequest(`${CONVERSATIONS_PATH}?${query}`, { schema: conversationListResponseSchema, signal });
+        return items[0]?.id ?? null;
+      } catch (error) {
+        // As for the room list: rooms were turned off.
+        if (isDenial(error)) void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.capabilities() });
+        throw error;
+      }
     },
   });
 }
@@ -671,6 +685,8 @@ export function useOpenConversation() {
       if (conversation.kind === "project") {
         queryClient.setQueryData(conversationQueryKeys.discussion(conversation.project.id), conversation.id);
       }
+      // It may be held as denied from before. Never under oversight: that would start a recorded read.
+      if (conversation.access === "member") openRoomAnew(queryClient, conversation.id, "member");
       return queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
     },
   });

@@ -1,6 +1,6 @@
 import type { Message } from "@dotteam/shared/contracts/conversations";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { hasReadToEnd, seenAfter, unreadStart, type SeenPart, type StreamView } from "./message-history";
+import { hasReadToEnd, readStart, seenAfter, type SeenPart, type StreamView } from "./message-history";
 
 /** A pane under an open thread on a phone has a layout and scrolls, but the person sees nothing of it. */
 function isShown(headingId: string): boolean {
@@ -19,13 +19,14 @@ export function useReadMark({
   updatedAt,
   headingId,
   covered,
+  followed,
   markRead,
 }: {
   reading: { items: readonly Message[]; olderCursor: string | null };
   readerId: string;
   /**
-   * How many messages of other people are unread, at most; `null` when that is
-   * not known. Without a count at opening it may have passed over unread
+   * How many messages of other people are unread; `null` when that is not
+   * known. Without a count at opening it may have passed over unread
    * messages, so the whole visit marks nothing; the next one opens at them.
    */
   unread: number | null;
@@ -35,6 +36,8 @@ export function useReadMark({
   headingId: string;
   /** Whether something may lie over the pane; a change looks again. */
   covered: boolean;
+  /** Whether unread messages are counted here: always in a room, in a thread while the person follows it. */
+  followed: boolean;
   markRead: (messageId: string, options: { onError: () => void }) => void;
 }): (view: StreamView) => void {
   const [counted] = useState(unread !== null);
@@ -46,7 +49,7 @@ export function useReadMark({
   const hidden = useRef<StreamView | null>(null);
   const reported = useRef<string | null>(null);
   const newestId = reading.items.at(-1)?.id;
-  const start = counted && unread ? unreadStart(reading, readerId, unread) : -Infinity;
+  const start = readStart(reading, readerId, { unread: counted ? unread : null, followed });
 
   const onView = useCallback(
     (view: StreamView) => {

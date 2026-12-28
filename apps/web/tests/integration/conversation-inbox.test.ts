@@ -553,6 +553,42 @@ describe("the unread count of a room", () => {
   });
 });
 
+describe("the unread count of a thread", () => {
+  const threadOf = async (member: CoordinationApiMember, rootId: string) =>
+    (await readHistory(member, ROOMS.delivery, `?rootId=${rootId}`)).thread;
+
+  it("is its own, while the room counts all followed threads", async () => {
+    await choose(director, "root", "follow", 0);
+    await choose(director, "root-2", "follow", 0);
+    // An own reply and a message of the room are no unread replies.
+    await insertMessages([
+      { id: "own", room: ROOMS.delivery, sequence: 6, root: "root", sender: director.userId },
+      { id: "root-3", room: ROOMS.delivery, sequence: 7 },
+    ]);
+    expect((await threadOf(director, "root"))?.unreadReplies).toBe(2);
+    expect((await threadOf(director, "root-2"))?.unreadReplies).toBe(1);
+    // Of the whole thread, however few replies the page has.
+    const page = await readHistory(director, ROOMS.delivery, "?rootId=root&limit=1");
+    expect([page.items.length, page.thread?.unreadReplies]).toEqual([1, 2]);
+    expect(await unread(director, ROOMS.delivery)).toEqual({ messages: 3, replies: 3 });
+    await progress(director, threadRead("root"), "reply-1");
+    expect((await threadOf(director, "root"))?.unreadReplies).toBe(1);
+    await progress(director, threadRead("root"), "own");
+    expect((await threadOf(director, "root"))?.unreadReplies).toBe(0);
+    expect((await threadOf(director, "root-2"))?.unreadReplies).toBe(1);
+  });
+
+  it("is 0 while the thread is not followed, and null only under oversight", async () => {
+    expect(await threadOf(director, "root")).toMatchObject({ subscription: { choice: null }, unreadReplies: 0 });
+    // A position without a choice counts nothing either.
+    await progress(director, threadRead("root"), "root");
+    expect(await threadOf(director, "root")).toMatchObject({ subscription: { choice: null }, unreadReplies: 0 });
+    await choose(director, "root", "mute", 0);
+    expect(await threadOf(director, "root")).toMatchObject({ subscription: { choice: "mute" }, unreadReplies: 0 });
+    expect(await threadOf(fixture.owner, "root")).toMatchObject({ subscription: null, unreadReplies: null });
+  });
+});
+
 describe("read progress", () => {
   it("moves the room position forward only, whichever device reports last", async () => {
     const path = roomRead(ROOMS.delivery);

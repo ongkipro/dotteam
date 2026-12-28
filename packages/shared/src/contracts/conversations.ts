@@ -418,8 +418,14 @@ export const messageHistoryResponseSchema = z.strictObject({
   newerCursor: z.string().min(1).nullable(),
   /** Newest message of this room or thread, also outside the window; `null` when there is none. */
   highWater: z.strictObject({ messageId: z.string().min(1), sequence: z.number().int().min(1) }).nullable(),
-  /** Only with `rootId`, otherwise `null`. `subscription` is `null` only under oversight. */
-  thread: z.strictObject({ root: messageSchema, subscription: threadSubscriptionSchema.nullable() }).nullable(),
+  /**
+   * Only with `rootId`, otherwise `null`. `unreadReplies` counts the replies of
+   * other people after the reader's position in this thread, 0 while they do not
+   * follow it. `subscription` and `unreadReplies` are `null` only under oversight.
+   */
+  thread: z
+    .strictObject({ root: messageSchema, subscription: threadSubscriptionSchema.nullable(), unreadReplies: countSchema.nullable() })
+    .nullable(),
 });
 export type MessageHistoryResponse = z.infer<typeof messageHistoryResponseSchema>;
 

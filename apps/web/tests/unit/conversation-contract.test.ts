@@ -111,10 +111,10 @@ const FIXTURES: Record<string, [schema: z.ZodType, ...values: object[]]> = {
       olderCursor: "message-1",
       newerCursor: "message-1",
       highWater: { messageId: "message-4", sequence: 4 },
-      thread: { root: message, subscription: { choice: "follow", version: 1 } },
+      thread: { root: message, subscription: { choice: "follow", version: 1 }, unreadReplies: 2 },
     },
-    { ok: true, items: [], olderCursor: null, newerCursor: null, highWater: null, thread: { root: message, subscription: null } },
-    { ok: true, items: [], olderCursor: null, newerCursor: null, highWater: null, thread: { root: message, subscription: { choice: null, version: 0 } } },
+    { ok: true, items: [], olderCursor: null, newerCursor: null, highWater: null, thread: { root: message, subscription: null, unreadReplies: null } },
+    { ok: true, items: [], olderCursor: null, newerCursor: null, highWater: null, thread: { root: message, subscription: { choice: null, version: 0 }, unreadReplies: 0 } },
   ],
   send: [contract.sendMessageRequestSchema, { text: "Hello" }, { text: "Hello", rootId: "message-1", mentionUserIds: ["user-1"] }],
   sendResponse: [contract.sendMessageResponseSchema, { ok: true, messageId: "message-1", sequence: 1, mutationId: "mutation-1" }],
@@ -438,10 +438,14 @@ describe("progress and subscription", () => {
     expect(contract.messageSchema.safeParse({ ...message, rootId: "message-0", replyCount: 0 }).success).toBe(false);
   });
 
-  it("never leaves the choice out of a thread read", () => {
+  it("never leaves the choice or the unread count out of a thread read", () => {
     const [schema, , , read] = FIXTURES.history!;
     expect(schema.safeParse(read).success).toBe(true);
-    expect(schema.safeParse({ ...read, thread: { root: message } }).success).toBe(false);
+    expect(schema.safeParse({ ...read, thread: { root: message, unreadReplies: 0 } }).success).toBe(false);
+    expect(schema.safeParse({ ...read, thread: { root: message, subscription: null } }).success).toBe(false);
+    for (const [unreadReplies, valid] of [[null, true], [0, true], [-1, false], [1.5, false], ["1", false]] as const) {
+      expect(schema.safeParse({ ...read, thread: { root: message, subscription: null, unreadReplies } }).success, String(unreadReplies)).toBe(valid);
+    }
   });
 
   it("shows version 0 exactly when there is no choice", () => {
