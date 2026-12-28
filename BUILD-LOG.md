@@ -404,3 +404,13 @@ starting `TASK-122`.
   the browser; a name shows only after this opening confirmed it; a room read under oversight is
   never kept; no command creates a direct message. Open: a result opened from Search has only the
   browser's Back.
+- `REPAIR-MESSAGES-ZOOM` (`RUN-20261228T133838Z-72baa79e`, R2, `PASS`): a room, a thread and Saved fit a window of 683x384
+  (1366x768 at 200% zoom) and 390x664. The page was longer than the window because `sr-only` texts
+  in the stream were placed against the page; the stream is now their containing block. Below 30rem
+  of height the headers and the composer give up padding, and focus rings in headers and row actions
+  are drawn inside. The spec is red in 5 of 5 cases without the repair and green with it; 8 of 8
+  probes went red. `gemini-4-neon`: code `APPROVE`; look `CHANGES REQUIRED` with two points. A cut
+  focus ring is refuted by measurement (ring 160-204 inside a clip of 157-208). Little room to read is
+  true (73 px on arrival, 51 px with a two-line draft; the contract asks for 60 and 44) and stays
+  open as A13 of the [UI queue](docs/research/2026-12-28-ui-refinement-queue.md) for `TASK-245`. Gotcha:
+  measure a focus style after its 0.15 s transition.

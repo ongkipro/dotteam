@@ -75,26 +75,6 @@ and browser suites never run together (A7).
 
 **Hybrid Messages, part 2 of 2 (waves H.3 to H.6).**
 
-### REPAIR-MESSAGES-ZOOM: Messages fit a short window
-- **Requirement:** AC-24 (constraints: AC-29, `DEC-029`, `HM-R5`)
-- **Risk Level:** R2
-- **Job:** repair
-- **Capability:** `admin-product-ux`, `ui-validation`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/messages/**`, `apps/web/tests/e2e/messages-zoom.spec.ts`, `CODEMAP.md`
-- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `packages/**`, `apps/web/src/app/features/shell/**`
-- **Canonical Contract Owners:** `ui.messages`
-- **Accepted Invariants:** At 200 % zoom of 1366 x 768 (683 x 384) and on a 390 x 664 screen the message field, `Send` and the last message are free above the tab bar in a room and in a thread. The stream is at least 60 px high on arrival and 44 px with a two-line draft. The sentence about earlier messages stays whole. No room, thread or Saved page is longer than the window. Rules for short windows apply below 30rem of height only; other sizes keep their layout.
-- **Depends On:** TASK-116
-- **Regression Checks:** `messages-zoom-e2e`, `messages-shell-e2e`, `messages-thread-e2e`, `messages-admin-e2e`, `messages-shell-ui-gate`, `messages-thread-ui-gate`, `typecheck`, `lint`, `codemap-check`, `project-check`
-- **Done when:** `messages-zoom.spec.ts` fails without the repair and passes with it; the suites and gates of Messages stay green.
-- **Verification:** `e2e:messages-zoom`, `e2e:messages-shell`, `e2e:messages-thread`, `e2e:messages-admin`, `gate:messages-shell`, `gate:messages-thread`, `typecheck`, `lint`, `codemap-check`, `project-check`
-- **Reopen Conditions:** Part of a room cannot be reached at a supported size.
-- **Rollback/Migration State:** Revert the files; no data.
-- **Non-Scope:** Shell, tab bar, a new page design.
-- **Escalation Conditions:** The shell must change.
-
 ### REPAIR-MESSAGES-CONTINUITY: Repairs from the review across the Messages tasks
 - **Requirement:** AC-29 (constraints: AC-23, AC-26, `DEC-036`, `HM-R5`)
 - **Risk Level:** R2

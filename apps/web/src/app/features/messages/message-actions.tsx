@@ -168,7 +168,8 @@ export function MessageActions({ message, sender, place }: { message: Message; s
           size="icon"
           data-slot="message-actions"
           aria-label={`Actions for the message of ${sender}`}
-          className="size-11 text-text-secondary md:size-8 [@media(hover:hover)]:md:opacity-0 [@media(hover:hover)]:md:group-focus-within/message:opacity-100 [@media(hover:hover)]:md:group-hover/message:opacity-100 [@media(hover:hover)]:md:data-[state=open]:opacity-100"
+          // Below 30rem the stream holds the last row but not 4 px of ring above and below it, so the ring is drawn inside, as in the headers.
+          className="size-11 text-text-secondary md:size-8 [@media(height<30rem)]:focus-visible:ring-inset [@media(hover:hover)]:md:opacity-0 [@media(hover:hover)]:md:group-focus-within/message:opacity-100 [@media(hover:hover)]:md:group-hover/message:opacity-100 [@media(hover:hover)]:md:data-[state=open]:opacity-100"
         >
           <Ellipsis aria-hidden="true" />
         </Button>

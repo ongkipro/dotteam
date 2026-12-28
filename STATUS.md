@@ -53,8 +53,8 @@ for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or p
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Finish `REPAIR-MESSAGES-ZOOM` and `REPAIR-MESSAGES-CONTINUITY` (six defects found by a
-   review across all Messages tasks), then `TASK-121`. Finish Hybrid Messages: waves H.4 to H.6 of the
+1. Finish `REPAIR-MESSAGES-CONTINUITY` (six defects found by a review across all Messages
+   tasks; `REPAIR-MESSAGES-ZOOM` is `PASS`), then `TASK-121`. Finish Hybrid Messages: waves H.4 to H.6 of the
    [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
 2. UI refinement ([`DEC-052`](DECISIONS.md), [queue](docs/research/2026-12-28-ui-refinement-queue.md)):
    `TASK-240` and `TASK-241` first, so the screens of the next batches start on the new parts.

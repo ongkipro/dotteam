@@ -282,9 +282,10 @@ export function MessageStream(props: MessageStreamProps) {
         data-slot="message-stream"
         data-at-end={atEnd}
         onScroll={() => look(false)}
-        className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        // `relative`: the hidden texts of the rows (`sr-only`, absolute) belong to the scroller, so they never lengthen the page.
+        className="relative min-h-0 flex-1 overflow-y-auto [overflow-anchor:none] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <div ref={contentRef} className="flex flex-col gap-4 px-4 py-4 md:px-6">
+        <div ref={contentRef} className="flex flex-col gap-4 px-4 py-4 md:px-6 [@media(height<30rem)]:pb-1">
           {props.lead}
           {olderCursor === null ? null : (
             <div className="flex flex-col items-start gap-2">

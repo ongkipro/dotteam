@@ -393,3 +393,51 @@ Save in Draft and Publish only in Preview.
 **Refused:** fields with a dark lower edge only, soft indigo on selected data rows (success text
 would be 4.49:1), a grey canvas behind forms, a pill for every status, and moving the notice that
 later members can read the history out of the channel header (`docs/spec/02` requires it there).
+
+## 9. Sizes, spacing and anatomy
+
+Added 2026-12-28 after a third audit: 20 findings from saved pages and evidence pictures at 390, 1366 and 1536px, and a review of published design systems. Every number below is a target for the task named with it. General rules live in the owner's `admin-dashboard` skill; this section holds what is particular to DotTeam. DotTeam keeps 18px section titles, a deliberate deviation from the 16px of the house contract.
+
+### 9.1 Rules
+
+| ID | Rule | Checked by |
+|---|---|---|
+| S1 | A title keeps at least 240px, or the whole row if the row is narrower. Its actions move to a line below before the title gets narrower. Titles wrap and are never cut | Matrix with a 60 character title and two buttons |
+| S2 | No heading text lies over a control or another heading. At least 8px between a dialog title and Close, also with a long title | `title-overlap` in the geometry contract, matrix |
+| S3 | Title sizes: page 24/32; section, dialog, sheet and conversation 18/24; panel section 16/24. Weight 600, the same on the phone. Sign-in counts as a page. Titles that look alike have the same level | `title-line-height`, spec per screen |
+| S4 | A title and its actions share one middle line, at most 1px apart. Actions never change the gap from title to content | Matrix |
+| S5 | A title has at least 4px to a line or edge above it, 8px in windows higher than 480px | `messages-zoom.spec.ts`, matrix |
+| S6 | Order of every page: parent, title, meta, tabs, toolbar, list. Title to tabs 8, tabs to toolbar 16, toolbar to list 16 | Spec per screen |
+| S7 | Inside a region, text starts at the edge of the title or at least 12px from it. Avatars and calendar cells are exempt | Spec per screen |
+| S8 | Text of 12px is only for table headers, fact labels, counts, badges, times and calendar cells, never for a sentence | Review |
+| S9 | Paragraphs use `max-w-prose` (about 80 characters), messages `max-w-xl`. The 768px of `reading` is for fields, tables and code | Review |
+| S10 | The scrolling part of a dialog ends exactly at the line beside it | Matrix |
+| S11 | The main column of a table gets at least 30% of the width | Spec per screen |
+| S12 | A message about a finished action never moves content: toast for the eye, status text for screen readers | Spec per screen |
+
+### 9.2 Anatomy
+
+| Part | Values |
+|---|---|
+| List page, 1366px | Title at 88, meta 4 below, header to toolbar 24, all controls 32 high, first record at 250 or less; the count stands in the meta line |
+| Project tab, 1366px | Parent link in the shell header; title, 8, tabs, 16, toolbar, 16, table. Table top at 232 or less, first row at 272 or less |
+| Project tab, 390px | Title in the 64px bar, tabs 44, one tool row 44; first card at 200 or less |
+| Detail | Parent, 8, title with actions at its end; facts in two columns, label and value 2 apart; title to content 12, between sections 32 |
+| Conversation | Header padding 8, never below 4; messages 16 apart, name to text 2 |
+| Dialog | Width 512, 672 or 576 (palette); side padding 24, phone 16; header and footer 16 above and below; label 20 high, 6 to the field, 16 to the next field |
+| Settings | Title, then tabs with a gap of 24 (phone 16); section title to meta 4, to content 12 |
+
+### 9.3 Findings and their tasks
+
+| Task | Change |
+|---|---|
+| `TASK-240` or `TASK-247` | Tabs keep their own width: "Action needed" had 6px at its sides instead of 12 |
+| `TASK-241` | `PageHeader` and `Section` give the title a 15rem basis and one middle line with the actions; dialogs reserve room for Close at every width, use 18/24 and have no gap between header, body and footer; labels are 20px high; `LinkTab` has no side padding; the title of a notice is never cut |
+| `TASK-242` | "Updated" is hidden below 1536px and its width goes to the title, which had 21% of the table |
+| `TASK-243` | Order and positions of 9.2. This replaces the target "first task at y 260 or less" of `U18`, which the steps could not reach |
+| `TASK-244` | Project name inside the task row, 2px below the title; context in Activity 14/20 |
+| `TASK-245` | On the phone, room name, team and actions move into the 64px bar. Only so the stream reaches 543px (600 of `U21` minus the tab bar). At 683x384 the thread title gets 4px above it, together with A13 |
+| `TASK-246` | "Update posted." and "Baseline saved." follow S12; calendar controls on the phone in two rows without "Jump to Today"; facts of the project overview in two columns on the phone |
+| `TASK-247` | Client editor: Publication and Sharing as `Segmented` in the header row, Publish and Refresh beside "Preview"; one tone per status word, "Active" is success |
+
+Not checked: hover, focus and open menus, real phone keyboards, 768 to 1023px, and text at 200%. The tasks check them.

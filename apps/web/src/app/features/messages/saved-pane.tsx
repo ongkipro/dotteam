@@ -200,7 +200,8 @@ export function SavedPane() {
           </div>
         </div>
       </div>
-      <div className="flex min-h-0 max-w-3xl flex-1 flex-col gap-3 overflow-y-auto px-4 py-2 md:px-6">
+      {/* `relative`: as the message stream, the hidden texts stay inside the scroller. */}
+      <div className="relative flex min-h-0 max-w-3xl flex-1 flex-col gap-3 overflow-y-auto px-4 py-2 md:px-6">
         {data !== undefined && (query.isRefetchError || query.fetchStatus === "paused") ? (
           <p role="status" data-slot="saved-stale" className="text-sm text-warning-text">
             Could not refresh. This list is from {formatWibInstant(epochMsToInstant(query.dataUpdatedAt))}.

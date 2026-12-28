@@ -84,8 +84,9 @@ function Messages({
     <main
       data-messages-state="ready"
       data-room-open={openRoomId !== null}
+      // Exactly the visible height: a taller main put the composer under the tab bar at 200% zoom.
       style={{ height: `calc(100dvh - ${SHELL_HEADER_HEIGHT}${tabBar})` }}
-      className="@container min-h-96 min-w-0 bg-background"
+      className="@container min-w-0 bg-background"
     >
       <div className="flex h-full min-w-0">
         <div

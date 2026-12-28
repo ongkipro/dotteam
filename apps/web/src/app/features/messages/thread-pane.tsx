@@ -239,8 +239,9 @@ export function ThreadPane({
       onKeyDown={onKeyDown}
       className={`flex min-h-0 min-w-0 flex-col bg-background ${className}`}
     >
-      <div data-slot="thread-header" className="flex shrink-0 flex-col gap-1 border-b border-border px-4 py-2 md:px-6">
-        <div className="flex min-h-12 min-w-0 items-center gap-2">
+      {/* As the room header on a short screen, rings inside included. Its title row then keeps only the height of Close, so the stream holds a whole reply and the focus ring of its actions. */}
+      <div data-slot="thread-header" className="flex shrink-0 flex-col gap-1 border-b border-border px-4 py-2 md:px-6 [@media(height<30rem)]:gap-0 [@media(height<30rem)]:py-0 [@media(height<30rem)]:**:focus-visible:ring-inset">
+        <div className="flex min-h-12 min-w-0 items-center gap-2 [@media(height<30rem)]:min-h-11">
           <div className="min-w-0 flex-1">
             <Heading
               id={THREAD_HEADING_ID}
@@ -249,7 +250,7 @@ export function ThreadPane({
             >
               Thread
             </Heading>
-            <p className="line-clamp-2 text-sm text-text-secondary [overflow-wrap:anywhere]">{room.name}</p>
+            <p className="line-clamp-2 text-sm text-text-secondary [overflow-wrap:anywhere] [@media(height<30rem)]:line-clamp-1">{room.name}</p>
           </div>
           <Button type="button" variant="ghost" size="icon" className="-me-4 size-11 md:-me-3 md:size-9" aria-label="Close thread" onClick={onClose}>
             <X aria-hidden="true" />

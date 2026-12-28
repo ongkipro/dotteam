@@ -334,7 +334,8 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
       // Below 768 px the thread lies over the room, which keeps its scroll position.
       className={cn("flex min-h-0 min-w-0 flex-1 flex-col", threadShown && "@max-3xl:invisible")}
     >
-      <div data-slot="room-header" className="flex shrink-0 flex-col gap-1 border-b border-border px-4 py-2 md:px-6">
+      {/* On a short screen (200% zoom of a laptop) one line of name and no vertical padding leave the stream its room; the focus rings of its controls are then drawn inside their edge, so the page header never covers them. */}
+      <div data-slot="room-header" className="flex shrink-0 flex-col gap-1 border-b border-border px-4 py-2 md:px-6 [@media(height<30rem)]:gap-0 [@media(height<30rem)]:py-0 [@media(height<30rem)]:**:focus-visible:ring-inset">
         <div className="flex min-h-12 min-w-0 items-center gap-2">
           <Link
             to="/app/messages"
@@ -351,7 +352,7 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
             <h1
               id={ROOM_HEADING_ID}
               tabIndex={-1}
-              className="line-clamp-2 text-lg leading-6 font-semibold text-foreground outline-none [overflow-wrap:anywhere]"
+              className="line-clamp-2 text-lg leading-6 font-semibold text-foreground outline-none [overflow-wrap:anywhere] [@media(height<30rem)]:line-clamp-1"
             >
               {/* The list's name while the room loads; nothing of a room that was denied. */}
               {room?.name ?? (isDenied ? undefined : listed?.name) ?? "Conversation"}
