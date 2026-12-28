@@ -56,9 +56,11 @@ continue on this workstation with `resume-brief`.
 1. Finish `TASK-120`, `REPAIR-MESSAGES-ZOOM` and `REPAIR-MESSAGES-CONTINUITY` (six defects found by a
    review across all Messages tasks), then `TASK-121`. Finish Hybrid Messages: waves H.4 to H.6 of the
    [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
-2. Promote and run Batches 06, 07 and 08. Their contracts are written and
+2. UI refinement ([`DEC-052`](DECISIONS.md), [queue](docs/research/2026-12-28-ui-refinement-queue.md)):
+   `TASK-240` and `TASK-241` first, so the screens of the next batches start on the new parts.
+3. Promote and run Batches 06, 07 and 08. Their contracts are written and
    reviewed (drafts in the ignored `design/compare/orchestration/drafts/`).
-3. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):
+4. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):
    `TASK-013`–`015`, `Batch 09` production gates, `DEC-006` `PRIVATE` switch,
    `DEC-012` Billing confirmation, `--location apac` D1/R2, hosted
    observability (first turn off or redact Cloudflare invocation logs for `/p/*`:
