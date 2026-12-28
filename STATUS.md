@@ -53,7 +53,8 @@ for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or p
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Finish `TASK-120`, then `TASK-121`. Finish Hybrid Messages: waves H.4 to H.6 of the
+1. Finish `TASK-120`, `REPAIR-MESSAGES-ZOOM` and `REPAIR-MESSAGES-CONTINUITY` (six defects found by a
+   review across all Messages tasks), then `TASK-121`. Finish Hybrid Messages: waves H.4 to H.6 of the
    [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
 2. Promote and run Batches 06, 07 and 08. Their contracts are written and
    reviewed (drafts in the ignored `design/compare/orchestration/drafts/`).
