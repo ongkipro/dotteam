@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { useEarlierMessages } from "../../api/conversations";
 import { formatCalendarDate } from "../../lib/format";
 import { formatWibTime } from "../daily-checkin/checkin-logic";
-import { MessageActions, RepliesLink, type MessagePlace } from "./message-actions";
+import { MessageActions, MessageMarks, RepliesLink, type MessagePlace } from "./message-actions";
 import { groupMessages, type StreamView } from "./message-history";
 import type { OutboxEntry } from "./message-draft";
 
@@ -90,6 +90,7 @@ export function MessageRow({
         </p>
       )}
       <CommentBodyText body={message.text} mentions={message.mentions} />
+        <MessageMarks message={message} place={place} />
         <RepliesLink message={message} place={place} />
       </div>
       <MessageActions message={message} sender={name} place={place} />

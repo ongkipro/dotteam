@@ -1,17 +1,22 @@
 import type { Message } from "@dotteam/shared/contracts/conversations";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
-import { Ellipsis } from "lucide-react";
+import { Bookmark, Ellipsis } from "lucide-react";
 import { useRef } from "react";
 import { toast } from "sonner";
+import { TaskStatusLabel } from "@/components/execution/task-labels";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { openThreadAnew } from "../../api/conversations";
+import { openThreadAnew, useSaveMessage } from "../../api/conversations";
+import { ApiError } from "../../api/client";
+import type { TaskOrigin } from "./create-task-dialog";
 import type { MessagesOrigin } from "./messages-search";
+import { noteReturn, opensElsewhere } from "./return-link";
 
 // What a person can do with one message (`ui.message-thread`, TASK-190): open
 // its thread, copy a link to it, and in a project discussion record a decision.
-// TASK-116 adds Save and Create task to the same menu.
+// TASK-116 adds Save and Create task, and under a message its private Saved mark
+// and the tasks made from it.
 
 /** The heading of the open thread; it takes focus when a thread opens. */
 export const THREAD_HEADING_ID = "messages-thread-heading";
@@ -29,6 +34,10 @@ export interface MessagePlace {
   /** Root of the thread beside the room; opening another one takes its place in the history. */
   openThread: string | undefined;
   threadFromRoom: boolean;
+  /** `saves` is on and the person is a member, also of a closed room. */
+  canSave: boolean;
+  /** Opens the form for a task from a message; `null` without `taskLinking` and under oversight, where no linked task shows either. */
+  createTask: ((origin: TaskOrigin) => void) | null;
 }
 
 function threadLink(place: MessagePlace, rootId: string) {
@@ -57,6 +66,48 @@ export function RepliesLink({ message, place }: { message: Message; place: Messa
   );
 }
 
+/** The private Saved mark and the tasks made from a message; the reader gets only tasks they see. */
+export function MessageMarks({ message, place }: { message: Message; place: MessagePlace }) {
+  const router = useRouter();
+  const isSaved = place.canSave && message.saved;
+  const tasks = place.createTask === null ? [] : message.tasks;
+  if (!isSaved && tasks.length === 0) return null;
+  return (
+    // The space below keeps them with their own message, not with the next one.
+    <div className="flex flex-col items-start gap-1 pt-0.5 pb-4 text-sm">
+      {isSaved ? (
+        <p data-slot="message-saved" className="inline-flex items-center gap-1 text-text-secondary">
+          <Bookmark aria-hidden="true" className="size-4 shrink-0" />
+          Saved
+        </p>
+      ) : null}
+      {tasks.length === 0 ? null : (
+        <ul aria-label="Tasks from this message" className="flex max-w-full flex-wrap gap-2">
+          {tasks.map((task) => (
+            <li key={task.id} className="max-w-full">
+              <Link
+                to="/app/tasks/$taskId"
+                params={{ taskId: task.id }}
+                data-slot="message-task"
+                onClick={(event) => {
+                  // Beside an open thread the room has no linked message to come back to.
+                  const isInOpenPane = place.rootId !== undefined || place.openThread === undefined;
+                  if (isInOpenPane && !opensElsewhere(event)) noteReturn(router, { openedTaskOf: message.id });
+                }}
+                className="inline-flex min-h-11 max-w-full flex-wrap items-center gap-x-2 rounded-md border border-border bg-background px-2 py-1 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:min-h-7"
+              >
+                <span className="sr-only">Task: </span>
+                <span className="line-clamp-2 min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">{task.title}</span>
+                <TaskStatusLabel status={task.status} />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 const ITEM_CLASS = "min-h-11 md:min-h-8";
 
 export function MessageActions({ message, sender, place }: { message: Message; sender: string; place: MessagePlace }) {
@@ -65,7 +116,27 @@ export function MessageActions({ message, sender, place }: { message: Message; s
   const router = useRouter();
   /** An action that opened something else keeps the focus from coming back here. */
   const left = useRef(false);
-  const { conversationId, rootId, decisionProjectId } = place;
+  /** The task form has the focus; it gives it back itself. */
+  const formOpened = useRef(false);
+  const save = useSaveMessage();
+  const { conversationId, rootId, decisionProjectId, createTask } = place;
+
+  async function changeSave() {
+    if (save.isPending) return;
+    const saved = !message.saved;
+    try {
+      await save.mutateAsync({ conversationId, messageId: message.id, saved });
+      toast.success(saved ? "Saved. Only you see it, under Saved." : "Removed from Saved.");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return;
+      const isRefused = error instanceof ApiError && error.status >= 400 && error.status < 500;
+      toast.error(
+        isRefused
+          ? `The message was not ${saved ? "saved" : "removed from Saved"}.`
+          : "No confirmation came back. Try again; a repeat changes nothing more.",
+      );
+    }
+  }
 
   async function copyLink() {
     const { href } = router.buildLocation({
@@ -85,7 +156,9 @@ export function MessageActions({ message, sender, place }: { message: Message; s
   return (
     <DropdownMenu
       onOpenChange={(open) => {
-        if (open) left.current = false;
+        if (!open) return;
+        left.current = false;
+        formOpened.current = false;
       }}
     >
       <DropdownMenuTrigger asChild>
@@ -103,6 +176,7 @@ export function MessageActions({ message, sender, place }: { message: Message; s
       <DropdownMenuContent
         align="end"
         onCloseAutoFocus={(event) => {
+          if (formOpened.current) event.preventDefault();
           if (!left.current) return;
           event.preventDefault();
           document.getElementById(THREAD_HEADING_ID)?.focus();
@@ -120,6 +194,22 @@ export function MessageActions({ message, sender, place }: { message: Message; s
             Reply in thread
           </DropdownMenuItem>
         ) : null}
+        {place.canSave ? (
+          <DropdownMenuItem className={ITEM_CLASS} disabled={save.isPending} onSelect={() => void changeSave()}>
+            {message.saved ? "Remove from Saved" : "Save"}
+          </DropdownMenuItem>
+        ) : null}
+        {createTask === null ? null : (
+          <DropdownMenuItem
+            className={ITEM_CLASS}
+            onSelect={() => {
+              formOpened.current = true;
+              createTask({ messageId: message.id, rootId });
+            }}
+          >
+            Create task
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem className={ITEM_CLASS} onSelect={() => void copyLink()}>
           Copy link
         </DropdownMenuItem>

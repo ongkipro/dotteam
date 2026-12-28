@@ -2,7 +2,7 @@ import { epochMsToInstant } from "@dotteam/shared";
 import type { ConversationListItem } from "@dotteam/shared/contracts/conversations";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Bookmark, Plus } from "lucide-react";
 import { useEffect, useId, useRef, type MouseEvent, type RefObject } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { personName } from "@/components/execution/logic/task-labels";
@@ -156,6 +156,8 @@ export interface RoomListProps {
   /** Leaves the rooms with something new, and the open one. */
   onlyUnread: boolean;
   onOnlyUnread: (onlyUnread: boolean) => void;
+  /** The way to the saved messages; `null` while saving is off. */
+  saved: { current: boolean } | null;
   newChannelRef: RefObject<HTMLButtonElement | null>;
   /** Absent for a person who may not create a channel in any team. */
   onNewChannel: (() => void) | undefined;
@@ -245,6 +247,7 @@ export function RoomList(props: RoomListProps) {
       </>
     );
   }
+  const hasFilter = state === "ready" || onlyUnread;
   return (
     <nav aria-label="Conversations" data-room-list-state={state} className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-16 shrink-0 items-center justify-between gap-3 px-4 py-2 @3xl:border-b @3xl:border-border">
@@ -268,18 +271,32 @@ export function RoomList(props: RoomListProps) {
           </Button>
         )}
       </div>
-      {state === "ready" || onlyUnread ? (
-        <div className="flex shrink-0 px-4 pt-1 @3xl:pt-3">
-          <Button
-            ref={filterRef}
-            type="button"
-            variant="outline"
-            aria-pressed={onlyUnread}
-            className={cn("h-11 font-normal md:h-9", onlyUnread && "border-brand text-brand hover:text-brand-hover")}
-            onClick={() => onOnlyUnread(!onlyUnread)}
-          >
-            Unread
-          </Button>
+      {hasFilter || props.saved !== null ? (
+        <div className="flex shrink-0 gap-2 px-4 pt-1 @3xl:pt-3">
+          {hasFilter ? (
+            <Button
+              ref={filterRef}
+              type="button"
+              variant="outline"
+              aria-pressed={onlyUnread}
+              className={cn("h-11 font-normal md:h-9", onlyUnread && "border-brand text-brand hover:text-brand-hover")}
+              onClick={() => onOnlyUnread(!onlyUnread)}
+            >
+              Unread
+            </Button>
+          ) : null}
+          {props.saved === null ? null : (
+            <Button
+              asChild
+              variant="outline"
+              className={cn("h-11 font-normal md:h-9", props.saved.current && "border-brand text-brand hover:text-brand-hover")}
+            >
+              <Link to="/app/messages/saved" data-slot="saved-link" aria-current={props.saved.current ? "page" : undefined}>
+                <Bookmark aria-hidden="true" />
+                Saved
+              </Link>
+            </Button>
+          )}
         </div>
       ) : null}
       <div ref={regionRef} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1 py-3 md:px-2">{body}</div>

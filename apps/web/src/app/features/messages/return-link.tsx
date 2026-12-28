@@ -1,5 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { Link, type AnyRouter, type HistoryState } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
+import type { MouseEvent } from "react";
 import type { ReturnTarget } from "./messages-search";
 
 declare module "@tanstack/react-router" {
@@ -9,6 +10,10 @@ declare module "@tanstack/react-router" {
     threadFromRoom?: boolean;
     /** The Inbox row to return to: the id of its item or of its message. */
     inboxRow?: string;
+    /** The saved message to return to. */
+    savedRow?: string;
+    /** The message whose task was opened from here, to come back to. */
+    openedTaskOf?: string;
     /** The person comes back to a project from its discussion. */
     fromDiscussion?: boolean;
   }
@@ -31,6 +36,11 @@ export function ReturnLink({ target, messageId }: { target: ReturnTarget; messag
           <ChevronLeft aria-hidden="true" className="size-4" />
           Back to Inbox
         </Link>
+      ) : target.kind === "saved" ? (
+        <Link to="/app/messages/saved" state={{ savedRow: messageId }} className={LINK_CLASS}>
+          <ChevronLeft aria-hidden="true" className="size-4" />
+          Back to Saved
+        </Link>
       ) : (
         <Link
           to={target.tab.to}
@@ -44,4 +54,16 @@ export function ReturnLink({ target, messageId }: { target: ReturnTarget; messag
       )}
     </div>
   );
+}
+
+/** A click that opens another tab or window: this page stays as it is. */
+export function opensElsewhere(event: MouseEvent): boolean {
+  return event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+}
+
+/** Notes in the history entry of this screen where to come back to, before a link adds its own entry. */
+export function noteReturn(router: AnyRouter, state: Pick<HistoryState, "savedRow" | "openedTaskOf">): void {
+  const { href, state: entry } = router.history.location;
+  router.history.replace(href, { ...entry, ...state });
+  router.history.flush();
 }

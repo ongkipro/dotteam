@@ -32,6 +32,7 @@ import {
 } from "./task-detail-model";
 import { TaskEditDialog } from "./task-edit-dialog";
 import { TaskEvidenceSection } from "./task-evidence-section";
+import { TaskSource } from "./task-source";
 import { TaskTransitionDialog } from "./task-transition-dialog";
 
 // UI-06 Task detail (`ui.task-detail`, TASK-068): the one component behind
@@ -297,6 +298,8 @@ function TaskDetailReady({
             )}
           </Property>
         </dl>
+
+        <TaskSource taskId={task.id} />
 
         {task.needsReassignment ? (
           <div role="note" data-task-needs-reassignment="" className="flex flex-col gap-1 rounded-md border border-border p-3 text-sm">

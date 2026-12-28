@@ -38,14 +38,15 @@ import { useCreateTask } from "../../api/tasks";
 // reviewer from the project people. One Idempotency-Key per opened form,
 // reused by every retry of that form; `422` field errors show at their
 // fields, a `409` explains the earlier submission with a recovery, and the
-// entries are kept on every failure. The API decides again.
+// entries are kept on every failure. The API decides again. The fields and
+// their checks also serve the task made from a message (TASK-116).
 
 /** One key per opened form; the Worker accepts `[A-Za-z0-9._:-]{1,128}`. */
 function newIdempotencyKey(): string {
   return `web-task-create:${crypto.randomUUID()}`;
 }
 
-interface FormValues {
+export interface TaskFormValues {
   title: string;
   description: string;
   priority: TaskPriority;
@@ -55,7 +56,7 @@ interface FormValues {
   reviewer: TaskPerson | null;
 }
 
-function emptyForm(): FormValues {
+export function emptyTaskForm(): TaskFormValues {
   return {
     title: "",
     description: "",
@@ -68,7 +69,7 @@ function emptyForm(): FormValues {
 }
 
 type FieldName = "title" | "description" | "priority" | "startDate" | "dueDate" | "assigneeUserId" | "reviewerUserId";
-type FieldErrors = Partial<Record<FieldName, string>>;
+export type TaskFieldErrors = Partial<Record<FieldName, string>>;
 
 const FIELD_NAMES: readonly FieldName[] = [
   "title",
@@ -85,7 +86,7 @@ function isFieldName(value: string): value is FieldName {
 }
 
 /** The request a member may send: leader fields only for a leader, empty values left out. */
-function toCreateInput(values: FormValues, leader: boolean): CreateTaskInput {
+export function toCreateInput(values: TaskFormValues, leader: boolean): CreateTaskInput {
   const description = values.description.trim() === "" ? undefined : values.description;
   if (!leader) {
     return { title: values.title, ...(description !== undefined ? { description } : {}) };
@@ -101,8 +102,8 @@ function toCreateInput(values: FormValues, leader: boolean): CreateTaskInput {
   };
 }
 
-function splitFieldErrors(errors: Record<string, readonly string[] | undefined>): { fields: FieldErrors; form: string[] } {
-  const fields: FieldErrors = {};
+export function splitFieldErrors(errors: Record<string, readonly string[] | undefined>): { fields: TaskFieldErrors; form: string[] } {
+  const fields: TaskFieldErrors = {};
   const form: string[] = [];
   for (const [field, messages] of Object.entries(errors)) {
     const message = messages?.[0];
@@ -114,7 +115,7 @@ function splitFieldErrors(errors: Record<string, readonly string[] | undefined>)
 }
 
 /** Local check with the shared request schema, so the form and the API agree. */
-function localErrors(input: CreateTaskInput): FieldErrors {
+export function localErrors(input: CreateTaskInput): TaskFieldErrors {
   const result = createTaskRequestSchema.safeParse(input);
   if (result.success) return {};
   const byField: Record<string, string[]> = {};
@@ -123,6 +124,17 @@ function localErrors(input: CreateTaskInput): FieldErrors {
     (byField[field] ??= []).push(issue.message);
   }
   return splitFieldErrors(byField).fields;
+}
+
+/** The errors that are left after an edit: none about a field that just changed. */
+export function errorsAfterEdit(errors: TaskFieldErrors, patch: Partial<TaskFormValues>): TaskFieldErrors {
+  const next = { ...errors };
+  for (const key of Object.keys(patch)) {
+    if (key === "assignee") delete next.assigneeUserId;
+    else if (key === "reviewer") delete next.reviewerUserId;
+    else if (isFieldName(key)) delete next[key];
+  }
+  return next;
 }
 
 type FormAlert =
@@ -251,11 +263,11 @@ function LeaderFields({
   pending,
   onChange,
 }: {
-  projectId: string;
-  values: FormValues;
-  errors: FieldErrors;
+  projectId: string | null;
+  values: TaskFormValues;
+  errors: TaskFieldErrors;
   pending: boolean;
-  onChange: (patch: Partial<FormValues>) => void;
+  onChange: (patch: Partial<TaskFormValues>) => void;
 }) {
   const priorityId = useId();
   const startId = useId();
@@ -316,28 +328,94 @@ function LeaderFields({
           <FieldError id={`${errorId}-due`} message={errors.dueDate} />
         </div>
       </div>
-      <div data-create-task-field="assignee" className="flex flex-col gap-1">
-        <PersonPicker
-          projectId={projectId}
-          label="Assignee (optional)"
+      {projectId === null ? (
+        <p className="text-sm text-text-secondary">Choose a project to set an assignee and a reviewer.</p>
+      ) : (
+        <>
+          <div data-create-task-field="assignee" className="flex flex-col gap-1">
+            <PersonPicker
+              key={projectId}
+              projectId={projectId}
+              label="Assignee (optional)"
+              disabled={pending}
+              excludeIds={[values.assignee?.id, values.reviewer?.id].filter((id): id is string => id !== undefined)}
+              onSelect={(assignee) => onChange({ assignee })}
+            />
+            <ChosenPerson label="Assignee" person={values.assignee} disabled={pending} onClear={() => onChange({ assignee: null })} />
+            <FieldError id={`${errorId}-assignee`} message={errors.assigneeUserId} />
+          </div>
+          <div data-create-task-field="reviewer" className="flex flex-col gap-1">
+            <PersonPicker
+              key={projectId}
+              projectId={projectId}
+              label="Reviewer (optional)"
+              disabled={pending}
+              excludeIds={[values.assignee?.id, values.reviewer?.id].filter((id): id is string => id !== undefined)}
+              onSelect={(reviewer) => onChange({ reviewer })}
+            />
+            <ChosenPerson label="Reviewer" person={values.reviewer} disabled={pending} onClear={() => onChange({ reviewer: null })} />
+            <FieldError id={`${errorId}-reviewer`} message={errors.reviewerUserId} />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+/** The fields of a new task. Everyone sets title and description, a leader the rest too. */
+export function TaskFields({
+  projectId,
+  leader,
+  values,
+  errors,
+  pending,
+  onChange,
+}: {
+  /** `null` before a project is chosen: only then nobody can be picked. */
+  projectId: string | null;
+  leader: boolean;
+  values: TaskFormValues;
+  errors: TaskFieldErrors;
+  pending: boolean;
+  onChange: (patch: Partial<TaskFormValues>) => void;
+}) {
+  const titleId = useId();
+  const descriptionId = useId();
+  const errorId = useId();
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={titleId}>Title</Label>
+        <Input
+          id={titleId}
+          value={values.title}
+          maxLength={TASK_TITLE_MAX_LENGTH}
           disabled={pending}
-          excludeIds={[values.assignee?.id, values.reviewer?.id].filter((id): id is string => id !== undefined)}
-          onSelect={(assignee) => onChange({ assignee })}
+          autoComplete="off"
+          aria-invalid={errors.title ? true : undefined}
+          aria-describedby={errors.title ? `${errorId}-title` : undefined}
+          onChange={(event) => onChange({ title: event.target.value })}
+          className="h-11 md:h-9"
         />
-        <ChosenPerson label="Assignee" person={values.assignee} disabled={pending} onClear={() => onChange({ assignee: null })} />
-        <FieldError id={`${errorId}-assignee`} message={errors.assigneeUserId} />
+        <FieldError id={`${errorId}-title`} message={errors.title} />
       </div>
-      <div data-create-task-field="reviewer" className="flex flex-col gap-1">
-        <PersonPicker
-          projectId={projectId}
-          label="Reviewer (optional)"
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={descriptionId}>Description (optional)</Label>
+        <Textarea
+          id={descriptionId}
+          value={values.description}
+          maxLength={TASK_DESCRIPTION_MAX_LENGTH}
           disabled={pending}
-          excludeIds={[values.assignee?.id, values.reviewer?.id].filter((id): id is string => id !== undefined)}
-          onSelect={(reviewer) => onChange({ reviewer })}
+          aria-invalid={errors.description ? true : undefined}
+          aria-describedby={errors.description ? `${errorId}-description` : undefined}
+          onChange={(event) => onChange({ description: event.target.value })}
+          className="min-h-24"
         />
-        <ChosenPerson label="Reviewer" person={values.reviewer} disabled={pending} onClear={() => onChange({ reviewer: null })} />
-        <FieldError id={`${errorId}-reviewer`} message={errors.reviewerUserId} />
+        <FieldError id={`${errorId}-description`} message={errors.description} />
       </div>
+      {leader ? (
+        <LeaderFields projectId={projectId} values={values} errors={errors} pending={pending} onChange={onChange} />
+      ) : null}
     </>
   );
 }
@@ -359,12 +437,9 @@ export function NewTaskDialog({
   const [open, setOpen] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   // Kept while the dialog is closed, so an accidental close loses no entries.
-  const [values, setValues] = useState<FormValues>(emptyForm);
-  const [errors, setErrors] = useState<FieldErrors>({});
+  const [values, setValues] = useState<TaskFormValues>(emptyTaskForm);
+  const [errors, setErrors] = useState<TaskFieldErrors>({});
   const [alert, setAlert] = useState<FormAlert | null>(null);
-  const titleId = useId();
-  const descriptionId = useId();
-  const errorId = useId();
   const reasonId = useId();
   const pending = createTask.isPending;
 
@@ -378,17 +453,9 @@ export function NewTaskDialog({
     setOpen(next);
   }
 
-  function change(patch: Partial<FormValues>) {
+  function change(patch: Partial<TaskFormValues>) {
     setValues((current) => ({ ...current, ...patch }));
-    setErrors((current) => {
-      const next = { ...current };
-      for (const key of Object.keys(patch)) {
-        if (key === "assignee") delete next.assigneeUserId;
-        else if (key === "reviewer") delete next.reviewerUserId;
-        else if (isFieldName(key)) delete next[key];
-      }
-      return next;
-    });
+    setErrors((current) => errorsAfterEdit(current, patch));
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -405,7 +472,7 @@ export function NewTaskDialog({
     try {
       const response = await createTask.mutateAsync({ projectId, input, idempotencyKey });
       setOpen(false);
-      setValues(emptyForm());
+      setValues(emptyTaskForm());
       setErrors({});
       toast.success(`Task created: ${response.task.title}`);
       onCreated(response.task.title);
@@ -465,38 +532,7 @@ export function NewTaskDialog({
                 }}
               />
             ) : null}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={titleId}>Title</Label>
-              <Input
-                id={titleId}
-                value={values.title}
-                maxLength={TASK_TITLE_MAX_LENGTH}
-                disabled={pending}
-                autoComplete="off"
-                aria-invalid={errors.title ? true : undefined}
-                aria-describedby={errors.title ? `${errorId}-title` : undefined}
-                onChange={(event) => change({ title: event.target.value })}
-                className="h-11 md:h-9"
-              />
-              <FieldError id={`${errorId}-title`} message={errors.title} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={descriptionId}>Description (optional)</Label>
-              <Textarea
-                id={descriptionId}
-                value={values.description}
-                maxLength={TASK_DESCRIPTION_MAX_LENGTH}
-                disabled={pending}
-                aria-invalid={errors.description ? true : undefined}
-                aria-describedby={errors.description ? `${errorId}-description` : undefined}
-                onChange={(event) => change({ description: event.target.value })}
-                className="min-h-24"
-              />
-              <FieldError id={`${errorId}-description`} message={errors.description} />
-            </div>
-            {leader ? (
-              <LeaderFields projectId={projectId} values={values} errors={errors} pending={pending} onChange={change} />
-            ) : null}
+            <TaskFields projectId={projectId} leader={leader} values={values} errors={errors} pending={pending} onChange={change} />
           </div>
           <div className="flex flex-col-reverse gap-2 border-t border-border px-4 py-3 sm:flex-row sm:justify-end md:px-6">
             <DialogClose asChild>
@@ -515,6 +551,6 @@ export function NewTaskDialog({
 }
 
 /** Moves focus to the first invalid field after a refused local check. */
-function focusFirstError(form: HTMLFormElement) {
+export function focusFirstError(form: HTMLFormElement) {
   requestAnimationFrame(() => form.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
 }

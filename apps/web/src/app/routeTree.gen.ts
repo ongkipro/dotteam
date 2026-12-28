@@ -24,6 +24,7 @@ import { Route as AppUpdatesRouteImport } from "./routes/app.updates";
 import { Route as AppWorkRouteImport } from "./routes/app.work";
 import { Route as AppMessagesIndexRouteImport } from "./routes/app.messages.index";
 import { Route as AppMessagesConversationIdRouteImport } from "./routes/app.messages.$conversationId";
+import { Route as AppMessagesSavedRouteImport } from "./routes/app.messages.saved";
 import { Route as AppProjectsIndexRouteImport } from "./routes/app.projects.index";
 import { Route as AppProjectsProjectIdRouteImport } from "./routes/app.projects.$projectId";
 import { Route as AppSettingsActivityRouteImport } from "./routes/app.settings.activity";
@@ -118,6 +119,11 @@ const AppMessagesConversationIdRoute =
     path: "/$conversationId",
     getParentRoute: () => AppMessagesRoute,
   } as any);
+const AppMessagesSavedRoute = AppMessagesSavedRouteImport.update({
+  id: "/saved",
+  path: "/saved",
+  getParentRoute: () => AppMessagesRoute,
+} as any);
 const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
   id: "/projects/",
   path: "/projects/",
@@ -227,6 +233,7 @@ export interface FileRoutesByFullPath {
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
   "/app/messages/$conversationId": typeof AppMessagesConversationIdRoute;
+  "/app/messages/saved": typeof AppMessagesSavedRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
   "/app/settings/activity": typeof AppSettingsActivityRoute;
   "/app/settings/integrations": typeof AppSettingsIntegrationsRoute;
@@ -259,6 +266,7 @@ export interface FileRoutesByTo {
   "/app/work": typeof AppWorkRoute;
   "/app": typeof AppIndexRoute;
   "/app/messages/$conversationId": typeof AppMessagesConversationIdRoute;
+  "/app/messages/saved": typeof AppMessagesSavedRoute;
   "/app/settings/activity": typeof AppSettingsActivityRoute;
   "/app/settings/integrations": typeof AppSettingsIntegrationsRoute;
   "/app/settings/members": typeof AppSettingsMembersRoute;
@@ -292,6 +300,7 @@ export interface FileRoutesById {
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
   "/app/messages/$conversationId": typeof AppMessagesConversationIdRoute;
+  "/app/messages/saved": typeof AppMessagesSavedRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
   "/app/settings/activity": typeof AppSettingsActivityRoute;
   "/app/settings/integrations": typeof AppSettingsIntegrationsRoute;
@@ -328,6 +337,7 @@ export interface FileRouteTypes {
     | "/app/work"
     | "/app/"
     | "/app/messages/$conversationId"
+    | "/app/messages/saved"
     | "/app/projects/$projectId"
     | "/app/settings/activity"
     | "/app/settings/integrations"
@@ -360,6 +370,7 @@ export interface FileRouteTypes {
     | "/app/work"
     | "/app"
     | "/app/messages/$conversationId"
+    | "/app/messages/saved"
     | "/app/settings/activity"
     | "/app/settings/integrations"
     | "/app/settings/members"
@@ -392,6 +403,7 @@ export interface FileRouteTypes {
     | "/app/work"
     | "/app/"
     | "/app/messages/$conversationId"
+    | "/app/messages/saved"
     | "/app/projects/$projectId"
     | "/app/settings/activity"
     | "/app/settings/integrations"
@@ -527,6 +539,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppMessagesConversationIdRouteImport;
       parentRoute: typeof AppMessagesRoute;
     };
+    "/app/messages/saved": {
+      id: "/app/messages/saved";
+      path: "/saved";
+      fullPath: "/app/messages/saved";
+      preLoaderRoute: typeof AppMessagesSavedRouteImport;
+      parentRoute: typeof AppMessagesRoute;
+    };
     "/app/projects/": {
       id: "/app/projects/";
       path: "/projects";
@@ -651,11 +670,13 @@ declare module "@tanstack/react-router" {
 
 interface AppMessagesRouteChildren {
   AppMessagesConversationIdRoute: typeof AppMessagesConversationIdRoute;
+  AppMessagesSavedRoute: typeof AppMessagesSavedRoute;
   AppMessagesIndexRoute: typeof AppMessagesIndexRoute;
 }
 
 const AppMessagesRouteChildren: AppMessagesRouteChildren = {
   AppMessagesConversationIdRoute: AppMessagesConversationIdRoute,
+  AppMessagesSavedRoute: AppMessagesSavedRoute,
   AppMessagesIndexRoute: AppMessagesIndexRoute,
 };
 

@@ -9,6 +9,7 @@ import { useShellTier } from "../shell/use-shell-tier";
 import { NewChannelDialog } from "./new-channel-dialog";
 import { RoomList } from "./room-list";
 import { ROOM_HEADING_ID } from "./room-pane";
+import { SAVED_HEADING_ID } from "./saved-pane";
 
 // Messages (`ui.messages`, TASK-114, UI-11): the room list and the open room.
 // From 768 px of content width both show side by side, below it one at a time.
@@ -24,6 +25,8 @@ export const STILL_LOADING_STATE = "[&_[data-slot=skeleton]]:animate-none";
 
 export interface MessagesPageProps {
   openRoomId: string | null;
+  /** The saved messages are open in the place of a room (TASK-116). */
+  savedOpen: boolean;
   /** A thread takes the place of the list where the three do not fit side by side. */
   threadOpen: boolean;
   onlyUnread: boolean;
@@ -49,11 +52,20 @@ export function MessagesPage(props: MessagesPageProps) {
       </main>
     );
   }
-  if (!capabilities.data.rooms) return <ShellNotFound />;
-  return <Messages {...props} />;
+  const { rooms, saves } = capabilities.data;
+  if (!rooms || (props.savedOpen && !saves)) return <ShellNotFound />;
+  return <Messages {...props} savesOn={saves} />;
 }
 
-function Messages({ openRoomId, threadOpen, onlyUnread, onOnlyUnread, children }: MessagesPageProps) {
+function Messages({
+  openRoomId,
+  savedOpen,
+  threadOpen,
+  onlyUnread,
+  onOnlyUnread,
+  savesOn,
+  children,
+}: MessagesPageProps & { savesOn: boolean }) {
   const list = useRoomList();
   const { role } = useShellMe().membership;
   // The server's rule: the owner for every team, a Director or CTO for their own. Staff ask for nothing.
@@ -61,7 +73,8 @@ function Messages({ openRoomId, threadOpen, onlyUnread, onOnlyUnread, children }
   const [creating, setCreating] = useState(false);
   const newChannelRef = useRef<HTMLButtonElement>(null);
   const tier = useShellTier();
-  useRoomFocus(openRoomId);
+  const listAlone = openRoomId === null && !savedOpen;
+  useRoomFocus(savedOpen ? SAVED_PLACE : openRoomId);
 
   // `404` for the list means that rooms were turned off while the page was open.
   if (list.data?.state === "denied") return <ShellNotFound />;
@@ -79,12 +92,12 @@ function Messages({ openRoomId, threadOpen, onlyUnread, onOnlyUnread, children }
           className={cn(
             "min-h-0 w-full min-w-0 shrink-0 flex-col @3xl:w-80 @3xl:border-e @3xl:border-border",
             threadOpen ? "@6xl:flex" : "@3xl:flex",
-            openRoomId === null ? "flex" : "hidden",
+            listAlone ? "flex" : "hidden",
           )}
         >
           <RoomList
             headingId={LIST_HEADING_ID}
-            headingLevel={openRoomId === null ? 1 : 2}
+            headingLevel={listAlone ? 1 : 2}
             reading={list.data as Extract<RoomListReading, { state: "open" }> | undefined}
             failed={list.isError}
             fetching={list.isFetching}
@@ -93,11 +106,12 @@ function Messages({ openRoomId, threadOpen, onlyUnread, onOnlyUnread, children }
             openRoomId={openRoomId}
             onlyUnread={onlyUnread}
             onOnlyUnread={onOnlyUnread}
+            saved={savesOn ? { current: savedOpen } : null}
             newChannelRef={newChannelRef}
             onNewChannel={teams.length > 0 ? () => setCreating(true) : undefined}
           />
         </div>
-        <div className={cn("min-h-0 min-w-0 flex-1 flex-col @3xl:flex", openRoomId === null ? "hidden" : "flex")}>
+        <div className={cn("min-h-0 min-w-0 flex-1 flex-col @3xl:flex", listAlone ? "hidden" : "flex")}>
           {children}
         </div>
       </div>
@@ -108,10 +122,14 @@ function Messages({ openRoomId, threadOpen, onlyUnread, onOnlyUnread, children }
   );
 }
 
+/** Stands for the saved messages where a room id would; no id has a space. */
+const SAVED_PLACE = "saved messages";
+
 /**
- * Focus after a move between the list and a room, when the control that caused
- * it is gone: a room gets it on its heading, the list on the row of the room
- * that was open. The first page load leaves focus alone.
+ * Focus after a move between the list and a room or the saved messages, when
+ * the control that caused it is gone: what opened gets it on its heading, the
+ * list on the row of the room that was open or on Saved. The first page load
+ * leaves focus alone.
  */
 function useRoomFocus(openRoomId: string | null): void {
   const previous = useRef(openRoomId);
@@ -122,8 +140,12 @@ function useRoomFocus(openRoomId: string | null): void {
     if (openRoomId !== null) {
       const focused = document.activeElement;
       if (focused === null || focused === document.body || !focused.checkVisibility()) {
-        document.getElementById(ROOM_HEADING_ID)?.focus();
+        document.getElementById(openRoomId === SAVED_PLACE ? SAVED_HEADING_ID : ROOM_HEADING_ID)?.focus();
       }
+      return;
+    }
+    if (left === SAVED_PLACE) {
+      document.querySelector<HTMLElement>("[data-slot=saved-link]")?.focus();
       return;
     }
     const row = [...document.querySelectorAll<HTMLElement>("[data-room-id] a")].find(

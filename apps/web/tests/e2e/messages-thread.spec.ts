@@ -728,7 +728,7 @@ test("Record decision opens a blank update; Close creates nothing and returns to
   const plain = roomPane(page).getByRole("article").first();
   await plain.hover();
   await plain.getByRole("button", { name: /^Actions/ }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Reply in thread", "Copy link"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Reply in thread", "Save", "Create task", "Copy link"]);
 });
 
 test("under oversight a thread has no composer and no Follow, and nothing reads it by itself", async ({ page }) => {
@@ -879,7 +879,7 @@ test("a thread in an archived channel or a closed project has no reply composer"
     await expect(threadPane(page).locator("[data-slot=no-post]")).toContainText(reason);
     await expect(page.getByRole("textbox")).toHaveCount(0);
     await messageIn(threadPane(page), root!.id).getByRole("button", { name: /^Actions/ }).click();
-    await expect(page.getByRole("menuitem")).toHaveText(["Copy link"]);
+    await expect(page.getByRole("menuitem")).toHaveText(["Save", "Create task", "Copy link"]);
     await page.keyboard.press("Escape");
   }
 });

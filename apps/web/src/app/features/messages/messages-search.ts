@@ -17,7 +17,7 @@ export const PROJECT_RETURN_TABS = {
 type ProjectReturnTab = (typeof PROJECT_RETURN_TABS)[keyof typeof PROJECT_RETURN_TABS];
 
 /** Where a room was opened from: a name out of this list, never an address. */
-export type MessagesOrigin = "inbox" | "inbox-messages" | ProjectReturnTab["from"];
+export type MessagesOrigin = "inbox" | "inbox-messages" | "saved" | ProjectReturnTab["from"];
 
 const PROJECT_TABS_BY_ORIGIN = new Map<string, ProjectReturnTab>(
   Object.values(PROJECT_RETURN_TABS).map((tab) => [tab.from, tab]),
@@ -25,7 +25,7 @@ const PROJECT_TABS_BY_ORIGIN = new Map<string, ProjectReturnTab>(
 
 /** The name of an origin; anything else, an address above all, is none. */
 export function messagesOriginOf(value: unknown): MessagesOrigin | undefined {
-  if (value === "inbox" || value === "inbox-messages") return value;
+  if (value === "inbox" || value === "inbox-messages" || value === "saved") return value;
   return typeof value === "string" ? PROJECT_TABS_BY_ORIGIN.get(value)?.from : undefined;
 }
 
@@ -59,12 +59,14 @@ export function roomSearchOf(search: { thread?: unknown; at?: unknown; from?: un
 
 export type ReturnTarget =
   | { kind: "inbox"; onlyMessages: boolean }
+  | { kind: "saved" }
   | { kind: "project"; projectId: string; tab: ProjectReturnTab };
 
 /** The way back of an open room. A project comes from the room itself; without one there is only the room list. */
 export function returnTargetOf(from: MessagesOrigin | undefined, room: ConversationDetail | undefined): ReturnTarget | null {
   if (from === undefined) return null;
   if (from === "inbox" || from === "inbox-messages") return { kind: "inbox", onlyMessages: from === "inbox-messages" };
+  if (from === "saved") return { kind: "saved" };
   const tab = PROJECT_TABS_BY_ORIGIN.get(from);
   return tab === undefined || room?.kind !== "project" ? null : { kind: "project", projectId: room.project.id, tab };
 }

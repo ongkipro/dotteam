@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, retainSearchParams, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { createFileRoute, Outlet, retainSearchParams, useMatch, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { MessagesPage } from "../features/messages/messages-page";
 import { roomListSearchOf, roomSearchOf } from "../features/messages/messages-search";
 
@@ -19,11 +19,13 @@ function MessagesRoute() {
   const { conversationId } = useParams({ strict: false });
   const { thread } = roomSearchOf(useSearch({ strict: false }));
   const { unread } = roomListSearchOf(Route.useSearch());
+  const savedOpen = useMatch({ from: "/app/messages/saved", shouldThrow: false }) !== undefined;
   // Not the one of this route: it would leave the open room.
   const navigate = useNavigate();
   return (
     <MessagesPage
       openRoomId={conversationId ?? null}
+      savedOpen={savedOpen}
       threadOpen={conversationId !== undefined && thread !== undefined}
       onlyUnread={unread === true}
       onOnlyUnread={(next) =>

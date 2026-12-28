@@ -14,7 +14,6 @@ import {
   type AssignTaskInput,
   type CreateChecklistItemInput,
   type CreateTaskDependencyInput,
-  type CreateTaskInput,
   type DeleteChecklistItemInput,
   type DeleteTaskDependencyInput,
   type TaskCommandResponse,
@@ -25,6 +24,7 @@ import {
   type UpdateTaskInput,
   type WithdrawTaskEvidenceInput,
 } from "@dotteam/shared/contracts/tasks";
+import { taskSourceResponseSchema, type CreateTaskFromMessageInput, type TaskSourceResponse } from "@dotteam/shared/contracts/conversations";
 import {
   useInfiniteQuery,
   useMutation,
@@ -32,6 +32,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { apiRequest, type ApiError } from "./client";
+import { conversationQueryKeys, isDenial } from "./conversations";
 import { projectPlanQueryKeys } from "./milestones";
 import { projectQueryKeys } from "./projects";
 
@@ -74,6 +75,7 @@ export const taskQueryKeys = {
   list: (projectId: string, filters: TaskListFilters) =>
     [...TASKS_KEY, "list", projectId, canonicalFilters(filters)] as const,
   detail: (taskId: string) => [...TASKS_KEY, "detail", taskId] as const,
+  source: (taskId: string) => [...TASKS_KEY, "source", taskId] as const,
   activity: (taskId: string) => [...TASKS_KEY, "activity", taskId] as const,
   people: (projectId: string) => [...TASKS_KEY, "people", projectId] as const,
   dependencies: (projectId: string) => [...TASKS_KEY, "dependencies", projectId] as const,
@@ -100,6 +102,32 @@ export function useTask(taskId: string) {
     queryKey: taskQueryKeys.detail(taskId),
     queryFn: ({ signal }) => apiRequest(taskPath(taskId), { schema: taskDetailResponseSchema, signal }),
     select: (response) => response.task,
+  });
+}
+
+/**
+ * The message a task was made from, as a link without its text; `null` alike
+ * for none and for one out of the reader's reach. Asked only while the feature
+ * is on, and held only while the task shows, because it names a room. A
+ * `403` or `404` replaces what was held with `null` and ends the refresh (`HM-R5`).
+ */
+export function useTaskSource(taskId: string, enabled: boolean) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: taskQueryKeys.source(taskId),
+    queryFn: async ({ signal }): Promise<{ source: TaskSourceResponse["source"]; denied: boolean }> => {
+      try {
+        const { source } = await apiRequest(`${taskPath(taskId)}/source`, { schema: taskSourceResponseSchema, signal });
+        return { source, denied: false };
+      } catch (error) {
+        if (!isDenial(error)) throw error;
+        void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.capabilities() });
+        return { source: null, denied: true };
+      }
+    },
+    enabled: ({ state }) => enabled && !state.data?.denied,
+    select: ({ source }) => source,
+    gcTime: 0,
   });
 }
 
@@ -172,7 +200,8 @@ function useTaskCommandSuccess() {
 
 export interface CreateTaskVariables {
   projectId: string;
-  input: CreateTaskInput;
+  /** With both source fields when the task is made from a message. */
+  input: CreateTaskFromMessageInput;
   /** One key per open form, reused on every retry of that form. */
   idempotencyKey: string;
 }

@@ -7,22 +7,36 @@ import {
   MESSAGE_PAGE_LIMIT_MAX,
   messageHistoryResponseSchema,
   messageProgressResponseSchema,
+  messageSaveResponseSchema,
   openConversationResponseSchema,
+  savedMessageListResponseSchema,
   sendMessageResponseSchema,
+  taskAudienceResponseSchema,
   threadSubscriptionResponseSchema,
   type ConversationDetail,
   type ConversationListItem,
   type Message,
   type MessageHistoryQueryInput,
+  type MessageTaskChip,
   type OpenConversationInput,
   type OpenConversationResponse,
+  type SavedMessage,
   type SendMessageInput,
   type ThreadSubscription,
   type ThreadSubscriptionChoice,
 } from "@dotteam/shared/contracts/conversations";
 import { PAGE_LIMIT_MAX } from "@dotteam/shared/contracts/common";
+import { projectListResponseSchema } from "@dotteam/shared/contracts/projects";
 import { teamListResponseSchema } from "@dotteam/shared/contracts/teams";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from "@tanstack/react-query";
+import { useCallback, useSyncExternalStore } from "react";
 import { apiRequest, ApiError } from "./client";
 
 // Typed TanStack Query hooks over the Messages API (`ui.messages`, TASK-114,
@@ -45,6 +59,9 @@ export const conversationQueryKeys = {
     [...CONVERSATIONS_KEY, "anchor", conversationId, rootId ?? null, messageId] as const,
   discussion: (projectId: string) => [...CONVERSATIONS_KEY, "discussion", projectId] as const,
   channelTeams: () => [...CONVERSATIONS_KEY, "channel-teams"] as const,
+  saved: () => [...CONVERSATIONS_KEY, "saved"] as const,
+  taskProjects: () => [...CONVERSATIONS_KEY, "task-projects"] as const,
+  taskAudience: (messageId: string, projectId: string) => [...CONVERSATIONS_KEY, "task-audience", messageId, projectId] as const,
 };
 
 /** Foreground refresh, early enough that an answer arrives within the freshness limit. */
@@ -55,7 +72,7 @@ function roomPath(conversationId: string, suffix = ""): string {
   return `${CONVERSATIONS_PATH}/${encodeURIComponent(conversationId)}${suffix}`;
 }
 
-function isDenial(error: unknown): error is ApiError {
+export function isDenial(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 403 || error.status === 404);
 }
 
@@ -126,12 +143,13 @@ function dropFromList(queryClient: QueryClient, conversationId: string): void {
 }
 
 /**
- * Takes the text of every held thread of a room away, and what was found out
- * about linked messages. One on the screen says that it is `denied`, or is as
+ * Takes the text of every held thread of a room away, what was found out
+ * about linked messages, and after a denial its saved messages. One on the screen says that it is `denied`, or is as
  * if it was never read, because its room is read anew.
  */
 function dropThreads(queryClient: QueryClient, conversationId: string, shown: "denied" | "unread" = "denied"): void {
   queryClient.removeQueries({ queryKey: [...CONVERSATIONS_KEY, "anchor", conversationId], type: "inactive" });
+  if (shown === "denied") keepSaved(queryClient, ({ conversation }) => conversation.id !== conversationId);
   const queryKey = conversationQueryKeys.threads(conversationId);
   void queryClient.cancelQueries({ queryKey });
   for (const query of queryClient.getQueryCache().findAll({ queryKey })) {
@@ -200,6 +218,15 @@ export function dropUnconfirmedRooms(queryClient: QueryClient, list: RoomListRea
       queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
       dropThreads(queryClient, reading.room.id);
     } else clearRoom(queryClient, reading.room.id, listed === undefined ? "gone" : "changed");
+  }
+  if (list.state === "denied") {
+    // The saved messages go with the rooms, and nothing asks for them again.
+    if (queryClient.getQueryData(conversationQueryKeys.saved()) !== undefined) denySaved(queryClient);
+    return;
+  }
+  const savedAt = queryClient.getQueryState(conversationQueryKeys.saved())?.dataUpdatedAt ?? 0;
+  if (savedAt < askedAt) {
+    keepSaved(queryClient, ({ conversation }) => access.get(conversation.id) === "member");
   }
 }
 
@@ -646,4 +673,227 @@ export function useOpenConversation() {
       return queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
     },
   });
+}
+
+// ---------------------------------------------------------------------------
+// Saves and tasks from messages (TASK-116)
+// ---------------------------------------------------------------------------
+
+/** Changes one held message in its room and in its thread; the times of their last refresh stay. */
+function changeMessage(queryClient: QueryClient, conversationId: string, messageId: string, change: (message: Message) => Message): void {
+  const changed = (message: Message) => (message.id === messageId ? change(message) : message);
+  const roomKey = conversationQueryKeys.room(conversationId);
+  queryClient.setQueryData<RoomReading>(
+    roomKey,
+    (reading) => (reading?.state === "open" ? { ...reading, items: reading.items.map(changed) } : reading),
+    { updatedAt: queryClient.getQueryState(roomKey)?.dataUpdatedAt },
+  );
+  for (const { queryKey, state } of queryClient.getQueryCache().findAll({ queryKey: conversationQueryKeys.threads(conversationId) })) {
+    queryClient.setQueryData<ThreadReading>(
+      queryKey,
+      (reading) =>
+        reading?.state === "open" ? { ...reading, root: changed(reading.root), items: reading.items.map(changed) } : reading,
+      { updatedAt: state.dataUpdatedAt },
+    );
+  }
+  // A refresh that was asked before the change would undo it, so it starts again.
+  refreshMessages(queryClient, conversationId);
+}
+
+/** Reads an open room and its threads again, each by its own rule. */
+export function refreshMessages(queryClient: QueryClient, conversationId: string): void {
+  void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.room(conversationId) });
+  void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.threads(conversationId) });
+}
+
+/**
+ * After a `404` for a message by its id: the person is no member of its room
+ * any more, or the feature was turned off. The room itself tells which; when
+ * it cannot be asked, its content goes.
+ */
+export async function recheckRoom(queryClient: QueryClient, conversationId: string): Promise<void> {
+  void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.capabilities() });
+  try {
+    await reloadRoom(queryClient, conversationId);
+  } catch {
+    denyRoom(queryClient, conversationId, "changed");
+  }
+}
+
+/** One page of the saved messages; `denied` when the feature was turned off meanwhile. */
+export interface SavedPage {
+  items: readonly SavedMessage[];
+  count: number;
+  nextCursor: string | null;
+  denied: boolean;
+}
+
+/** Replaces every held page with one that says so, whichever page was refused. */
+function denySaved(queryClient: QueryClient): void {
+  const queryKey = conversationQueryKeys.saved();
+  // A read under way, also the one that was refused, would keep the other pages.
+  void queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<InfiniteData<SavedPage>>(queryKey, {
+    pages: [{ items: [], count: 0, nextCursor: null, denied: true }],
+    pageParams: [null],
+  });
+}
+
+/** Leaves only the saved messages that `keep` names, and corrects their number. */
+function keepSaved(queryClient: QueryClient, keep: (item: SavedMessage) => boolean): void {
+  const queryKey = conversationQueryKeys.saved();
+  const held = queryClient.getQueryData<InfiniteData<SavedPage>>(queryKey);
+  const dropped = held?.pages.flatMap(({ items }) => items).filter((item) => !keep(item)).length ?? 0;
+  if (held === undefined || dropped === 0) return;
+  queryClient.setQueryData<InfiniteData<SavedPage>>(queryKey, {
+    ...held,
+    pages: held.pages.map((page) => ({ ...page, items: page.items.filter(keep), count: Math.max(0, page.count - dropped) })),
+  });
+  // Also starts a refresh again that would bring them back.
+  void queryClient.invalidateQueries({ queryKey });
+}
+
+/**
+ * The person's saved messages in rooms they belong to now, latest save first.
+ * A refused page clears them all and ends the refresh.
+ * Nothing is held once the list is closed, so a visit never starts with an
+ * excerpt whose access may have ended.
+ */
+export function useSavedMessages() {
+  const queryClient = useQueryClient();
+  return useInfiniteQuery({
+    queryKey: conversationQueryKeys.saved(),
+    queryFn: async ({ pageParam, signal }): Promise<SavedPage> => {
+      const cursor = pageParam === null ? "" : `?${new URLSearchParams({ cursor: pageParam })}`;
+      try {
+        const { items, count, nextCursor } = await apiRequest(`/api/v1/messages/saved${cursor}`, {
+          schema: savedMessageListResponseSchema,
+          signal,
+        });
+        return { items, count, nextCursor, denied: false };
+      } catch (error) {
+        if (!isDenial(error)) throw error;
+        denySaved(queryClient);
+        void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.capabilities() });
+        throw error;
+      }
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: ({ nextCursor }) => nextCursor,
+    enabled: ({ state }) => !state.data?.pages.some(({ denied }) => denied),
+    refetchInterval: REFRESH_MS,
+    gcTime: 0,
+  });
+}
+
+export interface SaveChange {
+  conversationId: string;
+  messageId: string;
+  /** The state asked for, so a repeat never toggles. */
+  saved: boolean;
+}
+
+/** Saves a message for the person alone, or removes that pointer. The message itself never changes. */
+export function useSaveMessage() {
+  const queryClient = useQueryClient();
+  return useMutation<unknown, Error, SaveChange>({
+    mutationFn: ({ messageId, saved }) =>
+      apiRequest(`/api/v1/messages/${encodeURIComponent(messageId)}/save`, {
+        method: saved ? "PUT" : "DELETE",
+        schema: messageSaveResponseSchema,
+      }),
+    onSuccess: (_answer, { conversationId, messageId, saved }) => {
+      changeMessage(queryClient, conversationId, messageId, (message) => ({ ...message, saved }));
+      if (!saved) keepSaved(queryClient, (item) => item.messageId !== messageId);
+      void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.saved() });
+    },
+    onError: async (error, { conversationId, saved }) => {
+      // Removing is never refused for a message, so a refusal is about the feature.
+      if (isDenial(error) && !saved) await queryClient.invalidateQueries({ queryKey: conversationQueryKeys.capabilities() });
+      else if (isDenial(error)) await recheckRoom(queryClient, conversationId);
+      else {
+        // The answer may be lost after the change: what the server holds shows.
+        refreshMessages(queryClient, conversationId);
+        void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.saved() });
+      }
+    },
+  });
+}
+
+/** A message on the screen, as last read, for a member of its room; `null` once its text is gone. */
+export function useHeldMessage(conversationId: string, rootId: string | undefined, messageId: string): Message | null {
+  const queryClient = useQueryClient();
+  const subscribe = useCallback((listener: () => void) => queryClient.getQueryCache().subscribe(listener), [queryClient]);
+  return useSyncExternalStore(subscribe, () => {
+    const room = queryClient.getQueryData<RoomReading>(conversationQueryKeys.room(conversationId));
+    if (room?.state !== "open" || room.room.access !== "member") return null;
+    if (rootId === undefined) return room.items.find(({ id }) => id === messageId) ?? null;
+    const thread = queryClient.getQueryData<ThreadReading>(conversationQueryKeys.thread(conversationId, rootId));
+    if (thread?.state !== "open") return null;
+    return thread.root.id === messageId ? thread.root : (thread.items.find(({ id }) => id === messageId) ?? null);
+  });
+}
+
+export interface TaskProject {
+  id: string;
+  name: string;
+  teams: readonly string[];
+}
+
+/** The projects that take a new task, by name. */
+export function useTaskProjects() {
+  return useQuery({
+    queryKey: conversationQueryKeys.taskProjects(),
+    queryFn: async ({ signal }): Promise<TaskProject[]> => {
+      const projects = await readAllPages((query) =>
+        apiRequest(`/api/v1/projects?${query}`, { schema: projectListResponseSchema, signal }),
+      );
+      return projects
+        .filter(({ lifecycle, archivedAt }) => archivedAt === null && lifecycle !== "completed" && lifecycle !== "canceled")
+        .map(({ id, name, teams }) => ({ id, name, teams: teams.map((team) => team.name) }))
+        .sort((a, b) => a.name.localeCompare(b.name, "en"));
+    },
+    gcTime: 0,
+  });
+}
+
+/**
+ * Who would see a task made from this message in `projectId`, as counts, with
+ * the revision that a confirmation names. Every choice of a project asks again.
+ */
+export function useTaskAudience(conversationId: string, messageId: string, projectId: string) {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: conversationQueryKeys.taskAudience(messageId, projectId),
+    enabled: projectId !== "",
+    queryFn: async ({ signal }) => {
+      const query = new URLSearchParams({ sourceMessageId: messageId });
+      try {
+        return await apiRequest(`/api/v1/projects/${encodeURIComponent(projectId)}/task-audience?${query}`, {
+          schema: taskAudienceResponseSchema,
+          signal,
+        });
+      } catch (error) {
+        // The project or the message, the answer does not say which.
+        if (isDenial(error)) {
+          void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.taskProjects() });
+          void recheckRoom(queryClient, conversationId);
+        }
+        throw error;
+      }
+    },
+    gcTime: 0,
+  });
+}
+
+/** Asks for an audience from the start: the one on the screen is not true any more. */
+export function forgetTaskAudience(queryClient: QueryClient, messageId: string, projectId: string): void {
+  void queryClient.resetQueries({ queryKey: conversationQueryKeys.taskAudience(messageId, projectId) });
+}
+
+/** Puts a new task beside its message before the next refresh does. */
+export function showTaskOfMessage(queryClient: QueryClient, conversationId: string, messageId: string, task: MessageTaskChip): void {
+  changeMessage(queryClient, conversationId, messageId, (message) =>
+    message.tasks.some(({ id }) => id === task.id) ? message : { ...message, tasks: [...message.tasks, task] },
+  );
 }

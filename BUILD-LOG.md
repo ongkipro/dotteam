@@ -354,3 +354,12 @@ starting `TASK-122`.
   left the text. Equal names show role and team. Repair on the way: after the last page of
   earlier messages the focus could be lost, because it was checked one frame after the
   answer and not after the button had gone. Not tried: a real phone keyboard and Safari.
+- `TASK-116` (`RUN-20261228T013629Z-939b6388`, R2, `PASS`): Create task from a message,
+  Save, the Saved list, linked tasks and the source line on Task detail. `gemini-4-neon`
+  round 1: nine points in the source, four in the tests, four accepted in the look; round 2:
+  look `PASS`, code one point left (the room answer can say oversight before the room list
+  does), fixed with a test that fails on the old line; that line had no third round. Lane 2:
+  the confirmation is the audience revision, so another project, a conflict or a failed
+  check asks again; a lost answer repeats the same body and key. Lane 1: a refused page of
+  a list replaces all held pages. Wave H.3 closed before it with `ci-local` `PASS` on
+  `1852881` (83 CLI and 5,875 application tests).

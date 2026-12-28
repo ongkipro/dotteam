@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import {
   conversationQueryKeys,
   openRoomAnew,
+  useConversationCapabilities,
   useMarkRoomRead,
   useRoom,
   useRoomList,
@@ -19,9 +20,10 @@ import {
 } from "../../api/conversations";
 import { formatWibInstant } from "../../lib/format";
 import { useShellMe } from "../shell/use-shell-me";
+import { CreateTaskDialog, type TaskOrigin } from "./create-task-dialog";
 import { useDraft } from "./draft-store";
 import { LinkedMessageNotice, UntilLinked, useLinkedMessage } from "./linked-message";
-import type { MessagePlace } from "./message-actions";
+import { THREAD_HEADING_ID, type MessagePlace } from "./message-actions";
 import { MessageComposer } from "./message-composer";
 import { firstUnreadId } from "./message-history";
 import { MessageStream } from "./message-stream";
@@ -109,11 +111,25 @@ function focusRoot(rootId: string): void {
   target?.focus();
 }
 
+/** After the task form closed, focus goes to the actions of its message, which may be gone with the access. */
+function focusActionsOf({ messageId, rootId }: TaskOrigin): void {
+  const pane = rootId === undefined ? "section[data-room-state]" : "[data-slot=thread-pane]";
+  const target =
+    document.querySelector<HTMLElement>(`${pane} [data-message-id="${CSS.escape(messageId)}"] [data-slot=message-actions]`) ??
+    (rootId === undefined ? null : document.getElementById(THREAD_HEADING_ID)) ??
+    document.getElementById(ROOM_HEADING_ID);
+  target?.focus();
+}
+
 /** One room, with the thread that `search` names beside it. */
 export function RoomPane({ conversationId, search }: { conversationId: string; search: RoomSearch }) {
-  const { thread: rootId, at, from } = search;
+  const { thread: rootId, from } = search;
+  const openedTaskOf = useRouterState({ select: ({ location }) => location.state.openedTaskOf });
+  // Noted when a task was opened from this place; it counts only when the person comes back here.
+  const [backTo] = useState(openedTaskOf);
+  const at = backTo !== undefined && backTo === openedTaskOf ? backTo : search.at;
   // The Inbox row to return to stays the same, whatever is opened in the room meanwhile.
-  const [openedAt] = useState(at);
+  const [openedAt] = useState(search.at);
   const router = useRouter();
   const navigate = useNavigate();
   const threadFromRoom = useRouterState({ select: ({ location }) => location.state.threadFromRoom === true });
@@ -147,6 +163,11 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
   }, [isDenied]);
 
   const room = open?.room;
+  const { data: features, isError: featuresUnknown } = useConversationCapabilities();
+  const isMember = room?.access === "member";
+  const linksTasks = !featuresUnknown && features?.taskLinking === true;
+  const savesOn = !featuresUnknown && features?.saves === true;
+  const [taskOrigin, setTaskOrigin] = useState<TaskOrigin | null>(null);
   const place: MessagePlace = {
     conversationId,
     roomName: room?.name ?? "",
@@ -155,6 +176,8 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
     decisionProjectId: room?.kind === "project" && noPostReason(room) === null ? room.project.id : null,
     openThread: rootId,
     threadFromRoom,
+    canSave: isMember && savesOn,
+    createTask: isMember && linksTasks ? setTaskOrigin : null,
   };
 
   const shownThread = useRef(rootId);
@@ -292,7 +315,7 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
     );
   }
 
-  const target = returnTargetOf(from, room);
+  const target = from === "saved" && !savesOn ? null : returnTargetOf(from, room);
   const threadShown = rootId !== undefined && room !== undefined;
   const roomSection = (
     <section
@@ -370,6 +393,16 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
           />
         ) : null}
       </div>
+      {taskOrigin === null ? null : (
+        <CreateTaskDialog
+          conversationId={conversationId}
+          origin={taskOrigin}
+          defaultProjectId={room?.kind === "project" ? room.project.id : null}
+          available={isMember && linksTasks}
+          returnFocus={() => focusActionsOf(taskOrigin)}
+          onClose={() => setTaskOrigin(null)}
+        />
+      )}
     </div>
   );
 }

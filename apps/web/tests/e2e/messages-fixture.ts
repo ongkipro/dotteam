@@ -135,6 +135,50 @@ export async function storeDiscussion(projectId: string, creatorId: string): Pro
   );
 }
 
+/** A message in the discussion of a project as the source of a task, for the profile in which the Worker links none. */
+export async function storeTaskSource(projectId: string, creatorId: string, taskId: string): Promise<void> {
+  const [roomId, messageId] = [randomUUID(), randomUUID()];
+  await executeOnE2eState(
+    `INSERT INTO conversation (id, kind, project_id, created_by_user_id) VALUES ('${roomId}', 'project', ${sqlId(projectId)}, ${sqlId(creatorId)});
+     INSERT INTO message (id, conversation_id, sequence, sender_user_id, body, body_normalized) VALUES ('${messageId}', '${roomId}', 1, ${sqlId(creatorId)}, 'An old message.', 'an old message.');
+     INSERT INTO message_task_source (task_id, message_id) VALUES (${sqlId(taskId)}, '${messageId}')`,
+  );
+}
+
+export interface StoredTask {
+  id: string;
+  title: string;
+  description: string;
+  project_id: string;
+}
+
+/** The tasks made from a message, straight from the store. */
+export function storedTasksOf(messageId: string): Promise<StoredTask[]> {
+  return executeOnE2eState<StoredTask>(
+    `SELECT task.id, task.title, task.description, task.project_id FROM message_task_source INNER JOIN task ON task.id = message_task_source.task_id WHERE message_task_source.message_id = ${sqlId(messageId)} ORDER BY task.created_at, task.id`,
+  );
+}
+
+/** How many tasks a project has. */
+export async function taskCount(projectId: string): Promise<number> {
+  const [row] = await executeOnE2eState<{ tasks: number }>(`SELECT COUNT(*) AS tasks FROM task WHERE project_id = ${sqlId(projectId)}`);
+  return row!.tasks;
+}
+
+/** Who saved a message. */
+export async function storedSavers(messageId: string): Promise<string[]> {
+  const rows = await executeOnE2eState<{ actor_id: string }>(`SELECT actor_id FROM message_save WHERE message_id = ${sqlId(messageId)}`);
+  return rows.map(({ actor_id }) => actor_id);
+}
+
+/** Spreads the saves of a person over time, in the order given, the last one the latest. */
+export async function orderSaves(actorId: string, messageIds: readonly string[]): Promise<void> {
+  const cases = messageIds.map((id, index) => `WHEN ${sqlId(id)} THEN '-${messageIds.length - index} minutes'`).join(" ");
+  await executeOnE2eState(
+    `UPDATE message_save SET created_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', CASE message_id ${cases} END) WHERE actor_id = ${sqlId(actorId)} AND message_id IN (${messageIds.map(sqlId).join(", ")})`,
+  );
+}
+
 /** Closes a project, straight in the store. */
 export async function closeProject(projectId: string): Promise<void> {
   await executeOnE2eState(`UPDATE project SET lifecycle = 'canceled' WHERE id = ${sqlId(projectId)}`);
