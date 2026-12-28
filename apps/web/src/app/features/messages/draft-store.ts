@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
-import { conversationQueryKeys, denyRoom, sendMessageRequest, type RoomReading } from "../../api/conversations";
+import { conversationQueryKeys, denyRoom, reloadRoom, sendMessageRequest, type RoomReading } from "../../api/conversations";
 import { handleSessionBoundaryError } from "../session/session-boundary";
 import {
   draftReducer,
@@ -14,6 +14,7 @@ import {
   type DraftEvent,
   type DraftModel,
 } from "./message-draft";
+import { mentionedIds } from "./message-mentions";
 
 // Drafts of every room the person wrote in (`ui.messages`, TASK-114), one per
 // person and destination, in memory only. They live in the query cache, so
@@ -74,12 +75,16 @@ async function send(queryClient: QueryClient, place: DraftPlace, attempt: Attemp
   let event: DraftEvent;
   let denied: 403 | 404 | null = null;
   try {
-    const { sequence } = await sendMessageRequest(conversationId, { text: attempt.text, rootId }, attempt.key);
+    const mentionUserIds = attempt.mentions && mentionedIds(attempt.mentions);
+    const { sequence } = await sendMessageRequest(conversationId, { text: attempt.text, rootId, mentionUserIds }, attempt.key);
     event = { type: "delivered", key: attempt.key, sequence };
   } catch (error) {
     handleSessionBoundaryError(queryClient, error, undefined);
     const failure = sendFailure(error, Date.now());
     if (failure.kind === "denied") denied = failure.status;
+    // The held list of members is wrong. The text comes back only after a new
+    // one, or the next send would be refused the same way.
+    if (failure.kind === "mentions") await reloadRoom(queryClient, conversationId).catch(() => undefined);
     event = { type: "failed", key: attempt.key, failure };
   }
   // Signed out meanwhile: the draft is gone and stays gone.
@@ -96,6 +101,12 @@ async function send(queryClient: QueryClient, place: DraftPlace, attempt: Attemp
   void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.room(conversationId) });
   if (rootId !== undefined) void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.thread(conversationId, rootId) });
   void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
+}
+
+/** Who is in the room as last read; `undefined` when it is not open. */
+function memberIdsOf(queryClient: QueryClient, conversationId: string): ReadonlySet<string> | undefined {
+  const reading = queryClient.getQueryData<RoomReading>(conversationQueryKeys.room(conversationId));
+  return reading?.state === "open" ? new Set(reading.room.members.map(({ id }) => id)) : undefined;
 }
 
 /** The draft of one destination with its commands. */
@@ -129,7 +140,7 @@ export function useDraft({ actorId, conversationId, rootId }: DraftPlace) {
     const place = { actorId, conversationId, rootId };
     const model = queryClient.getQueryData<DraftModel>(draftKey(place)) ?? EMPTY_DRAFT;
     if (sendBlock(model) !== null) return;
-    const next = nextAttempt(model);
+    const next = nextAttempt(model, undefined, memberIdsOf(queryClient, conversationId));
     if (next.ok) void send(queryClient, place, next.attempt);
     else change({ type: "invalid", message: next.message });
   }
@@ -137,7 +148,8 @@ export function useDraft({ actorId, conversationId, rootId }: DraftPlace) {
   /** Sends the waiting message again. */
   function retry(): void {
     const place = { actorId, conversationId, rootId };
-    const attempt = retryAttempt(queryClient.getQueryData<DraftModel>(draftKey(place)) ?? EMPTY_DRAFT);
+    const model = queryClient.getQueryData<DraftModel>(draftKey(place)) ?? EMPTY_DRAFT;
+    const attempt = retryAttempt(model, undefined, memberIdsOf(queryClient, conversationId));
     if (attempt !== null) void send(queryClient, place, attempt);
   }
 

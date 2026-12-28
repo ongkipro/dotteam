@@ -346,3 +346,11 @@ starting `TASK-122`.
   `message-stream.tsx` hold it for rooms and threads, with four tests that fail on the
   earlier code. Repair on the way: `client-leakage-github.test.ts` compared a page across a
   minute change.
+- `TASK-193` (`RUN-20261228T001422Z-91f3c3f2`, R2, `PASS`): rename and archive of a team
+  channel, and mentions in rooms and threads. `gemini-4-neon` asked for changes in round 1
+  (four in the source, one focus rule, five in the tests, five in the look) and gave
+  `APPROVE` on the delta. Lane 2: the text holds a plain `@Name`; the draft holds the person
+  and the range, and any edit of the name ends the mention, so nobody is alerted whose name
+  left the text. Equal names show role and team. Repair on the way: after the last page of
+  earlier messages the focus could be lost, because it was checked one frame after the
+  answer and not after the button had gone. Not tried: a real phone keyboard and Safari.

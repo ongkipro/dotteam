@@ -18,12 +18,12 @@ and the splits `TASK-188`–`194`, [`DEC-033`](DECISIONS.md),
 up to the local Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`. `git push`,
 hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
-- Active wave: H.3 in [`TASKS.md`](TASKS.md) (part 2). Part 1 is `PASS`:
+- Active wave: H.4 in [`TASKS.md`](TASKS.md) (part 2). Part 1 is `PASS`:
   `TASK-110`–`TASK-113`, `TASK-188`, `TASK-189`, `TASK-191` and `TASK-194`. `TASK-114`
-  (first screen), `TASK-190` (threads), `TASK-115` (task links, saves) and `TASK-119` (search,
-  integrated early) are `PASS`; `TASK-193` (room administration) is in review and `TASK-116` in work. All Messages flags stay off in `wrangler.jsonc`.
+  (first screen), `TASK-190` (threads), `TASK-193` (room administration, mentions), `TASK-115`
+  (task links, saves) and `TASK-119` (search, integrated early) are `PASS`; `TASK-116` is in work. All Messages flags stay off in `wrangler.jsonc`.
 - No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`, `TASK-135`,
-  `TASK-197`, `TASK-199`, `TASK-136`, `TASK-137`, `TASK-202`, `TASK-206`) and `TASK-150` of
+  `TASK-197`, `TASK-199`, `TASK-136`, `TASK-137`, `TASK-201`, `TASK-202`, `TASK-206`) and `TASK-150`, `TASK-151` of
   Batch 07 are built and reviewed ahead in worktrees; they
   integrate after the Hybrid gate (`TASK-121`).
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
@@ -48,7 +48,7 @@ hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Finish Hybrid Messages: waves H.3 to H.6 of the
+1. Finish Hybrid Messages: waves H.4 to H.6 of the
    [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
 2. Promote and run Batches 06, 07 and 08. Their contracts are written and
    reviewed (drafts in the ignored `design/compare/orchestration/drafts/`).

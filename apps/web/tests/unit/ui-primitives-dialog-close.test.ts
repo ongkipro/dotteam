@@ -37,6 +37,7 @@ const FEATURE_FILES = sourceFiles(join(SRC_DIR, "app"))
 const HIDDEN_CLOSE_DIALOGS = [
   "app/features/member-admin/member-dialog.tsx",
   "app/features/messages/new-channel-dialog.tsx",
+  "app/features/messages/room-admin.tsx",
   "app/features/project-directory/create-project-dialog.tsx",
   "app/features/project-overview/assign-owner-dialog.tsx",
   "app/features/project-overview/overview-dialog.tsx",

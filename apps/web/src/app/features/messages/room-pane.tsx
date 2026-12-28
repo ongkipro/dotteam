@@ -28,6 +28,7 @@ import { MessageStream } from "./message-stream";
 import { STILL_LOADING_STATE } from "./messages-page";
 import { returnTargetOf, type RoomSearch } from "./messages-search";
 import { NoPost, noPostReason } from "./no-post";
+import { RoomAdmin } from "./room-admin";
 import { ReturnLink } from "./return-link";
 import { ThreadPane } from "./thread-pane";
 import { unsentText, type DraftModel } from "./message-draft";
@@ -37,7 +38,7 @@ import { useReadMark } from "./use-read-mark";
 /** The heading of the open room; it takes focus when a room opens or its content is cleared. */
 export const ROOM_HEADING_ID = "messages-room-heading";
 
-/** Who can read the room. TASK-193 puts Rename and Archive beside it. */
+/** Who can read the room. */
 function RoomPeople({ room }: { room: ConversationDetail }) {
   const { members } = room;
   const label = `${members.length} ${members.length === 1 ? "person" : "people"}`;
@@ -215,6 +216,9 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
         {reason === null ? (
           <MessageComposer
             label={`Message ${open.room.name}`}
+            members={open.room.members}
+            readerId={me.user.id}
+            headingId={ROOM_HEADING_ID}
             draft={draft}
             connection={connection}
             onChange={change}
@@ -329,7 +333,12 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
               </div>
             )}
           </div>
-          {room === undefined ? null : <RoomPeople room={room} />}
+          {room === undefined ? null : (
+            <>
+              <RoomAdmin room={room} />
+              <RoomPeople room={room} />
+            </>
+          )}
         </div>
         {room?.kind === "team" ? (
           <p data-slot="retained-history" className="pb-1 text-sm text-text-secondary">

@@ -66,7 +66,7 @@ export async function withApi<T>(persona: Persona, run: (api: APIRequestContext)
 }
 
 /** An invited member with a readable name. */
-async function invite(owner: APIRequestContext, role: Exclude<PersonaRole, "owner">, name: string): Promise<Persona> {
+export async function invite(owner: APIRequestContext, role: Exclude<PersonaRole, "owner">, name: string): Promise<Persona> {
   const persona = { ...newPersona(role), name };
   const acceptUrl = await createInvitationUrl(owner, { email: persona.email, role });
   const accepted = await owner.post("/api/auth/invitation/accept", {

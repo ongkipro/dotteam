@@ -75,26 +75,6 @@ and browser suites never run together (A7).
 
 **Hybrid Messages, part 2 of 2 (waves H.3 to H.6).**
 
-### TASK-193: Add room administration and mention input
-- **Requirement:** UI-11
-- **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `ui-validation`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/features/messages/**`, `apps/web/src/app/api/conversations.ts`, `apps/web/tests/e2e/messages-admin*.spec.ts`, `apps/web/tests/e2e/messages-fixture.ts`, `docs/evidence/task-193/**`
-- **Canonical Contract Owners:** `ui.message-admin`
-- **Accepted Invariants:** Rename and archive appear only when the room answer of `TASK-112` permits them, send the loaded version and ask for a reload on `409`. The mention picker offers only the room members of that answer, at most 20 per message, in the main composer and in threads.
-- **Depends On:** TASK-190
-- **Visual Contract:** 390/1366/1536 px, keyboard and touch; no overflow, lost focus or stale private content. Save rendered states and geometry verdict.
-- **Done when:** An `owner` and a Director of the team rename and archive a channel; Staff see neither action; an archived channel becomes read-only without a reload of the page; a person outside the room is never offered; the 21st mention is refused with a message and the text stays; keyboard selection returns focus to the text; project discussions show no Rename and no Archive action; a `409` on rename or archive asks for a reload; selecting a mention sends it in both the main composer and a thread reply.
-- **Verification:** e2e:messages-admin, gate:messages-admin, e2e:messages-shell, e2e:messages-thread, typecheck, lint
-- **Regression Checks:** `messages-admin-e2e`, `messages-admin-ui-gate`, `messages-shell-e2e`, `messages-thread-e2e`, `typecheck`, `lint`
-- **Reopen Conditions:** Fixture or grant regression.
-- **Rollback/Migration State:** Disable; retain records.
-- **Non-Scope:** Hosted changes, agent access, DMs (`TASK-117`).
-- **Escalation Conditions:** Conflicting grant, destructive migration, or scope change.
-
 ### TASK-116: Complete task, save and return surfaces
 - **Requirement:** AC-25
 - **Risk Level:** R2

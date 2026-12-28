@@ -178,6 +178,9 @@ export function ThreadPane({
         {reason === null ? (
           <MessageComposer
             label={`Reply to ${whose} in ${room.name}`}
+            members={room.members}
+            readerId={readerId}
+            headingId={THREAD_HEADING_ID}
             draft={draft}
             connection={connection}
             onChange={change}

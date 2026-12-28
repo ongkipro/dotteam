@@ -1,5 +1,6 @@
 import {
   conversationCapabilitiesResponseSchema,
+  conversationCommandResponseSchema,
   conversationDetailResponseSchema,
   conversationListResponseSchema,
   MESSAGE_FRESHNESS_SECONDS,
@@ -260,6 +261,11 @@ export function withNewerChoice(fresh: OpenThreadReading, current: ThreadReading
     : fresh;
 }
 
+/** A refresh, with the room as a command left it while the refresh ran. */
+function withNewerRoom(fresh: OpenRoomReading, current: RoomReading | undefined): OpenRoomReading {
+  return current?.state === "open" && current.room.version > fresh.room.version ? { ...fresh, room: current.room } : fresh;
+}
+
 function readHistory(conversationId: string, query: MessageHistoryQueryInput, signal?: AbortSignal) {
   const search = new URLSearchParams(Object.entries(query).filter((entry) => entry[1] !== undefined));
   return apiRequest(roomPath(conversationId, `/messages?${search.toString()}`), {
@@ -312,7 +318,8 @@ export function useRoom(conversationId: string) {
         }
         const { items, olderCursor } = await readNewest(conversationId, held.items[0]?.sequence, signal);
         const fresh: OpenRoomReading = { state: "open", room, items, olderCursor };
-        return withLoadedMeanwhile<OpenRoomReading>(fresh, queryClient.getQueryData<RoomReading>(queryKey));
+        const current = queryClient.getQueryData<RoomReading>(queryKey);
+        return withNewerRoom(withLoadedMeanwhile<OpenRoomReading>(fresh, current), current);
       } catch (error) {
         if (!isDenial(error)) throw error;
         dropFromList(queryClient, conversationId);
@@ -497,6 +504,66 @@ export function useMarkThreadRead(conversationId: string, rootId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() }),
     onError: (error) => {
       if (isDenial(error)) denyRoom(queryClient, conversationId, "changed");
+    },
+  });
+}
+
+/** Puts a later state of an open room beside its messages, without reading any. */
+function showRoom(queryClient: QueryClient, room: ConversationDetail): void {
+  const queryKey = conversationQueryKeys.room(room.id);
+  const state = queryClient.getQueryState<RoomReading>(queryKey);
+  if (state?.data?.state !== "open" || state.data.room.version > room.version) return;
+  if (state.data.room.access !== room.access) denyRoom(queryClient, room.id, "changed");
+  // The time stays that of the messages.
+  else queryClient.setQueryData<RoomReading>(queryKey, { ...state.data, room }, { updatedAt: state.dataUpdatedAt });
+}
+
+/**
+ * The room as it is now, `null` when it is not open to the person any more.
+ * It reads no message, so it may run by itself under oversight too.
+ */
+export async function reloadRoom(queryClient: QueryClient, conversationId: string): Promise<ConversationDetail | null> {
+  try {
+    const { conversation } = await apiRequest(roomPath(conversationId), { schema: conversationDetailResponseSchema });
+    showRoom(queryClient, conversation);
+    void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
+    return conversation;
+  } catch (error) {
+    if (!isDenial(error)) throw error;
+    denyRoom(queryClient, conversationId, error.status === 404 ? "gone" : "changed");
+    return null;
+  }
+}
+
+/** A new name for a channel, or its archive when there is none, against the version the person saw. */
+export interface RoomChange {
+  name?: string;
+  expectedVersion: number;
+}
+
+/** Renames or archives a team channel. */
+export function useChangeRoom(conversationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<ConversationDetail, Error, { change: RoomChange; idempotencyKey: string }>({
+    mutationFn: async ({ change, idempotencyKey }) =>
+      (
+        await apiRequest(roomPath(conversationId, change.name === undefined ? "/archive" : ""), {
+          method: change.name === undefined ? "POST" : "PATCH",
+          json: change,
+          headers: { "Idempotency-Key": idempotencyKey },
+          schema: conversationCommandResponseSchema,
+        })
+      ).conversation,
+    onSuccess: (room) => {
+      showRoom(queryClient, room);
+      void queryClient.invalidateQueries({ queryKey: conversationQueryKeys.list() });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 404) denyRoom(queryClient, conversationId, "gone");
+      // A lost answer may follow a stored change. The dialog says what happened, so a failure here adds nothing.
+      else if (!(error instanceof ApiError) || error.status === 0 || error.status >= 500) {
+        reloadRoom(queryClient, conversationId).catch(() => undefined);
+      }
     },
   });
 }

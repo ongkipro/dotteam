@@ -217,6 +217,14 @@ export function MessageStream(props: MessageStreamProps) {
     look(true);
   }, [toEnd, look, openAt]);
 
+  // The button for earlier messages goes away with the last page, and the focus with it.
+  const askedEarlier = useRef(false);
+  useEffect(() => {
+    if (olderCursor !== null || !askedEarlier.current) return;
+    askedEarlier.current = false;
+    if (document.activeElement === document.body) regionRef.current!.focus({ preventScroll: true });
+  }, [olderCursor]);
+
   const sendingKey = outbox.find(({ status }) => status === "sending")?.key;
   useLayoutEffect(() => {
     // One's own message is always shown.
@@ -286,14 +294,8 @@ export function MessageStream(props: MessageStreamProps) {
                 aria-disabled={earlier.isPending}
                 onClick={() => {
                   if (earlier.isPending) return;
-                  earlier.mutate(olderCursor, {
-                    // The button goes away with the last page.
-                    onSuccess: () => {
-                      requestAnimationFrame(() => {
-                        if (document.activeElement === document.body) regionRef.current?.focus({ preventScroll: true });
-                      });
-                    },
-                  });
+                  askedEarlier.current = true;
+                  earlier.mutate(olderCursor);
                 }}
               >
                 {earlier.isPending ? "Loading…" : `Show earlier ${place.rootId === undefined ? "messages" : "replies"}`}
