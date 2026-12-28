@@ -19,6 +19,7 @@ import {
   type OpenRoomReading,
 } from "../../api/conversations";
 import { formatWibInstant } from "../../lib/format";
+import { noteRecent } from "../shell/shortcut-store";
 import { useShellMe } from "../shell/use-shell-me";
 import { CreateTaskDialog, type TaskOrigin } from "./create-task-dialog";
 import { useDraft } from "./draft-store";
@@ -215,6 +216,14 @@ export function RoomPane({ conversationId, search }: { conversationId: string; s
   const [shown, setShown] = useState(false);
   const shows = open !== null && (shown || (countSettled && holdsCounted));
   if (shows !== shown) setShown(shows);
+  const actorId = me.user.id;
+  const isNoted = useRef(false);
+  useEffect(() => {
+    // Once, for the person who opened it. A room read under oversight never becomes a recent item (TASK-120).
+    if (!shows || !isMember || isNoted.current) return;
+    isNoted.current = true;
+    noteRecent(queryClient, actorId, { kind: "room", id: conversationId });
+  }, [queryClient, actorId, conversationId, shows, isMember]);
   if (open !== null && shows) {
     state = "open";
     const reason = noPostReason(open.room);

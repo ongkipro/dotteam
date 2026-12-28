@@ -38,6 +38,7 @@ import { useMemberDirectory } from "../../api/members";
 import { projectQueryKeys, useCreateProject } from "../../api/projects";
 import { useTeamList } from "../../api/teams";
 import type { MeResponse } from "../session/session-query";
+import { shortcutDialogProps, type FormShortcut } from "../shell/form-shortcut";
 import {
   attachableTeams,
   CREATE_PROJECT_FORM_FIELDS,
@@ -430,8 +431,8 @@ function CreateProjectFields({
   );
 }
 
-export function CreateProjectDialog({ me }: { me: MeResponse }) {
-  const [open, setOpen] = useState(false);
+export function CreateProjectDialog({ me, shortcut }: { me: MeResponse; shortcut?: FormShortcut }) {
+  const [open, setOpen] = useState(shortcut !== undefined);
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   const [formAlert, setFormAlert] = useState<FormAlert | null>(null);
   const [teamsEmpty, setTeamsEmpty] = useState(false);
@@ -453,6 +454,7 @@ export function CreateProjectDialog({ me }: { me: MeResponse }) {
       setFormAlert(null);
     }
     setOpen(next);
+    if (!next) shortcut?.onClose(false);
   }
 
   async function submit(values: CreateProjectFormValues) {
@@ -463,6 +465,7 @@ export function CreateProjectDialog({ me }: { me: MeResponse }) {
         idempotencyKey,
       });
       setOpen(false);
+      shortcut?.onClose(true);
       form.reset(emptyCreateProjectForm());
       toast.success(`Project created: ${response.project.name}`);
       await navigate({ to: "/app/projects/$projectId", params: { projectId: response.project.id } });
@@ -492,15 +495,18 @@ export function CreateProjectDialog({ me }: { me: MeResponse }) {
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger asChild>
-        <Button type="button" className="h-11 md:h-9">
-          <Plus aria-hidden="true" />
-          New project
-        </Button>
-      </DialogTrigger>
+      {shortcut === undefined ? (
+        <DialogTrigger asChild>
+          <Button type="button" className="h-11 md:h-9">
+            <Plus aria-hidden="true" />
+            New project
+          </Button>
+        </DialogTrigger>
+      ) : null}
       <DialogContent
         showCloseButton={false}
         data-create-project=""
+        {...(shortcut && shortcutDialogProps(shortcut))}
         className="top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none md:top-[50%] md:left-[50%] md:h-auto md:max-h-[calc(100dvh-4rem)] md:max-w-lg md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-lg md:border"
       >
         <DialogHeader className="border-b border-border px-4 py-4 text-start md:px-6">
@@ -525,6 +531,9 @@ export function CreateProjectDialog({ me }: { me: MeResponse }) {
                   onReviewProjects={() => {
                     void queryClient.invalidateQueries({ queryKey: projectQueryKeys.lists() });
                     setOpen(false);
+                    if (shortcut === undefined) return;
+                    shortcut.onClose(true);
+                    void navigate({ to: "/app/projects" });
                   }}
                 />
               ) : null}

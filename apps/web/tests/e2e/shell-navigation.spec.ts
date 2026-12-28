@@ -27,6 +27,7 @@ import { findProject } from "./project-overview-fixture";
 // capitalized `Owner` role. TASK-099: the leaders' sixth project tab, Client
 // (B04-L2-12), with the strip's edge fade. TASK-114: Messages after Inbox in
 // the sidebar and first in More, hidden while its flag loads and on error.
+// TASK-120: the button of the command palette before the header Search link.
 // `gate:shell` gates the snapshots this suite writes to
 // `design/compare/ui-gate/shell`.
 
@@ -172,8 +173,8 @@ async function expectShellLandmarks(page: Page): Promise<void> {
 }
 
 /**
- * DEC-018: no search field, notifications or command palette anywhere in the
- * shell. Search is a page since Batch 03 (B03-L2-14): the header and the
+ * DEC-018: no search field and no notifications in the shell; the command
+ * palette (TASK-120) is behind one button named "Shortcuts". Search is a page since Batch 03 (B03-L2-14): the header and the
  * sidebar may only link to `/app/search`. Scoped to the shell chrome (header,
  * sidebar, tab bar): page content such as a directory filter or a project
  * named "Search Index Rebuild" is not a module.
@@ -187,6 +188,7 @@ async function expectNoDisabledModules(page: Page): Promise<void> {
   await expect(chrome.getByRole("searchbox")).toHaveCount(0);
   await expect(chrome.getByRole("button", { name: /search|notification|command/i })).toHaveCount(0);
   await expect(chrome.getByRole("link", { name: /notification|command/i })).toHaveCount(0);
+  await expect(chrome.getByRole("button", { name: "Shortcuts", exact: true })).toHaveCount(1);
   for (const link of await chrome.getByRole("link", { name: /search/i }).all()) {
     await expect(link).toHaveAccessibleName("Search");
     await expect(link).toHaveAttribute("href", "/app/search");
@@ -338,6 +340,7 @@ test("keyboard reaches skip link, every nav item, the account menu and the colla
     ...navLinks,
     accountMenuTrigger(page),
     page.getByRole("button", { name: "Collapse sidebar" }),
+    page.getByRole("button", { name: "Shortcuts", exact: true }),
     headerSearchLink(page),
   ];
   for (const target of order) {

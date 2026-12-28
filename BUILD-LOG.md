@@ -396,3 +396,11 @@ starting `TASK-122`.
   pass were too kind, because their author wrote the queries. In blind tests with 120 new queries
   each, the right file was in the first three results 75 times before this pass and 80 times
   after it. `codemap --find` compares words, not meanings, so everyday synonyms still miss.
+- `TASK-120` (`RUN-20261228T105711Z-379690e5`, R2, `PASS`): a palette behind a header button and Ctrl/Cmd+K with
+  favorites, recent items, rooms, projects and pages by name, and New task, New team channel and
+  New project from where the person is. `gemini-4-neon`: code `APPROVE` after closing test points;
+  look `APPROVE` in round 3 (a fade over the list was replaced by a 1 px line). All 29 mutation
+  probes went red. Lane 2: favorites and recent items are pointers in memory only, never stored in
+  the browser; a name shows only after this opening confirmed it; a room read under oversight is
+  never kept; no command creates a direct message. Open: a result opened from Search has only the
+  browser's Back.

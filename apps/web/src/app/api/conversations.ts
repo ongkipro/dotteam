@@ -77,7 +77,7 @@ export function isDenial(error: unknown): error is ApiError {
 }
 
 /** Every page of a list the screen shows as a whole; an item that moved between two pages counts once. */
-async function readAllPages<Item extends { id: string }>(
+export async function readAllPages<Item extends { id: string }>(
   read: (query: string) => Promise<{ items: Item[]; nextCursor: string | null }>,
 ): Promise<Item[]> {
   const items = new Map<string, Item>();
@@ -107,11 +107,12 @@ export type RoomListReading = { state: "open"; rooms: ConversationListItem[] } |
 const refreshUnlessDenied = <Data extends { state: string }>(query: { state: { data: Data | undefined } }) =>
   query.state.data?.state !== "denied";
 
-/** Every room the reader has, latest activity first, refreshed while the page is visible. */
-export function useRoomList() {
+/** Every room the reader has, latest activity first, refreshed while the page is visible. `enabled` is false while rooms are off. */
+export function useRoomList(enabled = true) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: conversationQueryKeys.list(),
+    enabled,
     queryFn: async ({ signal }): Promise<RoomListReading> => {
       const askedAt = Date.now();
       let reading: RoomListReading;

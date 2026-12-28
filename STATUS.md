@@ -22,11 +22,11 @@ for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or p
   `TASK-110`–`TASK-113`, `TASK-188`, `TASK-189`, `TASK-191` and `TASK-194`. `TASK-114`
   (first screen), `TASK-190` (threads), `TASK-193` (room administration, mentions), `TASK-115`
   (task links, saves), `TASK-119` (search, integrated early), `TASK-116` (tasks from messages, saves),
-  `TASK-192` (messages in Search) and `TASK-118` (attention sections) are `PASS`; `TASK-120` is written, its last checks run. All Messages flags stay off in `wrangler.jsonc`.
+  `TASK-192` (messages in Search), `TASK-118` (attention sections) and `TASK-120` (shortcuts) are `PASS`. All Messages flags stay off in `wrangler.jsonc`.
 - **Work continues since 2026-12-28 13:50.** Local branches `work/task-NNN` hold unfinished work ahead of
   its batch (`TASK-139`–`TASK-143`, `TASK-152`, `TASK-200`, `TASK-203`, `TASK-207`, `TASK-208`, `TASK-220`,
-  `TASK-221`); not pushed, not part of `main`. The workstation stopped with a kernel fault at 11:58 and
-  13:59, probably unstable memory; heavy checks therefore run one at a time until it is repaired.
+  `TASK-221`); not pushed, not part of `main`. The workstation stopped at 11:58, 13:59
+  and 18:05 under test load, cause not proven (memory suspected); heavy checks run one at a time on four cores.
 - No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`, `TASK-135`,
   `TASK-197`, `TASK-199`, `TASK-136`, `TASK-137`, `TASK-201`, `TASK-202`, `TASK-206`) and `TASK-150`, `TASK-151` of
   Batch 07 are built and reviewed ahead in worktrees; they
@@ -53,7 +53,7 @@ for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or p
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Finish `TASK-120`, `REPAIR-MESSAGES-ZOOM` and `REPAIR-MESSAGES-CONTINUITY` (six defects found by a
+1. Finish `REPAIR-MESSAGES-ZOOM` and `REPAIR-MESSAGES-CONTINUITY` (six defects found by a
    review across all Messages tasks), then `TASK-121`. Finish Hybrid Messages: waves H.4 to H.6 of the
    [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
 2. UI refinement ([`DEC-052`](DECISIONS.md), [queue](docs/research/2026-12-28-ui-refinement-queue.md)):

@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "../../api/client";
 import { useCreateTask } from "../../api/tasks";
+import { shortcutDialogProps, type FormShortcut } from "../shell/form-shortcut";
 
 // "New task" (`ui.project-tasks`, `B02-L2-01`, `B02-L2-02`): anyone who sees
 // the project adds an unassigned P2 Backlog task with title and description;
@@ -425,6 +426,7 @@ export function NewTaskDialog({
   leader,
   disabledReason,
   onCreated,
+  shortcut,
 }: {
   projectId: string;
   /** Director, CTO or owner (the role `/api/v1/me` reports, read by the shared `isLeader`). */
@@ -432,9 +434,10 @@ export function NewTaskDialog({
   /** Why no task can be added now (a closed project); the button is disabled with it. */
   disabledReason: string | null;
   onCreated: (title: string) => void;
+  shortcut?: FormShortcut;
 }) {
   const createTask = useCreateTask();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(shortcut !== undefined);
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   // Kept while the dialog is closed, so an accidental close loses no entries.
   const [values, setValues] = useState<TaskFormValues>(emptyTaskForm);
@@ -451,6 +454,7 @@ export function NewTaskDialog({
       setAlert(null);
     }
     setOpen(next);
+    if (!next) shortcut?.onClose(false);
   }
 
   function change(patch: Partial<TaskFormValues>) {
@@ -472,6 +476,7 @@ export function NewTaskDialog({
     try {
       const response = await createTask.mutateAsync({ projectId, input, idempotencyKey });
       setOpen(false);
+      shortcut?.onClose(false);
       setValues(emptyTaskForm());
       setErrors({});
       toast.success(`Task created: ${response.task.title}`);
@@ -495,22 +500,25 @@ export function NewTaskDialog({
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <div className="flex flex-col items-start gap-1">
-        <DialogTrigger asChild>
-          <Button type="button" className="h-11 md:h-9" disabled={disabled} aria-describedby={describedBy}>
-            <Plus aria-hidden="true" />
-            New task
-          </Button>
-        </DialogTrigger>
-        {disabled ? (
-          <p id={reasonId} className="text-sm text-text-secondary">
-            {disabledReason}
-          </p>
-        ) : null}
-      </div>
+      {shortcut === undefined ? (
+        <div className="flex flex-col items-start gap-1">
+          <DialogTrigger asChild>
+            <Button type="button" className="h-11 md:h-9" disabled={disabled} aria-describedby={describedBy}>
+              <Plus aria-hidden="true" />
+              New task
+            </Button>
+          </DialogTrigger>
+          {disabled ? (
+            <p id={reasonId} className="text-sm text-text-secondary">
+              {disabledReason}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <DialogContent
         showCloseButton={false}
         data-create-task=""
+        {...(shortcut && shortcutDialogProps(shortcut))}
         className="top-0 left-0 flex h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-0 p-0 sm:max-w-none md:top-[50%] md:left-[50%] md:h-auto md:max-h-[calc(100dvh-4rem)] md:max-w-lg md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-lg md:border"
       >
         <DialogHeader className="border-b border-border px-4 py-4 text-start md:px-6">

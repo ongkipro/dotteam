@@ -148,8 +148,8 @@ export function NewChannelDialog({
         onCloseAutoFocus={(event) => {
           // Until now the dialog held the focus, so an opened channel gets it here.
           event.preventDefault();
-          if (opened.current) document.getElementById(ROOM_HEADING_ID)?.focus();
-          else returnFocusRef.current?.focus();
+          const heading = opened.current ? document.getElementById(ROOM_HEADING_ID) : null;
+          (heading ?? returnFocusRef.current)?.focus();
         }}
       >
         <DialogHeader className="text-start">

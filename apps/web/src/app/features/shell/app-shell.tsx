@@ -46,7 +46,12 @@ export function AppShell({ me, children }: { me: MeResponse; children: ReactNode
       <SkipLink targetId={SHELL_CONTENT_ID}>Skip to content</SkipLink>
       {tier === "tabs" ? null : <AppSidebar me={me} pathname={pathname} inboxUnreadCount={inboxUnreadCount} />}
       <SidebarInset>
-        <ShellHeader tier={tier} title={notFoundPages > 0 ? null : shellSectionTitle(pathname)} />
+        <ShellHeader
+          tier={tier}
+          title={notFoundPages > 0 ? null : shellSectionTitle(pathname)}
+          me={me}
+          contentId={SHELL_CONTENT_ID}
+        />
         <div
           id={SHELL_CONTENT_ID}
           tabIndex={-1}

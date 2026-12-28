@@ -48,11 +48,12 @@ const HIDDEN_CLOSE_DIALOGS = [
   "app/features/team-admin/team-dialog.tsx",
 ];
 
-/** Dialogs that show it: re-enabled in TASK-099, and the handover dialogs that never hid it (TASK-090). */
+/** Dialogs that show it: re-enabled in TASK-099, and the handover dialogs that never hid it (TASK-090), and the command palette (TASK-120). */
 const SHOWN_CLOSE_DIALOGS = [
   "app/features/project-handovers/create-handover-dialog.tsx",
   "app/features/project-handovers/handover-transition-dialog.tsx",
   "app/features/project-timeline/timeline-dialog.tsx",
+  "app/features/shell/shortcuts-palette.tsx",
   "components/coordination/assign-comment-dialog.tsx",
 ];
 
