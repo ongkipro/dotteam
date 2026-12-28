@@ -7,8 +7,8 @@ import {
   type SearchType,
 } from "@dotteam/shared/contracts/search";
 import { Link, useMatches } from "@tanstack/react-router";
-import { Search } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { CircleAlert, Search } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { HandoverStatusBadge } from "@/components/coordination/handover-badges";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
@@ -16,15 +16,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
+import { useConversationCapabilities } from "../../api/conversations";
 import { useProjectList } from "../../api/projects";
-import { useSearch } from "../../api/search";
+import { useMessageSearch, useSearch } from "../../api/search";
 import { useTeamList } from "../../api/teams";
 import { formatCalendarDate, formatWibInstant } from "../../lib/format";
 import { useCompleteList } from "../project-directory/use-complete-list";
 import { TOUCH_BUTTON } from "../task-detail/task-command-dialog";
 import { IncludeClosedSwitch } from "./include-closed-switch";
+import { MessageResults, messageSearchCount, messageSearchState } from "./message-results";
 import {
   isSearchableQuery,
+  SEARCH_PAGE_TYPES,
   SEARCH_KIND_LABELS,
   SEARCH_TAB_LABELS,
   searchRequestOf,
@@ -41,15 +45,26 @@ import {
 // closed` switch (off by default: completed/canceled projects and canceled
 // tasks and handovers stay out). Results page with the server's cursor and
 // deep-link to their own screens. A hidden team or project filter gives zero
-// results and zero counts, exactly as the server answers.
+// results and zero counts, exactly as the server answers. Messages (TASK-192,
+// AC-26) is a tab of its own while `messageSearch` is on: its own request, its
+// own count and its own failure, which leaves the other types as they are.
 
 /** `data-search-state` of the page `main`. */
 export type SearchState = "initial" | "loading" | "error" | "empty" | "results";
 
 const SEARCH_DEBOUNCE_MS = 300;
 const ANY_VALUE = "any";
+const TAB_CLASS = "relative h-auto min-h-11 min-w-11 flex-none px-3 md:h-full md:min-h-7.5";
 
-function QueryField({ value, onSearch }: { value: string | undefined; onSearch: (q: string | undefined) => void }) {
+function QueryField({
+  value,
+  withMessages,
+  onSearch,
+}: {
+  value: string | undefined;
+  withMessages: boolean;
+  onSearch: (q: string | undefined) => void;
+}) {
   const id = useId();
   const hintId = useId();
   const [draft, setDraft] = useState(value ?? "");
@@ -112,7 +127,7 @@ function QueryField({ value, onSearch }: { value: string | undefined; onSearch: 
         />
       </div>
       <p id={hintId} className="text-sm text-text-secondary">
-        Projects, tasks, milestones, updates and handovers you can see. At least {SEARCH_QUERY_MIN_LENGTH} characters.
+        Projects, tasks, milestones, updates{withMessages ? ", handovers and messages" : " and handovers"} you can see. At least {SEARCH_QUERY_MIN_LENGTH} characters.
       </p>
     </form>
   );
@@ -239,6 +254,45 @@ function TabLabel({ type, counts }: { type: SearchType; counts: SearchCounts | u
   );
 }
 
+/** The Messages tab: its count, or that it is unknown because the search failed; never a `0` in its place. */
+function MessagesTabLabel({ count, failed }: { count: number | undefined; failed: boolean }) {
+  return (
+    <>
+      {SEARCH_TAB_LABELS.message}
+      {failed ? (
+        <span data-slot="search-messages-failed" className="inline-flex text-danger-text">
+          <CircleAlert aria-hidden="true" className="size-4" />
+          <span className="sr-only">, could not be searched</span>
+        </span>
+      ) : count === undefined ? null : (
+        <span data-slot="search-messages-count" data-count={count} className="tabular-nums text-text-secondary">
+          <span className="sr-only">, </span>
+          {count}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Moves the focus to All when the Messages type goes away with it. */
+function useFocusAfterMessages(withMessages: boolean) {
+  const within = useRef(false);
+  useLayoutEffect(() => {
+    if (withMessages || !within.current) return;
+    within.current = false;
+    if (document.activeElement === document.body) document.querySelector<HTMLElement>("[data-search-tab=all]")?.focus();
+  }, [withMessages]);
+  return {
+    onFocus: ({ target }: FocusEvent<HTMLElement>) => {
+      within.current = target.closest("[data-search-tab=message], [data-slot=message-results]") !== null;
+    },
+    // Not sent for an element that React removes, which is the case above.
+    onBlur: ({ target }: FocusEvent<HTMLElement>) => {
+      if (document.activeElement !== target) within.current = false;
+    },
+  };
+}
+
 export function SearchPage({
   search,
   onSearchChange,
@@ -252,14 +306,22 @@ export function SearchPage({
   const results = useSearch(request, { enabled: searchable });
   const teams = useCompleteList(useTeamList());
   const projects = useCompleteList(useProjectList({}));
-  const type = search.type ?? "all";
+  const capabilities = useConversationCapabilities();
+  const withMessages = capabilities.data?.messageSearch === true;
+  const messages = useMessageSearch(search.q ?? "", { enabled: searchable && withMessages });
+  const messagesFocus = useFocusAfterMessages(withMessages);
+  const messagesState = searchable ? messageSearchState(messages) : "initial";
+  const type = search.type === "message" && !withMessages ? "all" : (search.type ?? "all");
+  // A link to Messages before the page knows whether there are any.
+  const undecided = search.type === "message" && capabilities.isPending && capabilities.fetchStatus !== "paused";
   const includeClosed = search.includeClosed === true;
 
   const items = results.data?.pages.flatMap((page) => page.items) ?? [];
   const counts = searchable ? results.data?.pages[0]?.counts : undefined;
   let state: SearchState;
   if (!searchable) state = "initial";
-  else if (results.isPending) state = "loading";
+  else if (type === "message") state = messagesState;
+  else if (undecided || results.isPending) state = "loading";
   else if (results.isError && results.data === undefined) state = "error";
   else state = items.length === 0 ? "empty" : "results";
 
@@ -272,6 +334,10 @@ export function SearchPage({
     ?.filter((project) => search.teamId === undefined || project.teams.some((team) => team.id === search.teamId))
     .map((project) => ({ value: project.id, label: project.name }));
 
+  // Messages may match while All is empty: they have their own tab and count.
+  const nothing =
+    withMessages && type === "all" ? "No project, task, milestone, update or handover you can see" : "Nothing you can see";
+
   let content;
   if (state === "initial") {
     content = (
@@ -282,6 +348,8 @@ export function SearchPage({
         className="py-0"
       />
     );
+  } else if (type === "message") {
+    content = <MessageResults q={search.q} query={messages} state={state} />;
   } else if (state === "loading") {
     content = <DataState state="loading" label="Searching…" rows={3} className="py-0 [&_[data-slot=skeleton]]:animate-none" />;
   } else if (state === "error") {
@@ -301,8 +369,8 @@ export function SearchPage({
         title="No results"
         description={
           includeClosed
-            ? "Nothing you can see matches this search and these filters, including closed projects and canceled items."
-            : "Nothing you can see matches this search and these filters. Closed projects and canceled tasks and handovers are hidden; turn on Include closed to search them too."
+            ? `${nothing} matches this search and these filters, including closed projects and canceled items.`
+            : `${nothing} matches this search and these filters. Closed projects and canceled tasks and handovers are hidden; turn on Include closed to search them too.`
         }
         className="py-0"
       />
@@ -344,7 +412,7 @@ export function SearchPage({
     >
       <div className="flex w-full max-w-5xl min-w-0 flex-col gap-6">
         <h1 className="text-2xl leading-8 font-semibold text-foreground">Search</h1>
-        <QueryField value={search.q} onSearch={(q) => patch({ q })} />
+        <QueryField value={search.q} withMessages={withMessages} onSearch={(q) => patch({ q })} />
         <div data-slot="search-filters" className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
           <FilterSelect
             name="team"
@@ -369,24 +437,32 @@ export function SearchPage({
             Including completed and canceled projects and canceled tasks and handovers.
           </p>
         ) : null}
-        <Tabs value={type} onValueChange={(next) => patch({ type: SEARCH_TYPES.find((value) => value === next) ?? "all" })}>
-          {/* Wrap on phones so all six entity types and counts stay visible with 44 px targets. */}
+        <Tabs {...messagesFocus} value={type} onValueChange={(next) => patch({ type: SEARCH_PAGE_TYPES.find((value) => value === next) ?? "all" })}>
+          {/* Wrap on phones so all entity types and counts stay visible with 44 px targets; seven also wrap beside the sidebar. */}
           <TabsList
             aria-label="Result types"
-            className="relative flex h-auto w-full flex-wrap justify-start gap-1 p-1 md:h-9 md:w-fit md:flex-nowrap md:gap-0 md:p-0.75"
+            className={cn(
+              "relative flex h-auto w-full flex-wrap justify-start gap-1 p-1 md:h-9 md:w-fit md:flex-nowrap md:gap-0 md:p-0.75",
+              withMessages && "md:h-auto md:min-h-9 md:flex-wrap",
+            )}
           >
             {SEARCH_TYPES.map((value) => (
               <TabsTrigger
                 key={value}
                 value={value}
                 data-search-tab={value}
-                className="relative h-auto min-h-11 min-w-11 flex-none px-3 md:h-full md:min-h-0"
+                className={TAB_CLASS}
               >
                 <TabLabel type={value} counts={counts} />
               </TabsTrigger>
             ))}
+            {withMessages ? (
+              <TabsTrigger value="message" data-search-tab="message" className={TAB_CLASS}>
+                <MessagesTabLabel count={messageSearchCount(messages)} failed={messagesState === "error"} />
+              </TabsTrigger>
+            ) : null}
           </TabsList>
-          {SEARCH_TYPES.map((value) => (
+          {SEARCH_PAGE_TYPES.filter((value) => value !== "message" || withMessages).map((value) => (
             <TabsContent key={value} value={value} className="flex flex-col gap-3 pt-2">
               <h2 className="sr-only">
                 {SEARCH_TAB_LABELS[value]} results

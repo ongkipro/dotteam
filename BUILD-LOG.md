@@ -373,3 +373,9 @@ starting `TASK-122`.
   owner-only. In a test of 70 plain searches the right file is in the first three results 67
   times (before 9); the queries were written by the same author, so real use may score lower.
   Notes come mostly from file headers, exports and test titles, checked on two samples.
+- `TASK-192` (`RUN-20261228T084549Z-24a6a21c`, R2, `PASS`): Messages as a result type of its own
+  in Search, with its own request, count and failure. `gemini-4-neon`: code `APPROVE` in round 3
+  (the last point was a `0` shown while a refused search was tried again), look `APPROVE`. All 22
+  mutation probes went red. Lane 2: a seventh tab beside All and not merged into it, because its
+  count and its failure must stay apart; the team, project and closed filters do not apply to
+  messages and the page says so. Open: a room opened from Search has only the browser's Back.

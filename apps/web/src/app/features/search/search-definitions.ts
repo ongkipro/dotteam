@@ -21,12 +21,20 @@ import { z } from "zod";
 // link. The server scopes every hit and count to what the viewer sees; the
 // screen shows exactly its items and counts, never a guess.
 
+/**
+ * Tabs of the page. Messages (TASK-192) has a request and a count of its own
+ * and is no member of `SEARCH_TYPES`; without `messageSearch` the page treats
+ * it as All.
+ */
+export const SEARCH_PAGE_TYPES = [...SEARCH_TYPES, "message"] as const;
+export type SearchPageType = (typeof SEARCH_PAGE_TYPES)[number];
+
 const identifierSchema = z.string().min(1).max(PROJECT_ID_MAX_LENGTH);
 
 /** `/app/search` URL search; an invalid value falls back to "not set". */
 export const searchPageSearchSchema = z.object({
   q: z.string().max(SEARCH_QUERY_RAW_MAX_LENGTH).optional().catch(undefined),
-  type: z.enum(SEARCH_TYPES).optional().catch(undefined),
+  type: z.enum(SEARCH_PAGE_TYPES).optional().catch(undefined),
   teamId: identifierSchema.optional().catch(undefined),
   projectId: identifierSchema.optional().catch(undefined),
   includeClosed: z.boolean().optional().catch(undefined),
@@ -50,25 +58,26 @@ export function isSearchableQuery(q: string | undefined): boolean {
   return length >= SEARCH_QUERY_MIN_LENGTH && length <= SEARCH_QUERY_MAX_LENGTH;
 }
 
-/** The API request of a URL search (the query trimmed; the server normalizes it again). */
+/** The API request of a URL search (the query trimmed; the server normalizes it again). Beside Messages it is All, for the counts. */
 export function searchRequestOf(search: SearchPageSearch): SearchRequest {
   return {
     q: (search.q ?? "").trim(),
-    type: search.type ?? "all",
+    type: search.type === undefined || search.type === "message" ? "all" : search.type,
     ...(search.teamId ? { teamId: search.teamId } : {}),
     ...(search.projectId ? { projectId: search.projectId } : {}),
     includeClosed: search.includeClosed === true,
   };
 }
 
-/** Tab labels in tab order (`SEARCH_TYPES`). */
-export const SEARCH_TAB_LABELS: Readonly<Record<SearchType, string>> = {
+/** Tab labels in tab order (`SEARCH_PAGE_TYPES`). */
+export const SEARCH_TAB_LABELS: Readonly<Record<SearchPageType, string>> = {
   all: "All",
   project: "Projects",
   task: "Tasks",
   milestone: "Milestones",
   update: "Updates",
   handover: "Handovers",
+  message: "Messages",
 };
 
 export const SEARCH_KIND_LABELS: Readonly<Record<SearchItem["kind"], string>> = {

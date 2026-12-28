@@ -40,7 +40,8 @@ const LAUNCH_QUERY = "launch";
 const PAGED_QUERY = "delivery";
 const TOKEN = `zq${randomUUID().replace(/-/g, "").slice(0, 10)}`;
 const KINDS = ["all", "project", "task", "milestone", "update", "handover"] as const;
-const TAB_NAMES = ["All", "Projects", "Tasks", "Milestones", "Updates", "Handovers"];
+/** Messages (TASK-192) keeps its own count and request; `message-search.spec.ts` covers it. */
+const TAB_NAMES = ["All", "Projects", "Tasks", "Milestones", "Updates", "Handovers", "Messages"];
 
 interface SearchBody {
   items: { kind: string; id: string; title: string; status: string; project: { id: string } }[];
@@ -309,7 +310,7 @@ test("loading and error states: a failed search offers Retry and recovers", asyn
     release = resolve;
   });
   await page.route(
-    (url) => url.pathname === "/api/v1/search",
+    (url) => url.pathname === "/api/v1/search" && url.searchParams.get("type") !== "message",
     async (route) => {
       if (failNext) {
         failNext = false;
