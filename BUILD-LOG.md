@@ -366,3 +366,10 @@ starting `TASK-122`.
   check asks again; a lost answer repeats the same body and key. Lane 1: a refused page of
   a list replaces all held pages. Wave H.3 closed before it with `ci-local` `PASS` on
   `1852881` (83 CLI and 5,875 application tests).
+- Code map repair (2026-12-28, documentation only, on the owner's request): `CODEMAP.md` now has
+  an entry for every source and test file (871 entries, before 375), none above 600 characters,
+  and five more Feature paths rows. An audit against the code corrected ten wrong or old
+  statements, among them three guard type names that never existed and the claim that Settings is
+  owner-only. In a test of 70 plain searches the right file is in the first three results 67
+  times (before 9); the queries were written by the same author, so real use may score lower.
+  Notes come mostly from file headers, exports and test titles, checked on two samples.

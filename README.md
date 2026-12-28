@@ -1,6 +1,6 @@
 # DotTeam
 
-> **Status:** [Local development](STATUS.md) — `Batches 00a–04` closed locally; `Batch 05` (`TASK-122`–`133`) and accepted `DEC-033` Hybrid Messages (`TASK-110`–`121`) queued, awaiting development start | **Repo:** [ongkipro/dotteam](https://github.com/ongkipro/dotteam)
+> **Status:** [Local development](STATUS.md) — `Batches 00a–05` closed locally; Hybrid Messages (`TASK-110`–`121`, `DEC-033`) in execution, behind flags that are off; Batches 06–08 follow | **Repo:** [ongkipro/dotteam](https://github.com/ongkipro/dotteam)
 > **Local stack:** React + Vite, Hono on Cloudflare Workers, D1, R2 (`ADR-0001`) | **Started:** 2026-12-15 | **Updated:** 2026-12-26
 
 ## Overview
@@ -12,7 +12,7 @@ intended for Web, CLI and MCP. Cloudflare is the target, not a live deployment.
 
 Read the [as-built architecture](ARCHITECTURE.md#local-development-topology)
 and [development map](CODEMAP.md#development-paths) before changing a module.
-Local `Batches 00a–04` are closed with executed evidence (`TASK-109` `PASS` on `a57d933`). The owner accepted the [hybrid design direction](docs/PRD.md#approved-hybrid-direction) (`DEC-034`), and the technical entry and scheduling insertion point for `FR-03` Messages are accepted in [`DEC-033`](DECISIONS.md) ([queue record](docs/research/2026-12-26-hybrid-messages-queue.md)). The [V3 reference](docs/spec/03-design-system.md#v3-visual-handoff) is static. Batch 05 (`TASK-122`–`133`) is queued next in [`TASKS.md`](TASKS.md); `TASK-110`–`121` stay staged after `TASK-133` and before Batch 06. Implementation awaits two explicit owner gates: (1) the start command for Batch 05 (`TASK-122`–`133`), and (2) separate authorization for Hybrid Messages (`TASK-110`–`121`) after `TASK-133` closes `PASS` (unless explicitly covered by the Batch 05 start command).
+Local `Batches 00a–05` are closed with executed evidence. The owner accepted the [hybrid design direction](docs/PRD.md#approved-hybrid-direction) (`DEC-034`), and the technical entry and scheduling insertion point for `FR-03` Messages are accepted in [`DEC-033`](DECISIONS.md) ([queue record](docs/research/2026-12-26-hybrid-messages-queue.md)). The [V3 reference](docs/spec/03-design-system.md#v3-visual-handoff) is static. Batch 05 (Integrations) is closed with `TASK-133` `PASS` ([summary](docs/evidence/batch-05/summary.md)). Hybrid Messages is in execution under the owner's start command of 2026-12-27, then Batches 06, 07 and 08; [`STATUS.md`](STATUS.md) holds the present state.
 
 Pre-development product, UI benchmark, security,
 business-logic, local foundation (`DEC-029`), and 100% local-first delivery
