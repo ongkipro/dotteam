@@ -15,14 +15,20 @@ Independent-Review-Head: UNSET
 owner's start command of 2026-12-27 covers Hybrid Messages (`TASK-110`–`121`
 and the splits `TASK-188`–`194`, [`DEC-033`](DECISIONS.md),
 [`DEC-034`](DECISIONS.md), `DEC-036`–`DEC-039`) and then Batches 06, 07 and 08
-up to the local Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`. `git push`,
-hosted deploy or provisioning, real credentials and `sudo` are not authorized.
+up to the local Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`. The owner asked
+for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
 - Active waves: H.4 and H.5 in [`TASKS.md`](TASKS.md) (part 2). Part 1 is `PASS`:
   `TASK-110`–`TASK-113`, `TASK-188`, `TASK-189`, `TASK-191` and `TASK-194`. `TASK-114`
   (first screen), `TASK-190` (threads), `TASK-193` (room administration, mentions), `TASK-115`
   (task links, saves), `TASK-119` (search, integrated early) and `TASK-116` (tasks from messages, saves)
-  are `PASS`; `TASK-118` and `TASK-192` are in work. All Messages flags stay off in `wrangler.jsonc`.
+  are `PASS`; `TASK-118`, `TASK-192` and `TASK-120` are written but not finished (see the checkpoint). All Messages flags stay off in `wrangler.jsonc`.
+- **Checkpoint 2026-12-28, paused by the owner.** No ledger run is open. Unfinished work is
+  committed as `wip(checkpoint)` on the local branches `work/task-NNN` (not pushed, not verified):
+  `TASK-118`, `TASK-192`, `TASK-120`, and ahead of their batch `TASK-139`, `TASK-140`, `TASK-141`,
+  `TASK-200`, `TASK-203` (Batch 06) and `TASK-221` (Batch 07). `TASK-121` has only been read.
+  Open runs, findings and scripts per task: `RESUME.txt` in the ignored folder
+  `design/compare/orchestration/checkpoint-2026-12-28/` of this workstation.
 - No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`, `TASK-135`,
   `TASK-197`, `TASK-199`, `TASK-136`, `TASK-137`, `TASK-201`, `TASK-202`, `TASK-206`) and `TASK-150`, `TASK-151` of
   Batch 07 are built and reviewed ahead in worktrees; they
@@ -49,7 +55,8 @@ hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Finish Hybrid Messages: waves H.4 to H.6 of the
+1. Resume from the checkpoint: finish the test runs of `TASK-118`, then `TASK-192`, `TASK-120`
+   and `TASK-121`. Finish Hybrid Messages: waves H.4 to H.6 of the
    [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
 2. Promote and run Batches 06, 07 and 08. Their contracts are written and
    reviewed (drafts in the ignored `design/compare/orchestration/drafts/`).
