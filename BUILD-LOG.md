@@ -358,7 +358,10 @@ starting `TASK-122`.
   Save, the Saved list, linked tasks and the source line on Task detail. `gemini-4-neon`
   round 1: nine points in the source, four in the tests, four accepted in the look; round 2:
   look `PASS`, code one point left (the room answer can say oversight before the room list
-  does), fixed with a test that fails on the old line; that line had no third round. Lane 2:
+  does), closed with one more condition that had no third round. Its test also passes
+  without that line, because the room and message reads already refuse; the line is an
+  extra layer. 22 of 26 probes went red; open are the confirmation rule (its probe ran
+  beside the wrong test) and one focus case, both repeated with `TASK-118`. Lane 2:
   the confirmation is the audience revision, so another project, a conflict or a failed
   check asks again; a lost answer repeats the same body and key. Lane 1: a refused page of
   a list replaces all held pages. Wave H.3 closed before it with `ci-local` `PASS` on
