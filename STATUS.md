@@ -58,8 +58,10 @@ continue on this workstation with `resume-brief`.
    [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
 2. UI refinement ([`DEC-052`](DECISIONS.md), [queue](docs/research/2026-12-28-ui-refinement-queue.md)):
    `TASK-240` and `TASK-241` first, so the screens of the next batches start on the new parts.
-3. Promote and run Batches 06, 07 and 08. Their contracts are written and
-   reviewed (drafts in the ignored `design/compare/orchestration/drafts/`).
+3. Batch 06: 42 contracts in the [queue](docs/research/2026-12-27-batch-06-queue.md)
+   (`DEC-040`–`DEC-043`); they move into `TASKS.md` in four parts after `TASK-121`.
+   Batches 07 and 08 follow; their contracts are written and reviewed (drafts in
+   the ignored `design/compare/orchestration/drafts/`).
 4. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):
    `TASK-013`–`015`, `Batch 09` production gates, `DEC-006` `PRIVATE` switch,
    `DEC-012` Billing confirmation, `--location apac` D1/R2, hosted

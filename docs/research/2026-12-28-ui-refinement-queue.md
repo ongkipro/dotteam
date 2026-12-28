@@ -385,6 +385,7 @@ rendered; each belongs to the task named with it. Paths are under `apps/web/src/
 | A10 | `TASK-247` (U26) | "Suspended" looks like "Active" | Status label with dot or icon and word |
 | A11 | `TASK-247` (U27) | Sign-in, invitation and password pages were in no step | No frame around the single form; fields and errors as in 2.3 |
 | A12 | `TASK-248` | No way to show a password while typing | A labelled show/hide button on the four fields |
+| A13 | `TASK-245` (U21) | At 683x384 (200% zoom) a two-line draft leaves 51px for messages, 73px on arrival: the room or thread header, the disclosure and the label of the field take the rest | The header text scrolls away with the stream below 30rem of height, `Mute` moves beside the thread title, `Close` lines up with it; at least 96px for messages with a two-line draft |
 
 **Limit on U25:** below 1024px, Publish stays with the preview, as today. The one action bar holds
 Save in Draft and Publish only in Preview.
