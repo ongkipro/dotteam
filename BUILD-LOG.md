@@ -389,3 +389,10 @@ starting `TASK-122`.
   preview or count and only a click reads it. Lane 1: a member's tasks are read per project,
   at most 20 projects with 50 tasks each, and the page names what it could not read. Open: My
   Work titles are 24 px high on a phone beside a 44 px Open button.
+- Code map, second pass (2026-12-28, documentation only): readers compared 871 entries and table
+  rows with their files (some long documents only in part) and a second reader checked each
+  proposal: 198 corrections, 52 of them wrong statements. 788 notes were then reworded to say
+  first what a file is for; a further check corrected 44 of those. The search numbers of the first
+  pass were too kind, because their author wrote the queries. In blind tests with 120 new queries
+  each, the right file was in the first three results 75 times before this pass and 80 times
+  after it. `codemap --find` compares words, not meanings, so everyday synonyms still miss.
