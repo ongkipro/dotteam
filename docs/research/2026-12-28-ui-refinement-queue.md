@@ -73,14 +73,14 @@ from the steps below and the code of that day.
 - **Capability:** `admin-dashboard`, `admin-product-ux`, `shadcn-ui`, `ui-validation`
 - **Execution Class:** judgment
 - **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/components/**`, `apps/web/tests/unit/**`, `apps/web/tests/e2e/**`, `CODEMAP.md`
+- **Allowed Paths:** `apps/web/src/components/**`, `apps/web/tests/unit/**`, `apps/web/tests/e2e/**`, `docs/spec/03-design-system.md`, `CODEMAP.md`
 - **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `packages/**`, `design/admin-contract.json`, `apps/web/src/app/features/**`
 - **Canonical Contract Owners:** `ui.primitives`, `ui.layout`
 - **Accepted Invariants:** Sections 2.2 to 2.7 below. A dirty form never closes without a question; a busy one never closes. Every part has a real caller by `TASK-242` or in a Batch 06 screen, else it is not built. Existing users of a changed part keep their behavior and names.
 - **Depends On:** TASK-240
 - **Visual Contract:** 390/1366/1536 px, pointer, keyboard, touch and forced colors.
 - **Regression Checks:** `ui-shared-parts-e2e`, `ui-frame-guard-unit`, `ui-primitives-dialog-close-unit`, `e2e-shards`, `ui-gate-all`, `typecheck`, `lint`, `codemap-check`, `project-check`
-- **Done when:** Steps `U08` to `U14` meet their "Done when"; each part has its state matrix in a browser test; an independent visual `APPROVE` covers the matrix.
+- **Done when:** Steps `U08` to `U14` meet their "Done when"; each part has its state matrix in a browser test; additions A1 and A2 of section 8 hold; an independent visual `APPROVE` covers the matrix.
 - **Verification:** `e2e:ui-shared-parts`, `unit:ui-frame-guard`, `unit:ui-primitives-dialog-close`, `e2e-shards`, `ui-gate-all`, `typecheck`, `lint`, `codemap-check`, `project-check`
 - **Reopen Conditions:** Typed text is lost on closing, or a screen needs its own copy of a part.
 - **Rollback/Migration State:** Revert the files; no data.
@@ -364,3 +364,31 @@ New files live under `src/components/`. Each gets a render test covering its sta
 - Behaviour with a real phone keyboard is an inference. Test one Android phone and one iPhone before Messages opens.
 - Overlap with open branches was checked by file list only for `TASK-120`, `TASK-121` and `stack-06`. Many other unmerged branches exist; recheck before each screen task.
 - Benchmark pages were not reopened. Some describe older product versions.
+
+## 8. Additions from a second audit
+
+A second model audited 51 pictures of 18 screens without seeing this concept. About 45 of its
+proposals were already covered. The points below were confirmed in the code on 2026-12-28, not
+rendered; each belongs to the task named with it. Paths are under `apps/web/src/`.
+
+| ID | Task | Gap | Smallest fix |
+|---|---|---|---|
+| A1 | `TASK-241` (U12) | A short confirmation fills the whole phone screen (`components/ui/responsive-dialog.tsx`) | A confirmation size: at the lower edge below 768px, own height up to 85% of the screen; forms stay full screen |
+| A2 | `TASK-241` (U09) | Project tabs do not scroll from 768px up; an eighth tab would not fit | `LinkTabs` scrolls whenever it overflows, with a cue at the edge |
+| A3 | `TASK-242` (U15) | A board title may have 200 characters and no limit on the card | Three lines on the card; the open task shows all |
+| A4 | `TASK-243` (U18) | Header Search has no visible current state; the sidebar key `Ctrl/Cmd+B` is told nowhere; hover and pressed look the same in the navigation | Selected style of 2.4; key in the tooltip; `border` as the pressed fill of navigation rows only |
+| A5 | `TASK-244` (U20) | Search types wrap to two rows at 390px | One scrolling row |
+| A6 | `TASK-246` (U22) | "No milestone or open blocker to compute health from yet." repeats on many rows | Unknown keeps its reason in the peek; At risk keeps it in the row |
+| A7 | `TASK-246` (U23) | The selected Timeline stage looks focused; Timeline confirms an action twice; the row of an open handover is not marked; Updates links to Handovers under a tab of the same name | Selected style of 2.4; one confirmation; mark the row; remove the button |
+| A8 | `TASK-246` (U24) | Calendar filters always take a second row | One row that wraps |
+| A9 | `TASK-247` (U25) | Below 1024px the option that is not chosen (Draft or Preview) looks chosen | `Segmented` of U11 |
+| A10 | `TASK-247` (U26) | "Suspended" looks like "Active" | Status label with dot or icon and word |
+| A11 | `TASK-247` (U27) | Sign-in, invitation and password pages were in no step | No frame around the single form; fields and errors as in 2.3 |
+| A12 | `TASK-248` | No way to show a password while typing | A labelled show/hide button on the four fields |
+
+**Limit on U25:** below 1024px, Publish stays with the preview, as today. The one action bar holds
+Save in Draft and Publish only in Preview.
+
+**Refused:** fields with a dark lower edge only, soft indigo on selected data rows (success text
+would be 4.49:1), a grey canvas behind forms, a pill for every status, and moving the notice that
+later members can read the history out of the channel header (`docs/spec/02` requires it there).
