@@ -1,14 +1,19 @@
 import type { TeamWorkspaceListItem } from "@dotteam/shared/contracts/coordination";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, RefreshCw } from "lucide-react";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { conversationQueryKeys } from "../../api/conversations";
 import { useTeamWorkspace, useTeamWorkspaces } from "../../api/coordination";
 import { formatWibInstant } from "../../lib/format";
 import { BOUNDED_LOADING_PULSE } from "../project-directory/project-display";
 import { useShellNotFound } from "../shell/shell-not-found";
+import { neverRead, readFailed, useFeaturesPending, useMessagesFeature } from "../workspace-overview/attention-state";
+import { useKeptPlace } from "../workspace-overview/use-kept-place";
+import { TeamChannelsSection } from "./team-channels";
 import { isTeamNotFound, type TeamWorkspaceState } from "./team-workspace-display";
 import {
   TeamHandoversSection,
@@ -24,6 +29,8 @@ import {
 // reader's scope and an unknown id are the same server `404`, rendered as
 // one neutral not-found that names no team and shows no team data. Read
 // only: team CRUD stays in Settings and capacity is never editable here.
+// TASK-118: a member opens to the tasks behind the counts, and the channels of
+// the team show while `rooms` is on.
 
 /** `data-route-id` of the page and of its not-found (the URL `/app/teams/$teamId`). */
 export const TEAM_WORKSPACE_ROUTE_ID = "/app/teams/$teamId";
@@ -106,15 +113,24 @@ export function TeamWorkspacePage({ teamId }: { teamId: string }) {
   const query = useTeamWorkspace(teamId);
   const teamsQuery = useTeamWorkspaces();
   const workspace = query.data?.workspace;
+  const queryClient = useQueryClient();
+  const roomsOn = useMessagesFeature("rooms");
+  const featuresPending = useFeaturesPending();
+  const mainRef = useRef<HTMLElement>(null);
+  useKeptPlace(mainRef);
 
   if (isTeamNotFound(query.error)) {
     return <TeamNotFound />;
   }
 
   let state: TeamWorkspaceState;
-  if (query.isPending) state = "loading";
-  else if (workspace === undefined) state = "error";
+  if (workspace === undefined) state = neverRead(query) ? "error" : "loading";
   else state = "ready";
+
+  function refresh() {
+    void query.refetch();
+    void queryClient.refetchQueries({ queryKey: conversationQueryKeys.list(), type: "active" });
+  }
 
   let body;
   if (state === "loading") {
@@ -132,23 +148,26 @@ export function TeamWorkspacePage({ teamId }: { teamId: string }) {
   } else {
     body = (
       <>
-        {query.isError ? (
+        {readFailed(query) ? (
           <p role="status" data-slot="team-stale" className="text-sm text-warning-text">
             Could not refresh. This is as of {formatWibInstant(workspace.computedAt)}.
           </p>
         ) : null}
         <TeamProjectsSection workspace={workspace} />
         <TeamHandoversSection workspace={workspace} />
-        <TeamMembersWorkloadSection workspace={workspace} />
+        <TeamMembersWorkloadSection workspace={workspace} isFresh={!query.isFetching && !readFailed(query)} />
         <TeamUpdatesSection workspace={workspace} />
+        {roomsOn ? <TeamChannelsSection teamId={workspace.team.id} /> : null}
       </>
     );
   }
 
   return (
     <main
+      ref={mainRef}
       data-route-id={TEAM_WORKSPACE_ROUTE_ID}
       data-team-workspace-state={state}
+      data-sections-pending={featuresPending || undefined}
       className="flex min-w-0 flex-col bg-background px-4 py-6 md:px-6"
     >
       <div className="flex w-full max-w-6xl min-w-0 flex-col gap-8">
@@ -179,8 +198,10 @@ export function TeamWorkspacePage({ teamId }: { teamId: string }) {
                   type="button"
                   variant="outline"
                   className="h-11 md:h-9"
-                  onClick={() => void query.refetch()}
-                  disabled={query.isFetching}
+                  aria-disabled={query.isFetching}
+                  onClick={() => {
+                    if (!query.isFetching) refresh();
+                  }}
                 >
                   <RefreshCw aria-hidden="true" />
                   {query.isFetching ? "Refreshing…" : "Refresh"}

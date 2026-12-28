@@ -9,6 +9,7 @@ import { DataState } from "@/components/data-state/data-state";
 import { apiRequest } from "../../api/client";
 import { coordinationQueryKeys, useTeamWorkspaces } from "../../api/coordination";
 import { formatWibInstant } from "../../lib/format";
+import { FAILED_STATE_CLASS, neverRead, readFailed } from "./attention-state";
 import { BOUNDED_LOADING_PULSE, OVERVIEW_LIST_LIMIT } from "./overview-definitions";
 import { StaleNotice } from "./overview-section";
 
@@ -93,13 +94,12 @@ function usePendingHandovers() {
     })),
   });
   const loaded = reads.flatMap((read) => (read.data === undefined ? [] : [read.data.workspace]));
-  const failed = reads.filter((read) => read.isError && read.data === undefined).length;
-  const refreshFailed = reads.some((read) => read.isError && read.data !== undefined) || (teams.isError && teams.data !== undefined);
+  const failed = reads.filter(neverRead).length;
+  const refreshFailed = [teams, ...reads].some((read) => read.data !== undefined && readFailed(read));
 
   let state: PendingSectionState;
-  if (teams.isPending) state = "loading";
-  else if (teams.data === undefined) state = "error";
-  else if (reads.some((read) => read.isPending)) state = "loading";
+  if (teams.data === undefined) state = neverRead(teams) ? "error" : "loading";
+  else if (reads.some((read) => read.data === undefined && !neverRead(read))) state = "loading";
   else if (teamIds.length > 0 && failed === teamIds.length) state = "error";
   else if (failed > 0) state = "partial";
   else if (refreshFailed) state = "stale";
@@ -115,8 +115,8 @@ function usePendingHandovers() {
     teamCount: teamIds.length,
     retrying: teams.isFetching || reads.some((read) => read.isFetching),
     retry: () => {
-      if (teams.isError) void teams.refetch();
-      for (const read of reads) if (read.isError) void read.refetch();
+      if (readFailed(teams)) void teams.refetch();
+      for (const read of reads) if (readFailed(read)) void read.refetch();
     },
   };
 }
@@ -139,7 +139,7 @@ export function PendingHandoversSection({ role }: { role: OrgRole }) {
       break;
     case "error":
       content = (
-        <DataState state="error" title="Pending handovers could not be loaded." onRetry={retry} retrying={retrying} className="py-0" />
+        <DataState state="error" title="Pending handovers could not be loaded." onRetry={retry} retrying={retrying} className={FAILED_STATE_CLASS} />
       );
       break;
     case "empty":

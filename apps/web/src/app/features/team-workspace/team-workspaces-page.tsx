@@ -2,6 +2,7 @@ import { Link, useMatches } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { DataState } from "@/components/data-state/data-state";
 import { useTeamWorkspaces } from "../../api/coordination";
+import { neverRead, readFailed } from "../workspace-overview/attention-state";
 import { BOUNDED_LOADING_PULSE } from "../project-directory/project-display";
 import { useShellMe } from "../shell/use-shell-me";
 import { memberCountText, openProjectCountText, teamScopeText } from "./team-workspace-display";
@@ -23,8 +24,7 @@ export function TeamWorkspacesPage() {
   const items = query.data?.items ?? [];
 
   let state: TeamWorkspacesState;
-  if (query.isPending) state = "loading";
-  else if (query.isError && query.data === undefined) state = "error";
+  if (query.data === undefined) state = neverRead(query) ? "error" : "loading";
   else state = items.length === 0 ? "empty" : "ready";
 
   let content;
@@ -116,7 +116,7 @@ export function TeamWorkspacesPage() {
             {teamScopeText(me.membership.role)}
           </p>
         </div>
-        {state === "ready" && query.isError ? (
+        {query.data !== undefined && readFailed(query) ? (
           <p role="status" className="text-sm text-warning-text">
             Could not refresh. This list may be out of date.
           </p>

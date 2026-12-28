@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 import { useMyWork } from "../../api/inbox";
 import { CheckinCard } from "../daily-checkin/checkin-card";
 import { useShellMe } from "../shell/use-shell-me";
+import { readFailed, useFeaturesPending, useMessagesFeature } from "../workspace-overview/attention-state";
+import { useKeptPlace } from "../workspace-overview/use-kept-place";
 import { TaskDetailSheet } from "../task-detail/task-detail-sheet";
 import {
   canStartFromMyWork,
@@ -21,6 +23,7 @@ import {
   visibleMyWorkGroups,
   type MyWorkState,
 } from "./my-work-definitions";
+import { SavedMessagesSection } from "./saved-messages";
 import { useRefreshOnWrites } from "./use-refresh-on-writes";
 import { useStartTask } from "./use-start-task";
 
@@ -33,6 +36,7 @@ import { useStartTask } from "./use-start-task";
 // stay; focus returns to the title); Open goes to the full task page; Start
 // moves the caller's own Ready task to In progress in place. Any confirmed
 // write refreshes My Work. No count of activity, no score, no leaderboard.
+// TASK-118: the latest saved messages follow the work while `saves` is on.
 
 /** Touch target below 768 px, the contract's 36 px from `md`. */
 const ACTION_BUTTON_CLASS = "h-11 md:h-9";
@@ -224,6 +228,10 @@ export function MyWorkPage({
   const work = useMyWork();
   const compact = useIsMobile();
   useRefreshOnWrites();
+  const savesOn = useMessagesFeature("saves");
+  const featuresPending = useFeaturesPending();
+  const sectionsRef = useRef<HTMLDivElement>(null);
+  useKeptPlace(sectionsRef);
   /** The task whose Start was pressed: its title takes focus once Start has gone. */
   const [focusAfterStart, setFocusAfterStart] = useState<string | null>(null);
   const clearFocusAfterStart = useCallback(
@@ -313,22 +321,30 @@ export function MyWorkPage({
     >
       <h1 className="text-2xl leading-8 font-semibold text-foreground">My Work</h1>
       <CheckinCard />
-      <div data-slot="my-work-groups" className="flex flex-col gap-6">
-        {work.isError && work.data !== undefined ? (
+      <div
+        ref={sectionsRef}
+        data-slot="my-work-groups"
+        data-sections-pending={featuresPending || undefined}
+        className="flex flex-col gap-6"
+      >
+        {readFailed(work) && work.data !== undefined ? (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-text-secondary">
             My Work could not be refreshed. This list may be out of date.
             <Button
               type="button"
               variant="outline"
               className={ACTION_BUTTON_CLASS}
-              disabled={work.isFetching}
-              onClick={() => void work.refetch()}
+              aria-disabled={work.isFetching}
+              onClick={() => {
+                if (!work.isFetching) void work.refetch();
+              }}
             >
               Try again
             </Button>
           </div>
         ) : null}
         {body}
+        {savesOn ? <SavedMessagesSection /> : null}
       </div>
       <TaskDetailSheet taskId={openTaskId} onClose={onCloseTask} />
     </main>

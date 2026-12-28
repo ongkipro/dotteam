@@ -72,8 +72,9 @@ const LEADER_SECTIONS = [
   "counts",
   "recent",
   "latest-updates",
+  "conversations",
 ];
-const STAFF_SECTIONS = ["my-next-work", "your-projects", "portfolio-health", "counts", "pending-handovers", "latest-updates"];
+const STAFF_SECTIONS = ["my-next-work", "your-projects", "portfolio-health", "counts", "pending-handovers", "latest-updates", "conversations"];
 
 /** Each count with the exact UI-02 search its drill-down must carry. */
 const COUNTS: readonly { id: CountId; label: string; query: string; search: [string, string][] }[] = [
@@ -196,6 +197,8 @@ async function expectCounts(page: Page, expected: Expected): Promise<void> {
 
 /** `data-overview-section` values in DOM order. */
 async function sectionOrder(page: Page): Promise<(string | null)[]> {
+  // Shows once the server said that rooms are on (TASK-118).
+  await expect(section(page, "conversations")).toBeVisible();
   return overviewMain(page)
     .locator("[data-overview-section]")
     .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-overview-section")));
@@ -343,6 +346,7 @@ test("owner: scope and as-of header, needs attention before the counts, counts e
     "Project counts",
     "Recently updated",
     "Latest updates",
+    "Recent conversations",
   ]);
 
   // Needs attention: the needs-owner projects (at most five, with a counted "View all").
@@ -482,6 +486,7 @@ test("Ops Staff: their projects first, then the same counts scoped to Ops (Deliv
     "Project counts",
     "Pending handovers",
     "Latest updates",
+    "Recent conversations",
   ]);
   await expect(section(page, "needs-attention")).toHaveCount(0);
   await expect(main.locator("[data-slot=overview-scope]")).toHaveText(

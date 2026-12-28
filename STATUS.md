@@ -21,8 +21,8 @@ for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or p
 - Active waves: H.4 and H.5 in [`TASKS.md`](TASKS.md) (part 2). Part 1 is `PASS`:
   `TASK-110`–`TASK-113`, `TASK-188`, `TASK-189`, `TASK-191` and `TASK-194`. `TASK-114`
   (first screen), `TASK-190` (threads), `TASK-193` (room administration, mentions), `TASK-115`
-  (task links, saves), `TASK-119` (search, integrated early), `TASK-116` (tasks from messages, saves)
-  and `TASK-192` (messages in Search) are `PASS`; `TASK-118` and `TASK-120` are written, their last checks run. All Messages flags stay off in `wrangler.jsonc`.
+  (task links, saves), `TASK-119` (search, integrated early), `TASK-116` (tasks from messages, saves),
+  `TASK-192` (messages in Search) and `TASK-118` (attention sections) are `PASS`; `TASK-120` is written, its last checks run. All Messages flags stay off in `wrangler.jsonc`.
 - **Work continues since 2026-12-28 13:50.** Local branches `work/task-NNN` hold unfinished work ahead of
   its batch (`TASK-139`–`TASK-143`, `TASK-152`, `TASK-200`, `TASK-203`, `TASK-207`, `TASK-208`, `TASK-220`,
   `TASK-221`); not pushed, not part of `main`. The workstation stopped with a kernel fault at 11:58 and
@@ -53,7 +53,7 @@ for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or p
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. Finish `TASK-118`, then `TASK-120` and `TASK-121`. Finish Hybrid Messages: waves H.4 to H.6 of the
+1. Finish `TASK-120`, then `TASK-121`. Finish Hybrid Messages: waves H.4 to H.6 of the
    [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
 2. Promote and run Batches 06, 07 and 08. Their contracts are written and
    reviewed (drafts in the ignored `design/compare/orchestration/drafts/`).

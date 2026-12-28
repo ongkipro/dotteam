@@ -1,6 +1,7 @@
 import type { TeamWorkspace } from "@dotteam/shared/contracts/coordination";
-import { Link } from "@tanstack/react-router";
-import { useId, type ReactNode } from "react";
+import { Link, useRouter } from "@tanstack/react-router";
+import { ChevronDown } from "lucide-react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import { CustodyBadge, HandoverStatusBadge } from "@/components/coordination/handover-badges";
 import { HandoverEscalationBadge } from "@/components/coordination/handover-escalation-badge";
 import { ProjectHealthBadge } from "@/components/coordination/project-health-badge";
@@ -8,8 +9,12 @@ import { ProjectProgressDisplay } from "@/components/coordination/project-progre
 import { WorkloadDisclaimer } from "@/components/coordination/workload-disclaimer";
 import { DataState } from "@/components/data-state/data-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 import { useIsMobile } from "../../hooks/use-mobile";
 import { formatCalendarDate, formatWibInstant } from "../../lib/format";
+import type { AttentionState } from "../workspace-overview/attention-state";
+import { noteInEntry } from "../workspace-overview/use-kept-place";
+import { MemberWork } from "./member-work";
 import { lifecycleLabel, memberRoleLabel } from "./team-workspace-display";
 
 // Sections of one Team Workspace (`ui.team-workspace`, TASK-088, UI-07), in
@@ -23,21 +28,32 @@ import { lifecycleLabel, memberRoleLabel } from "./team-workspace-display";
 const ROW_LINK_CLASS =
   "inline-flex min-h-11 items-center self-start rounded-sm font-medium break-words text-foreground underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-6";
 
-function WorkspaceSection({
+export function WorkspaceSection({
   section,
+  state,
+  headingId: givenId,
   title,
   description,
   children,
 }: {
   /** `data-team-section` hook for tests and the UI gate. */
   section: string;
+  /** Of a section with a read of its own. */
+  state?: AttentionState;
+  headingId?: string;
   title: string;
   description?: ReactNode;
   children: ReactNode;
 }) {
-  const headingId = useId();
+  const ownId = useId();
+  const headingId = givenId ?? ownId;
   return (
-    <section aria-labelledby={headingId} data-team-section={section} className="flex min-w-0 flex-col gap-3">
+    <section
+      aria-labelledby={headingId}
+      data-team-section={section}
+      data-section-state={state}
+      className="flex min-w-0 flex-col gap-3"
+    >
       <div className="flex min-w-0 flex-col gap-1">
         <h2 id={headingId} className="text-lg leading-6 font-semibold text-foreground">
           {title}
@@ -194,7 +210,32 @@ const WORKLOAD_COLUMNS = [
   { key: "projectCount", label: "Projects" },
 ] as const satisfies readonly { key: keyof WorkloadRow; label: string }[];
 
-function WorkloadTable({ rows }: { rows: readonly WorkloadRow[] }) {
+interface WorkloadViewProps {
+  rows: readonly WorkloadRow[];
+  /** The member whose open tasks show. */
+  openUserId: string | undefined;
+  onToggle: (userId: string) => void;
+  renderWork: (row: WorkloadRow) => ReactNode;
+}
+
+/** The name opens the tasks behind the counts; without open tasks there is nothing to open. */
+function MemberName({ row, isOpen, onToggle }: { row: WorkloadRow; isOpen: boolean; onToggle: (userId: string) => void }) {
+  if (row.openTaskCount === 0 && !isOpen) return row.user.name;
+  return (
+    <button
+      type="button"
+      aria-expanded={isOpen}
+      onClick={() => onToggle(row.user.id)}
+      className="inline-flex min-h-11 items-center gap-1.5 rounded-sm text-start font-medium text-foreground underline-offset-4 outline-none [overflow-wrap:anywhere] hover:text-brand hover:underline focus-visible:ring-2 focus-visible:ring-ring md:min-h-6"
+    >
+      {row.user.name}
+      <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-text-muted", isOpen && "rotate-180")} />
+      <span className="sr-only">, open tasks</span>
+    </button>
+  );
+}
+
+function WorkloadTable({ rows, openUserId, onToggle, renderWork }: WorkloadViewProps) {
   return (
     <Table aria-label="Members and open assigned work" data-workload-view="table">
       <TableHeader>
@@ -210,17 +251,31 @@ function WorkloadTable({ rows }: { rows: readonly WorkloadRow[] }) {
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.user.id} data-slot="workload-member" data-user-id={row.user.id}>
-            <TableCell className="font-medium whitespace-normal text-foreground [overflow-wrap:anywhere]">
-              {row.user.name}
-            </TableCell>
-            <TableCell className="text-text-secondary">{row.role}</TableCell>
-            {WORKLOAD_COLUMNS.map((column) => (
-              <TableCell key={column.key} data-count={column.key} className="text-end tabular-nums">
-                {row[column.key]}
+          <Fragment key={row.user.id}>
+            <TableRow
+              data-slot="workload-member"
+              data-user-id={row.user.id}
+              // An opened member and its tasks are one block, closed by the line below the tasks.
+              className={cn(row.user.id === openUserId && "border-b-0")}
+            >
+              <TableCell className="font-medium whitespace-normal text-foreground [overflow-wrap:anywhere]">
+                <MemberName row={row} isOpen={row.user.id === openUserId} onToggle={onToggle} />
               </TableCell>
-            ))}
-          </TableRow>
+              <TableCell className="text-text-secondary">{row.role}</TableCell>
+              {WORKLOAD_COLUMNS.map((column) => (
+                <TableCell key={column.key} data-count={column.key} className="text-end tabular-nums">
+                  {row[column.key]}
+                </TableCell>
+              ))}
+            </TableRow>
+            {row.user.id === openUserId ? (
+              <TableRow data-slot="workload-tasks" data-user-id={row.user.id} className="border-b! hover:bg-transparent">
+                <TableCell colSpan={2 + WORKLOAD_COLUMNS.length} className="pt-0 pb-3 whitespace-normal">
+                  <div className="ms-2 border-s-2 border-border ps-4">{renderWork(row)}</div>
+                </TableCell>
+              </TableRow>
+            ) : null}
+          </Fragment>
         ))}
       </TableBody>
     </Table>
@@ -228,7 +283,7 @@ function WorkloadTable({ rows }: { rows: readonly WorkloadRow[] }) {
 }
 
 /** Below 768 px: one stacked row per member, so the page never scrolls sideways. */
-function WorkloadList({ rows }: { rows: readonly WorkloadRow[] }) {
+function WorkloadList({ rows, openUserId, onToggle, renderWork }: WorkloadViewProps) {
   return (
     <ul
       aria-label="Members and open assigned work"
@@ -237,8 +292,10 @@ function WorkloadList({ rows }: { rows: readonly WorkloadRow[] }) {
     >
       {rows.map((row) => (
         <li key={row.user.id} data-slot="workload-member" data-user-id={row.user.id} className="flex flex-col gap-2 px-4 py-3">
-          <span className="flex flex-col">
-            <span className="font-medium break-words text-foreground [overflow-wrap:anywhere]">{row.user.name}</span>
+          <span className="flex flex-col gap-0.5">
+            <span className="font-medium break-words text-foreground [overflow-wrap:anywhere]">
+              <MemberName row={row} isOpen={row.user.id === openUserId} onToggle={onToggle} />
+            </span>
             <span className="text-sm text-text-secondary">{row.role}</span>
           </span>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
@@ -251,19 +308,34 @@ function WorkloadList({ rows }: { rows: readonly WorkloadRow[] }) {
               </div>
             ))}
           </dl>
+          {row.user.id === openUserId ? <div data-slot="workload-tasks">{renderWork(row)}</div> : null}
         </li>
       ))}
     </ul>
   );
 }
 
-export function TeamMembersWorkloadSection({ workspace }: { workspace: TeamWorkspace }) {
+export function TeamMembersWorkloadSection({ workspace, isFresh }: { workspace: TeamWorkspace; isFresh: boolean }) {
   const mobile = useIsMobile();
+  const router = useRouter();
+  // Kept in the history entry: Back from a task finds the member open.
+  const [openUserId, setOpenUserId] = useState(() => router.history.location.state.workloadOf);
+  function toggle(userId: string) {
+    const next = userId === openUserId ? undefined : userId;
+    setOpenUserId(next);
+    noteInEntry(router, { workloadOf: next });
+  }
   const roles = new Map(workspace.members.map((member) => [member.id, memberRoleLabel(member.role)]));
   const rows: WorkloadRow[] = workspace.workload.members.map((member) => ({
     ...member,
     role: roles.get(member.user.id) ?? "",
   }));
+  const view: WorkloadViewProps = {
+    rows,
+    openUserId,
+    onToggle: toggle,
+    renderWork: (row) => <MemberWork workspace={workspace} member={row} isCountFresh={isFresh} />,
+  };
   return (
     <WorkspaceSection
       section="members-workload"
@@ -278,9 +350,9 @@ export function TeamMembersWorkloadSection({ workspace }: { workspace: TeamWorks
           className="py-0"
         />
       ) : mobile ? (
-        <WorkloadList rows={rows} />
+        <WorkloadList {...view} />
       ) : (
-        <WorkloadTable rows={rows} />
+        <WorkloadTable {...view} />
       )}
     </WorkspaceSection>
   );

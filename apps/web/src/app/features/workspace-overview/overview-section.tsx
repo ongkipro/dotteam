@@ -3,14 +3,13 @@ import { Link } from "@tanstack/react-router";
 import { useId, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
+import { BUSY_BUTTON_CLASS, FAILED_STATE_CLASS, type AttentionState } from "./attention-state";
 import { BOUNDED_LOADING_PULSE, OVERVIEW_LIST_LIMIT } from "./overview-definitions";
 
 // Building blocks of the UI-01 sections: the stale line shown after a failed
 // refresh, and a compact project list (Needs attention, Recently updated,
 // Your projects) over one TASK-039 list query, with its own loading, empty,
 // error and stale states, so one failing section never hides the others.
-
-export type OverviewListState = "loading" | "error" | "empty" | "ready" | "stale";
 
 /** Plain text (no tinted banner) naming a failed refresh, with a user-started retry. */
 export function StaleNotice({
@@ -31,25 +30,17 @@ export function StaleNotice({
         type="button"
         variant="outline"
         size="sm"
-        className="h-11 md:h-8"
-        onClick={onRetry}
-        disabled={retrying}
+        className={`h-11 md:h-8 ${BUSY_BUTTON_CLASS}`}
+        // Not `disabled`, which would drop the focus.
+        aria-disabled={retrying}
+        onClick={() => {
+          if (!retrying) onRetry();
+        }}
       >
         {retrying ? "Retrying…" : "Retry"}
       </Button>
     </div>
   );
-}
-
-/** What the list query holds, as the section's state. */
-export function overviewListState(query: {
-  isPending: boolean;
-  isError: boolean;
-  data: unknown;
-}, items: readonly ProjectListItem[]): OverviewListState {
-  if (query.isPending) return "loading";
-  if (query.isError) return query.data === undefined ? "error" : "stale";
-  return items.length === 0 ? "empty" : "ready";
 }
 
 export function OverviewProjectList({
@@ -67,7 +58,7 @@ export function OverviewProjectList({
   /** `data-overview-section` hook for tests and the UI gate. */
   section: string;
   title: string;
-  state: OverviewListState;
+  state: AttentionState;
   /** Every row the query loaded; the list shows the first {@link OVERVIEW_LIST_LIMIT}. */
   projects: readonly ProjectListItem[];
   /** Secondary line of one row. */
@@ -93,7 +84,7 @@ export function OverviewProjectList({
       );
       break;
     case "error":
-      content = <DataState state="error" title={errorTitle} onRetry={onRetry} retrying={retrying} className="py-0" />;
+      content = <DataState state="error" title={errorTitle} onRetry={onRetry} retrying={retrying} className={FAILED_STATE_CLASS} />;
       break;
     case "empty":
       content = <DataState state="empty" title={empty.title} description={empty.description} className="py-0" />;
@@ -102,25 +93,29 @@ export function OverviewProjectList({
     case "stale":
       content = (
         <>
-          <ul aria-labelledby={headingId} className="divide-y divide-border rounded-lg border border-border bg-background">
-            {projects.slice(0, OVERVIEW_LIST_LIMIT).map((project) => (
-              <li key={project.id} data-row-id={project.id}>
-                <Link
-                  to="/app/projects/$projectId"
-                  params={{ projectId: project.id }}
-                  className="flex min-h-13 flex-col gap-0.5 rounded-lg px-4 py-2.5 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:min-h-11"
-                >
-                  <span
-                    data-slot="overview-project-name"
-                    className="text-base font-medium break-words text-foreground [overflow-wrap:anywhere] md:text-sm"
+          {projects.length === 0 ? (
+            <DataState state="empty" title={empty.title} description={empty.description} className="py-0" />
+          ) : (
+            <ul aria-labelledby={headingId} className="divide-y divide-border rounded-lg border border-border bg-background">
+              {projects.slice(0, OVERVIEW_LIST_LIMIT).map((project) => (
+                <li key={project.id} data-row-id={project.id}>
+                  <Link
+                    to="/app/projects/$projectId"
+                    params={{ projectId: project.id }}
+                    className="flex min-h-13 flex-col gap-0.5 rounded-lg px-4 py-2.5 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset md:min-h-11"
                   >
-                    {project.name}
-                  </span>
-                  <span className="text-sm text-text-secondary [overflow-wrap:anywhere]">{describe(project)}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+                    <span
+                      data-slot="overview-project-name"
+                      className="text-base font-medium break-words text-foreground [overflow-wrap:anywhere] md:text-sm"
+                    >
+                      {project.name}
+                    </span>
+                    <span className="text-sm text-text-secondary [overflow-wrap:anywhere]">{describe(project)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
           {state === "stale" ? (
             <StaleNotice onRetry={onRetry} retrying={retrying}>
               Could not refresh. This list may be out of date.

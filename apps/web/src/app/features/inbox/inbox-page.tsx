@@ -16,6 +16,7 @@ import {
   useMarkInboxItemRead,
 } from "../../api/inbox";
 import { formatWibInstant } from "../../lib/format";
+import { BUSY_BUTTON_CLASS, neverRead, readFailed, useMessagesFeature } from "../workspace-overview/attention-state";
 import {
   INBOX_CONVERSATION_LABELS,
   INBOX_EMPTY_STATES,
@@ -305,7 +306,7 @@ function InboxList({
 
   let state: InboxListState;
   if (query.data === undefined) {
-    state = query.isError ? "error" : "loading";
+    state = neverRead(query) ? "error" : "loading";
   } else {
     state = items.length === 0 ? "empty" : "ready";
   }
@@ -322,6 +323,14 @@ function InboxList({
       markRead.mutate({ notificationId: item.id });
     }
   }
+
+  const failedRefresh = query.data !== undefined && readFailed(query) && !query.isFetchNextPageError;
+
+  const refreshAlert = failedRefresh ? (
+    <p role="alert" className="text-sm text-danger-text">
+      The inbox could not be refreshed. {items.length === 0 ? "There may be new items." : "These items may be out of date."}
+    </p>
+  ) : null;
 
   let body: ReactNode;
   switch (state) {
@@ -340,27 +349,35 @@ function InboxList({
         <DataState
           state="error"
           title="The inbox could not be loaded."
-          onRetry={() => void query.refetch()}
+          onRetry={() => {
+            // The button goes away, or is disabled, while it tries.
+            listRef.current?.focus();
+            void query.refetch();
+          }}
           retrying={query.isFetching}
         />
       );
       break;
     case "empty":
-      body =
-        filter === undefined ? (
-          <DataState state="empty" {...INBOX_EMPTY_STATES[tab]} />
-        ) : (
-          <DataState
-            state="empty"
-            title="No message updates."
-            description="Mentions in messages and replies in threads you follow appear here."
-            action={
-              <Button type="button" variant="outline" className={ACTION_BUTTON_CLASS} onClick={onClearFilter}>
-                Clear filters
-              </Button>
-            }
-          />
-        );
+      body = (
+        <>
+          {filter === undefined ? (
+            <DataState state="empty" {...INBOX_EMPTY_STATES[tab]} />
+          ) : (
+            <DataState
+              state="empty"
+              title="No message updates."
+              description="Mentions in messages and replies in threads you follow appear here."
+              action={
+                <Button type="button" variant="outline" className={ACTION_BUTTON_CLASS} onClick={onClearFilter}>
+                  Clear filters
+                </Button>
+              }
+            />
+          )}
+          {refreshAlert}
+        </>
+      );
       break;
     case "ready":
       body = (
@@ -373,11 +390,7 @@ function InboxList({
               <InboxItemRow key={item.id} item={item} filter={filter} onOpen={open} />
             ))}
           </ul>
-          {query.isError && !query.isFetchNextPageError ? (
-            <p role="alert" className="text-sm text-danger-text">
-              The inbox could not be refreshed. These items may be out of date.
-            </p>
-          ) : null}
+          {refreshAlert}
           {query.hasNextPage ? (
             <div className="flex flex-col items-start gap-2">
               {query.isFetchNextPageError ? (
@@ -442,15 +455,25 @@ export function InboxPage({
   onTabChange: (tab: InboxTab) => void;
   onFilterChange: (filter: InboxFilter | undefined) => void;
 }) {
-  const unreadCount = useInboxUnreadCount().data;
+  const unread = useInboxUnreadCount();
+  const unreadCount = unread.data;
   const unreadByTab = useInboxUnreadByTab().data;
   // Without Messages there is no filter, also when the URL names one. A URL
   // that names one waits until that is known, so the list loads once.
   const capabilities = useConversationCapabilities();
-  const roomsOn = !capabilities.isError && capabilities.data?.rooms === true;
+  const roomsOn = useMessagesFeature("rooms");
   const filter = roomsOn ? wantedFilter : undefined;
-  const filterKnown = wantedFilter === undefined || !capabilities.isPending;
+  const filterKnown = wantedFilter === undefined || capabilities.data !== undefined || neverRead(capabilities);
   const filterRef = useRef<HTMLButtonElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  // "Try again" goes away once it is known; the focus goes to what took its place.
+  const triedAgain = useRef(false);
+  useEffect(() => {
+    if (capabilities.data === undefined || !triedAgain.current) return;
+    triedAgain.current = false;
+    if (document.activeElement !== document.body) return;
+    (filterRef.current ?? tabsRef.current?.querySelector<HTMLElement>("[role=tab][data-state=active]"))?.focus();
+  }, [capabilities.data]);
   // The same query as the tab's list (deduplicated by key): the status speaks
   // only once that list has loaded, never above a skeleton or a load error.
   const listLoaded = useInbox(tab, filter, filterKnown).data !== undefined;
@@ -467,6 +490,9 @@ export function InboxPage({
   let unreadText: string | null = null;
   if (unreadCount !== undefined && listLoaded) {
     unreadText = unreadCount === 0 ? "All read" : `${unreadCount} unread`;
+    if (readFailed(unread)) unreadText += " when last checked";
+  } else if (neverRead(unread) && listLoaded) {
+    unreadText = "Unread items could not be counted.";
   }
 
   return (
@@ -499,7 +525,7 @@ export function InboxPage({
         </p>
       ) : null}
       <Tabs value={tab} onValueChange={(value) => onTabChange(value === "updates" ? "updates" : "action")}>
-        <TabsList className="h-11 md:h-9">
+        <TabsList ref={tabsRef} className="h-11 md:h-9">
           {TAB_ORDER.map((value) => (
             <TabsTrigger key={value} value={value} className="min-w-11 px-4 md:px-3">
               {INBOX_TAB_LABELS[value]} <TabUnread count={unreadByTab?.[value]} />
@@ -523,6 +549,23 @@ export function InboxPage({
               >
                 Messages
               </Button>
+            ) : value === "updates" && wantedFilter !== undefined && neverRead(capabilities) ? (
+              <div role="status" data-slot="inbox-filter-unknown" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="text-sm text-text-secondary">The Messages filter could not be loaded, so all updates show.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={cn(ACTION_BUTTON_CLASS, BUSY_BUTTON_CLASS)}
+                  aria-disabled={capabilities.isFetching}
+                  onClick={() => {
+                    if (capabilities.isFetching) return;
+                    triedAgain.current = true;
+                    void capabilities.refetch();
+                  }}
+                >
+                  {capabilities.isFetching ? "Trying again…" : "Try again"}
+                </Button>
+              </div>
             ) : null}
             <InboxList
               key={filter ?? "all"}

@@ -1,5 +1,5 @@
 import { PROJECT_HEALTH_LABELS, PROJECT_LIFECYCLE_LABELS, type OrgRole } from "@dotteam/shared";
-import type { MyWorkGroup } from "@dotteam/shared/contracts/inbox";
+import type { MyWorkGroup, MyWorkResponse } from "@dotteam/shared/contracts/inbox";
 import {
   PROJECT_HEALTH_UNKNOWN_LABEL,
   type ProjectDirectorySearch,
@@ -109,16 +109,28 @@ export const NEEDS_ATTENTION_SEARCH: ProjectDirectorySearch = { needsOwner: true
 /** UI-02 search of the recent project list (every visible project, newest update first). */
 export const RECENT_PROJECTS_SEARCH: ProjectDirectorySearch = {};
 
-/** My Work group names (`B02-L2-19`), shown beside each "My next work" row. */
-export const MY_WORK_GROUP_LABELS: Readonly<Record<MyWorkGroup, string>> = {
-  review: "Review",
-  overdue: "Overdue",
-  today: "Due today",
-  next_7_days: "Next 7 days",
-  later: "Later",
-  no_date: "No due date",
-  not_ready: "Not ready",
-};
+/** The groups that ask for something today, with the words of their count. */
+const URGENT_GROUPS = [
+  { group: "review", text: "to review" },
+  { group: "overdue", text: "overdue" },
+  { group: "today", text: "due today" },
+] as const satisfies readonly { group: MyWorkGroup; text: string }[];
+
+/**
+ * `1 to review · 2 overdue`: every task counts once, in its one My Work group,
+ * however many alerts it caused. My Work cuts its list at the end, so the
+ * counts are lower bounds only when nothing less urgent is left in it.
+ */
+export function urgentWorkText(work: Pick<MyWorkResponse, "groups" | "truncated">): string {
+  const parts = URGENT_GROUPS.flatMap(({ group, text }) => {
+    const count = work.groups.find((candidate) => candidate.group === group)?.items.length ?? 0;
+    return count === 0 ? [] : [`${count} ${text}`];
+  });
+  if (parts.length === 0) return "Nothing to review, overdue or due today.";
+  const isUrgent = (name: MyWorkGroup) => URGENT_GROUPS.some(({ group }) => group === name);
+  const isCut = work.truncated && !work.groups.some(({ group, items }) => items.length > 0 && !isUrgent(group));
+  return `${isCut ? "At least " : ""}${parts.join(" · ")}`;
+}
 
 /** Rows a summary list shows before "View all". */
 export const OVERVIEW_LIST_LIMIT = 5;

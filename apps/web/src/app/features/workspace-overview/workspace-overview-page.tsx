@@ -2,14 +2,18 @@ import type { ProjectListItem } from "@dotteam/shared/contracts/projects";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { useMatches } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
+import { useRef } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { Button } from "@/components/ui/button";
+import { conversationQueryKeys } from "../../api/conversations";
 import { coordinationQueryKeys } from "../../api/coordination";
 import { myWorkQueryKeys } from "../../api/inbox";
 import { projectQueryKeys, useProjectList, useProjectSummary } from "../../api/projects";
 import { updateQueryKeys } from "../../api/updates";
 import { formatWibInstant } from "../../lib/format";
 import { useShellMe } from "../shell/use-shell-me";
+import { attentionState, neverRead, readFailed, useFeaturesPending, useMessagesFeature } from "./attention-state";
+import { RecentConversationsSection } from "./overview-conversations";
 import { OverviewCounts, PortfolioHealth, type OverviewCountsState } from "./overview-counts";
 import { PendingHandoversSection } from "./overview-handovers";
 import { LatestUpdatesSection, MyNextWorkSection } from "./overview-daily-sections";
@@ -24,7 +28,8 @@ import {
   teamNames,
   type ProjectSummary,
 } from "./overview-definitions";
-import { OverviewProjectList, overviewListState, StaleNotice } from "./overview-section";
+import { OverviewProjectList, StaleNotice } from "./overview-section";
+import { useKeptPlace } from "./use-kept-place";
 
 // UI-01 Workspace Overview, Batch 01 slice (`ui.workspace-overview`,
 // TASK-045). Reads only the TASK-039 summary and list hooks, so every count,
@@ -49,6 +54,11 @@ import { OverviewProjectList, overviewListState, StaleNotice } from "./overview-
 // down to UI-02 filtered by health) beside the project counts, and "Pending
 // handovers" (awaiting the receiving team's Acknowledge): leaders read it
 // with their attention items, Staff after the counts.
+//
+// TASK-118 (AC-27, `HM-R5`): "My next work" counts what is urgent beyond its
+// five rows, "Recent conversations" links to the reader's own rooms while
+// `rooms` is on, last so that it moves nothing when it loads, and Back finds
+// the control that was opened.
 
 /** `data-overview-state` of the page `main`. */
 export type WorkspaceOverviewState = "ready" | "no-projects";
@@ -93,7 +103,7 @@ function RecentProjectsSection({ leader, summary }: { leader: boolean; summary: 
     <OverviewProjectList
       section={leader ? "recent" : "your-projects"}
       title={leader ? "Recently updated" : "Your projects"}
-      state={overviewListState(query, projects)}
+      state={attentionState(query, projects.length)}
       projects={projects}
       describe={describeRecent}
       empty={{ title: "No projects yet" }}
@@ -121,7 +131,7 @@ function NeedsAttentionSection({ summary }: { summary: ProjectSummary | undefine
     <OverviewProjectList
       section="needs-attention"
       title="Needs attention"
-      state={overviewListState(query, projects)}
+      state={attentionState(query, projects.length)}
       projects={projects}
       describe={describeNeedsOwner}
       empty={{
@@ -152,13 +162,17 @@ export function WorkspaceOverviewPage() {
   const me = useShellMe();
   const leader = isLeaderRole(me.membership.role);
   const queryClient = useQueryClient();
+  const mainRef = useRef<HTMLElement>(null);
+  useKeptPlace(mainRef);
+  const roomsOn = useMessagesFeature("rooms");
+  const featuresPending = useFeaturesPending();
   const summaryQuery = useProjectSummary();
   const refreshing = useIsFetching({ queryKey: projectQueryKeys.all }) > 0;
   const summary = summaryQuery.data;
 
   let countsState: OverviewCountsState;
-  if (summaryQuery.isPending) countsState = "loading";
-  else if (summaryQuery.isError) countsState = summary === undefined ? "error" : "stale";
+  if (summary === undefined) countsState = neverRead(summaryQuery) ? "error" : "loading";
+  else if (readFailed(summaryQuery)) countsState = "stale";
   else countsState = "ready";
 
   /** Refetches the summary and every list on the page together. */
@@ -167,6 +181,7 @@ export function WorkspaceOverviewPage() {
     void queryClient.refetchQueries({ queryKey: myWorkQueryKeys.all, type: "active" });
     void queryClient.refetchQueries({ queryKey: updateQueryKeys.feed(), type: "active" });
     void queryClient.refetchQueries({ queryKey: coordinationQueryKeys.all, type: "active" });
+    void queryClient.refetchQueries({ queryKey: conversationQueryKeys.list(), type: "active" });
   }
 
   const state: WorkspaceOverviewState = summary !== undefined && summary.total === 0 ? "no-projects" : "ready";
@@ -231,8 +246,10 @@ export function WorkspaceOverviewPage() {
 
   return (
     <main
+      ref={mainRef}
       data-route-id={routeId}
       data-overview-state={state}
+      data-sections-pending={featuresPending || undefined}
       data-overview-layout={leader ? "leader" : "staff"}
       className="flex min-w-0 flex-col gap-8 bg-background p-4 md:p-6"
     >
@@ -251,12 +268,22 @@ export function WorkspaceOverviewPage() {
             ) : null}
           </p>
         </div>
-        <Button type="button" variant="outline" className="h-11 md:h-9" onClick={refresh} disabled={refreshing}>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 md:h-9"
+          aria-disabled={refreshing}
+          onClick={() => {
+            if (!refreshing) refresh();
+          }}
+        >
           <RefreshCw aria-hidden="true" />
           {refreshing ? "Refreshing…" : "Refresh"}
         </Button>
       </div>
       {body}
+      {/* A channel belongs to a team, so it is there without a project; one place, so it stays mounted. */}
+      {roomsOn ? <RecentConversationsSection hideEmpty={state === "no-projects"} /> : null}
     </main>
   );
 }

@@ -8,7 +8,8 @@ import { useMyWork } from "../../api/inbox";
 import { useUpdateFeed } from "../../api/updates";
 import { formatWibInstant } from "../../lib/format";
 import { isAmended } from "../project-updates/update-display";
-import { BOUNDED_LOADING_PULSE, MY_WORK_GROUP_LABELS, OVERVIEW_LIST_LIMIT } from "./overview-definitions";
+import { attentionState, FAILED_STATE_CLASS, type AttentionState } from "./attention-state";
+import { BOUNDED_LOADING_PULSE, OVERVIEW_LIST_LIMIT, urgentWorkText } from "./overview-definitions";
 import { StaleNotice } from "./overview-section";
 
 // The UI-01 daily sections (`ui.workspace-overview`, TASK-069, `B02-L2-22`):
@@ -19,18 +20,12 @@ import { StaleNotice } from "./overview-section";
 // error and stale state, like the TASK-045 sections, so a failure never hides
 // the counts.
 
-type DailySectionState = "loading" | "error" | "empty" | "ready" | "stale";
-
-function sectionState(query: { isPending: boolean; isError: boolean; data: unknown }, count: number): DailySectionState {
-  if (query.isPending) return "loading";
-  if (query.isError) return query.data === undefined ? "error" : "stale";
-  return count === 0 ? "empty" : "ready";
-}
-
-function DailySection({
+/** One section with its own loading, empty, error and stale state. */
+export function DailySection({
   section,
   title,
   state,
+  isEmpty = false,
   loadingLabel,
   errorTitle,
   empty,
@@ -41,13 +36,15 @@ function DailySection({
 }: {
   section: string;
   title: string;
-  state: DailySectionState;
+  state: AttentionState;
+  /** The list that shows after a failed refresh has no row. */
+  isEmpty?: boolean;
   loadingLabel: string;
   errorTitle: string;
   empty: { title: string; description: string };
   onRetry: () => void;
   retrying: boolean;
-  viewAll: { label: string; to: "/app/work" | "/app/updates" };
+  viewAll: { label: string; to: "/app/work" | "/app/updates" | "/app/messages" | "/app/messages/saved" };
   children: ReactNode;
 }) {
   const headingId = useId();
@@ -57,7 +54,7 @@ function DailySection({
       content = <DataState state="loading" label={loadingLabel} rows={3} className={`py-0 ${BOUNDED_LOADING_PULSE}`} />;
       break;
     case "error":
-      content = <DataState state="error" title={errorTitle} onRetry={onRetry} retrying={retrying} className="py-0" />;
+      content = <DataState state="error" title={errorTitle} onRetry={onRetry} retrying={retrying} className={FAILED_STATE_CLASS} />;
       break;
     case "empty":
       content = <DataState state="empty" title={empty.title} description={empty.description} className="py-0" />;
@@ -66,7 +63,7 @@ function DailySection({
     case "stale":
       content = (
         <>
-          {children}
+          {isEmpty ? <DataState state="empty" title={empty.title} description={empty.description} className="py-0" /> : children}
           {state === "stale" ? (
             <StaleNotice onRetry={onRetry} retrying={retrying}>
               Could not refresh. This list may be out of date.
@@ -106,7 +103,8 @@ export function MyNextWorkSection() {
     <DailySection
       section="my-next-work"
       title="My next work"
-      state={sectionState(work, rows.length)}
+      state={attentionState(work, rows.length)}
+      isEmpty={rows.length === 0}
       loadingLabel="Loading my next work…"
       errorTitle="Your work could not be loaded."
       empty={{ title: "Nothing assigned to you", description: "Tasks assigned to you and reviews waiting for you appear here." }}
@@ -114,6 +112,11 @@ export function MyNextWorkSection() {
       retrying={work.isFetching}
       viewAll={{ label: "Open My Work", to: "/app/work" }}
     >
+      {work.data === undefined ? null : (
+        <p data-slot="overview-urgent-work" className="text-sm text-text-secondary">
+          {urgentWorkText(work.data)}
+        </p>
+      )}
       <ul className="divide-y divide-border rounded-lg border border-border bg-background">
         {rows.map(({ group, item }) => (
           <li key={item.id} data-row-id={item.id} data-work-group={group} className="flex flex-col">
@@ -121,13 +124,11 @@ export function MyNextWorkSection() {
               task={item}
               today={work.data!.today}
               onOpen={(task) => void navigate({ to: "/app/tasks/$taskId", params: { taskId: task.id } })}
-              className="rounded-lg pb-1 md:pb-1"
+              // The title is the only way into the task here, so it is a full touch target.
+              className="rounded-lg pb-1 md:pb-1 max-md:[&_[data-peek-trigger]]:min-h-11"
             />
             <p className="px-4 pb-2.5 text-sm text-text-secondary [overflow-wrap:anywhere]">
-              <span data-slot="work-group" className="font-medium">
-                {MY_WORK_GROUP_LABELS[group]}
-              </span>{" "}
-              · {item.projectName}
+              {item.projectName}
             </p>
           </li>
         ))}
@@ -143,7 +144,8 @@ export function LatestUpdatesSection() {
     <DailySection
       section="latest-updates"
       title="Latest updates"
-      state={sectionState(feed, updates.length)}
+      state={attentionState(feed, updates.length)}
+      isEmpty={updates.length === 0}
       loadingLabel="Loading latest updates…"
       errorTitle="Latest updates could not be loaded."
       empty={{ title: "No updates yet", description: "Updates posted on the projects you can see appear here." }}

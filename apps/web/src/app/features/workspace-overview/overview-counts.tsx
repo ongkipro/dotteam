@@ -4,6 +4,7 @@ import { useId, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
 import { StatusDot, type StatusDotTone } from "@/components/coordination/status-dot";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FAILED_STATE_CLASS } from "./attention-state";
 import { StaleNotice } from "./overview-section";
 import { formatWibInstant } from "../../lib/format";
 import {
@@ -82,7 +83,7 @@ function SummaryCountGrid<Count extends OverviewCount>({
   if (state === "loading") {
     content = <CountsSkeleton label={loadingLabel} />;
   } else if (state === "error" || summary === undefined) {
-    content = <DataState state="error" title={errorTitle} onRetry={onRetry} retrying={retrying} className="py-0" />;
+    content = <DataState state="error" title={errorTitle} onRetry={onRetry} retrying={retrying} className={FAILED_STATE_CLASS} />;
   } else {
     content = (
       <>

@@ -473,6 +473,29 @@ test("the room turns to oversight while the form is open: nothing can be sent, t
   expect(await storedTasksOf(messageId)).toEqual([]);
 });
 
+test("the message leaves the room beside an open thread: closing the form leads to the room, not into the thread", async ({ page }) => {
+  const { roomId, ids } = await channelWith("Before it.", PHRASE, "After it.");
+  await openAs(page, fixture.staff, roomPath(roomId, `?thread=${ids[0]}`));
+  await expect(threadPane(page)).toHaveAttribute("data-thread-state", "open");
+  const message = messageIn(roomPane(page), ids[1]!);
+  await chooseAction(page, message, "Create task");
+  // The room no longer has the message, the reader is still a member.
+  await page.route(
+    (url) => url.pathname === `${ROOMS_API}/${roomId}/messages` && !url.searchParams.has("rootId"),
+    async (route) => {
+      const response = await route.fetch();
+      const history = (await response.json()) as { items: { id: string }[] };
+      await route.fulfill({ response, json: { ...history, items: history.items.filter(({ id }) => id !== ids[1]) } });
+    },
+  );
+  await comeBack(page);
+  await expect(form(page)).toHaveAttribute("data-task-step", "gone");
+  await expect(message).toHaveCount(0);
+  await expect(threadPane(page)).toHaveAttribute("data-thread-state", "open");
+  await button(page, "Close").click();
+  await expect(page.locator("#messages-room-heading")).toBeFocused();
+});
+
 for (const isSent of [false, true]) {
   const state = isSent ? "with an answer that was lost" : "before anything was sent";
   test(`the room alone says that it is oversight now, ${state}: the form is closed off, the text stays`, async ({ page }) => {

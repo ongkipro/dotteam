@@ -379,3 +379,13 @@ starting `TASK-122`.
   mutation probes went red. Lane 2: a seventh tab beside All and not merged into it, because its
   count and its failure must stay apart; the team, project and closed filters do not apply to
   messages and the page says so. Open: a room opened from Search has only the browser's Back.
+- `TASK-118` (`RUN-20261228T090121Z-d9d2fd20`, R2, `PASS`): Recent conversations on Overview,
+  saved messages in My Work, channels and a member's open tasks on the team page, and an Inbox
+  that says when its Messages filter could not be loaded. `gemini-4-neon`: code `APPROVE`; look
+  `APPROVE` in round 2 after four changes (task list as one block with its member, muted busy
+  button, due state once, one style for failed sections). All 29 mutation probes went red, and
+  the `TASK-116` probes P7, P8 and P23 that were open are red too, with one more focus test.
+  Lane 2: Overview lists only rooms the person is a member of; an oversight channel shows no
+  preview or count and only a click reads it. Lane 1: a member's tasks are read per project,
+  at most 20 projects with 50 tasks each, and the page names what it could not read. Open: My
+  Work titles are 24 px high on a phone beside a 44 px Open button.

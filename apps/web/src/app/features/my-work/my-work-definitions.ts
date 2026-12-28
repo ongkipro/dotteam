@@ -1,4 +1,5 @@
 import type { MyWorkGroup, MyWorkGroupItems, MyWorkItem, MyWorkResponse } from "@dotteam/shared/contracts/inbox";
+import { neverRead, type AttentionRead } from "../workspace-overview/attention-state";
 import { taskDetailSearchSchema } from "../task-detail/task-detail-sheet";
 
 // UI-05 My Work rules (`ui.my-work`, TASK-071, `B02-L2-19`): the API's groups
@@ -30,8 +31,8 @@ export function visibleMyWorkGroups(work: MyWorkResponse): MyWorkGroupItems[] {
 /** `data-my-work-state` of the page. */
 export type MyWorkState = "loading" | "error" | "nothing-assigned" | "ready";
 
-export function myWorkState(query: { data: MyWorkResponse | undefined; isError: boolean }): MyWorkState {
-  if (query.data === undefined) return query.isError ? "error" : "loading";
+export function myWorkState(query: AttentionRead & { data: MyWorkResponse | undefined }): MyWorkState {
+  if (query.data === undefined) return neverRead(query) ? "error" : "loading";
   return visibleMyWorkGroups(query.data).length === 0 ? "nothing-assigned" : "ready";
 }
 
