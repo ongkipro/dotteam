@@ -77,26 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 2 (wave K.2).**
 
-### TASK-206: Safe Markdown reading
-- **Requirement:** AC-16 (constraints: AC-14, `DEC-019`, `DEC-032` (11))
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `application-security`, `native-first`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/lib/markdown/**`, `apps/web/src/components/markdown/**`, `apps/web/package.json`, `pnpm-lock.yaml`, `apps/web/tests/unit/markdown-*.test.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `packages/**`
-- **Canonical Contract Owners:** `ui.markdown`
-- **Accepted Invariants:** `src/lib/markdown/markdown-tokens.ts` is the only file that imports `marked` (exact version, at least 14 days old, no dependencies; `18.4.1` on 2026-12-27) and calls the lexer only. The renderer in `components/markdown/` is a `.ts` file with `createElement`, like `components/execution/comment-body.ts`, so Node tests can run it. No HTML string is ever made: raw HTML is shown as text, an image becomes a link with its alt text. It renders headings (from level 2), paragraphs, lists, task marks, tables, quotes, code, rules, strong, emphasis, strike and links. A link target is first told apart: with a scheme of its own only `https:` and `mailto:` pass; without one it is parsed against our origin and passes only when the origin is still ours and the normalized path starts with `/app/` or `/files/`. These become links, with `rel="noopener noreferrer"` for foreign ones. Control characters, a backslash and a leading `//` are refused before parsing. Links and images pass the same check; a refused target shows its label or alt text without a link. Inside a link, another link or an image is plain text. More than 12 levels, too many tokens (a fixed budget) or a lexer error shows the whole plain source; no text is ever cut. `plainTextOf()` gives the search text and excerpt. Step instructions use the same renderer. The only lockfile writer of the batch.
-- **Depends On:** TASK-137
-- **Done when:** (1) 40 hostile inputs (`<script>`, `<img onerror>`, `javascript:` in links and images, `data:`, `vbscript:`, `/\evil.example/app/`, encoded and mixed-case schemes, `//host`, `http:`, `/api/v1/x`, `/app/../api/v1/x`, `foo/bar`, control characters, nested links, a linked image, comments, reference links) give no script, event attribute, image, unsafe `href` or link inside a link (`unit:markdown`). (2) 50,000 characters of nested brackets, emphasis or list marks render within 1 second (`unit:markdown`). (3) A source test finds no `dangerouslySetInnerHTML` and no second import of `marked` in `apps/web/src` (`unit:markdown`). (4) Every supported element has one expected tree (`unit:markdown`). (5) The install from the lockfile and the build pass (`project-check`). (6) `plainTextOf()` drops the marks, keeps raw HTML as text and gives the same words as the page; for deep nesting, a full token budget and a lexer error, page and `plainTextOf()` hold the whole source (`unit:markdown`).
-- **Verification:** `unit:markdown`, `typecheck`, `lint`, `project-check`
-- **Regression Checks:** `markdown-unit`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** Rendered text can run a script or load a foreign resource.
-- **Rollback/Migration State:** Revert the commit and the lockfile together.
-- **Non-Scope:** Screens, inline images, syntax highlighting, an HTML output.
-- **Escalation Conditions:** The version misses the time limit: lower the token budget, so more texts show as plain source, and record it (Lane 1). Never cut the text.
-
 ### TASK-201: Files of documents and run proof
 - **Requirement:** AC-14 (constraints: AC-01, AC-20, `DEC-027`)
 - **Risk Level:** R3

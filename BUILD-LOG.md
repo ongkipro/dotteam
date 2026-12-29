@@ -466,3 +466,6 @@ starting `TASK-122`.
 - `TASK-137` (`RUN-20261229T161225Z-b04e2f9f`, R3, `PASS`): 64 routes of the process modules mounted behind the member gate, a module switch for the owner,
   and the isolation catalogue read from the code. A module that is off answers like an unknown address. The handlers follow in
   their own tasks. `gemini-4-neon`: `APPROVE` after two rounds.
+- `TASK-206` (`RUN-20261229T162443Z-b8b3f498`, R3, `PASS`): documents are shown from Markdown without raw HTML; addresses pass one list of allowed forms, and
+  share links of the own origin stay plain text because they carry a token. New dependency `marked` 18.4.1 with a lockfile entry.
+  `gemini-4-neon`: `APPROVE` after two rounds.
