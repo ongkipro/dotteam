@@ -479,3 +479,5 @@ starting `TASK-122`.
   access is lost. `gemini-4-neon`: `APPROVE` after two rounds. Gotcha: an item without a project is no longer always a message.
 - `TASK-138` (`RUN-20261229T174118Z-bfd1a123`, R3, `PASS`): the documents API: outline, reading, creating, saving and moving. Who may not see drafts gets the
   published version and no sign of a draft. `gemini-4-neon`: `APPROVE` after two rounds.
+- `TASK-139` (`RUN-20261229T180257Z-39fd0c74`, R3, `PASS`): workflow templates with drafts and published versions; a running workflow keeps the version it started
+  with. `gemini-4-neon`: `APPROVE` after four rounds.
