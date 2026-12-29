@@ -77,26 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 1 (wave K.1).**
 
-### TASK-137: Mounts, module switch, OpenAPI rows and isolation catalogue
-- **Requirement:** AC-01 (constraints: AC-14, AC-18, AC-INT-02, `DEC-018`, `DEC-032` (11))
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `application-security`, `workers-best-practices`, `openapi-spec`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/worker/{index,module-gate,modules,resource-scopes,documents,workflows,workflow-runs,clients,requests,saved-views,exports}.ts`, `apps/web/src/lib/modules/**`, `apps/web/src/lib/dev-seed/seed-synthetic.ts`, `scripts/generate-openapi.mjs`, `docs/openapi.json`, `apps/web/tests/helpers/isolation-*.ts`, `apps/web/tests/integration/{routing-process-modules*,module-registry*,cross-team-isolation-*,seed-synthetic}.test.ts`, `apps/web/tests/unit/integrations-contract-{routes,openapi}.test.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`, `apps/web/src/db/**`, `packages/shared/src/contracts/**`
-- **Canonical Contract Owners:** `api.module-registry`, `api.openapi`, `test.isolation-catalogue`
-- **Accepted Invariants:** Nine sub-apps at `/api/v1` with the 64 routes of Register D. `withModule(id, handler)` wraps each handler of a module and marks it with that ID; no sub-app calls `use()`, because all share one base path and a wildcard would run for every module. A handler that is not written yet answers the neutral `404`. `GET /modules` and both `/settings/modules` routes work here; the switch is one audited guarded update and changes no record. The local seed turns the four modules on with that command as the `owner`; a second seed run writes nothing. All 64 rows go into `ROUTES` with the helpers of the generator; `POST /exports` joins the pinned list of writes without a key. **Isolation:** one new `isolation-routes-<module>.ts` per sub-app, which its lane edits later; the fixture gets one row of every new record per side (Shared, Design); two new kinds: `restricted-detail` (hidden equals absent, not yet `200` for insiders; each lane turns its own entries into the final kind) and `org-directory` (everybody below the reader gets one `403` for every ID). `/settings/modules` starts as `org-directory`, the client routes as `restricted-detail` until `TASK-141`.
-- **Depends On:** TASK-136
-- **Done when:** (1) Each of the 64 routes answers `401` without a session, `403` to a token with all scopes, `422` to a session or token with a dry-run flag (`int:routing-process-modules`). With four test handlers that answer `200`, switching one module off gives the neutral `404` for it, to the `owner` too, and `200` for the other three (`int:module-registry`). The mark of every registered route equals its module in Register D (`int:routing-process-modules`). (2) Registered routes, catalogue and document are equal in both directions (`int:cross-team-isolation`, `unit:integrations-contract`, `openapi-check`). (3) Ops Staff, Delivery Staff and the Delivery Director get the same answer for hidden and absent IDs, and no row changes (`int:cross-team-isolation`). (4) Only the `owner` switches, everybody else gets the same `403` for a known and an unknown ID; the next request of every member follows; off and on again leaves every record unchanged; the audit row names module and state. `GET /settings/modules` gives the `owner` state and version of each; an unknown ID is `404` for the `owner`; a stale version is `409`, a used key replays or is `409` with another body, and switching to the present state writes nothing (`int:module-registry`). (5) Two seed runs give equal counts (`int:seed-synthetic`).
-- **Verification:** `int:routing-process-modules`, `int:module-registry`, `int:cross-team-isolation`, `int:seed-synthetic`, `unit:integrations-contract`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Regression Checks:** `routing-process-modules-tests`, `module-registry-tests`, `cross-team-isolation-tests`, `seed-synthetic-tests`, `integrations-contract-unit`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** A route is served that the catalogue does not list, or a lane must edit `worker/index.ts`.
-- **Rollback/Migration State:** Remove the mounts; the tables stay unused.
-- **Non-Scope:** Behavior behind unfinished routes, the settings page for modules (Batch 07), navigation.
-- **Escalation Conditions:** `TASK-132` moved the parity test: use its file.
-
 **Deferred hosted work (unchanged).**
 
 ### TASK-013: Staging environment, deploy workflow and smoke script

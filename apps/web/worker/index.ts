@@ -24,9 +24,12 @@ import {
 import { blockersApi } from "./blockers";
 import { clientJourneyApi } from "./client-journey";
 import { clientSharingApi } from "./client-sharing";
+import { clientsApi } from "./clients";
 import { commentsApi } from "./comments";
 import { conversationsApi } from "./conversations";
 import { coordinationApi } from "./coordination";
+import { documentsApi } from "./documents";
+import { exportsApi } from "./exports";
 import { GITHUB_WEBHOOK_BASE_PATH, githubWebhookApp } from "./github-webhook";
 import { handoversApi } from "./handovers";
 import { API_HEALTH_PATH, createHealthPayload } from "./health";
@@ -54,6 +57,7 @@ import {
   handleListInvitations,
   handleListMembers,
 } from "./members";
+import { modulesApi } from "./modules";
 import {
   API_PROJECT_PATH,
   API_PROJECT_SUMMARY_PATH,
@@ -66,6 +70,9 @@ import {
 import { projectPlanApi } from "./project-plan";
 import { PUBLIC_JOURNEY_BASE_PATH, publicJourneyApp } from "./public-journey";
 import { limitCommandBody } from "./request-limits";
+import { requestsApi } from "./requests";
+import { resourceScopesApi } from "./resource-scopes";
+import { savedViewsApi } from "./saved-views";
 import { runScheduled } from "./scheduled";
 import { searchApi } from "./search";
 import { tasksApi } from "./tasks";
@@ -93,6 +100,8 @@ import {
   shareLinkUnavailableResponse,
 } from "./share-link-denial";
 import { updatesApi } from "./updates";
+import { workflowRunsApi } from "./workflow-runs";
+import { workflowsApi } from "./workflows";
 
 /** Versioned API base; the `/api/v1/*` gate below covers every route mounted on it. */
 const API_V1_BASE_PATH = "/api/v1";
@@ -191,6 +200,18 @@ app.route(API_V1_BASE_PATH, integrationsApi);
 app.route(API_V1_BASE_PATH, activityApi);
 // Messages (TASK-112), mounted the same way.
 app.route(API_V1_BASE_PATH, conversationsApi);
+
+// Knowledge and process (TASK-137): one sub-app per file, each handler gated by
+// its module in `module-gate.ts`. Later tasks add handlers in those files only.
+app.route(API_V1_BASE_PATH, modulesApi);
+app.route(API_V1_BASE_PATH, resourceScopesApi);
+app.route(API_V1_BASE_PATH, documentsApi);
+app.route(API_V1_BASE_PATH, workflowsApi);
+app.route(API_V1_BASE_PATH, workflowRunsApi);
+app.route(API_V1_BASE_PATH, clientsApi);
+app.route(API_V1_BASE_PATH, requestsApi);
+app.route(API_V1_BASE_PATH, savedViewsApi);
+app.route(API_V1_BASE_PATH, exportsApi);
 
 app.all("/api/*", (c) => apiError(c, "NOT_FOUND"));
 

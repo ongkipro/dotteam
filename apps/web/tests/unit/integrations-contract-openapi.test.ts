@@ -149,12 +149,13 @@ describe("security", () => {
 });
 
 describe("requests", () => {
-  it("need an Idempotency-Key for every write except these eleven", () => {
+  it("need an Idempotency-Key for every write except these twelve", () => {
     const writes = operations.filter(({ route }) => !route.startsWith("GET "));
     const withoutKey = writes.filter(({ parameters }) => !parameters.some(({ name }) => name === "Idempotency-Key"));
     expect(withoutKey.map(({ route }) => route).sort()).toEqual([
       "DELETE /api/v1/messages/:messageId/save",
       "POST /api/v1/conversations/:conversationId/read",
+      "POST /api/v1/exports",
       "POST /api/v1/inbox/:notificationId/read",
       "POST /api/v1/inbox/read-all",
       "POST /api/v1/integrations/github-mappings/:mappingId/reveal-secret",

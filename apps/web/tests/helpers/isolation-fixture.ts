@@ -14,7 +14,14 @@ import {
   type CoordinationApiFixture,
   type CoordinationApiMember,
 } from "./coordination-fixture";
+import { PROCESS_TABLES_CHILD_FIRST, resetProcessTables } from "./db-process-reset";
 import { deleteAllObjects, sendUpload, syntheticPng, type UploadedFileBody } from "./files-fixtures";
+import {
+  ISOLATION_ABSENT_PROCESS_TARGETS,
+  ISOLATION_PROCESS_TARGETS,
+  isolationProcessStatements,
+  type IsolationProcessTargets,
+} from "./isolation-process-rows";
 
 // TASK-087 cross-team isolation fixture (AC-01, AC-02, AC-14, AC-INT-02,
 // AC-INT-12; synthetic `dotteam.test` data only). It extends the TASK-084
@@ -28,12 +35,14 @@ import { deleteAllObjects, sendUpload, syntheticPng, type UploadedFileBody } fro
 // dependency, comment with an open assignment, blocker, checklist item,
 // file evidence, KPI, handover, notification), plus a strategic Shared
 // project (`requires_owner_approval`) with an approved baseline v1, and a
-// daily check-in of Dual Staff that lists one task of each project.
+// daily check-in of Dual Staff that lists one task of each project. The four
+// optional modules are on, with one row of each of their records per side
+// (`isolation-process-rows.ts`, TASK-137).
 // Every record is written with direct SQL except the two attachments, which
 // the owner uploads through `POST /api/v1/files` (real R2 objects).
 
-/** Every id a Batch 01–03 route can carry in its path or query. */
-export interface IsolationTargets {
+/** Every id a Batch 01–03 route can carry in its path or query, and those of the process modules (TASK-137). */
+export interface IsolationTargets extends IsolationProcessTargets {
   projectId: string;
   taskId: string;
   predecessorTaskId: string;
@@ -117,6 +126,7 @@ export const ABSENT_TARGETS: IsolationTargets = Object.freeze({
   notificationId: "iso-absent-notification",
   teamId: "iso-absent-team",
   userId: "iso-absent-user",
+  ...ISOLATION_ABSENT_PROCESS_TARGETS,
 });
 
 /** Rows this fixture adds, children before parents (D1 enforces foreign keys). */
@@ -172,6 +182,7 @@ function targetsOf(files: IsolationFiles): { shared: IsolationTargets; design: I
       notificationId: ISOLATION_IDS.dualSharedNotification,
       teamId: COORD_TEAMS.delivery,
       userId: COORD_USERS.dualStaff,
+      ...ISOLATION_PROCESS_TARGETS.shared,
     },
     design: {
       projectId: COORD_PROJECTS.designPrivate,
@@ -191,6 +202,7 @@ function targetsOf(files: IsolationFiles): { shared: IsolationTargets; design: I
       notificationId: ISOLATION_IDS.dualDesignNotification,
       teamId: COORD_TEAMS.design,
       userId: COORD_USERS.designStaff,
+      ...ISOLATION_PROCESS_TARGETS.design,
     },
   };
 }
@@ -203,6 +215,7 @@ let fixtureOwnerId = "";
  * attachments, seeds the isolation records and signs in every persona.
  */
 export async function setupIsolationFixture(): Promise<IsolationFixture> {
+  await resetProcessTables();
   await env.DB.batch(ISOLATION_ROWS_CHILD_FIRST.map((table) => env.DB.prepare(`DELETE FROM ${table}`)));
   await env.DB.batch(
     ["file_revision", "file_object", "upload_reservation"].map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
@@ -229,6 +242,7 @@ export async function setupIsolationFixture(): Promise<IsolationFixture> {
  * `cookie` in place. Uploaded attachments stay.
  */
 export async function resetIsolationRows(fixture?: IsolationFixture): Promise<void> {
+  await resetProcessTables();
   await env.DB.batch([
     ...ISOLATION_ROWS_CHILD_FIRST.map((table) => env.DB.prepare(`DELETE FROM ${table}`)),
     env.DB.prepare("UPDATE project SET version = 1, last_mutation_id = NULL, needs_owner = 0"),
@@ -426,6 +440,7 @@ async function seedIsolationRecords(): Promise<void> {
     ).bind(ISOLATION_IDS.dualCheckin, COORD_TASKS.shared, ISOLATION_IDS.dualCheckin, COORD_TASKS.designPrivate),
   );
   await env.DB.batch(statements);
+  await env.DB.batch(isolationProcessStatements(owner));
 }
 
 export type IsolationMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -489,6 +504,7 @@ export const ISOLATION_EFFECT_TABLES = [
   "client_asset_withdrawal",
   "client_external_approval",
   "share_link",
+  ...PROCESS_TABLES_CHILD_FIRST.filter((table) => table !== "notification"),
 ] as const;
 
 export async function isolationEffectCounts(): Promise<Record<string, number>> {
@@ -507,6 +523,9 @@ export async function isolationVersionSum(): Promise<number> {
           + (SELECT COALESCE(SUM(version), 0) FROM blocker) + (SELECT COALESCE(SUM(version), 0) FROM comment_assignment)
           + (SELECT COALESCE(SUM(version), 0) FROM project_period_kpi) + (SELECT COALESCE(SUM(version), 0) FROM project_update)
           + (SELECT COALESCE(SUM(version), 0) FROM task_checklist_item) + (SELECT COALESCE(SUM(version), 0) FROM task_evidence)
+          + ${["workspace_module", "document", "workflow", "workflow_run", "workflow_run_step", "workflow_step_evidence", "client", "client_contact", "intake_item", "scope_change", "saved_view"]
+            .map((table) => `(SELECT COALESCE(SUM(version), 0) FROM ${table})`)
+            .join(" + ")}
           + (SELECT COUNT(*) FROM file_object WHERE deleted_at IS NOT NULL) AS value`,
   ).first<{ value: number }>();
   return row?.value ?? -1;

@@ -4,19 +4,28 @@ import { ACTIVITY_ISOLATION_ROUTES } from "./isolation-routes-activity";
 import { BLOCKERS_ISOLATION_ROUTES } from "./isolation-routes-blockers";
 import { CLIENT_JOURNEY_ISOLATION_ROUTES } from "./isolation-routes-client-journey";
 import { CLIENT_SHARING_ISOLATION_ROUTES } from "./isolation-routes-client-sharing";
+import { CLIENTS_ISOLATION_ROUTES } from "./isolation-routes-clients";
 import { COMMENTS_ISOLATION_ROUTES } from "./isolation-routes-comments";
 import { CONVERSATIONS_ISOLATION_ROUTES } from "./isolation-routes-conversations";
 import { COORDINATION_ISOLATION_ROUTES } from "./isolation-routes-coordination";
 import type { IsolationRoute } from "./isolation-routes-core";
+import { DOCUMENTS_ISOLATION_ROUTES } from "./isolation-routes-documents";
+import { EXPORTS_ISOLATION_ROUTES } from "./isolation-routes-exports";
 import { HANDOVERS_ISOLATION_ROUTES } from "./isolation-routes-handovers";
 import { INBOX_ISOLATION_ROUTES } from "./isolation-routes-inbox";
 import { INDEX_ISOLATION_ROUTES } from "./isolation-routes-index";
 import { INTEGRATIONS_ISOLATION_ROUTES } from "./isolation-routes-integrations";
 import { JOBS_ISOLATION_ROUTES } from "./isolation-routes-jobs";
+import { MODULES_ISOLATION_ROUTES } from "./isolation-routes-modules";
 import { PROJECT_PLAN_ISOLATION_ROUTES } from "./isolation-routes-project-plan";
+import { REQUESTS_ISOLATION_ROUTES } from "./isolation-routes-requests";
+import { RESOURCE_SCOPES_ISOLATION_ROUTES } from "./isolation-routes-resource-scopes";
+import { SAVED_VIEWS_ISOLATION_ROUTES } from "./isolation-routes-saved-views";
 import { SEARCH_ISOLATION_ROUTES } from "./isolation-routes-search";
 import { TASKS_ISOLATION_ROUTES } from "./isolation-routes-tasks";
 import { UPDATES_ISOLATION_ROUTES } from "./isolation-routes-updates";
+import { WORKFLOW_RUNS_ISOLATION_ROUTES } from "./isolation-routes-workflow-runs";
+import { WORKFLOWS_ISOLATION_ROUTES } from "./isolation-routes-workflows";
 
 export type { IsolationRoute, IsolationRouteKind } from "./isolation-routes-core";
 
@@ -51,6 +60,15 @@ export const ISOLATION_ROUTES_BY_MODULE = {
   integrationsApi: INTEGRATIONS_ISOLATION_ROUTES,
   activityApi: ACTIVITY_ISOLATION_ROUTES,
   conversationsApi: CONVERSATIONS_ISOLATION_ROUTES,
+  modulesApi: MODULES_ISOLATION_ROUTES,
+  resourceScopesApi: RESOURCE_SCOPES_ISOLATION_ROUTES,
+  documentsApi: DOCUMENTS_ISOLATION_ROUTES,
+  workflowsApi: WORKFLOWS_ISOLATION_ROUTES,
+  workflowRunsApi: WORKFLOW_RUNS_ISOLATION_ROUTES,
+  clientsApi: CLIENTS_ISOLATION_ROUTES,
+  requestsApi: REQUESTS_ISOLATION_ROUTES,
+  savedViewsApi: SAVED_VIEWS_ISOLATION_ROUTES,
+  exportsApi: EXPORTS_ISOLATION_ROUTES,
 } as const satisfies Readonly<Record<string, readonly IsolationRoute[]>>;
 
 export type IsolationRouteModule = keyof typeof ISOLATION_ROUTES_BY_MODULE;

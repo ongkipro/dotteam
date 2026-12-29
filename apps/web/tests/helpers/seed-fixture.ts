@@ -28,6 +28,7 @@ import { resetClientJourneyTables } from "./db-client-journey-reset";
 import { resetCoordinationTables } from "./db-coordination-reset";
 import { resetDomainTables } from "./db-domain-reset";
 import { resetExecutionTables } from "./db-execution-reset";
+import { resetProcessTables } from "./db-process-reset";
 
 // TASK-041/TASK-066/TASK-085/TASK-107 seed fixture for the integration layer: a clean
 // identity, domain, execution, coordination, client-journey and file state, the seed run with Better Auth's own
@@ -43,13 +44,14 @@ export const SEED_RUN_TIMEOUT_MS = 120_000;
 /** Synthetic test-only persona password. */
 export const SEED_TEST_PASSWORD = "synthetic-seed-passphrase-1";
 
-/** Clears invitations, the mutation ledger, client-journey, coordination, execution, file, domain and identity rows and R2 objects. */
+/** Clears invitations, the mutation ledger, process (all modules off), client-journey, coordination, execution, file, domain and identity rows and R2 objects. */
 export async function resetSeedState(): Promise<void> {
   await env.DB.batch([
     env.DB.prepare("DELETE FROM invitation"),
     env.DB.prepare("DELETE FROM verification"),
     env.DB.prepare("DELETE FROM auth_rate_limit"),
   ]);
+  await resetProcessTables();
   await resetClientJourneyTables();
   await resetCoordinationTables();
   await resetExecutionTables();
@@ -210,6 +212,7 @@ export function expectedClientJourneyCreated(): SeedClientJourneyCreated {
 /** `created` of a run that writes nothing. */
 export const ZERO_SEED_CREATED = Object.freeze({
   owner: 0,
+  modules: 0,
   personas: 0,
   teams: 0,
   teamMemberships: 0,

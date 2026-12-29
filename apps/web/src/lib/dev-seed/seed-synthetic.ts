@@ -16,6 +16,8 @@ import {
 } from "../auth/invitation";
 import { findMemberTarget } from "../offboarding/member-admin-read";
 import { suspendMember } from "../offboarding/member-commands";
+import { readModuleSettings } from "../modules/module-registry";
+import { switchModule } from "../modules/module-switch";
 import { createProject } from "../projects/project-create";
 import { addTeamMember, createTeam } from "../teams/team-commands";
 import {
@@ -55,7 +57,7 @@ import {
 // transport `cli`: TASK-007 owner bootstrap (only when no owner exists),
 // TASK-008 invitation create and accept (and revoke of a stale pending
 // invitation), TASK-040 team create and member add, TASK-039 project create
-// and TASK-051 suspension. Then `seed-execution.ts` writes the
+// and TASK-051 suspension; the TASK-137 module switch goes first. Then `seed-execution.ts` writes the
 // `seed-execution-dataset.ts` daily-execution data through the Batch 02
 // services, acting as each persona over `cli`; the task assigned to the Ops
 // Director is written before the suspension, so it needs reassignment. Then
@@ -98,6 +100,8 @@ export interface SeedSyntheticDeps {
 /** Rows the Batch 01 part created. */
 export interface SeedWorkspaceCreated {
   owner: number;
+  /** Optional modules switched on. */
+  modules: number;
   personas: number;
   teams: number;
   teamMemberships: number;
@@ -190,6 +194,7 @@ function refused(step: string, outcome: unknown): Error {
 class SeedRun {
   readonly created: SeedWorkspaceCreated = {
     owner: 0,
+    modules: 0,
     personas: 0,
     teams: 0,
     teamMemberships: 0,
@@ -219,6 +224,30 @@ class SeedRun {
       idempotencyKey,
       bodyText: JSON.stringify(body),
     };
+  }
+
+  /**
+   * TASK-137 module switch, as the `owner`. Only a module nobody has switched
+   * yet (off at version 1), so a later run never undoes a choice.
+   */
+  async ensureModules(): Promise<void> {
+    const modules = await readModuleSettings(this.d1, this.ownerUserId);
+    if (modules === null) {
+      throw new Error("seed: the module settings are closed to the owner");
+    }
+    for (const { id, enabled, version } of modules) {
+      if (enabled || version > 1) {
+        continue;
+      }
+      const outcome = await switchModule(this.d1, {
+        ...this.command(`seed.module.${id}`, { enabled: true, expectedVersion: version }),
+        moduleId: id,
+      });
+      if (!outcome.ok) {
+        throw refused(`module ${id} switch`, outcome);
+      }
+      this.created.modules += 1;
+    }
   }
 
   async ensureTeams(): Promise<void> {
@@ -515,6 +544,7 @@ export async function seedSyntheticWorkspace(
   }
 
   const run = new SeedRun(d1, ownerUserId, input.password, deps);
+  await run.ensureModules();
   await run.ensureTeams();
   await run.ensurePersonas();
   await run.ensureTeamMemberships();

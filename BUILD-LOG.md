@@ -463,3 +463,6 @@ starting `TASK-122`.
   whole history with it; texts, amounts and e-mail addresses are never listed. `gemini-4-neon`: `APPROVE`.
 - `TASK-136` (`RUN-20261229T155449Z-473e7487`, R3, `PASS`): the guarded write learns the new roots, one companion update in the same batch and the conditions
   of the process records; free text and amounts stay out of audit, outbox and receipt. `gemini-4-neon`: `APPROVE` after two rounds.
+- `TASK-137` (`RUN-20261229T161225Z-b04e2f9f`, R3, `PASS`): 64 routes of the process modules mounted behind the member gate, a module switch for the owner,
+  and the isolation catalogue read from the code. A module that is off answers like an unknown address. The handlers follow in
+  their own tasks. `gemini-4-neon`: `APPROVE` after two rounds.

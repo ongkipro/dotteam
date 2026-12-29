@@ -93,6 +93,11 @@ const MESSAGE_LIMIT = {
 
 /** Messages are off until the Worker variable names them; every route but the capabilities then has no answer of its own. */
 const MESSAGES_OFF = "`404` while the feature is off.";
+/** Every route of an optional module. */
+const MODULE_OFF = "`404` while the module is off, for the owner too.";
+/** Options of such a route: `more` is said before that. */
+const gated = (more, options) => ({ ...options, description: more ? `${more} ${MODULE_OFF}` : MODULE_OFF });
+const CSV = { "text/csv": { schema: { type: "string" } } };
 
 const UPLOAD_BODY = {
   description:
@@ -320,6 +325,88 @@ const ROUTES = {
         413: { description: "JSON-RPC error: the body is over 1 MiB.", content: JSON_RPC },
       },
     },
+  },
+  Modules: {
+    "GET /api/v1/modules": read("listModules", "The optional modules that are on.", "ModuleRegistryResponse"),
+    "GET /api/v1/settings/modules": read("getModuleSettings", "State and version of every optional module.", "ModuleRegistrySettingsResponse", { description: "Owner only." }),
+    "PUT /api/v1/settings/modules/:moduleId": write("switchModule", "Turn an optional module on or off.", "ModuleRegistrySwitchRequest", "ModuleRegistrySwitchResponse", { description: "Owner only; everybody else gets the same `403` for every id. It changes no record of the module. `mutationId` is `null` when the module was in that state already." }),
+  },
+  Scopes: {
+    "GET /api/v1/resource-scopes": read("listResourceScopes", "The projects, teams and company scope the caller reads, by name.", "ResourceScopeListResponse", { query: "ResourceScopeListQuery", description: "A hidden and an absent `teamId` give the same two empty lists." }),
+    "GET /api/v1/resource-scopes/people": read("listResourceScopePeople", "Active readers of one scope, by name.", "ResourceScopePeopleResponse", { query: "ResourceScopePeopleQuery", ...PAGE, description: "`teamId` or `projectId` goes with its own `scopeType`." }),
+  },
+  Documents: {
+    "GET /api/v1/documents": read("listDocuments", "The document outline of one scope.", "DocumentOutlineResponse", gated("`teamId` or `projectId` goes with its own `scopeType`.", { query: "DocumentOutlineQuery" })),
+    "POST /api/v1/documents": create("createDocument", "Create a document with its first revision.", "DocumentCreateRequest", "DocumentCommandResponse", gated()),
+    "GET /api/v1/documents/:documentId": read("getDocument", "One document with its links and the caller's actions.", "DocumentDetailResponse", gated()),
+    "PATCH /api/v1/documents/:documentId": write("updateDocument", "Move a document, or change its owner or review date.", "DocumentUpdateRequest", "DocumentCommandResponse", gated()),
+    "GET /api/v1/documents/:documentId/versions/:version": read("getDocumentVersion", "One published version of a document.", "DocumentVersionResponse", gated()),
+    "GET /api/v1/documents/:documentId/revisions": read("listDocumentRevisions", "Published versions; draft readers also get the other revisions.", "DocumentHistoryResponse", gated("", PAGE)),
+    "GET /api/v1/documents/:documentId/revisions/:revision": read("getDocumentRevision", "One revision, for draft readers only.", "DocumentRevisionResponse", gated()),
+    "POST /api/v1/documents/:documentId/revisions": write("saveDocument", "Save the text as a new revision.", "DocumentSaveRequest", "DocumentCommandResponse", gated("`409` also when `baseRevision` is not the newest revision.")),
+    "POST /api/v1/documents/:documentId/publish": write("publishDocument", "Publish a revision as the next version.", "DocumentPublishRequest", "DocumentCommandResponse", gated()),
+    "POST /api/v1/documents/:documentId/restore": write("restoreDocument", "Publish an earlier version again as a new one.", "DocumentRestoreRequest", "DocumentCommandResponse", gated()),
+    "POST /api/v1/documents/:documentId/archive": write("archiveDocument", "Archive a document.", "DocumentVersionedRequest", "DocumentCommandResponse", gated()),
+    "POST /api/v1/documents/:documentId/unarchive": write("unarchiveDocument", "Bring an archived document back.", "DocumentVersionedRequest", "DocumentUnarchiveResponse", gated()),
+    "POST /api/v1/documents/:documentId/tasks": write("linkDocumentTask", "Link a task the caller sees.", "DocumentTaskLinkRequest", "DocumentCommandResponse", gated()),
+    "DELETE /api/v1/documents/:documentId/tasks/:taskId": write("unlinkDocumentTask", "Remove the link of a task.", "DocumentVersionedRequest", "DocumentRemovalResponse", gated()),
+    "POST /api/v1/documents/:documentId/attachments": write("attachDocumentFile", "Attach a file revision the caller uploaded.", "DocumentAttachRequest", "DocumentCommandResponse", gated()),
+    "DELETE /api/v1/documents/:documentId/attachments/:attachmentId": write("detachDocumentFile", "Take an attachment off a document; the file stays.", "DocumentVersionedRequest", "DocumentRemovalResponse", gated()),
+  },
+  Workflows: {
+    "GET /api/v1/workflows": read("listWorkflows", "Workflow templates the caller reads.", "WorkflowListResponse", gated("", { query: "WorkflowListQuery", ...PAGE })),
+    "POST /api/v1/workflows": create("createWorkflow", "Create a workflow template with an empty draft.", "WorkflowCreateRequest", "WorkflowCommandResponse", gated()),
+    "GET /api/v1/workflows/:workflowId": read("getWorkflow", "One template; the draft for a leader of its scope only.", "WorkflowDetailResponse", gated()),
+    "PATCH /api/v1/workflows/:workflowId": write("updateWorkflow", "Change the name, description or draft steps.", "WorkflowUpdateRequest", "WorkflowCommandResponse", gated("`draftSteps` replaces the whole list.")),
+    "POST /api/v1/workflows/:workflowId/publish": write("publishWorkflow", "Publish the saved draft as the next version.", "WorkflowPublishRequest", "WorkflowCommandResponse", gated()),
+    "POST /api/v1/workflows/:workflowId/archive": write("archiveWorkflow", "Archive a template; its runs go on.", "WorkflowVersionedRequest", "WorkflowCommandResponse", gated()),
+    "POST /api/v1/workflows/:workflowId/unarchive": write("unarchiveWorkflow", "Bring an archived template back.", "WorkflowVersionedRequest", "WorkflowCommandResponse", gated()),
+    "GET /api/v1/workflows/:workflowId/versions/:version": read("getWorkflowVersion", "The steps of one published version.", "WorkflowVersionResponse", gated()),
+  },
+  "Workflow runs": {
+    "GET /api/v1/workflow-runs": read("listWorkflowRuns", "Workflow runs the caller reads, newest change first.", "WorkflowRunListResponse", gated("", { query: "WorkflowRunListQuery", ...PAGE })),
+    "POST /api/v1/workflow-runs": create("startWorkflowRun", "Start a run of a published template version.", "WorkflowRunCreateRequest", "WorkflowRunCommandResponse", gated("`409` also when `workflowVersion` is not the newest version.")),
+    "GET /api/v1/workflow-runs/:runId": read("getWorkflowRun", "One run with its steps, proof and the caller's actions.", "WorkflowRunDetailResponse", gated()),
+    "PATCH /api/v1/workflow-runs/:runId": write("updateWorkflowRun", "Rename a run or change its owner.", "WorkflowRunUpdateRequest", "WorkflowRunCommandResponse", gated()),
+    "GET /api/v1/workflow-runs/:runId/events": read("listWorkflowRunEvents", "History of a run.", "WorkflowRunEventListResponse", gated("", PAGE)),
+    "POST /api/v1/workflow-runs/:runId/transitions": write("transitionWorkflowRun", "Pause, resume, cancel or migrate a run.", "WorkflowRunTransitionRequest", "WorkflowRunCommandResponse", gated()),
+    "POST /api/v1/workflow-runs/:runId/steps/:stepId/transitions": write("transitionWorkflowRunStep", "Complete, submit, approve, return, fail, retry or skip a step.", "WorkflowRunStepTransitionRequest", "WorkflowRunCommandResponse", gated()),
+    "PUT /api/v1/workflow-runs/:runId/steps/:stepId/assignee": write("assignWorkflowRunStep", "Give a step to another person.", "WorkflowRunAssigneeRequest", "WorkflowRunCommandResponse", gated()),
+    "PUT /api/v1/workflow-runs/:runId/steps/:stepId/checks": write("checkWorkflowRunStep", "Replace the ticks of the current attempt.", "WorkflowRunChecksRequest", "WorkflowRunCommandResponse", gated()),
+    "POST /api/v1/workflow-runs/:runId/steps/:stepId/evidence": write("addWorkflowRunEvidence", "Add a link or file as proof of a step.", "WorkflowRunEvidenceRequest", "WorkflowRunCommandResponse", gated()),
+    "POST /api/v1/workflow-runs/:runId/evidence/:evidenceId/withdraw": write("withdrawWorkflowRunEvidence", "Withdraw proof of the current attempt.", "WorkflowRunWithdrawRequest", "WorkflowRunCommandResponse", gated()),
+  },
+  Clients: {
+    "GET /api/v1/clients": read("listClients", "Client records by name.", "ClientRecordListResponse", gated("Owner, Director and CTO only.", { query: "ClientRecordListQuery", ...PAGE })),
+    "POST /api/v1/clients": create("createClient", "Create a client record.", "ClientRecordCreateRequest", "ClientRecordCommandResponse", gated("Owner, Director and CTO only.")),
+    "GET /api/v1/clients/:clientId": read("getClient", "One client with its contacts and the projects the caller sees.", "ClientRecordDetailResponse", gated("Owner, Director and CTO only.")),
+    "PATCH /api/v1/clients/:clientId": write("updateClient", "Change a client record.", "ClientRecordUpdateRequest", "ClientRecordCommandResponse", gated("Owner, Director and CTO only.")),
+    "POST /api/v1/clients/:clientId/archive": write("archiveClient", "Archive a client; its project links stay.", "ClientRecordVersionedRequest", "ClientRecordCommandResponse", gated("Owner, Director and CTO only.")),
+    "POST /api/v1/clients/:clientId/unarchive": write("unarchiveClient", "Bring an archived client back.", "ClientRecordVersionedRequest", "ClientRecordCommandResponse", gated("Owner, Director and CTO only.")),
+    "POST /api/v1/clients/:clientId/contacts": create("addClientContact", "Add a contact to a client.", "ClientContactCreateRequest", "ClientContactCommandResponse", gated("Owner, Director and CTO only.")),
+    "PATCH /api/v1/clients/:clientId/contacts/:contactId": write("updateClientContact", "Change a contact.", "ClientContactUpdateRequest", "ClientContactCommandResponse", gated("Owner, Director and CTO only.")),
+    "DELETE /api/v1/clients/:clientId/contacts/:contactId": write("removeClientContact", "Remove a contact and empty its personal fields.", "ClientContactRemoveRequest", "ClientContactRemovalResponse", gated("Owner, Director and CTO only.")),
+    "GET /api/v1/projects/:projectId/client-record": read("getProjectClient", "The client of a project.", "ClientRecordProjectResponse", gated("Staff get the name only.")),
+    "PUT /api/v1/projects/:projectId/client-record": write("setProjectClient", "Link a project to an active client, or to none.", "ClientRecordLinkRequest", "ClientRecordLinkResponse", gated("`expectedVersion` is the version of the project.")),
+  },
+  Requests: {
+    "GET /api/v1/requests": read("listRequests", "Requests and ideas the caller reads.", "IntakeItemListResponse", gated("`clientId` is `403` for Staff.", { query: "IntakeItemListQuery", ...PAGE })),
+    "POST /api/v1/requests": create("createRequest", "Capture a request or an idea.", "IntakeItemCreateRequest", "IntakeItemCommandResponse", gated("`clientId` is `403` for Staff.")),
+    "GET /api/v1/requests/:requestId": read("getRequest", "One request with its scope changes and the caller's actions.", "IntakeItemDetailResponse", gated()),
+    "PATCH /api/v1/requests/:requestId": write("updateRequest", "Change a request that is not decided.", "IntakeItemUpdateRequest", "IntakeItemCommandResponse", gated()),
+    "POST /api/v1/requests/:requestId/transitions": write("transitionRequest", "Start triage or reject a request.", "IntakeItemTransitionRequest", "IntakeItemCommandResponse", gated()),
+    "POST /api/v1/requests/:requestId/accept": write("acceptRequest", "Accept a request with a new or an existing task.", "IntakeItemAcceptRequest", "IntakeItemCommandResponse", gated()),
+    "POST /api/v1/requests/:requestId/scope-changes": write("proposeScopeChange", "Propose a change of the project scope.", "ScopeChangeCreateRequest", "IntakeItemCommandResponse", gated()),
+    "POST /api/v1/scope-changes/:scopeChangeId/decision": write("decideScopeChange", "Approve or reject a scope change.", "ScopeChangeDecisionRequest", "IntakeItemCommandResponse", gated()),
+  },
+  "Saved views": {
+    "GET /api/v1/saved-views": read("listSavedViews", "The caller's own views of one list.", "SavedViewListResponse", { query: "SavedViewListQuery", description: "`404` for the list of a module that is off." }),
+    "POST /api/v1/saved-views": create("createSavedView", "Save the filters of a list as a view.", "SavedViewCreateRequest", "SavedViewCommandResponse", { description: "`404` for the list of a module that is off." }),
+    "PATCH /api/v1/saved-views/:viewId": write("updateSavedView", "Rename a view or replace its filters.", "SavedViewUpdateRequest", "SavedViewCommandResponse", { description: "`404` for the list of a module that is off." }),
+    "DELETE /api/v1/saved-views/:viewId": write("deleteSavedView", "Delete a view.", "SavedViewDeleteRequest", "SavedViewRemovalResponse", { description: "`404` for the list of a module that is off." }),
+  },
+  Exports: {
+    "POST /api/v1/exports": state("exportList", "Download the filtered project list as a CSV file.", "ExportCreateRequest", CSV, { description: `Owner, Director and CTO only. At most ${contracts.EXPORT_ROWS_MAX} rows. No \`Idempotency-Key\`: each call is its own audited download.` }),
   },
   Activity: {
     "GET /api/v1/activity": read("listActivity", "Audit events, newest first, with the fields the caller may see.", "ActivityListResponse", { query: "ActivityListQuery", ...PAGE, description: "Owner: every event. Director and CTO: events of projects they can see. Staff: `403`." }),

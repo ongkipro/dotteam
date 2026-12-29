@@ -83,6 +83,7 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
     ownerUserId = first.ownerUserId;
     expect(first.created).toEqual({
       owner: 1,
+      modules: 4,
       personas: SEED_PERSONAS.length,
       teams: SEED_TEAMS.length,
       teamMemberships: SEED_PERSONAS.reduce((sum, persona) => sum + persona.teams.length, 0),
@@ -103,6 +104,25 @@ describe("seedSyntheticWorkspace on an empty database", { timeout: SEED_RUN_TIME
     expect(second.created).toEqual(ZERO_SEED_CREATED);
     expect(second.counts).toEqual(firstCounts);
     expect(await countSeedTables(env.DB)).toEqual(firstCounts);
+  });
+
+  it("has the four modules on, switched by the owner, and never undoes the owner's own choice", async () => {
+    const modules = async () =>
+      (await env.DB.prepare("SELECT id, enabled, version, updated_by_user_id AS updatedBy FROM workspace_module ORDER BY id").all()).results;
+    const on = ["clients", "knowledge", "requests", "workflows"].map((id) => ({ id, enabled: 1, version: 2, updatedBy: ownerUserId }));
+    expect(await modules()).toEqual(on);
+    const { results } = await env.DB.prepare(
+      "SELECT resource_id AS id, actor_id AS actor, transport, action FROM audit_event WHERE resource_type = 'workspace_module' ORDER BY resource_id",
+    ).all();
+    expect(results).toEqual(on.map(({ id }) => ({ id, actor: ownerUserId, transport: "cli", action: "workspace_module.enabled" })));
+
+    await env.DB.prepare("UPDATE workspace_module SET enabled = 0, version = 3 WHERE id = 'clients'").run();
+    try {
+      expect(await runSeed()).toMatchObject({ ok: true, created: ZERO_SEED_CREATED });
+      expect(await modules()).toEqual(on.map((row) => (row.id === "clients" ? { ...row, enabled: 0, version: 3 } : row)));
+    } finally {
+      await env.DB.prepare("UPDATE workspace_module SET enabled = 1, version = 2 WHERE id = 'clients'").run();
+    }
   });
 
   it("bootstraps the example.test owner and invites every persona with its role and status", async () => {

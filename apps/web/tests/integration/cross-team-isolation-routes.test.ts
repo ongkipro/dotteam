@@ -45,12 +45,14 @@ import {
   type IsolationFixture,
   type IsolationTargets,
 } from "../helpers/isolation-fixture";
+import { PROCESS_ROUTES, PROCESS_SUB_APPS, UNFINISHED_ROUTES } from "../helpers/isolation-process-apps";
 import { seedIsolationRooms } from "../helpers/isolation-routes-conversations";
 import {
   ISOLATION_ROUTES,
   ISOLATION_ROUTES_BY_MODULE,
   isolationRouteKey,
   sendIsolationRoute,
+  type IsolationRoute,
 } from "../helpers/isolation-routes";
 
 // TASK-087 route matrix (AC-01, AC-14, DEC-020, `security.cross-team-verification`):
@@ -108,6 +110,7 @@ const MODULE_SUB_APPS: Readonly<Record<string, { routes: readonly { method: stri
   integrationsApi,
   activityApi,
   conversationsApi,
+  ...PROCESS_SUB_APPS,
 };
 
 /**
@@ -210,6 +213,20 @@ beforeAll(async () => {
 
 const ID_ROUTES = ISOLATION_ROUTES.filter((entry) => entry.kind !== "collection");
 const DETAIL_ROUTES = ISOLATION_ROUTES.filter((entry) => entry.kind === "detail");
+const RESTRICTED_ROUTES = ISOLATION_ROUTES.filter((entry) => entry.kind === "restricted-detail");
+const DIRECTORY_ROUTES = ISOLATION_ROUTES.filter((entry) => entry.kind === "org-directory");
+
+/** Whether `member` reads the directory of `entry`, so its answers are no refusals to compare. */
+const readsDirectory = (member: CoordinationApiMember, { kind, reader }: IsolationRoute) =>
+  kind === "org-directory" &&
+  (member === fixture.owner || (reader === "leader" && [fixture.deliveryDirector, fixture.designCto].includes(member)));
+
+/** The statuses a route may refuse a hidden record with. */
+function refusalsOf({ kind, refusal }: IsolationRoute): readonly number[] {
+  if (kind === "org-directory") return [403];
+  if (kind === "detail" || kind === "restricted-detail") return [404];
+  return refusal === undefined ? [403, 404] : [refusal];
+}
 
 /** A refusal: the status and every envelope field except the per-request `requestId`. */
 interface Answer {
@@ -257,14 +274,15 @@ function describeAnswer(answer: Answer): string {
 /**
  * Every id route as `member` against `hidden` and against absent ids: both
  * must be the JSON error envelope with the same status, `error`, `message`,
- * `reason` and `fieldErrors`; a detail read `404 NOT_FOUND`, a command or a
- * member-scoped read 403 or 404; and nothing may change.
+ * `reason` and `fieldErrors`; a detail read and an unfinished route `404
+ * NOT_FOUND`, a directory `403`, a create with `refusal` that status, a command
+ * or a member-scoped read 403 or 404; and nothing may change.
  */
 async function expectHiddenLikeAbsent(member: CoordinationApiMember, hidden: IsolationTargets): Promise<void> {
   const counts = await isolationEffectCounts();
   const versions = await isolationVersionSum();
   const mismatches: string[] = [];
-  for (const entry of ID_ROUTES) {
+  for (const entry of ID_ROUTES.filter((candidate) => !readsDirectory(member, candidate))) {
     const key = isolationRouteKey(entry);
     const hiddenAnswer = await answerOf(await sendIsolationRoute(member, entry, hidden));
     const absentAnswer = await answerOf(await sendIsolationRoute(member, entry, ABSENT_TARGETS));
@@ -275,11 +293,8 @@ async function expectHiddenLikeAbsent(member: CoordinationApiMember, hidden: Iso
     if (describeAnswer(hiddenAnswer) !== describeAnswer(absentAnswer)) {
       mismatches.push(`${key}: hidden ${describeAnswer(hiddenAnswer)} vs absent ${describeAnswer(absentAnswer)}`);
     }
-    if (entry.kind === "detail" && (hiddenAnswer.status !== 404 || hiddenAnswer.error !== "NOT_FOUND")) {
-      mismatches.push(`${key}: detail read answered ${hiddenAnswer.status} ${hiddenAnswer.error}, not 404 NOT_FOUND`);
-    }
-    if (![403, 404].includes(hiddenAnswer.status)) {
-      mismatches.push(`${key}: hidden ${hiddenAnswer.status} is not a 403/404 refusal`);
+    if (!refusalsOf(entry).includes(hiddenAnswer.status) || (hiddenAnswer.status === 404 && hiddenAnswer.error !== "NOT_FOUND")) {
+      mismatches.push(`${key}: ${entry.kind} answered ${hiddenAnswer.status} ${hiddenAnswer.error}, not ${refusalsOf(entry).join(" or ")}`);
     }
   }
   expect(mismatches).toEqual([]);
@@ -327,6 +342,69 @@ describe("route catalogue", () => {
   });
 });
 
+describe("routes of the process modules", () => {
+  it("are restricted-detail exactly while their handler is not written", () => {
+    const kinds = new Map(ISOLATION_ROUTES.map((entry) => [isolationRouteKey(entry), entry.kind]));
+    // A finished route needs its final kind; a list or create that names no record has it from the start.
+    expect(RESTRICTED_ROUTES.map(isolationRouteKey).filter((key) => !UNFINISHED_ROUTES.has(key))).toEqual([]);
+    expect([...UNFINISHED_ROUTES].filter((key) => !["restricted-detail", "collection"].includes(kinds.get(key) ?? ""))).toEqual([]);
+    // Everything of TASK-137 itself is finished.
+    expect(PROCESS_ROUTES.filter(({ key }) => key.includes("modules") && UNFINISHED_ROUTES.has(key))).toEqual([]);
+  });
+
+  it("answer the neutral 404 to people inside too while they are not written, and write nothing", async () => {
+    const counts = await isolationEffectCounts();
+    const versions = await isolationVersionSum();
+    const answers = new Set<string>();
+    for (const member of [fixture.owner, fixture.deliveryDirector, fixture.dualStaff]) {
+      for (const entry of ISOLATION_ROUTES.filter((candidate) => UNFINISHED_ROUTES.has(isolationRouteKey(candidate)))) {
+        answers.add(describeAnswer(await answerOf(await sendIsolationRoute(member, entry, fixture.shared))));
+      }
+    }
+    const unknownPath = await answerOf(await sendIsolationRoute(fixture.owner, { method: "GET", route: "", kind: "detail", path: () => "/api/v1/no-such-route" }, fixture.shared));
+    expect(unknownPath.status).toBe(404);
+    expect([...answers].filter((answer) => answer !== describeAnswer(unknownPath))).toEqual([]);
+    expect(await isolationEffectCounts()).toEqual(counts);
+    expect(await isolationVersionSum()).toBe(versions);
+  }, 120_000);
+});
+
+describe("directories", () => {
+  it("name their readers, and only a directory does", () => {
+    expect(ISOLATION_ROUTES.filter((entry) => (entry.kind === "org-directory") !== (entry.reader !== undefined)).map(isolationRouteKey)).toEqual([]);
+    expect(DIRECTORY_ROUTES.map(isolationRouteKey)).toEqual(expect.arrayContaining(["GET /api/v1/settings/modules", "PUT /api/v1/settings/modules/:moduleId"]));
+  });
+
+  it("give everybody below the reader one 403 for a known and an unknown id, and write nothing", async () => {
+    const counts = await isolationEffectCounts();
+    const versions = await isolationVersionSum();
+    const answers = new Map<string, string[]>();
+    for (const member of [fixture.deliveryDirector, fixture.designCto, fixture.deliveryStaff, fixture.designStaff, fixture.dualStaff, fixture.opsStaff]) {
+      for (const entry of DIRECTORY_ROUTES.filter((candidate) => !readsDirectory(member, candidate))) {
+        for (const targets of [fixture.shared, fixture.design, ABSENT_TARGETS]) {
+          const answer = await answerOf(await sendIsolationRoute(member, entry, targets));
+          expect(answer, `${member.userId} ${isolationRouteKey(entry)}`).toMatchObject({ status: 403, error: "FORBIDDEN", envelope: true });
+          const seen = describeAnswer(answer);
+          answers.set(seen, [...(answers.get(seen) ?? []), `${member.userId} ${isolationRouteKey(entry)}`]);
+        }
+      }
+    }
+    expect([...answers.keys()]).toHaveLength(1);
+    expect(await isolationEffectCounts()).toEqual(counts);
+    expect(await isolationVersionSum()).toBe(versions);
+  }, 120_000);
+
+  it("serve every read to their readers", async () => {
+    for (const entry of DIRECTORY_ROUTES.filter(({ method }) => method === "GET")) {
+      for (const member of [fixture.owner, fixture.deliveryDirector].filter((candidate) => readsDirectory(candidate, entry))) {
+        const response = await sendIsolationRoute(member, entry, fixture.shared);
+        expect(response.status, `${member.userId} ${isolationRouteKey(entry)}`).toBe(200);
+        await response.arrayBuffer();
+      }
+    }
+  });
+});
+
 describe("hidden records answer like absent ones", () => {
   it("Ops Staff gets the absent-id answer on every route naming a Shared project record", async () => {
     await expectHiddenLikeAbsent(fixture.opsStaff, fixture.shared);
@@ -348,7 +426,9 @@ describe("hidden records answer like absent ones", () => {
 describe("readers inside the project", () => {
   it("serve every detail read of the Shared project to Delivery and Design members alike", async () => {
     for (const member of [fixture.deliveryStaff, fixture.designStaff, fixture.dualStaff, fixture.owner]) {
-      const targets = { ...fixture.shared, teamId: member === fixture.designStaff ? fixture.design.teamId : fixture.shared.teamId };
+      // A team and its workflow belong to one side of the Shared project.
+      const { teamId, workflowId } = member === fixture.designStaff ? fixture.design : fixture.shared;
+      const targets = { ...fixture.shared, teamId, workflowId };
       for (const entry of DETAIL_ROUTES) {
         const response = await sendIsolationRoute(member, entry, targets);
         expect(response.status, `${member.userId} ${isolationRouteKey(entry)}`).toBe(200);

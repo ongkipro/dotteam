@@ -38,6 +38,7 @@ import {
   setupIsolationFixture,
   type IsolationFixture,
 } from "../helpers/isolation-fixture";
+import { UNFINISHED_ROUTES } from "../helpers/isolation-process-apps";
 import { ISOLATION_ROUTES, isolationRouteKey } from "../helpers/isolation-routes";
 import { fillRateWindow } from "../helpers/db-mutation-conversation-fixture";
 import { seedIsolationRooms } from "../helpers/isolation-routes-conversations";
@@ -93,6 +94,8 @@ const operationOf = (route: string): Operation => {
   if (operation === undefined) throw new Error(`${route} is not documented`);
   return operation;
 };
+/** Mounted routes whose handler is not written yet have only their gate and the neutral `404` (TASK-137). */
+const isFinished = (route: string) => !UNFINISHED_ROUTES.has(route);
 const documenting = (status: number) => [...OPERATIONS.keys()].filter((route) => String(status) in operationOf(route).responses);
 const CATALOGUE = new Map(ISOLATION_ROUTES.map((entry) => [isolationRouteKey(entry), entry]));
 const accepts = (route: string, scheme: string) => operationOf(route).security.some((entry) => scheme in entry);
@@ -587,7 +590,8 @@ const CASES: Readonly<Record<string, Case>> = {
 /** The request of `route` that succeeds; a read without a case of its own finds every list filled. */
 async function successRequest(route: string): Promise<{ path: string } & WorkerRequest> {
   const entry = CATALOGUE.get(route);
-  const known = CASES[route] ?? (route.startsWith("GET ") ? { prepare: populate } : {});
+  const own = entry?.success && { as: entry.success.as, prepare: () => entry.success?.prepare?.(fixture.shared) ?? {} };
+  const known: Case = CASES[route] ?? own ?? (route.startsWith("GET ") ? { prepare: populate } : {});
   const prepared: Prepared = (await known.prepare?.()) ?? {};
   const path = prepared.path ?? entry?.path(fixture.shared);
   if (path === undefined) throw new Error(`${route} has no request`);
@@ -750,7 +754,7 @@ it("the capabilities answer 200 while every feature is off, and 404 only on anot
 });
 
 describe("success", () => {
-  it.each([...OPERATIONS.keys()])("%s answers what it documents", async (route) => {
+  it.each([...OPERATIONS.keys()].filter(isFinished))("%s answers what it documents", async (route) => {
     const { path, ...request } = await successRequest(route);
     const response = await callWorker(path, request);
     const copy = response.clone();
@@ -761,6 +765,20 @@ describe("success", () => {
     if (request.method === "GET" && copy.headers.get("Content-Type")?.includes("json")) {
       expect(emptyLists(await copy.json()), "an empty list proves no item schema").toEqual([]);
     }
+  });
+
+  it("a route whose handler is not written yet answers the documented 404 to the request it documents", async () => {
+    const wrong: string[] = [];
+    for (const route of [...OPERATIONS.keys()].filter((key) => !isFinished(key))) {
+      const { path, ...request } = plainRequest(route);
+      const { requestBody } = operationOf(route) as { requestBody?: { content: Record<string, { schema: Schema }> } };
+      const schema = requestBody?.content["application/json"]?.schema;
+      const invalid = schema === undefined ? null : validatorOf(schema)(request.body);
+      if (invalid !== null) wrong.push(`${route} is catalogued with a wrong body: ${invalid}`);
+      const headers = { ...request.headers, ...(await credentialOf(route, "owner")) };
+      wrong.push(...(await mismatches(route, await callWorker(path, { ...request, headers }), 404)));
+    }
+    expect(wrong).toEqual([]);
   });
 
   it("POST /api/v1/conversations answers 200 to the opening of a room that exists", async () => {
@@ -965,16 +983,17 @@ describe("errors", () => {
     // And from the handler itself: every route that names a record, for ids that are not there.
     const wrong: string[] = [];
     const notFound: string[] = [];
-    for (const entry of ISOLATION_ROUTES.filter(({ kind }) => kind !== "collection")) {
+    // The settings of the modules are a directory that names no record.
+    for (const entry of ISOLATION_ROUTES.filter(({ kind, route }) => kind !== "collection" && (kind !== "org-directory" || route.includes("/:")))) {
       const route = isolationRouteKey(entry);
       const { path, ...request } = plainRequest(route, ABSENT_TARGETS);
       if (route === "POST /api/v1/files/:fileId/revisions") Object.assign(request, { body: syntheticPng() });
-      const response = await callWorker(route.includes("/revisions") && request.method === "POST" ? `${path}?filename=parity.png` : path, {
+      const response = await callWorker(route === "POST /api/v1/files/:fileId/revisions" ? `${path}?filename=parity.png` : path, {
         ...request,
         headers: { ...request.headers, ...commandHeaders(route, request.body), ...(await credentialOf(route, "owner")) },
       });
-      // A new token names a person in its body: an absent one is a wrong field.
-      const expected = route === "POST /api/v1/integrations/tokens" ? 422 : 404;
+      // A new token names a person in its body: an absent one is a wrong field. So is the record a create of a process module names.
+      const expected = route === "POST /api/v1/integrations/tokens" ? 422 : (entry.refusal ?? 404);
       wrong.push(...(await mismatches(route, response, expected)));
       if (expected === 404) notFound.push(route);
     }
@@ -989,7 +1008,7 @@ describe("errors", () => {
       if (!takesParameter(route, "IdempotencyKey")) {
         return callWorker(path, { ...request, body: { ...(request.body as object), expectedVersion: 9 } });
       }
-      const as = CASES[route]?.as ?? "owner";
+      const as = CASES[route]?.as ?? CATALOGUE.get(route)?.success?.as ?? "owner";
       await sql(
         `INSERT INTO mutation_receipt (id, actor_id, idempotency_key, operation, payload_digest, mutation_id, resource_type, resource_id,
            resource_version, result_json)
@@ -998,13 +1017,15 @@ describe("errors", () => {
         request.headers?.["Idempotency-Key"] ?? "",
       );
       return callWorker(path, request);
-    });
+    }, undefined, documenting(409).filter(isFinished));
   }, 60_000);
 
   it("422 for input an operation cannot take", async () => {
     const wrongQuery = (route: string): [name: string, value: string] => {
       if (takesParameter(route, "Limit") || takesParameter(route, "limit")) return ["limit", "0"];
       const query = (operationOf(route).parameters ?? []).find((parameter) => parameter.in === "query");
+      // Any short text is a search.
+      if (query?.name === "q") return ["q", "x".repeat(1_000)];
       // Any text names a message, which is then absent; only an empty one is malformed.
       return [query?.name ?? "unknown", query?.name === "sourceMessageId" ? "" : "x"];
     };
@@ -1033,11 +1054,11 @@ describe("errors", () => {
         return callWorker(path, request);
       }
       return callWorker(path, { ...request, body: { unknownField: "x" } });
-    });
+    }, undefined, documenting(422).filter(isFinished));
   }, 60_000);
 
   // Every query field that is any text: a date, or listed here as something else. A new one must be put in one of the two.
-  const TEXT_FIELDS = ["cursor", "q", "filename", "status", "userId", "assigneeUserId", "projectId", "teamId", "rootId", "before", "after", "around", "sourceMessageId"];
+  const TEXT_FIELDS = ["cursor", "q", "filename", "status", "userId", "assigneeUserId", "projectId", "teamId", "rootId", "before", "after", "around", "sourceMessageId", "workflowId", "clientId"];
   const freeText = (schema: Schema = {}): boolean => {
     const { $ref, ...rest } = schema;
     if (typeof $ref === "string") return freeText(openapi.components.schemas[$ref.slice(REFERENCE.length)]);
@@ -1088,7 +1109,7 @@ describe("errors", () => {
     };
     const failures: string[] = [];
     const accepted = new Set<string>();
-    for (const route of [...OPERATIONS.keys()].filter((key) => CATALOGUE.has(key) && !key.startsWith("GET "))) {
+    for (const route of [...OPERATIONS.keys()].filter((key) => CATALOGUE.has(key) && !key.startsWith("GET ") && isFinished(key))) {
       for (const date of ["9999-12-31", "0100-01-01"]) {
         await reset();
         const { path, ...request } = await successRequest(route);

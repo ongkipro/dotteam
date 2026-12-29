@@ -29,6 +29,9 @@ import {
   setupIsolationFixture,
   type IsolationFixture,
 } from "../helpers/isolation-fixture";
+import { UNFINISHED_ROUTES } from "../helpers/isolation-process-apps";
+import { isolationProcessTokens } from "../helpers/isolation-process-rows";
+import { ISOLATION_ROUTES, isolationRouteKey } from "../helpers/isolation-routes";
 import { messageOf, seedIsolationRooms } from "../helpers/isolation-routes-conversations";
 import { ZERO_SEARCH_COUNTS, searchAs } from "../helpers/search-fixture";
 
@@ -71,6 +74,7 @@ function opsForbiddenTokens(): string[] {
     COORD_UPDATES.deliveryDraft,
     COORD_HANDOVERS.shared,
     COORD_HANDOVERS.canceled,
+    ...isolationProcessTokens("shared"),
     ISOLATION_IDS.sharedPredecessorTask,
     ISOLATION_IDS.sharedComment,
     ISOLATION_IDS.sharedBlocker,
@@ -95,6 +99,7 @@ function opsForbiddenTokens(): string[] {
 /** Ids and texts of every Design Private record: none may reach Delivery-only readers. */
 function designForbiddenTokens(): string[] {
   return [
+    ...isolationProcessTokens("design"),
     COORD_PROJECTS.designPrivate,
     messageOf(fixture.design),
     COORD_TASKS.designPrivate,
@@ -112,6 +117,11 @@ function designForbiddenTokens(): string[] {
     "secret",
   ];
 }
+
+/** The lists of TASK-137 and later, as their lanes catalogue them; an unfinished one still answers 404. */
+const PROCESS_COLLECTION_READS = ISOLATION_ROUTES.filter(
+  (entry) => entry.method === "GET" && entry.kind === "collection" && /^\/api\/v1\/(modules|resource-scopes|workflows|workflow-runs|requests|saved-views)$/.test(entry.route),
+).filter((entry) => !UNFINISHED_ROUTES.has(isolationRouteKey(entry)));
 
 /** Every collection read a member can call, with query variants that would surface hidden rows. */
 function collectionReads(): string[] {
@@ -144,6 +154,7 @@ function collectionReads(): string[] {
     `/api/v1/calendar?from=2099-06-01&to=2099-06-30&projectId=${COORD_PROJECTS.designPrivate}`,
     `/api/v1/weekly-summary?weekStart=${SEEDED_WEEK}`,
     "/api/v1/weekly-summary",
+    ...PROCESS_COLLECTION_READS.map((entry) => entry.path(fixture.shared)),
   ];
 }
 
