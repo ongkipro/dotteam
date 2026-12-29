@@ -75,7 +75,28 @@ and browser suites never run together (A7).
 
 **Batch 06 — Knowledge and Process (`DEC-023`, `DEC-028`, `DEC-040`–`DEC-043`; in execution).** Decisions, shared rules (`KP-R*`), registers and all 42 contracts stay in [`docs/research/2026-12-27-batch-06-queue.md`](docs/research/2026-12-27-batch-06-queue.md). `p1` integrates one task at a time in dependency order.
 
-**Batch 06, part 4 (records of clients).**
+**Quiet structure, first part (`DEC-052`).**
+
+### TASK-240: Quiet tokens and primitives
+- **Requirement:** AC-17 (constraints: AC-04, AC-16, `DEC-009`, `DEC-029`, `DEC-052`)
+- **Risk Level:** R2
+- **Job:** implementation
+- **Capability:** `admin-dashboard`, `shadcn-ui`, `ui-validation`
+- **Execution Class:** judgment
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/app/styles/**`, `apps/web/src/app/index.css`, `apps/web/src/components/ui/**`, `apps/web/public/offline.css`, `apps/web/tests/unit/**`, `apps/web/tests/e2e/**`, `docs/spec/03-design-system.md`, `design/refs/contrast-check.py`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/worker/**`, `apps/web/src/lib/**`, `apps/web/src/db/**`, `packages/**`, `design/admin-contract.json`
+- **Canonical Contract Owners:** `ui.tokens`, `ui.primitives`
+- **Accepted Invariants:** Sections 2.1 to 2.4 below. The 33 tokens keep their values. Fields, checkboxes and radios keep an edge of at least 3:1 in every state except focus, where the brand ring takes its place. No state change moves the layout. Selection never rests on colour alone. Accessible names and `data-*` hooks stay. No new package.
+- **Depends On:** none
+- **Visual Contract:** 390/1366/1536 px, pointer, keyboard, touch, forced colors and reduced motion.
+- **Regression Checks:** `ui-primitives-states-e2e`, `dialog-footer-e2e`, `theme-palette-unit`, `ui-frame-guard-unit`, `contrast-check`, `e2e-shards`, `ui-gate-all`, `typecheck`, `lint`, `codemap-check`, `project-check`
+- **Done when:** Steps `U01` to `U07` meet their "Done when"; an outline button acting as a field is listed and keeps `border-input`; pictures before and after of Overview, Tasks, a dialog and Messages have an independent visual `APPROVE`.
+- **Verification:** `e2e:ui-primitives-states`, `e2e:dialog-footer`, `unit:theme-palette`, `unit:ui-frame-guard`, `python3 -B design/refs/contrast-check.py`, `e2e-shards`, `ui-gate-all`, `typecheck`, `lint`, `codemap-check`, `project-check`
+- **Reopen Conditions:** A control without a visible edge, focus mark or selected mark in any state.
+- **Rollback/Migration State:** Revert the files; no data.
+- **Non-Scope:** Screens under `apps/web/src/app/features/**`, new shared components.
+- **Escalation Conditions:** A token value, the geometry contract or a feature screen must change.
 
 **Deferred hosted work (unchanged).**
 
