@@ -77,26 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 3 (wave K.3).**
 
-### TASK-140: Workflow runs API: starting, working and finishing
-- **Requirement:** AC-10 (constraints: AC-01, AC-02, AC-INT-03, AC-INT-04, `DEC-023`, `DEC-028`)
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `application-security`, `workers-best-practices`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/worker/workflow-runs.ts`, `apps/web/src/lib/workflows/run-*.ts`, `apps/web/tests/helpers/{workflow-run-fixture,isolation-routes-workflow-runs}.ts`, `apps/web/tests/integration/workflow-run-api*.test.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/worker/index.ts`, `apps/web/drizzle/**`, `apps/web/src/db/**`, `packages/shared/src/contracts/**`, `docs/openapi.json`, `apps/web/src/lib/workflows/template-*.ts`
-- **Canonical Contract Owners:** `api.workflow-runs`, `domain.workflow-run-commands`
-- **Accepted Invariants:** `KP-R1` to `KP-R6`, Registers C and D: create, detail, rename and owner, history, ticks, evidence and its withdrawal, and the step actions `complete` and `submit`. Rules come from `packages/shared/src/workflow`. **Start** is one create with all step rows, the first one active, one event, and one notice unless the first person is the one who starts. Every step has a person: the chosen one or the run owner. A write that starts a state, an attempt or an assignment sets `state_version` (`KP-R6`). **Every other command** is one composite, changed steps first and the run last, with one event; each raises the run's version, so its `expectedVersion` protects steps, proof and ticks. `submit` sends the review notice of `KP-R6`. A next step without an able person follows `KP-R4`. Due dates are WIB calendar days from activation. A file is the caller's own live upload; a URL follows `evidenceUrlSchema`. Run readers see pinned texts even when they cannot open the template; the linked document of a step is `{state: "restricted"}` when they cannot open it or `knowledge` is off.
-- **Depends On:** TASK-139, TASK-198, TASK-201
-- **Done when:** (1) A team run without project and document, an organization run and a cross-team project run pass file, link and tick steps to `completed` (`int:workflow-run-api`). (2) Publishing version 2 leaves a hash over all run, step, proof and tick rows unchanged; a new run uses version 2; starting version 1 is `409`; a team template of A does not start in team B; after archiving the template the run goes on and a new start is a field error (`int:workflow-run-api`). (3) 10 parallel completes give one completion, one active next step and one notice; the same key recovers a lost answer, also for a step person who has no right to the next step (`int:workflow-run-api`). (4) Missing proof, open ticks and withdrawn proof are refused without a write; with the rule `any` a complete checklist is enough; removing the file while the step is completed ends with the file kept or the step open (`int:workflow-run-api`). (5) Staff who are neither step person nor run owner get `403`; a removed step person `404`, and a later step of theirs goes to the run owner (`int:workflow-run-api`). (6) In a closed project every command and a start are `422 PROJECT_CLOSED` (`int:workflow-run-api`). (7) `complete` on a step with approval and `submit` on one without are `STEP_ACTION_NOT_ALLOWED`; a right `submit` gives `in_review` and its review items (`int:workflow-run-api`). (8) Ticks, proof and withdrawing are refused on a step that is pending, waiting or completed, and proof of another run is `404` (`int:workflow-run-api`). (9) Staff start a published organization template in their team and in a project they read, and get `403` for an organization run and for naming another run owner; a hidden and an absent person give the same field error (`int:workflow-run-api`). (10) A document the run reader cannot open shows neither ID nor title in the raw JSON (`int:workflow-run-api`). (11) A repeated tick list with a stale version is `409`, with the current one it writes nothing (`int:workflow-run-api`). (12) A draft that renames the workflow changes no answer of a run; a run of 30 steps with 30 different people and another run owner starts (`int:workflow-run-api`).
-- **Verification:** `int:workflow-run-api`, `int:workflow-template-api`, `int:files-process`, `int:inbox-api`, `int:cross-team-isolation`, `typecheck`, `lint`, `project-check`
-- **Regression Checks:** `workflow-run-api-tests`, `workflow-template-api-tests`, `files-process-tests`, `inbox-api-tests`, `cross-team-isolation-tests`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** Two steps are current at once, or a step has no person.
-- **Rollback/Migration State:** Switch the module off, then revert the commit. Runs stay.
-- **Non-Scope:** Approval, failing, pausing, migration, lists, screens, reminders.
-- **Escalation Conditions:** As in `TASK-138`.
-
 ### TASK-207: Workflow runs API: approval, return, failure, pause and skip
 - **Requirement:** AC-10 (constraints: AC-02, AC-INT-04, `DEC-023`, `DEC-028`)
 - **Risk Level:** R3

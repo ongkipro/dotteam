@@ -130,5 +130,12 @@ sequence, move it into a script and name the script.
 - Rollback: remove the flags from `HYBRID_MESSAGES`; every record comes back when they return (`hybrid-continuity-rollback.spec.ts`, `docs/evidence/task-121/summary.md`).
 - Escalation: owner.
 
+### workflow-runs (a run does not start, or a step does not move)
+- Symptom and impact: 404, 409 or 422 on `/api/v1/workflow-runs` routes. Templates and tasks are not affected.
+- Check: 404 on every run route for everyone, the `owner` too, means that the `workflows` module is off (`GET /api/v1/modules`). 409 on a start means that a newer version was published: read the template again. Repeated 409 on a step means that somebody else changed the run: read it again. 422 has a `reason`: `PROJECT_CLOSED`, `RUN_NOT_ACTIVE`, `STEP_NOT_CURRENT`, or missing proof or open ticks. A step whose person left shows `needsReassignment`. 503: find `unhandled worker error <requestId>`.
+- Mitigation: switch the module on, or let a scope leader name another person; never edit run rows by hand.
+- Rollback: switch the module off, then revert the commit. Runs stay stored.
+- Escalation: owner.
+
 After user-visible downtime, data loss, or a manual rollback, add a short
 blameless note to `BUILD-LOG.md`: impact, cause, fix, and the check that now catches it.

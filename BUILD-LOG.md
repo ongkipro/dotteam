@@ -481,3 +481,5 @@ starting `TASK-122`.
   published version and no sign of a draft. `gemini-4-neon`: `APPROVE` after two rounds.
 - `TASK-139` (`RUN-20261229T180257Z-39fd0c74`, R3, `PASS`): workflow templates with drafts and published versions; a running workflow keeps the version it started
   with. `gemini-4-neon`: `APPROVE` after four rounds.
+- `TASK-140` (`RUN-20261229T181120Z-49a8e3bc`, R3, `PASS`): workflow runs: start, proof, ticks and finishing a step, each as one guarded write on the version of the
+  run. Runbook entry `workflow-runs` added. `gemini-4-neon`: `APPROVE` after four rounds.

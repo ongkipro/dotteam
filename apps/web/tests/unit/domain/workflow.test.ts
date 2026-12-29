@@ -1,7 +1,9 @@
 import {
+  activationDueDate,
   canDecideWorkflowStep,
   canManageWorkflowRun,
   canSkipWorkflowStep,
+  canWorkOnWorkflowRun,
   completeWorkflowStep,
   currentStepPerson,
   evaluateWorkflowStepCompletion,
@@ -231,6 +233,20 @@ describe("rights on a run (KP-R1)", () => {
     expect(manage(director.id, false)).toEqual(["owner", "director"]);
     expect(manage(teamAMember.id, false)).toEqual(["owner", "staff"]);
   });
+
+  it("works on the current step: its person, the run owner and a scope leader, and nobody else", () => {
+    const work = (current_assignee_id: string | null, run_owner_id = "usr_someone", leads_scope = true) =>
+      allowed((name) => canWorkOnWorkflowRun(roles[name], { leads_scope, run_owner_id, current_assignee_id }));
+    expect(work("usr_someone")).toEqual(["owner", "director", "cto"]);
+    expect(work(teamAMember.id)).toEqual(["owner", "director", "cto", "staff"]);
+    expect(work("usr_someone", teamAMember.id)).toEqual(["owner", "director", "cto", "staff"]);
+    expect(work(null)).toEqual(["owner", "director", "cto"]);
+    expect(work("usr_someone", "usr_someone", false)).toEqual(["owner"]);
+    expect(work(director.id, "usr_someone", false)).toEqual(["owner", "director"]);
+    expect(work(teamAMember.id, "usr_someone", false)).toEqual(["owner", "staff"]);
+    expect(work("usr_someone", director.id, false)).toEqual(["owner", "director"]);
+    expect(work("usr_someone", teamAMember.id, false)).toEqual(["owner", "staff"]);
+  });
 });
 
 describe("completing and submitting a step (Register C)", () => {
@@ -286,6 +302,14 @@ describe("the current step", () => {
     expect(currentStepPerson("usr_step", "usr_run", only("usr_step", "usr_run"))).toEqual({ assignee_id: "usr_step", needs_reassignment: false });
     expect(currentStepPerson("usr_step", "usr_run", only("usr_run"))).toEqual({ assignee_id: "usr_run", needs_reassignment: false });
     expect(currentStepPerson("usr_step", "usr_run", only())).toEqual({ assignee_id: "usr_step", needs_reassignment: true });
+  });
+
+  it("is due whole WIB days after its activation, whatever the UTC date", () => {
+    // 23:59 WIB on the 30th and one minute later.
+    expect(activationDueDate(2, "2026-12-30T16:59:00Z")).toBe("2027-01-01");
+    expect(activationDueDate(2, "2026-12-30T17:00:00Z")).toBe("2027-01-02");
+    expect(activationDueDate(0, "2026-12-30T17:00:00Z")).toBe("2026-12-31");
+    expect(activationDueDate(null, "2026-12-30T17:00:00Z")).toBeNull();
   });
 
   it("moves the due date by the paused WIB days, across midnight UTC", () => {

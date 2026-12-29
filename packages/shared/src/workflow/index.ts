@@ -304,6 +304,19 @@ export function canManageWorkflowRun(
   return run.run_owner_id === actor.id || leadsRunScope(actor, run.leads_scope);
 }
 
+/** Work on the current step (ticks, proof, complete, submit, fail): its person, the run owner or a scope leader. */
+export function canWorkOnWorkflowRun(
+  actor: Actor,
+  run: {
+    readonly leads_scope: boolean;
+    readonly run_owner_id: string;
+    /** The person of the current step; `null` when the run has none. */
+    readonly current_assignee_id: string | null;
+  },
+): boolean {
+  return run.current_assignee_id === actor.id || canManageWorkflowRun(actor, run);
+}
+
 export interface WorkflowStepWork {
   readonly run_status: WorkflowRunStatus;
   readonly step_status: WorkflowRunStepStatus;
@@ -377,6 +390,11 @@ export function currentStepPerson(
   if (can_act(assignee_id)) return { assignee_id, needs_reassignment: false };
   if (can_act(run_owner_id)) return { assignee_id: run_owner_id, needs_reassignment: false };
   return { assignee_id, needs_reassignment: true };
+}
+
+/** The due date of a step that becomes current: WIB calendar days from its activation. */
+export function activationDueDate(due_in_days: number | null, activated_at: Instant): CalendarDate | null {
+  return due_in_days === null ? null : addCalendarDays(toWibCalendarDate(activated_at), due_in_days);
 }
 
 /**
