@@ -451,3 +451,6 @@ starting `TASK-122`.
 - `TASK-135` (`RUN-20261229T142140Z-80ac770c`, R3, `PASS`): migration `0010` with 19 tables for documents, workflows, clients, requests, scope changes
   and saved views, and `notification` rebuilt for the new kinds with order and content kept. Every check, unique key and foreign
   key has a refused insert. `gemini-4-neon`: `APPROVE`; the findings of the test packets were closed in a second round.
+- `REPAIR-SEARCH-DIGITS` (`RUN-20261229T145207Z-cdcfc99f`, R2, `PASS`): a word of digits in an address (`?q=2026`, `1e5`, 20 digits) reached the screens as a
+  number and was dropped. The router now keeps text as text; the four flags and numbers are named in one place. Invariant: a new
+  flag or number in an address joins `TYPED_PARAMS` or its route accepts digit text. `gemini-4-neon`: `APPROVE` in round two.

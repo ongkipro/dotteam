@@ -7,10 +7,12 @@ import { createRoot } from "react-dom/client";
 import { registerServiceWorker } from "./pwa/register-service-worker";
 import { queryClient } from "./query-client";
 import { routeTree } from "./routeTree.gen";
+import { parseSearch } from "./search-params";
 import "./styles/index.css";
 
 const router = createRouter({
   routeTree,
+  parseSearch,
   context: { queryClient },
   defaultPreload: "intent",
 });
