@@ -301,7 +301,7 @@ function InboxList({
   const router = useRouter();
   const queryClient = useQueryClient();
   const query = useInbox(tab, filter, filterKnown);
-  const markRead = useMarkInboxItemRead();
+  const markRead = useMarkInboxItemRead({ waits: true });
   const { data } = query;
   const items = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
   const { listRef, onFocus } = useRowFocus(items, query);

@@ -71,10 +71,15 @@ export function useInboxUnreadByTab() {
   });
 }
 
-/** Marks one item read (idempotent); a hidden, foreign or absent id fails with `NOT_FOUND`. */
-export function useMarkInboxItemRead() {
+/**
+ * Marks one item read (idempotent); a hidden, foreign or absent id fails with
+ * `NOT_FOUND`. With `waits` it is sent once the network is back, for an item
+ * that was opened: nobody is there any more to press again.
+ */
+export function useMarkInboxItemRead({ waits = false }: { waits?: boolean } = {}) {
   const queryClient = useQueryClient();
   return useMutation<InboxMarkReadResponse, ApiError, { notificationId: string }>({
+    ...(waits && { networkMode: "online" }),
     mutationFn: ({ notificationId }) =>
       apiRequest(`/api/v1/inbox/${encodeURIComponent(notificationId)}/read`, {
         method: "POST",

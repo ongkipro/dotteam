@@ -454,3 +454,6 @@ starting `TASK-122`.
 - `REPAIR-SEARCH-DIGITS` (`RUN-20261229T145207Z-cdcfc99f`, R2, `PASS`): a word of digits in an address (`?q=2026`, `1e5`, 20 digits) reached the screens as a
   number and was dropped. The router now keeps text as text; the four flags and numbers are named in one place. Invariant: a new
   flag or number in an address joins `TYPED_PARAMS` or its route accepts digit text. `gemini-4-neon`: `APPROVE` in round two.
+- `REPAIR-OFFLINE-COMMANDS` (`RUN-20261229T150405Z-cfb40d10`, R2, `PASS`): without a network a form stayed busy and its command was sent by itself later. Commands
+  now fail at once with the text kept, and the retry uses the same key; read marks still wait for the network. `gemini-4-neon`:
+  `APPROVE` in round two. The new browser tests are red on the old code.

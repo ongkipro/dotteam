@@ -474,12 +474,17 @@ export function useAnchor(conversationId: string, rootId: string | undefined, me
   });
 }
 
-/** Loads the messages before the ones an open room, or its thread `rootId`, holds. */
-export function useEarlierMessages(conversationId: string, rootId?: string) {
+/**
+ * Loads the messages before the ones an open room, or its thread `rootId`,
+ * holds. With `waits` a load without a network goes on once it is back, for a
+ * linked message, which nobody pressed a button for.
+ */
+export function useEarlierMessages(conversationId: string, rootId?: string, { waits = false }: { waits?: boolean } = {}) {
   const queryClient = useQueryClient();
   const queryKey =
     rootId === undefined ? conversationQueryKeys.room(conversationId) : conversationQueryKeys.thread(conversationId, rootId);
   return useMutation<void, Error, string>({
+    ...(waits && { networkMode: "online" }),
     mutationFn: async (before) => {
       try {
         const page = await readAsBefore(queryClient, conversationId, () => readHistory(conversationId, { rootId, before }));
@@ -509,6 +514,8 @@ export function sendMessageRequest(conversationId: string, input: SendMessageInp
 export function useMarkRoomRead(conversationId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    // Waits for the network: what was read stays read after the person left the room.
+    networkMode: "online",
     mutationFn: (messageId: string) =>
       apiRequest(roomPath(conversationId, "/read"), {
         method: "POST",
@@ -530,6 +537,8 @@ export function useMarkRoomRead(conversationId: string) {
 export function useMarkThreadRead(conversationId: string, rootId: string) {
   const queryClient = useQueryClient();
   return useMutation({
+    // Waits for the network: as for a room.
+    networkMode: "online",
     mutationFn: (messageId: string) =>
       apiRequest(`/api/v1/messages/${encodeURIComponent(rootId)}/read`, {
         method: "POST",

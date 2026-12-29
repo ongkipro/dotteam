@@ -31,7 +31,7 @@ export function useLinkedMessage(
   const { conversationId, rootId } = place;
   const held = messageId === undefined || messageId === rootId || run.items.some(({ id }) => id === messageId);
   const anchor = useAnchor(conversationId, rootId, held ? undefined : messageId);
-  const { mutate: loadEarlier, reset, isPending, isPaused, isError } = useEarlierMessages(conversationId, rootId);
+  const { mutate: loadEarlier, reset, isPending, isPaused, isError } = useEarlierMessages(conversationId, rootId, { waits: true });
   const [loads, setLoads] = useState<{ messageId: string | undefined; count: number }>({ messageId, count: 0 });
   const count = loads.messageId === messageId ? loads.count : 0;
   // What failed for one link says nothing about the next one.

@@ -77,27 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 1 (wave K.1).**
 
-### REPAIR-OFFLINE-COMMANDS: A command without a network fails at once
-- **Requirement:** AC-INT-03 (constraints: AC-29, `docs/spec/04` §Recovery: offline and retry without a duplicate action)
-- **Risk Level:** R2
-- **Job:** repair
-- **Capability:** `admin-product-ux`, `testing-engineering`, `native-first`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/query-client.ts`, `apps/web/src/app/api/conversations.ts`, `apps/web/src/app/api/inbox.ts`, `apps/web/src/app/features/inbox/inbox-page.tsx`, `apps/web/src/app/features/messages/linked-message.tsx`, `apps/web/tests/unit/query-client.test.ts`, `apps/web/tests/e2e/offline-commands.spec.ts`, `CODEMAP.md`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/drizzle/**`, `apps/web/worker/**`, `apps/web/src/app/api/client.ts`
-- **Canonical Contract Owners:** `ui.api-client`
-- **Accepted Invariants:** A command given while the browser is offline fails at once with the present message of its form; what was typed stays, and the form can be closed. It is never sent later by itself. Sending the open form again uses the same idempotency key, so one record is stored. Only work without a form waits for the network: read marks of rooms and threads, the read mark of an opened Inbox item, and the earlier messages that a linked message needs. The button "Show earlier messages" fails at once. Sending a message keeps its own rule.
-- **Depends On:** REPAIR-SEARCH-DIGITS
-- **Visual Contract:** No new look. Without a network each form shows its present failure text, keeps its fields filled and enabled, and closes; a button that stays busy is rejected.
-- **Regression Checks:** `query-client-unit`, `offline-commands-e2e`, `my-work-screen-e2e`, `inbox-screen-e2e`, `integrations-screen-e2e`, `member-admin-offboarding-e2e`, `messages-shell-e2e`, `messages-thread-e2e`, `message-task-bridge-e2e`, `hybrid-continuity-e2e`, `workspace-attention-e2e`, `typecheck`, `lint`, `codemap-check`, `project-check`
-- **Done when:** The new unit and browser tests fail on the old default and pass with the repair, the four tests of what waits fail when the exceptions are taken out, and the specs of the callers stay green.
-- **Verification:** `unit:query-client`, `e2e:offline-commands`, `e2e:my-work-screen`, `e2e:inbox-screen`, `e2e:integrations-screen`, `e2e:member-admin-offboarding`, `e2e:messages-shell`, `e2e:messages-thread`, `e2e:message-task-bridge`, `e2e:hybrid-continuity`, `e2e:workspace-attention`, `typecheck`, `lint`, `codemap-check`, `project-check`
-- **Reopen Conditions:** A form stays busy without a network, or a command is sent without a person asking for it.
-- **Rollback/Migration State:** Revert the files; no data.
-- **Non-Scope:** Reads without a network, a queue of commands, an offline notice for the whole app, the texts of the messages.
-- **Escalation Conditions:** A caller needs a new message, or a command cannot be repeated with its key.
-
 ### TASK-197: Access predicates for scopes, documents, runs and requests
 - **Requirement:** AC-14 (constraints: AC-01, AC-02, `DEC-020`, `DEC-028`)
 - **Risk Level:** R3

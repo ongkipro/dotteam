@@ -29,5 +29,9 @@ export const queryClient: QueryClient = new QueryClient({
   }),
   defaultOptions: {
     queries: { retry: shouldRetryQuery },
+    // A command without a network fails at once and says so. The library would
+    // hold it back, with its form busy, and send it later by itself, also after
+    // the person closed the form.
+    mutations: { networkMode: "always" },
   },
 });
