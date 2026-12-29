@@ -77,26 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 2 (wave K.2).**
 
-### TASK-201: Files of documents and run proof
-- **Requirement:** AC-14 (constraints: AC-01, AC-20, `DEC-027`)
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `application-security`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/lib/files/file-read-scope.ts`, `apps/web/src/db/file-store.ts`, `apps/web/worker/files.ts`, `apps/web/src/lib/tasks/task-evidence.ts`, `apps/web/tests/integration/{files-read-scope*,files-access,files-process*}.test.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`, `apps/web/src/db/guarded-columns.ts`, `packages/shared/src/contracts/**`
-- **Canonical Contract Owners:** `security.file-read-scope`
-- **Accepted Invariants:** `fileReadableByActorSql` keeps one bound parameter and gains two branches: a file attached to a document the actor can read, and a file that is proof, also withdrawn proof, of a run the actor can read; both use the predicates of `TASK-197`. A file attached to an unpublished organization document stays closed to others until it is published. `fileInUseSql` stands beside `filePublishedSql` inside the tombstone statement: removal is refused while a revision is proof that is not withdrawn on a `completed` step, or on an `active`, `in_review` or `failed` step of a run that is not `canceled`, or is attached to a published document, archived or not. To remove it, the person withdraws the proof or takes the attachment off first. The answer is `422 TRANSITION_REJECTED` with `file_in_use`, written like `file_published`. `isOwnLiveFileRevision` becomes an export. Turning a module off does not take away a download or a protection.
-- **Depends On:** TASK-137
-- **Done when:** (1) A document attachment, active proof and withdrawn proof are readable by each scope reader and `404` for an outsider and after leaving the team (`int:files-read-scope`). (2) A file of an organization draft is `404` for Staff and opens after publishing (`int:files-process`). (3) Removing proof of an active, waiting or completed step, or a file of a published document, also an archived one, is `422 file_in_use` and keeps the file; after withdrawing or detaching it works, and so does proof of the open step of a canceled run (`int:files-process`). (4) With `knowledge` and `workflows` off, downloads and the refusal stay the same (`int:files-process`). (5) The rule still binds one parameter and older file tests pass unchanged (`int:files-read-scope`, `int:files-access`).
-- **Verification:** `int:files-read-scope`, `int:files-access`, `int:files-process`, `typecheck`, `lint`, `project-check`
-- **Regression Checks:** `files-read-scope-tests`, `files-access-tests`, `files-process-tests`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** A file is readable outside its record.
-- **Rollback/Migration State:** Revert the commit.
-- **Non-Scope:** The race of removal and completion (`TASK-140`), upload, public files, attachments API.
-- **Escalation Conditions:** The read plan exceeds the budget test: add the condition per branch, do not widen the budget.
-
 ### TASK-202: Navigation, project More menu and empty routes
 - **Requirement:** AC-17 (constraints: AC-14, `DEC-018`, `DEC-023`, `DEC-029`, `DEC-035`)
 - **Risk Level:** R2

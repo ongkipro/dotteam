@@ -13,7 +13,8 @@ import type { WorkerEnv } from "./auth";
 // active-member gate, and each request re-reads D1 for the allowed revision.
 // TASK-058 scopes that read: one statement serves a live attachment only to
 // its creator, the `owner` or a member who sees a project where it is task
-// evidence; any other caller gets the same `404` as an unknown id.
+// evidence, reads a document it is attached to or reads a run it is proof of
+// (TASK-201); any other caller gets the same `404` as an unknown id.
 // There is no public R2 URL and no raw object-key parameter. Uploads,
 // replacements and tombstones need an `Idempotency-Key` header and write an
 // audit event plus a receipt with the change (TASK-042); a replay answers
@@ -82,7 +83,8 @@ export function handleReplaceFile(c: Context<WorkerEnv>): Promise<Response> {
 
 /**
  * `DELETE /api/v1/files/:fileId` with an `Idempotency-Key` header: tombstones the attachment reference;
- * `422 TRANSITION_REJECTED` `file_published` while a client link can serve it (TASK-100).
+ * `422 TRANSITION_REJECTED` `file_published` while a client link can serve it (TASK-100),
+ * `file_in_use` while run proof or a published document uses it (TASK-201).
  */
 export async function handleTombstoneFile(c: Context<WorkerEnv>): Promise<Response> {
   try {

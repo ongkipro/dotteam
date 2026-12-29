@@ -1,3 +1,4 @@
+import { WORKFLOW_RUN_CURRENT_STEP_STATUSES } from "@dotteam/shared/contracts/workflow-runs";
 import type { MemberRole } from "./auth-schema";
 import type {
   FileContentType,
@@ -121,6 +122,40 @@ export async function isFilePublished(d1: D1Database, fileObjectId: string): Pro
     .bind(fileObjectId)
     .first<{ published: number }>();
   return row?.published === 1;
+}
+
+/**
+ * TASK-201: a revision of the `file_object` row named by `fileIdSql` is proof
+ * that is not withdrawn on a `completed` step, or on the current step of a run
+ * that is not `canceled`, or is attached to a published document, archived or
+ * not. Withdrawing the proof or taking the attachment off frees the file; a
+ * module that is off does not. Binds nothing itself.
+ */
+function fileInUseSql(fileIdSql: string): string {
+  const currentStatuses = WORKFLOW_RUN_CURRENT_STEP_STATUSES.map((status) => `'${status}'`).join(", ");
+  return `EXISTS (
+    SELECT 1 FROM file_revision used_revision
+    WHERE used_revision.file_object_id = ${fileIdSql}
+      AND (EXISTS (SELECT 1 FROM workflow_step_evidence used_proof
+             JOIN workflow_run_step used_step ON used_step.id = used_proof.run_step_id
+             JOIN workflow_run used_run ON used_run.id = used_step.run_id
+             WHERE used_proof.file_revision_id = used_revision.id AND used_proof.status = 'active'
+               AND (used_step.status = 'completed'
+                 OR (used_step.status IN (${currentStatuses}) AND used_run.status <> 'canceled')))
+        OR EXISTS (SELECT 1 FROM document_attachment used_attachment
+             JOIN document used_document ON used_document.id = used_attachment.document_id
+             WHERE used_attachment.file_revision_id = used_revision.id
+               AND used_document.published_version IS NOT NULL))
+  )`;
+}
+
+/** Whether run proof or a published document keeps `fileObjectId` from being tombstoned now; explains a refused tombstone. */
+export async function isFileInUse(d1: D1Database, fileObjectId: string): Promise<boolean> {
+  const row = await d1
+    .prepare(`SELECT ${fileInUseSql("?")} AS inUse`)
+    .bind(fileObjectId)
+    .first<{ inUse: number }>();
+  return row?.inUse === 1;
 }
 
 export type FileModifyAccess = "allowed" | "forbidden" | "not_found";
@@ -537,7 +572,8 @@ export async function findDownloadableRevision(
  * same batch writes the `file.tombstoned` audit event and the receipt, both
  * selected from the row stamped with this mutation id. Returns `false` when
  * nothing changed (absent, already tombstoned, the actor may not modify it, a
- * link can still serve a revision of it, or a receipt for its key exists).
+ * link can still serve a revision of it, run proof or a published document
+ * uses one, or a receipt for its key exists).
  */
 export async function tombstoneFile(
   d1: D1Database,
@@ -550,7 +586,8 @@ export async function tombstoneFile(
       `UPDATE file_object
        SET deleted_at = ${UTC_ISO_NOW_SQL_TEXT}, deleted_by_user_id = ?, last_mutation_id = ?
        WHERE id = ? AND ${ACTIVE_MEMBER_SQL} AND ${NO_RECEIPT_SQL}
-         AND ${canModifyFileSql("file_object.id")} AND NOT ${filePublishedSql("file_object.id")}`,
+         AND ${canModifyFileSql("file_object.id")} AND NOT ${filePublishedSql("file_object.id")}
+         AND NOT ${fileInUseSql("file_object.id")}`,
     )
     .bind(
       userId,

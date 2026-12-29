@@ -2,6 +2,7 @@ import { CLIENT_JOURNEY_REJECTION_REASONS } from "@dotteam/shared/contracts/clie
 import {
   FILE_TOMBSTONED_OPERATION,
   attachUploadedRevision,
+  isFileInUse,
   isFilePublished,
   markUploadFailed,
   readFileMutationState,
@@ -504,12 +505,17 @@ export interface FileTombstoneRequest {
   idempotencyKey: string | undefined;
 }
 
+/** `reason` of a refused removal while run proof or a published document uses the file (TASK-201). */
+export const FILE_IN_USE_REASON = "file_in_use";
+
 export type FileTombstoneResult =
   | { ok: true; replayed: boolean }
   | { ok: false; code: "FORBIDDEN" | "NOT_FOUND" }
   | { ok: false; code: "VALIDATION_FAILED"; reason: IdempotencyKeyRejection }
   /** A client link can still serve a revision of the file (`B04-L2-13`): withdraw the deliverable first. */
   | { ok: false; code: "TRANSITION_REJECTED"; reason: typeof CLIENT_JOURNEY_REJECTION_REASONS.filePublished }
+  /** Withdraw the proof or take the attachment off first. */
+  | { ok: false; code: "TRANSITION_REJECTED"; reason: typeof FILE_IN_USE_REASON }
   | { ok: false; code: "IDEMPOTENCY_CONFLICT"; reason: FileIdempotencyConflictReason };
 
 /** Parses a tombstone receipt's `result_json`; `null` when it is not a stored tombstone. */
@@ -532,7 +538,8 @@ function resolveTombstoneReceipt(receipt: StoredFileReceipt, payloadDigest: stri
  * it, with its audit event and receipt. A retry with the same key replays
  * even though the attachment no longer resolves, as long as the actor may
  * still modify it. A file in a publication a client link can serve is refused
- * for every role (TASK-100); the tombstone statement itself decides that.
+ * for every role (TASK-100), and so is one that run proof or a published
+ * document uses (TASK-201); the tombstone statement itself decides both.
  */
 export async function tombstoneFileReference(
   d1: D1Database,
@@ -575,6 +582,9 @@ export async function tombstoneFileReference(
   }
   if (await isFilePublished(d1, fileId)) {
     return { ok: false, code: "TRANSITION_REJECTED", reason: CLIENT_JOURNEY_REJECTION_REASONS.filePublished };
+  }
+  if (await isFileInUse(d1, fileId)) {
+    return { ok: false, code: "TRANSITION_REJECTED", reason: FILE_IN_USE_REASON };
   }
   return PURGED_RECEIPT_CONFLICT;
 }

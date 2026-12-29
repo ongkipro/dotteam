@@ -469,3 +469,5 @@ starting `TASK-122`.
 - `TASK-206` (`RUN-20261229T162443Z-b8b3f498`, R3, `PASS`): documents are shown from Markdown without raw HTML; addresses pass one list of allowed forms, and
   share links of the own origin stay plain text because they carry a token. New dependency `marked` 18.4.1 with a lockfile entry.
   `gemini-4-neon`: `APPROVE` after two rounds.
+- `TASK-201` (`RUN-20261229T163131Z-d6c166ee`, R3, `PASS`): files belong to a document or prove a workflow step, and are read under the right of that record.
+  `gemini-4-neon`: `APPROVE`.

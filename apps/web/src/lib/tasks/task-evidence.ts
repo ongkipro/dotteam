@@ -84,7 +84,7 @@ function canAddEvidence(scope: ActorScope, task: VisibleTask): boolean {
 }
 
 /** `true` when `fileRevisionId` is a revision of a live file the actor created. */
-async function isOwnLiveFileRevision(db: DotteamDb, actorId: string, fileRevisionId: string): Promise<boolean> {
+export async function isOwnLiveFileRevision(db: DotteamDb, actorId: string, fileRevisionId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: fileRevision.id })
     .from(fileRevision)
