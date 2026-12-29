@@ -75,7 +75,109 @@ and browser suites never run together (A7).
 
 **Batch 06 — Knowledge and Process (`DEC-023`, `DEC-028`, `DEC-040`–`DEC-043`; in execution).** Decisions, shared rules (`KP-R*`), registers and all 42 contracts stay in [`docs/research/2026-12-27-batch-06-queue.md`](docs/research/2026-12-27-batch-06-queue.md). `p1` integrates one task at a time in dependency order.
 
-**Batch 06, part 1 (wave K.1).**
+**Batch 06, part 2 (wave K.2).**
+
+### TASK-206: Safe Markdown reading
+- **Requirement:** AC-16 (constraints: AC-14, `DEC-019`, `DEC-032` (11))
+- **Risk Level:** R3
+- **Job:** implementation
+- **Capability:** `application-security`, `native-first`, `testing-engineering`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/lib/markdown/**`, `apps/web/src/components/markdown/**`, `apps/web/package.json`, `pnpm-lock.yaml`, `apps/web/tests/unit/markdown-*.test.ts`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/src/db/**`, `apps/web/drizzle/**`, `packages/**`
+- **Canonical Contract Owners:** `ui.markdown`
+- **Accepted Invariants:** `src/lib/markdown/markdown-tokens.ts` is the only file that imports `marked` (exact version, at least 14 days old, no dependencies; `18.4.1` on 2026-12-27) and calls the lexer only. The renderer in `components/markdown/` is a `.ts` file with `createElement`, like `components/execution/comment-body.ts`, so Node tests can run it. No HTML string is ever made: raw HTML is shown as text, an image becomes a link with its alt text. It renders headings (from level 2), paragraphs, lists, task marks, tables, quotes, code, rules, strong, emphasis, strike and links. A link target is first told apart: with a scheme of its own only `https:` and `mailto:` pass; without one it is parsed against our origin and passes only when the origin is still ours and the normalized path starts with `/app/` or `/files/`. These become links, with `rel="noopener noreferrer"` for foreign ones. Control characters, a backslash and a leading `//` are refused before parsing. Links and images pass the same check; a refused target shows its label or alt text without a link. Inside a link, another link or an image is plain text. More than 12 levels, too many tokens (a fixed budget) or a lexer error shows the whole plain source; no text is ever cut. `plainTextOf()` gives the search text and excerpt. Step instructions use the same renderer. The only lockfile writer of the batch.
+- **Depends On:** TASK-137
+- **Done when:** (1) 40 hostile inputs (`<script>`, `<img onerror>`, `javascript:` in links and images, `data:`, `vbscript:`, `/\evil.example/app/`, encoded and mixed-case schemes, `//host`, `http:`, `/api/v1/x`, `/app/../api/v1/x`, `foo/bar`, control characters, nested links, a linked image, comments, reference links) give no script, event attribute, image, unsafe `href` or link inside a link (`unit:markdown`). (2) 50,000 characters of nested brackets, emphasis or list marks render within 1 second (`unit:markdown`). (3) A source test finds no `dangerouslySetInnerHTML` and no second import of `marked` in `apps/web/src` (`unit:markdown`). (4) Every supported element has one expected tree (`unit:markdown`). (5) The install from the lockfile and the build pass (`project-check`). (6) `plainTextOf()` drops the marks, keeps raw HTML as text and gives the same words as the page; for deep nesting, a full token budget and a lexer error, page and `plainTextOf()` hold the whole source (`unit:markdown`).
+- **Verification:** `unit:markdown`, `typecheck`, `lint`, `project-check`
+- **Regression Checks:** `markdown-unit`, `typecheck`, `lint`, `project-check`
+- **Reopen Conditions:** Rendered text can run a script or load a foreign resource.
+- **Rollback/Migration State:** Revert the commit and the lockfile together.
+- **Non-Scope:** Screens, inline images, syntax highlighting, an HTML output.
+- **Escalation Conditions:** The version misses the time limit: lower the token budget, so more texts show as plain source, and record it (Lane 1). Never cut the text.
+
+### TASK-201: Files of documents and run proof
+- **Requirement:** AC-14 (constraints: AC-01, AC-20, `DEC-027`)
+- **Risk Level:** R3
+- **Job:** implementation
+- **Capability:** `application-security`, `testing-engineering`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/lib/files/file-read-scope.ts`, `apps/web/src/db/file-store.ts`, `apps/web/worker/files.ts`, `apps/web/src/lib/tasks/task-evidence.ts`, `apps/web/tests/integration/{files-read-scope*,files-access,files-process*}.test.ts`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`, `apps/web/src/db/guarded-columns.ts`, `packages/shared/src/contracts/**`
+- **Canonical Contract Owners:** `security.file-read-scope`
+- **Accepted Invariants:** `fileReadableByActorSql` keeps one bound parameter and gains two branches: a file attached to a document the actor can read, and a file that is proof, also withdrawn proof, of a run the actor can read; both use the predicates of `TASK-197`. A file attached to an unpublished organization document stays closed to others until it is published. `fileInUseSql` stands beside `filePublishedSql` inside the tombstone statement: removal is refused while a revision is proof that is not withdrawn on a `completed` step, or on an `active`, `in_review` or `failed` step of a run that is not `canceled`, or is attached to a published document, archived or not. To remove it, the person withdraws the proof or takes the attachment off first. The answer is `422 TRANSITION_REJECTED` with `file_in_use`, written like `file_published`. `isOwnLiveFileRevision` becomes an export. Turning a module off does not take away a download or a protection.
+- **Depends On:** TASK-137
+- **Done when:** (1) A document attachment, active proof and withdrawn proof are readable by each scope reader and `404` for an outsider and after leaving the team (`int:files-read-scope`). (2) A file of an organization draft is `404` for Staff and opens after publishing (`int:files-process`). (3) Removing proof of an active, waiting or completed step, or a file of a published document, also an archived one, is `422 file_in_use` and keeps the file; after withdrawing or detaching it works, and so does proof of the open step of a canceled run (`int:files-process`). (4) With `knowledge` and `workflows` off, downloads and the refusal stay the same (`int:files-process`). (5) The rule still binds one parameter and older file tests pass unchanged (`int:files-read-scope`, `int:files-access`).
+- **Verification:** `int:files-read-scope`, `int:files-access`, `int:files-process`, `typecheck`, `lint`, `project-check`
+- **Regression Checks:** `files-read-scope-tests`, `files-access-tests`, `files-process-tests`, `typecheck`, `lint`, `project-check`
+- **Reopen Conditions:** A file is readable outside its record.
+- **Rollback/Migration State:** Revert the commit.
+- **Non-Scope:** The race of removal and completion (`TASK-140`), upload, public files, attachments API.
+- **Escalation Conditions:** The read plan exceeds the budget test: add the condition per branch, do not widen the budget.
+
+### TASK-202: Navigation, project More menu and empty routes
+- **Requirement:** AC-17 (constraints: AC-14, `DEC-018`, `DEC-023`, `DEC-029`, `DEC-035`)
+- **Risk Level:** R2
+- **Job:** implementation
+- **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `ui-validation`
+- **Execution Class:** judgment
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/app/api/modules.ts`, `apps/web/src/app/features/shell/**`, `apps/web/src/app/features/project-tabs/project-layout.tsx`, `apps/web/src/app/routes/{app.knowledge.index,app.knowledge.$documentId,app.workflows.index,app.workflows.$workflowId,app.workflows.runs.$runId,app.clients.index,app.clients.$clientId,app.requests,app.projects.$projectId.workflow,app.projects.$projectId.requests}.tsx`, `apps/web/src/app/routeTree.gen.ts`, `apps/web/tests/unit/{shell-nav-registry,project-more-tabs}.test.ts`, `apps/web/tests/e2e/{shell-navigation,client-layout-tabs,app-boot}.spec.ts`, `docs/evidence/task-202/**`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/src/db/**`, `apps/web/src/lib/**`, `apps/web/drizzle/**`, `packages/**`
+- **Canonical Contract Owners:** `ui.navigation`, `ui.project-tabs`
+- **Accepted Invariants:** The only writer of the route tree and the shell in this batch. Entries follow `GET /modules`; Clients is absent for Staff. A module that is off has no entry and sends no request for its records. The ten routes decide in this order: `GET /modules` loads: skeleton; it failed: error with `Retry`; module off: `ShellNotFound`, for Staff on client routes too; Staff on a client route: the `403` state of `KP-R8` without a client request; otherwise the page, `ShellNotAvailableYet` until its task lands. The entries of Hybrid Messages and the Discussion tab stay where they are.
+- **Depends On:** TASK-137
+- **Visual Contract:** **Sidebar:** after Teams the group "Operations" (Workflows, Requests, Clients), then "Resources" (Knowledge), then Search and Settings; `SidebarGroupLabel`, 12 px; on the 48 px rail a separator and a tooltip per icon. Icons `Workflow`, `MessageSquarePlus`, `Building2`, `BookOpen`. **390 px:** the five bottom tabs stay; the More screen lists the groups with 44 px rows. **Project tabs:** a last item "More" opens a `DropdownMenu` with Workflow, Requests, Documents (Knowledge with this project chosen); on Workflow or Requests the trigger shows that name and the active underline; Documents leaves the project for `/app/knowledge?scopeType=project&projectId=<id>`. Each item is absent while its module is off. An empty group or menu is not rendered. While `GET /modules` loads nothing jumps; if it fails the groups stay absent and an open module page shows the error state. **Rejected if** a second navigation, a new color or a sideways page scroll appears.
+- **Done when:** (1) `owner`, Director and Staff see exactly their entries at all four widths; switching a module off removes its entry at the next read and its direct URL is `ShellNotFound`; with all modules off no empty group and no `More` item is drawn; Staff on `/app/clients` read "You do not have access to clients.", and `ShellNotFound` while `clients` is off (`e2e:shell-navigation`). (2) `More` works with Enter, arrows and Escape, returns focus, holds only the items of modules that are on, and Documents opens the address above (`e2e:client-layout-tabs`). (3) A failed `GET /modules` keeps all older pages working, and an open module page shows the error with `Retry`, not `ShellNotFound` (`e2e:shell-navigation`). (4) Registry order and role lists are pinned (`unit:shell-nav-registry`, `unit:project-more-tabs`).
+- **Verification:** `unit:shell-nav-registry`, `unit:project-more-tabs`, `e2e:shell-navigation`, `e2e:client-layout-tabs`, `e2e:app-boot`, `gate:shell`, `gate:client-layout`, `typecheck`, `lint`, `project-check`
+- **Regression Checks:** `shell-nav-registry-unit`, `project-more-tabs-unit`, `shell-navigation-e2e`, `client-layout-tabs-e2e`, `app-boot-e2e`, `shell-ui-gate`, `client-layout-ui-gate`, `typecheck`, `lint`, `project-check`
+- **Reopen Conditions:** A later task must edit the shell or the route tree.
+- **Rollback/Migration State:** Not applicable: no data. Reverting the screen leaves records intact.
+- **Non-Scope:** Page content, badges, a module settings page.
+- **Escalation Conditions:** Messages changed the order of the groups: keep it and place Operations after Teams (Lane 2).
+
+### TASK-205: Scope and people lists for pickers
+- **Requirement:** AC-14 (constraints: AC-01, `DEC-028`)
+- **Risk Level:** R3
+- **Job:** implementation
+- **Capability:** `application-security`, `workers-best-practices`, `testing-engineering`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/worker/resource-scopes.ts`, `apps/web/src/lib/permissions/scope-read.ts`, `apps/web/tests/helpers/isolation-routes-resource-scopes.ts`, `apps/web/tests/integration/resource-scope-api*.test.ts`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/worker/index.ts`, `apps/web/drizzle/**`, `apps/web/src/db/**`, `packages/shared/src/contracts/**`, `docs/openapi.json`
+- **Canonical Contract Owners:** `api.resource-scopes`
+- **Accepted Invariants:** `KP-R1` to `KP-R4`. The list shows only scopes the caller reads, sorted by name, with `canLead` and `acceptsWrites`, on request only one team and its projects (both lists empty when the caller cannot read that team); it says `truncated` and offers `q` instead of a second page. People are the active readers of one scope with ID, name and role. `canLead` is leadership of that scope (`KP-R1`), not the role. Both lists come from the predicates of `TASK-197`, not from `listProjects`.
+- **Depends On:** TASK-137
+- **Done when:** (1) Every persona gets exactly the scopes of `KP-R1`; a closed project has `acceptsWrites: false`, a Director outside a team does not get that team, and `canLead` is false for Staff everywhere and for a Director on a project they read without being in one of its teams (`int:resource-scope-api`). (2) People of a scope never include a suspended, removed or outside member, and the raw JSON holds no e-mail address (`int:resource-scope-api`). (3) People of a hidden and an absent team or project give the same `404`, also with a cursor made before leaving; in the catalogue the people route is `detail` and the list `collection`, without a hidden team or project in an outsider's answer (`int:resource-scope-api`, `int:cross-team-isolation`). (4) The 51st team sets `truncated` and is found with `q`; `teamId` leaves only that team and its projects, and a hidden or absent one gives the same two empty lists, also when the hidden team takes part in a project the caller reads (`int:resource-scope-api`).
+- **Verification:** `int:resource-scope-api`, `int:cross-team-isolation`, `typecheck`, `lint`, `project-check`
+- **Regression Checks:** `resource-scope-api-tests`, `cross-team-isolation-tests`, `typecheck`, `lint`, `project-check`
+- **Reopen Conditions:** A picker offers a scope or person the write then refuses.
+- **Rollback/Migration State:** Revert the commit.
+- **Non-Scope:** Screens, member administration.
+- **Escalation Conditions:** More than 100 parameters are needed: change the query, not the limit.
+
+### TASK-198: Inbox items of runs and requests
+- **Requirement:** AC-14 (constraints: AC-01, AC-02, AC-18, `DEC-032` (6))
+- **Risk Level:** R3
+- **Job:** implementation
+- **Capability:** `application-security`, `testing-engineering`, `admin-product-ux`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `packages/shared/src/contracts/inbox.ts`, `apps/web/src/lib/inbox/**`, `apps/web/worker/inbox.ts`, `apps/web/src/app/features/inbox/**`, `docs/openapi.json`, `apps/web/tests/integration/inbox-api*.test.ts`, `apps/web/tests/e2e/inbox-screen.spec.ts`, `docs/evidence/task-198/**`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`, `apps/web/src/db/**`, `apps/web/src/lib/permissions/**`
+- **Canonical Contract Owners:** `domain.inbox-read`
+- **Accepted Invariants:** `KP-R5`, `KP-R6`. List, count, mark-read and read-all show a new kind only while the source that `KP-R6` names for it is readable (`TASK-197`) and its module is on. Such an item has the optional fields `run` (ID, name, step) or `request` (ID, title) and a scope label; `project` is `null` when there is none. When the reader cannot see the project of a request, `project` and scope label are both `null` and the item says `projectHidden: true`. Mark-read of an item that is not listed for the reader is the `404` of an absent one and writes nothing. "Solved" follows the table of `KP-R6` and its `state_version` rule from current rows, inside the list statement. A token gets the older kinds only, in list and count. No new job and no reminder. A row opens `/app/workflows/runs/<run>?step=<step>` or `/app/requests?request=<request>`.
+- **Depends On:** TASK-137, TASK-202
+- **Visual Contract:** The present Inbox layout at 390, 768, 1366 and 1536 px with new labels: "Step assigned", "Approval requested", "Step returned", "Run failed", "New request", "Scope change to decide", "Request answered", "Scope change decided". The second line is the project, "Team <name>" or "Whole company"; a request with a hidden project has none.
+- **Done when:** (1) Each of the 8 kinds appears and counts as unread. Each of the 6 kinds that ask for an action is solved by every event its row names, by a newer `state_version` and by a closed project, the step kinds also by a canceled run; the 2 updates are not solved by any of these (`int:inbox-api`). A second scope change on the same request does not reopen the item of the first; a moved request leaves the list of the former triage owner (`int:inbox-api`). (2) After leaving the team, item and count are gone, also through an old cursor, read-all does not mark the hidden row, and marking it alone is `404` without a write (`int:inbox-api`). (3) With the module off the items and their count are gone, marking one is `404`, read-all leaves them alone, and they come back unread when it is on (`int:inbox-api`). (4) A token sees neither item nor higher count (`int:inbox-api`). (5) A capturer who cannot see the project gets neither project nor team name in the raw JSON; `request_decided` stays, while both scope change kinds and `request_triage_requested` about that project are gone from list and count (`int:inbox-api`). (6) Both links reach their route (`TASK-202`), rows without a project show the scope label, and older rows look the same; rows of the new kinds come from an intercepted answer that passes the contract, because no API makes them yet (`e2e:inbox-screen`). (7) Submit, return, fail and retry in turn leave a person at most one open step item; a leader who submitted the second attempt has no open review item of the first; a former run owner has no open `workflow_run_failed`, also after a second failure. After a second round caused by the reader, who gets no new item, the first item stays solved: the `owner` submits the second attempt; the triage owner rejects the own scope change; a run owner fails a step again; a step person retries the own step. Ticks and `start_triage` solve nothing (`int:inbox-api`).
+- **Verification:** `int:inbox-api`, `int:cross-team-isolation`, `e2e:inbox-screen`, `gate:inbox`, `openapi-check`, `typecheck`, `lint`, `project-check`
+- **Regression Checks:** `inbox-api-tests`, `cross-team-isolation-tests`, `inbox-screen-e2e`, `inbox-ui-gate`, `openapi-check`, `typecheck`, `lint`, `project-check`
+- **Reopen Conditions:** An item shows for someone who cannot open its source.
+- **Rollback/Migration State:** Revert the commit; the rows stay.
+- **Non-Scope:** Writing notices (each lane), e-mail, push, reminders.
+- **Escalation Conditions:** The list plan leaves its budget test: split the count, do not drop a rule.
 
 **Deferred hosted work (unchanged).**
 
