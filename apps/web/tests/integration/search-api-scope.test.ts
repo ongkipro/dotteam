@@ -1,4 +1,8 @@
+import { SEARCH_ENTITY_KINDS, searchQuerySchema } from "@dotteam/shared/contracts/search";
+import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { renderScopedStatement } from "../../src/lib/coordination/scoped-statements";
+import { searchCountsSql, searchItemsSql } from "../../src/lib/search/search-read";
 import {
   COORD_HANDOVERS,
   COORD_MILESTONES,
@@ -144,5 +148,33 @@ describe("search scope", () => {
     );
     const ownerDesign = await searchAs(fixture.owner, { q: "orbit", teamId: COORD_TEAMS.design });
     expect(ownerDesign.counts.all).toBe(dualDesign.counts.all);
+  });
+
+  it("judges the project before any text, so the time tells nothing of a hidden record", async () => {
+    const scope = { userId: fixture.deliveryStaff.userId, role: "staff", teamIds: [COORD_TEAMS.delivery] } as const;
+    const after = { updatedAt: "2026-12-10T09:00:00Z", kind: "task", id: "x" } as const;
+    for (const type of ["all", ...SEARCH_ENTITY_KINDS] as const) {
+      for (const includeClosed of ["true", "false"]) {
+        const query = searchQuerySchema.parse({ q: "orbit", type, includeClosed });
+        for (const [statement, arms] of [
+          [searchItemsSql(scope, query, { after: null, fetchLimit: 26 }), type === "all" ? SEARCH_ENTITY_KINDS : [type]],
+          [searchItemsSql(scope, query, { after, fetchLimit: 26 }), type === "all" ? SEARCH_ENTITY_KINDS : [type]],
+          [searchCountsSql(scope, query), SEARCH_ENTITY_KINDS],
+        ] as const) {
+          const { sql, params } = renderScopedStatement(statement);
+          const { results } = await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(...params).all<{ detail: string }>();
+          const plan = results.map(({ detail }) => detail);
+          // The visible projects are read once and kept; the arms never go back to `project`.
+          expect(plan.filter((detail) => detail === "MATERIALIZE search_project"), plan.join("\n")).toHaveLength(1);
+          expect(plan.filter((detail) => /^(?:SCAN|SEARCH) project\b/.test(detail)), plan.join("\n")).toHaveLength(1);
+          // A text of another table is matched only beside its visible project, an update only once posted.
+          const beside = [...sql.matchAll(/CASE WHEN "(\w+)"\."project_id" = "search_project"\."id"( AND "project_update"\."status" = 'posted')?\s+THEN instr\("(\w+)"\./g)];
+          expect(beside.map(([, joined, posted, matched]) => [joined, matched, posted !== undefined])).toEqual(
+            arms.filter((kind) => kind !== "project").map((kind) => (kind === "update" ? ["project_update", "project_update", true] : [kind, kind, false])),
+          );
+          expect(sql.split("instr(").length - 1).toBe(arms.length);
+        }
+      }
+    }
   });
 });

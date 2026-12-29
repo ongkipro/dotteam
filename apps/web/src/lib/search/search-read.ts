@@ -24,7 +24,10 @@ import { projectVisibility } from "../permissions/project-visibility";
 // scope index (`task (project_id, status)`, `milestone (project_id, status,
 // target_date)`, `project_update (project_id, status, posted_at)`,
 // `handover (project_id, status, offered_at)`), so a hidden record never
-// reaches a row, a count or a snippet. Matching is
+// reaches a row, a count or a snippet. SQLite is free to match a text before it
+// judges the project, and the time would tell of a hidden one: `MATERIALIZED`
+// judges the projects first, and the `CASE` of an arm matches a text only
+// beside its visible project. Matching is
 // `instr(<normalized column>, ?) > 0` over `normalizeName(q)`: no `LIKE`, so
 // `%` and `_` are literal and no pattern length limit applies. Only posted
 // updates match (drafts stay private). Bound parameters are fixed per
@@ -89,7 +92,7 @@ function searchProjectCte(scope: ActorScope, query: SearchQuery): SQL {
   if (!query.includeClosed) {
     conditions.push(sql`"project"."lifecycle" NOT IN (${sql.raw(CLOSED_PROJECT_LIFECYCLES.map((value) => `'${value}'`).join(", "))})`);
   }
-  return sql`"search_project" AS (
+  return sql`"search_project" AS MATERIALIZED (
     SELECT "project"."id" AS "id", "project"."name" AS "name", "project"."name_normalized" AS "name_normalized",
       "project"."lifecycle" AS "lifecycle", "project"."updated_at" AS "updated_at"
     FROM "project"
@@ -114,25 +117,26 @@ function searchArm(kind: SearchEntityKind, query: SearchQuery): SQL {
       return sql`SELECT 'task' AS "kind", "task"."id" AS "id", "task"."title" AS "title", "task"."status" AS "status",
         "task"."due_date" AS "date_value", NULL AS "posted_at", "task"."project_id" AS "project_id", "task"."updated_at" AS "updated_at"
         FROM "search_project" INNER JOIN "task" ON "task"."project_id" = "search_project"."id"
-        WHERE instr("task"."title_normalized", ${q}) > 0${query.includeClosed ? sql`` : sql` AND "task"."status" <> 'canceled'`}`;
+        WHERE CASE WHEN "task"."project_id" = "search_project"."id" THEN instr("task"."title_normalized", ${q}) > 0 END${query.includeClosed ? sql`` : sql` AND "task"."status" <> 'canceled'`}`;
     case "milestone":
       return sql`SELECT 'milestone' AS "kind", "milestone"."id" AS "id", "milestone"."name" AS "title", "milestone"."status" AS "status",
         "milestone"."target_date" AS "date_value", NULL AS "posted_at", "milestone"."project_id" AS "project_id",
         "milestone"."updated_at" AS "updated_at"
         FROM "search_project" INNER JOIN "milestone" ON "milestone"."project_id" = "search_project"."id"
-        WHERE instr("milestone"."name_normalized", ${q}) > 0`;
+        WHERE CASE WHEN "milestone"."project_id" = "search_project"."id" THEN instr("milestone"."name_normalized", ${q}) > 0 END`;
     case "update":
       return sql`SELECT 'update' AS "kind", "project_update"."id" AS "id", "project_update"."summary" AS "title",
         "project_update"."status" AS "status", NULL AS "date_value", "project_update"."posted_at" AS "posted_at",
         "project_update"."project_id" AS "project_id", "project_update"."updated_at" AS "updated_at"
         FROM "search_project" INNER JOIN "project_update"
           ON "project_update"."project_id" = "search_project"."id" AND "project_update"."status" = 'posted'
-        WHERE instr("project_update"."summary_normalized", ${q}) > 0`;
+        WHERE CASE WHEN "project_update"."project_id" = "search_project"."id" AND "project_update"."status" = 'posted'
+          THEN instr("project_update"."summary_normalized", ${q}) > 0 END`;
     case "handover":
       return sql`SELECT 'handover' AS "kind", "handover"."id" AS "id", "handover"."title" AS "title", "handover"."status" AS "status",
         NULL AS "date_value", NULL AS "posted_at", "handover"."project_id" AS "project_id", "handover"."updated_at" AS "updated_at"
         FROM "search_project" INNER JOIN "handover" ON "handover"."project_id" = "search_project"."id"
-        WHERE instr("handover"."title_normalized", ${q}) > 0${query.includeClosed ? sql`` : sql` AND "handover"."status" <> 'canceled'`}`;
+        WHERE CASE WHEN "handover"."project_id" = "search_project"."id" THEN instr("handover"."title_normalized", ${q}) > 0 END${query.includeClosed ? sql`` : sql` AND "handover"."status" <> 'canceled'`}`;
   }
 }
 

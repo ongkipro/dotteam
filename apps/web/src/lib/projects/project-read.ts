@@ -163,11 +163,6 @@ function archivedCondition(filters: Pick<ProjectListFilters, "archived">): SQL |
 
 function filterConditions(filters: ProjectListFilters): (SQL | undefined)[] {
   const conditions: (SQL | undefined)[] = [archivedCondition(filters)];
-  if (filters.q !== undefined) {
-    // `instr` over the stored normalized name: no LIKE pattern, so no
-    // wildcard escaping and no D1 LIKE-pattern length limit.
-    conditions.push(sql`instr(${project.nameNormalized}, ${filters.q}) > 0`);
-  }
   if (filters.lifecycle !== undefined) {
     conditions.push(eq(project.lifecycle, filters.lifecycle));
   }
@@ -180,6 +175,15 @@ function filterConditions(filters: ProjectListFilters): (SQL | undefined)[] {
     conditions.push(eq(project.needsOwner, filters.needsOwner));
   }
   return conditions;
+}
+
+/** The projects `scope` sees whose name holds `q`; `CASE` judges the right before the name, whatever SQLite orders. */
+function visibleWithName(scope: ActorScope, q: string | undefined): SQL {
+  // `instr` over the stored normalized name: no LIKE pattern, so no
+  // wildcard escaping and no D1 LIKE-pattern length limit.
+  return q === undefined
+    ? projectVisibility(scope)
+    : sql`CASE WHEN ${projectVisibility(scope)} THEN instr(${project.nameNormalized}, ${q}) > 0 END`;
 }
 
 /** Keyset condition for `updated_at` desc, `id` desc after the cursor row. */
@@ -203,7 +207,7 @@ export async function listProjects(
 ): Promise<ProjectListItem[]> {
   const nowMs = Date.now();
   const readChunk = (after: (CursorPosition & { sortValue: string }) | null, limit: number) => {
-    const conditions = [projectVisibility(scope), ...filterConditions(filters)];
+    const conditions = [visibleWithName(scope, filters.q), ...filterConditions(filters)];
     if (filters.health !== undefined && filters.lifecycle === undefined) {
       conditions.push(notInArray(project.lifecycle, HEALTH_CLOSED_LIFECYCLES));
     }

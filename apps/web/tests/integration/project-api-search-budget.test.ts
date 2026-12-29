@@ -97,6 +97,30 @@ describe("project search local p95 budget", () => {
     );
   });
 
+  it("judges the right to a project before its name, so the time tells nothing of a hidden one", async () => {
+    const texts: string[] = [];
+    const DB = new Proxy(env.DB, {
+      get(target, property) {
+        const value: unknown = Reflect.get(target, property);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          if (property === "prepare") texts.push(String(args[0]));
+          return (value as (...args: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    for (const filters of [{}, { teamId: "project-budget-team-02" }, { health: "unknown" }] as const) {
+      texts.length = 0;
+      await listProjects(createDb(DB), staffScope, { q: "harbor", ...filters }, PAGE);
+      const matching = texts.filter((text) => text.includes("instr("));
+      expect(matching.length).toBeGreaterThan(0);
+      for (const text of matching) {
+        expect(text.split("instr(")).toHaveLength(2);
+        expect(text).toMatch(/CASE WHEN \("project"\."owner_user_id" = \? OR EXISTS \(SELECT 1 FROM "project_team" [^?]*\?\)\) THEN instr\("project"\."name_normalized", \?\) > 0 END/);
+      }
+    }
+  });
+
   it.each([
     ["owner search (26 rows)", () => listProjects(createDb(env.DB), ownerScope, { q: "orbit" }, PAGE)],
     ["Staff search (26 rows)", () => listProjects(createDb(env.DB), staffScope, { q: "harbor" }, PAGE)],
