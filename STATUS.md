@@ -1,6 +1,6 @@
 # Status — dotteam
 
-Updated: 2026-12-29
+Updated: 2026-12-30
 Status: Active
 State: READY
 Review-Risk: R2
@@ -17,15 +17,19 @@ Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`; all Messages flags stay off in
 `wrangler.jsonc`. The owner asked for one push of `main` on 2026-12-28; any further
 `git push`, hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
-- Hybrid evidence: [`docs/evidence/task-121/summary.md`](docs/evidence/task-121/summary.md); 638 browser
-  tests, all UI gates and `project-check` passed; `ci-local` passed on `66247f6`.
-- Batch 06, part 1: `TASK-134`, `TASK-195`, `TASK-196` and `TASK-135` (migration `0010`) are `PASS`.
-- Two repairs come next: search text made of digits, and commands sent while offline.
-- Work ahead of its batch stands in worktrees, not in `main`: patches for the first 17 tasks of
-  Batch 06, and unfinished or untested work for later tasks of Batches 06, 07 and 08 and for the UI refinement.
+- Hybrid evidence: [`docs/evidence/task-121/summary.md`](docs/evidence/task-121/summary.md).
+- Batch 06: rules, contracts, migration `0010`, guard, activity, mounts and file links are `PASS`
+  (`TASK-134`–`137`, `TASK-195`–`199`, `TASK-201`, `TASK-202`, `TASK-205`, `TASK-206`), and so are the services of
+  documents, workflow templates and runs (`TASK-138`, `TASK-139`, `TASK-140`, `TASK-207`). They have no screens yet.
+- Decided on 2026-12-29: the look of the internal app (`DEC-053`, benchmark monday.com) and the next steps of the
+  chat (`DEC-054`, benchmark Slack), with their own
+  [queue](docs/research/2026-12-29-look-chat-queue.md). The color fill of a task status waits for the owner.
+- Work ahead of its batch stands in worktrees, not in `main`: patches for the rest of Batch 06 and
+  finished or unfinished work for Batches 07 and 08, the UI refinement, the look and the chat.
   Nothing of it counts as done before its own ledger run.
-- The workstation lost power several times under test load, last on 2026-12-28; cause not proven (memory
-  passed a stress test). Heavy checks run one at a time on four cores.
+- The workstation lost power several times under test load, last on 2026-12-28; cause not proven. The
+  memory ran at 6000 MT/s then and runs at 4800 MT/s since 2026-12-29 19:56, without a failure so far. Heavy
+  checks run one at a time on eight cores.
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may
   go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.
@@ -37,22 +41,21 @@ Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`; all Messages flags stay off in
 - A true hard gate (`DEC-031` (8)) blocks only its own dependency branch: it is
   recorded under Blockers with options and a recommendation while the other
   tasks continue.
-- Previous batches: Batch 05 (Integrations) closed with `TASK-133` `PASS`
-  ([`docs/evidence/batch-05/summary.md`](docs/evidence/batch-05/summary.md)),
-  Batch 04 with `TASK-109` `PASS` on `a57d933`
-  ([`docs/evidence/batch-04/summary.md`](docs/evidence/batch-04/summary.md)).
-  Batch 03 closed on `0bfb444`, Batch 02 in `27348c4`.
+- Batches 02 to 05 are closed `PASS`; evidence in [Batch 05](docs/evidence/batch-05/summary.md),
+  [Batch 04](docs/evidence/batch-04/summary.md) and [`BUILD-LOG.md`](BUILD-LOG.md) with its archive; Batch 02 closed in `27348c4`.
 
 ## Next
 
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. The two repairs named above as soon as their review closes, and the rest of part 1 of Batch 06 (`TASK-197`, `TASK-199`, `TASK-136`, `TASK-137`).
+1. The rest of the Batch 06 services: `REPAIR-SEARCH-ORDER`, `TASK-141`, `TASK-203`, `TASK-142`, `TASK-208`,
+   `TASK-209`, `TASK-200`, `TASK-220`.
 2. UI refinement ([`DEC-052`](DECISIONS.md), [queue](docs/research/2026-12-28-ui-refinement-queue.md)):
-   `TASK-240` and `TASK-241` first, so the screens of the next batches start on the new parts.
-3. Batch 06: 42 contracts in the [queue](docs/research/2026-12-27-batch-06-queue.md)
-   (`DEC-040`–`DEC-043`); they move into `TASKS.md` in four parts.
+   `TASK-240` and `TASK-241` first, so the screens of the next batches start on the new parts. The look
+   (`TASK-292`, `TASK-249`–`255`, `TASK-291`) and the chat (`TASK-257`–`274`, `TASK-285`–`290`) follow in their own order.
+3. Batch 06 screens, then its security, leakage, volume and seed tasks and the gate `TASK-149`; 42 contracts in the
+   [queue](docs/research/2026-12-27-batch-06-queue.md) (`DEC-040`–`DEC-043`).
    Batches 07 and 08 follow; their contracts are written and reviewed (drafts in
    the ignored `design/compare/orchestration/drafts/`).
 4. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):

@@ -80,6 +80,24 @@ AC-07–09 are expanded by AC-CJ-01–10 in [05 Client Journey](05-client-journe
 
 Record actual commands, fixture, build revision and evidence paths per the evidence rules below. A design diagram, static review or disabled feature is not runtime proof.
 
+### Adaptive Messages acceptance
+
+**Proposed ([DEC-054](../../DECISIONS.md)); nothing here has run.** Use the synthetic fixture above. AC-36 and AC-42 to AC-44 are reserved for the open points O5 to O8, AC-41 for O14; they enter only after the owner's answer.
+
+| ID | Exercise | Required observation and evidence |
+|---|---|---|
+| AC-30 | With a draft in the room and one in the thread, change the width from 1536 to 1366, 768 and 390 px and back. | Same room, thread and both drafts at every width; the focus does not move. If its part disappears, it goes to the name of the open room, or to the heading of the thread when it covers the room. |
+| AC-31 | Read a room, then an Inbox item. Fail the room list. Name the reader in a followed, an unfollowed and a muted thread. Use Everyone here with 5, 6, 20 and 21 other members and in a thread. | A read room lowers only the Messages number, a read Inbox item only the Inbox number. Unknown shows no number and is spoken "Count unavailable". The mention shows "@" and counts until that thread is read. Everyone here sends at once with 5 others, asks with 6 and with 20, and is absent with 21 and in a thread; 21 mentioned people are `422`. |
+| AC-32 | Pass nine unread rooms by keyboard while one is archived and one is lost on the way. | Each room is found and passed; no dead end and no name of a lost room. |
+| AC-33 | Go from a message to a recorded decision, the update, a task and back to the message, without a reload. Cancel at each step. | The way works by keyboard and touch. The way back belongs to this visit of the page; no link from the decision to the message is stored (O9). Both forms open empty. Cancel writes nothing. |
+| AC-34 | Open a message with the address of a record the reader may not see, and one with an invented ID. | Only the address and the kind it names are visible. The network answer is the same for both. |
+| AC-35 | As the owner outside the team, use every new number, preview, search, task, thread and action. | None of them exists for that room: a route that names it answers `403` to the owner under oversight and `404` to everybody else who may not read it. A reply summary shows people and time, and no unread number. One audit row for each room and hour of reading. |
+| AC-37 | Compare the Threads page with the follow and mention state, open a row and go back. | Same threads in both; a number only for followed threads, "@" for a thread with only a mention; listing marks nothing read; Back returns to the row. |
+| AC-38 | Use a whole room and thread by keyboard. | Every action is reachable without single-letter shortcuts and without a trap. |
+| AC-39 | Send hostile addresses and marks. | They stay text, and the browser makes no request to another host. |
+| AC-40 | Search by room, person and WIB day, and jump to a day without messages and to one after the last message. Search for an unknown person. | Only matching messages of readable rooms; the jump opens the next message, or the end of the room after the last one. The unknown person gives an empty result. `day` with another position is `422`. |
+| AC-45 | Open Details with hidden tasks, with a failed part and with a thread. | Facts and tasks follow the rights of the reader; parts fail alone; a thread replaces Details and closing it brings them back. |
+
 ## Workspace journeys
 
 **Executed locally for the enabled scopes in `TASK-121`** ([summary](../evidence/task-121/summary.md)): 17 journeys `Verified with evidence`, journey 13 `Deferred with target batch` (`TASK-117`, direct messages). The numbers below are reading order, not another requirement series. Use [page contracts](04-screen-inventory.md#workspace-page-map), [state rules](06-architecture-data.md#workspace-state-and-reconciliation) and the synthetic users above. Add a scoped lead, reviewer, excluded member and public link holder. Exercise the real server boundary for authorization and persistence; screenshots alone cannot prove those checks.
@@ -112,6 +130,16 @@ Record actual commands, fixture, build revision and evidence paths per the evide
 | AC-27 | FR-01 · Overview and operational attention | With a member, lead and excluded viewer, compare counts and drill-downs against scoped records before and after reassignment. One overdue task with two alerts is one obligation. Unavailable summaries are not zero. Disabled business modules leave no widget, action or leaked count. |
 | AC-28 | FR-09 · Discovery and personal navigation | With keyboard and touch, open favorites, clear recents, reset preferences and start a contextual command. A second user on the same device cannot see previous targets. A removed grant defeats cached results and direct access. No creation occurs on cancel. |
 | AC-29 | AC-17 extension · Responsive continuity | Complete the enabled journeys at 390, 1366 and 1536 px as applicable. Include tablet touch, 200% zoom, long names, reduced motion, keyboard-only interaction and session expiry. No lost focus, covered Send control, accidental submission or inaccessible destination. |
+
+### Status and task list acceptance
+
+**Proposed ([DEC-053](../../DECISIONS.md)); nothing here has run.**
+
+| ID | Primary scope | Proposed pass condition |
+|---|---|---|
+| AC-46 | FR-04 · Grouped task list | At 390, 1366 and 1536 px each task stands in the group of its status, with the same icon, word and color as on the board. A move by mouse, keyboard and touch puts the row in its new group. The focus goes to the block of the moved row if its group is open, else to the next row, the previous row or the group head; a refused move shows the reason of the server and changes nothing. Reopening a task whose dependent task is in review moves both without a manual refresh. A closed project offers no move and says why once. The flat list stays available. |
+| AC-47 | UI-06 · Task panel | A title of 200 characters is shown whole beside Close and never lies over an action. Blocked and Needs reassignment are both visible when both apply. A typed comment survives every change of place inside the panel. If the owner accepts tabs, the Comments tab shows its number before it is opened, and Back returns to the previous tab, then to the list. |
+| AC-48 | FR-04 · Counts without disclosure | The number of a status group and of the comments of a task comes from the same rule of access as the list. It never includes a task or comment the reader may not see; check a member, an outsider, a person who left the team and a closed project. An incomplete count says so. |
 
 ### Owner scope checks
 

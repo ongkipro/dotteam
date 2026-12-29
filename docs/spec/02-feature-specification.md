@@ -59,7 +59,7 @@ Technical identifiers and source copy are English, with translatable UI strings.
 | Ordinary project update | Project Updates and authorized roll-up | Posting alone does not create an action for everyone |
 | Saved message, favorite, recent visit | Private shortcut for the actor | Remove pointer without notifying others or changing source state |
 
-**Counts and urgency.** Inbox badge = visible unread notifications across both tabs. Action needed can contain read but still unresolved items. The Messages badge counts distinct conversations with unseen incoming top-level messages or eligible thread replies; count a room once. Never sum the two badges into a total. Overview groups unresolved attention by obligation ID and shows deadlines separately. One task can be urgent and mentioned without appearing as two tasks. Never treat an unavailable count as zero.
+**Counts and urgency.** Inbox badge = visible unread notifications across both tabs. Action needed can contain read but still unresolved items. The Messages badge counts distinct conversations with unseen incoming top-level messages or eligible thread replies; count a room once. An unread mention of the reader also counts its room, and a mention in a thread that is not followed or is muted counts until that thread is read ([DEC-054](../../DECISIONS.md) (3), proposed). An eligible reply is by somebody else, after the reader's position, in a thread the reader follows and has not muted. Archived and closed rooms count until read. A failed list shows no number and is spoken "Count unavailable"; a partly loaded one shows the known number, spoken "at least". Never sum the two badges into a total. Overview groups unresolved attention by obligation ID and shows deadlines separately. One task can be urgent and mentioned without appearing as two tasks. Never treat an unavailable count as zero.
 
 **Personal work views.** Keep existing task status and blocker rules. Today uses the organization's WIB date; Overdue excludes terminal work; Upcoming covers later dates; Undated is explicit. A date-only task becomes overdue after its due day ends. Waiting is an optional filter for an explicit dependency or pending review, with the reason and responsible person shown if visible. It is not a new task status. Completed and canceled work must remain distinguishable.
 
@@ -83,7 +83,17 @@ The creation confirmation and the permanent header of a team channel both show t
 
 **Bridge to work.** Show the task destination and audience before submission. Always start with an empty title and description, even for matching audiences. Keep the source in a separate, authorized preview. Never submit a hidden quote. Require a deliberately authored title and explicit confirmation of sharing. Recheck both permissions at commit. A task link is not a grant in either direction. Allow distinct intentional tasks from one source; retries of one intent return one task.
 
-**Later, not launch requirements:** invitation-only custom rooms, group DMs, attachments, edits, reactions, presence, focus schedules, cross-device drafts, bulk undo and reminder buckets. No background sending, automatic summarization or agent access.
+**Finding and following up ([DEC-054](../../DECISIONS.md)) · Proposed.** The room list filters by room, team and project name and marks unsent drafts. A reader can go to the next unread room, list the own threads, search inside one conversation by person and day, and jump to a day. Details beside the room show the project facts and the tasks that came from the conversation, each by the reader's own rights. A web address in a message is a link that shows its full address; the address of a record of the app adds one line with its title and status if the reader may read it now, and otherwise only the kind that the address names. After recording a decision, the message offers to create the task; nothing of the message is filled in. "Everyone here" is offered to people who may post in an open room with at most 20 other active members, asks first from 6 others on and does not exist in threads.
+
+**Waiting for the owner.** [DEC-054](../../DECISIONS.md) gives the recommendation for each; until the answer nothing of it is built or shown.
+
+- Direct messages, one-to-one and group, and invitation-only custom rooms (O2); live updates over WebSockets (O3).
+- For a room: mute, star and mark unread (O5). Muted threads and Saved, the saved messages, exist today and are something else.
+- In a message: reactions (O6), correcting and withdrawing (O7), files (O8), light formatting (O11).
+- Links from a request or decision to its message (O9); reopening an archived channel (O14).
+- When Messages is switched on (O1), a Messages tab on the phone (O12) and when the stored features are built (O13).
+
+**Later, not launch requirements:** presence, focus schedules, cross-device drafts, bulk undo and reminder buckets. No background sending, automatic summarization or agent access.
 
 ## Project communication operating model
 
