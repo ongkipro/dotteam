@@ -12,7 +12,7 @@ import { projectQueryKeys, useProjectList, useProjectSummary } from "../../api/p
 import { updateQueryKeys } from "../../api/updates";
 import { formatWibInstant } from "../../lib/format";
 import { useShellMe } from "../shell/use-shell-me";
-import { attentionState, neverRead, readFailed, useFeaturesPending, useMessagesFeature } from "./attention-state";
+import { attentionState, BUSY_BUTTON_CLASS, neverRead, readFailed, useFeaturesPending, useMessagesFeature } from "./attention-state";
 import { RecentConversationsSection } from "./overview-conversations";
 import { OverviewCounts, PortfolioHealth, type OverviewCountsState } from "./overview-counts";
 import { PendingHandoversSection } from "./overview-handovers";
@@ -271,7 +271,7 @@ export function WorkspaceOverviewPage() {
         <Button
           type="button"
           variant="outline"
-          className="h-11 md:h-9"
+          className={`h-11 md:h-9 ${BUSY_BUTTON_CLASS}`}
           aria-disabled={refreshing}
           onClick={() => {
             if (!refreshing) refresh();

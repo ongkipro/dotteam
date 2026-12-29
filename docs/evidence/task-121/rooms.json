@@ -1,0 +1,172 @@
+{
+  "task": "TASK-121",
+  "measured": "Room routes over HTTP: the built Worker in local workerd with local D1, client on the same machine",
+  "versions": {
+    "node": "v24.22.3",
+    "wrangler": "4.173.1"
+  },
+  "reader": "member of every team, so of every room",
+  "volume": {
+    "member": 50,
+    "team": 10,
+    "project": 100,
+    "conversation": 130,
+    "message": 50000,
+    "message_save": 130,
+    "message_task_source": 200,
+    "thread_subscription": 1120,
+    "notification": 1103
+  },
+  "reads": {
+    "roomList": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 19.1,
+      "p95Ms": 21.4,
+      "maxMs": 28.9,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "roomListOf100": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 32.8,
+      "p95Ms": 35,
+      "maxMs": 37.8,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "room": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 10.6,
+      "p95Ms": 13.6,
+      "maxMs": 15,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "newestMessages": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 11.4,
+      "p95Ms": 14,
+      "maxMs": 21.9,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "messagesAround": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 12,
+      "p95Ms": 14.4,
+      "maxMs": 18.9,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "thread": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 10.1,
+      "p95Ms": 14,
+      "maxMs": 15.8,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "savedMessages": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 10.4,
+      "p95Ms": 13.2,
+      "maxMs": 13.9,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "taskSource": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 9.3,
+      "p95Ms": 11.8,
+      "maxMs": 18.8,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "taskAudience": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 9.8,
+      "p95Ms": 12.5,
+      "maxMs": 21.7,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "inboxOfMessages": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 12,
+      "p95Ms": 15.8,
+      "maxMs": 20.4,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    },
+    "inboxUnreadCount": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 11.7,
+      "p95Ms": 14.9,
+      "maxMs": 19.7,
+      "budgetP95Ms": 750,
+      "withinBudget": true
+    }
+  },
+  "writes": {
+    "markRoomRead": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 12.5,
+      "p95Ms": 15.5,
+      "maxMs": 41.5,
+      "budgetP95Ms": 1500,
+      "withinBudget": true
+    },
+    "save": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 12.7,
+      "p95Ms": 15.1,
+      "maxMs": 17.1,
+      "budgetP95Ms": 1500,
+      "withinBudget": true
+    },
+    "createTaskFromMessage": {
+      "runs": 100,
+      "failures": 0,
+      "p50Ms": 20.9,
+      "p95Ms": 27.9,
+      "maxMs": 48,
+      "budgetP95Ms": 1500,
+      "withinBudget": true
+    }
+  },
+  "load": {
+    "sessions": 20,
+    "requestsPerSecond": 45.5,
+    "runs": 300,
+    "failures": 0,
+    "p50Ms": 30.4,
+    "p95Ms": 64.9,
+    "maxMs": 91.6,
+    "budgetP95Ms": 750,
+    "withinBudget": true
+  },
+  "sentToRead": {
+    "runs": 25,
+    "failures": 0,
+    "p50Ms": 36.5,
+    "p95Ms": 51.2,
+    "maxMs": 54.6,
+    "budgetP95Ms": 30000,
+    "withinBudget": true,
+    "shownByFirstRead": 25
+  },
+  "alreadyMeasured": "message search, send and send to search hit: docs/evidence/task-119/message-search.json"
+}

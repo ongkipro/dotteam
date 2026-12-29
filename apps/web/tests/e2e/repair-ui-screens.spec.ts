@@ -288,9 +288,9 @@ test("F-03: Search type tabs wrap visibly at 390 px with 44 px targets and uncha
   expect(tabListBox.y + tabListBox.height, "tablist does not overlap results").toBeLessThanOrEqual(resultsBox.y + 1);
 
   const tabs = main.getByRole("tab");
-  await expect(tabs).toHaveCount(6);
-  const expectedOrder = ["All", "Projects", "Tasks", "Milestones", "Updates", "Handovers"];
-  for (let i = 0; i < 6; i += 1) {
+  const expectedOrder = ["All", "Projects", "Tasks", "Milestones", "Updates", "Handovers", "Messages"];
+  await expect(tabs).toHaveCount(expectedOrder.length);
+  for (let i = 0; i < expectedOrder.length; i += 1) {
     const tab = tabs.nth(i);
     await expect(tab).toBeVisible();
     await expect(tab).toContainText(expectedOrder[i]!);
@@ -306,7 +306,7 @@ test("F-03: Search type tabs wrap visibly at 390 px with 44 px targets and uncha
 
   // Arrow-key traversal order stays unchanged.
   await tabs.nth(0).focus();
-  for (let i = 1; i < 6; i += 1) {
+  for (let i = 1; i < expectedOrder.length; i += 1) {
     await page.keyboard.press("ArrowRight");
     await expect(tabs.nth(i)).toBeFocused();
   }

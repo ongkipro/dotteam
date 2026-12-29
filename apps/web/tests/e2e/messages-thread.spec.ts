@@ -515,8 +515,10 @@ test("a first unread reply that opening pushes just out of view stays unread", a
   await expect(threadStream(page)).toHaveAttribute("data-at-end", "false");
   // A window in which the end is 40 px further than the place of the first unread reply.
   const below = await threadStream(page).evaluate((region) => region.scrollHeight - region.scrollTop - region.clientHeight);
+  // Away from the page first: growing the window around it would show the reply together with the end.
+  await page.goto("about:blank");
   await page.setViewportSize({ ...DESKTOP, height: DESKTOP.height + Math.round(below) - 40 });
-  await page.reload();
+  await page.goto(roomPath(roomId, `?thread=${rootId}`));
   await expect(messageIn(threadPane(page), replies.at(-1)!)).toBeInViewport({ ratio: 1 });
   await expect(threadStream(page)).toHaveAttribute("data-at-end", "true");
   await expect(messageIn(threadPane(page), replies[0]!)).not.toBeInViewport({ ratio: 1 });

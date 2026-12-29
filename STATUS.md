@@ -1,6 +1,6 @@
 # Status — dotteam
 
-Updated: 2026-12-28
+Updated: 2026-12-29
 Status: Active
 State: READY
 Review-Risk: R2
@@ -11,26 +11,20 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-**Batch 05 (Integrations) closed `PASS`; Hybrid Messages is in execution.** The
-owner's start command of 2026-12-27 covers Hybrid Messages (`TASK-110`–`121`
-and the splits `TASK-188`–`194`, [`DEC-033`](DECISIONS.md),
-[`DEC-034`](DECISIONS.md), `DEC-036`–`DEC-039`) and then Batches 06, 07 and 08
-up to the local Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`. The owner asked
-for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or provisioning, real credentials and `sudo` are not authorized.
+**Hybrid Messages closed `PASS` with its gate `TASK-121` on 2026-12-29; Batch 06 is next.**
+The owner's start command of 2026-12-27 covers Batches 06, 07 and 08 up to the local
+Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`; all Messages flags stay off in
+`wrangler.jsonc`. The owner asked for one push of `main` on 2026-12-28; any further
+`git push`, hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
-- Active waves: H.4 and H.5 in [`TASKS.md`](TASKS.md) (part 2). Part 1 is `PASS`:
-  `TASK-110`–`TASK-113`, `TASK-188`, `TASK-189`, `TASK-191` and `TASK-194`. `TASK-114`
-  (first screen), `TASK-190` (threads), `TASK-193` (room administration, mentions), `TASK-115`
-  (task links, saves), `TASK-119` (search, integrated early), `TASK-116` (tasks from messages, saves),
-  `TASK-192` (messages in Search), `TASK-118` (attention sections) and `TASK-120` (shortcuts) are `PASS`. All Messages flags stay off in `wrangler.jsonc`.
-- **Work continues since 2026-12-28 13:50.** Local branches `work/task-NNN` hold unfinished work ahead of
-  its batch (`TASK-139`–`TASK-143`, `TASK-152`, `TASK-200`, `TASK-203`, `TASK-207`, `TASK-208`, `TASK-220`,
-  `TASK-221`); not pushed, not part of `main`. The workstation stopped at 11:58, 13:59
-  and 18:05 under test load, cause not proven (memory suspected); heavy checks run one at a time on four cores.
-- No open repair. Batch 06 contracts (`TASK-134`, `TASK-195`, `TASK-196`, `TASK-135`,
-  `TASK-197`, `TASK-199`, `TASK-136`, `TASK-137`, `TASK-201`, `TASK-202`, `TASK-206`) and `TASK-150`, `TASK-151` of
-  Batch 07 are built and reviewed ahead in worktrees; they
-  integrate after the Hybrid gate (`TASK-121`).
+- Hybrid evidence: [`docs/evidence/task-121/summary.md`](docs/evidence/task-121/summary.md); 638 browser
+  tests, all UI gates and `project-check` passed.
+- Two repairs come before Batch 06: search text made of digits, and commands sent while offline.
+- Work ahead of its batch stands in worktrees, not in `main`: patches for the first 17 tasks of
+  Batch 06, and unfinished or untested work for later tasks of Batches 06, 07 and 08 and for the UI refinement.
+  Nothing of it counts as done before its own ledger run.
+- The workstation lost power several times under test load, last on 2026-12-28; cause not proven (memory
+  passed a stress test). Heavy checks run one at a time on four cores.
 - Orchestrator: `p1` is Claude Code (Opus 5.6). Lanes (`DEC-035`): Claude
   workers in linked worktrees build backend, security and tests; UI/UX tasks may
   go to the `agy` CLI in the owner's panel 2, one at a time in its own worktree.
@@ -42,7 +36,7 @@ for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or p
 - A true hard gate (`DEC-031` (8)) blocks only its own dependency branch: it is
   recorded under Blockers with options and a recommendation while the other
   tasks continue.
-- Previous batches: Batch 05 closed with `TASK-133` `PASS`
+- Previous batches: Batch 05 (Integrations) closed with `TASK-133` `PASS`
   ([`docs/evidence/batch-05/summary.md`](docs/evidence/batch-05/summary.md)),
   Batch 04 with `TASK-109` `PASS` on `a57d933`
   ([`docs/evidence/batch-04/summary.md`](docs/evidence/batch-04/summary.md)).
@@ -53,12 +47,11 @@ for one push of `main` on 2026-12-28; any further `git push`, hosted deploy or p
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. `TASK-121`, the gate of Hybrid Messages (both repairs before it are `PASS`). Finish Hybrid Messages: waves H.4 to H.6 of the
-   [queue](docs/research/2026-12-26-hybrid-messages-queue.md), closing with `TASK-121`.
+1. The two repairs named above as soon as their review closes, and part 1 of Batch 06 (`TASK-134`, `TASK-195`, `TASK-196`, `TASK-135` …).
 2. UI refinement ([`DEC-052`](DECISIONS.md), [queue](docs/research/2026-12-28-ui-refinement-queue.md)):
    `TASK-240` and `TASK-241` first, so the screens of the next batches start on the new parts.
 3. Batch 06: 42 contracts in the [queue](docs/research/2026-12-27-batch-06-queue.md)
-   (`DEC-040`–`DEC-043`); they move into `TASKS.md` in four parts after `TASK-121`.
+   (`DEC-040`–`DEC-043`); they move into `TASKS.md` in four parts.
    Batches 07 and 08 follow; their contracts are written and reviewed (drafts in
    the ignored `design/compare/orchestration/drafts/`).
 4. Deferred to the Final Post-Development Deployment Phase (`DEC-030`):

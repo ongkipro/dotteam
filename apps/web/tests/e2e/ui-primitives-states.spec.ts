@@ -82,15 +82,19 @@ async function evidence(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(EVIDENCE_DIR, `${name}.png`) });
 }
 
-/** Disabled button contract: `text-muted` on `muted`, no opacity fade, no pointer events. */
-async function expectQuietDisabled(page: Page, button: Locator): Promise<void> {
+/**
+ * Disabled button contract: `text-muted` on `muted`, no opacity fade, no pointer events. A button that is
+ * only busy (`aria-disabled`) looks the same and keeps the focus, so it says "not allowed" with the cursor.
+ */
+async function expectQuietDisabled(page: Page, button: Locator, busy = false): Promise<void> {
   await expect(button).toBeDisabled();
   expect(await tokenColor(page, "muted")).toBe(MUTED);
   expect(await tokenColor(page, "text-muted")).toBe(TEXT_MUTED);
   await expect(button).toHaveCSS("opacity", "1");
   await expect(button).toHaveCSS("background-color", MUTED);
   await expect(button).toHaveCSS("color", TEXT_MUTED);
-  await expect(button).toHaveCSS("pointer-events", "none");
+  if (busy) await expect(button).toHaveCSS("cursor", "not-allowed");
+  else await expect(button).toHaveCSS("pointer-events", "none");
 }
 
 test("project overview assign conflict: the disabled primary button is text-muted on muted at full opacity", async ({
@@ -156,7 +160,7 @@ test("workspace overview: the disabled Refreshing… secondary button is text-mu
   await page.goto("/app");
   const main = page.locator("main[data-route-id='/app/']");
   const refreshing = main.getByRole("button", { name: "Refreshing…" });
-  await expectQuietDisabled(page, refreshing);
+  await expectQuietDisabled(page, refreshing, true);
   await evidence(page, "workspace-refreshing-disabled-secondary-1366");
   release();
   await Promise.all(continued);

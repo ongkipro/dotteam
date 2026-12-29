@@ -123,5 +123,12 @@ sequence, move it into a script and name the script.
 - Rollback: the same. After a restore apply the revocations before traffic opens; there is no search index to rebuild.
 - Escalation: owner.
 
+### messages-rollback (Messages turned off or on again)
+- Symptom and impact: after `HYBRID_MESSAGES` changes, people miss rooms, or see a Messages entry or an error while it is off. Tasks, Inbox, search and projects keep working.
+- Check: `GET /api/v1/conversations/capabilities` must list the intended flags; every other Messages route answers the unknown-route `404` while its flag is off. Turning a flag off deletes no row; unread message alerts stay unread and return with the flag.
+- Mitigation: set the flags, restart the Worker (they are read at start), and reload open pages (an open page may keep its last capabilities answer; not measured in `TASK-121`). Never delete conversation rows to turn Messages off.
+- Rollback: remove the flags from `HYBRID_MESSAGES`; every record comes back when they return (`hybrid-continuity-rollback.spec.ts`, `docs/evidence/task-121/summary.md`).
+- Escalation: owner.
+
 After user-visible downtime, data loss, or a manual rollback, add a short
 blameless note to `BUILD-LOG.md`: impact, cause, fix, and the check that now catches it.

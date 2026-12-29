@@ -244,7 +244,7 @@ test("owner: every team listed; the Design workspace matches the API with Capaci
     // Design: shared and Design-only projects, three health states, a retainer, handovers and updates.
     const design = teams.find((team) => team.name === "Design");
     if (!design) throw new Error("no Design team");
-    await teamsMain(page).getByRole("link", { name: /^Design\b/ }).click();
+    await teamsMain(page).getByRole("link", { name: /^Design \d+ members?\b/ }).click();
     await expect(page).toHaveURL(`${E2E_ORIGIN}/app/teams/${design.id}`);
     const workspace = await workspaceOf(owner, design.id);
     expect(workspace.projects.length).toBeGreaterThan(0);
@@ -304,7 +304,7 @@ test("Delivery Director: only Delivery listed; the Design workspace is the neutr
 
     const delivery = teams[0];
     if (!delivery) throw new Error("no Delivery team");
-    await teamsMain(page).getByRole("link", { name: /^Delivery\b/ }).click();
+    await teamsMain(page).getByRole("link", { name: /^Delivery \d+ members?\b/ }).click();
     const workspace = await workspaceOf(director, delivery.id);
     expect(workspace.isMember).toBe(true);
     await expectWorkspaceMatches(page, workspace);
@@ -341,7 +341,7 @@ test("Ops Staff: only Ops listed; the Delivery workspace is the neutral not-foun
 
     const ops = teams[0];
     if (!ops) throw new Error("no Ops team");
-    await teamsMain(page).getByRole("link", { name: /^Ops\b/ }).click();
+    await teamsMain(page).getByRole("link", { name: /^Ops \d+ members?\b/ }).click();
     const opsWorkspace = await workspaceOf(staff, ops.id);
     await expectWorkspaceMatches(page, opsWorkspace);
 

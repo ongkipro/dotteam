@@ -45,7 +45,7 @@ A core deterministic summary exists in the pilot; Batch 08 adds richer reporting
 | Access and disclosure | Team/project scope only where capability rules exist. DMs off until oversight is settled. | Product/security: signed-off action matrix, new-member history, retention, offboarding, owner disclosure and notification limits. |
 | Source to task | Independently authored shared fields, no automatic quote, explicit audience review | Product/data: define exact audience revision and conflict behavior; prove source and destination checks in one guarded operation. |
 | Attention | Preserve current Inbox meanings, personal saves, routine mute only | Product/API: agree recipient limits, count examples, type compatibility and the rollout order for new readers. |
-| Delivery and search | HTTP invalidation with D1 authority; optional acceleration | Engineering: define expected concurrent use, query and freshness targets, then record baseline and alternative measurements. No transport choice by analogy alone. |
+| Delivery and search | HTTP invalidation with D1 authority; optional acceleration | Engineering: define expected concurrent use, query and freshness targets, then record baseline and alternative measurements. No transport choice by analogy alone. Measured locally in `TASK-119` and `TASK-121`; hosted measurement waits for the Final Post-Development Deployment Phase. |
 | Personalization | Session recents, existing visual defaults | Product/privacy: decide persistent preference fields, reset behavior and removal policy before durable storage. |
 
 ### Entry evidence in dependency order
@@ -97,6 +97,8 @@ This is the dependency map for the accepted `DEC-033` / `DEC-034` FR-03 extensio
 | Conversation | Team and project rooms → guarded send and history → Messages list, composer and thread → unread and Inbox. | [AC-21–23](12-acceptance-and-traceability.md#messages-acceptance) on enabled scopes; two sessions, lost response, reconnect and access loss. |
 | Bridge | Personal saves → task creation and reverse chips → project and Inbox return paths. Enable DMs only after the disclosure gate. | Run AC-21–25 for enabled scopes, task privacy, old clients and public snapshot regression. DMs off: prove denial and defer DM scenarios. If enabled, repeat with DMs before release. |
 | Discovery and delivery | Search surface → measure freshness and query cost → optional FTS5 or socket experiment only if needed. | AC-26 plus full UI-11 narrow/wide evidence and existing performance, accessibility and review gates. |
+
+Closed locally by `TASK-121`: the enabled journeys and the rollback (flags on, off, on again over one database) pass with evidence in [`docs/evidence/task-121/summary.md`](../evidence/task-121/summary.md). DMs stay off (`TASK-117` deferred). FTS5 and sockets stay unneeded: local p95 and HTTP freshness are within the `TASK-110` budget (see the summary); hosted numbers are not measured.
 
 Rollback disables new entry points, writes, subscriptions and projections together; preserve committed records and existing task reads. Reconcile pending receipts before re-enabling. No destructive schema rollback. [Data](06-architecture-data.md#messages-data-and-delivery) · [API](07-api-cli-mcp.md#messages-api-proposal) · [Security](08-security-quality.md#message-access-and-disclosure).
 

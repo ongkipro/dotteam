@@ -67,7 +67,7 @@ AC-07–09 are expanded by AC-CJ-01–10 in [05 Client Journey](05-client-journe
 
 ## Messages acceptance
 
-**FR-03 / [UI-11](04-screen-inventory.md#messages-and-linked-pages) · Proposed, not executed.** Extend the synthetic fixture: A and B share a team, A and C share a project, B lacks that project, C lacks the team. All three are active ordinary members. A and B may DM. Use a unique synthetic phrase in the first sentence. Run scope-specific cases when enabled; disabled cases remain unverified, never passed.
+**FR-03 / [UI-11](04-screen-inventory.md#messages-and-linked-pages) · Executed locally for team channels and project discussions** (`TASK-112`–`121`; status in [Messages scenario status](#messages-scenario-status)). The DM cases are `Deferred with target batch` (`TASK-117`): no entry, no command, and `404` like an absent room. Extend the synthetic fixture: A and B share a team, A and C share a project, B lacks that project, C lacks the team. All three are active ordinary members. A and B may DM. Use a unique synthetic phrase in the first sentence. Run scope-specific cases when enabled; disabled cases remain unverified, never passed.
 
 | ID | Exercise | Required observation and evidence |
 |---|---|---|
@@ -82,7 +82,7 @@ Record actual commands, fixture, build revision and evidence paths per the evide
 
 ## Workspace journeys
 
-**Proposed cross-screen checks, not executed.** The numbers below are reading order, not another requirement series. Use [page contracts](04-screen-inventory.md#workspace-page-map), [state rules](06-architecture-data.md#workspace-state-and-reconciliation) and the synthetic users above. Add a scoped lead, reviewer, excluded member and public link holder. Exercise the real server boundary for authorization and persistence; screenshots alone cannot prove those checks.
+**Executed locally for the enabled scopes in `TASK-121`** ([summary](../evidence/task-121/summary.md)): 17 journeys `Verified with evidence`, journey 13 `Deferred with target batch` (`TASK-117`, direct messages). The numbers below are reading order, not another requirement series. Use [page contracts](04-screen-inventory.md#workspace-page-map), [state rules](06-architecture-data.md#workspace-state-and-reconciliation) and the synthetic users above. Add a scoped lead, reviewer, excluded member and public link holder. Exercise the real server boundary for authorization and persistence; screenshots alone cannot prove those checks.
 
 | # | Job and primary path | Required result and counterexample | Coverage |
 |---|---|---|---|
@@ -306,6 +306,18 @@ remain deferred below.
 | AC-INT-10 | Invalid, duplicate, replayed, late and revoked-mapping GitHub deliveries neither duplicate nor downgrade evidence | Verified with evidence (local) | `TASK-128`, `TASK-133` |
 | AC-INT-12 | Signed cursors and counts of tokens, mappings and Activity never exceed what the caller may see | Verified with evidence (local) | `TASK-124`, `TASK-131`, `TASK-132` |
 | AC-INT-12 | Exports | Deferred with target batch: Batches 06–07 | No export exists yet |
+
+## Messages scenario status
+
+Local results of `TASK-121` (hybrid continuity and fallback) on main `6dec9d3` with the `TASK-121` patch; commands,
+counts, measurements and the open defect are in [`docs/evidence/task-121/summary.md`](../evidence/task-121/summary.md).
+AC-21–26 keep the evidence of their own tasks (`TASK-112`–`120`); the walk below runs them together again.
+
+| ID | Slice | Status | Evidence or dependency |
+|---|---|---|---|
+| AC-29 | The enabled workspace journeys (17 of 18) as one story with several people on the real Worker, at 390, 768, 1366 and 1536 px, on a tablet and at 200% zoom; ended session; lost access | Verified with evidence (local) | `hybrid-continuity.spec.ts`, gate group `hybrid-continuity` |
+| AC-29 | Rollback on one database: flags on, off, on again; unknown-route `404`, unchanged rows, screens and palette without Messages, every record back | Verified with evidence (local); a room stored as recent before the switch is not covered | `hybrid-continuity-rollback.spec.ts`, gate group `hybrid-continuity-rollback`, `messages-off*.spec.ts` |
+| AC-29 | Journey 13, direct messages | Deferred with target batch: `TASK-117`; the walk proves that a stored `dm` room is as absent as an unknown room | `hybrid-continuity.spec.ts` "13 deferred" |
 
 ## Accessibility and usability evidence
 

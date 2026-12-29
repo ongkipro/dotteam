@@ -423,3 +423,14 @@ starting `TASK-122`.
   Open: a refused room does not say so on other open pages before their refresh; an unfollowed thread
   counts as read when its end was seen. Gotchas: TanStack Query sets an error back to pending when it
   fetches without data; `fetchStatus: "paused"` is no error, so offline first reads need an own branch.
+- `TASK-121` (`RUN-20261228T160244Z-b8c75b99`, R3, `PASS`): the gate of Hybrid Messages. One browser walk proves the whole path (room, thread,
+  mention, Inbox, task from a message, way back, saved, search, lost right), a second one proves the way back to a
+  workspace without Messages: with every flag off no request, link, tab, section or palette entry of Messages is left,
+  and the stored rows stay. An open page showed a new message 51 ms (p95) after the send was confirmed to the reader's
+  read. All 638 browser tests pass in 8 shards. `gemini-4-neon`: code `APPROVE` after two rounds, look `APPROVE` on the
+  second look. The full suite found four things that the single specs had not: the Refresh button of Overview did not look
+  busy (repaired), and three checks were stale or raced (Search has seven type tabs, a second team name that starts with
+  "Design", a window that grew while the thread was open). Open: a stored recent room after a switch-off and a page that
+  is open while the flags change are not measured; the owner's look at a thread that opens at its end goes to `TASK-245`.
+  Gotcha: run the full browser suite before the last task of a wave, not only its own specs. The computer lost power
+  during the run; files written shortly before were zeroed in a worktree and restored from Git.
