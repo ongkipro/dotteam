@@ -9492,6 +9492,12 @@
                 "client_journey",
                 "share_link",
                 "github_repo_mapping",
+                "document",
+                "workflow_run",
+                "workflow_run_step",
+                "workflow_step_evidence",
+                "intake_item",
+                "scope_change",
                 "member",
                 "team",
                 "invitation",
@@ -9500,7 +9506,12 @@
                 "daily_checkin",
                 "file_object",
                 "conversation",
-                "message"
+                "message",
+                "workspace_module",
+                "workflow",
+                "client",
+                "client_contact",
+                "export"
               ]
             }
           },
@@ -10136,6 +10147,12 @@
                   "client_journey",
                   "share_link",
                   "github_repo_mapping",
+                  "document",
+                  "workflow_run",
+                  "workflow_run_step",
+                  "workflow_step_evidence",
+                  "intake_item",
+                  "scope_change",
                   "member",
                   "team",
                   "invitation",
@@ -10144,7 +10161,12 @@
                   "daily_checkin",
                   "file_object",
                   "conversation",
-                  "message"
+                  "message",
+                  "workspace_module",
+                  "workflow",
+                  "client",
+                  "client_contact",
+                  "export"
                 ]
               },
               "id": {
@@ -14138,6 +14160,12 @@
                   "client_journey",
                   "share_link",
                   "github_repo_mapping",
+                  "document",
+                  "workflow_run",
+                  "workflow_run_step",
+                  "workflow_step_evidence",
+                  "intake_item",
+                  "scope_change",
                   "member",
                   "team",
                   "invitation",
@@ -14146,7 +14174,12 @@
                   "daily_checkin",
                   "file_object",
                   "conversation",
-                  "message"
+                  "message",
+                  "workspace_module",
+                  "workflow",
+                  "client",
+                  "client_contact",
+                  "export"
                 ]
               },
               "resourceId": {

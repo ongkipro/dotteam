@@ -1018,6 +1018,10 @@ test("real API: only the owner finds room and message events, and messages only 
       await message.scrollIntoViewIfNeeded();
       await expect(message).toBeInViewport({ ratio: 1 });
       await expect(page.getByRole("menuitemradio", { name: "Conversation", exact: true })).toBeInViewport({ ratio: 1 });
+      // The last of the Batch 06 types is reachable in the same menu.
+      const lastType = page.getByRole("menuitemradio", { name: "Export", exact: true });
+      await lastType.scrollIntoViewIfNeeded();
+      await expect(lastType).toBeInViewport({ ratio: 1 });
       await captureState(page, "owner-record-types", { fullPage: false, widths: [viewport] });
       await page.keyboard.press("Escape");
     }
@@ -1028,6 +1032,9 @@ test("real API: only the owner finds room and message events, and messages only 
     await messageChoice.scrollIntoViewIfNeeded();
     await expect(messageChoice).toBeInViewport({ ratio: 1 });
     await expect(sheet.getByText("Conversation", { exact: true })).toBeInViewport({ ratio: 1 });
+    const lastChoice = sheet.getByText("Export", { exact: true });
+    await lastChoice.scrollIntoViewIfNeeded();
+    await expect(lastChoice).toBeInViewport({ ratio: 1 });
     await captureState(page, "owner-record-types", { fullPage: false, widths: [MOBILE] });
     await page.keyboard.press("Escape");
 

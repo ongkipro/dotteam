@@ -28,6 +28,14 @@ export const ACTIVITY_PROJECT_RESOURCE_TYPES = [
   "client_journey",
   "share_link",
   "github_repo_mapping",
+  // Of a project, a team or the organization, and a request of a project or of
+  // none (DEC-041): an event without a project is the `owner`'s.
+  "document",
+  "workflow_run",
+  "workflow_run_step",
+  "workflow_step_evidence",
+  "intake_item",
+  "scope_change",
 ] as const;
 /**
  * Records whose events only the `owner` sees: those without a project of their
@@ -43,8 +51,17 @@ export const ACTIVITY_OWNER_RESOURCE_TYPES = [
   "file_object",
   "conversation",
   "message",
+  "workspace_module",
+  "workflow",
+  "client",
+  "client_contact",
+  "export",
 ] as const;
-/** Every `audit_event.resource_type`; a new guarded root table must be added to one of the lists above. */
+/**
+ * Every `audit_event.resource_type` the log lists; a new guarded root table
+ * must be added to one of the lists above. The one exception is `saved_view`:
+ * a view is personal, so its audit rows are kept and never listed (DEC-041).
+ */
 export const ACTIVITY_RESOURCE_TYPES = [...ACTIVITY_PROJECT_RESOURCE_TYPES, ...ACTIVITY_OWNER_RESOURCE_TYPES] as const;
 export type ActivityResourceType = (typeof ACTIVITY_RESOURCE_TYPES)[number];
 

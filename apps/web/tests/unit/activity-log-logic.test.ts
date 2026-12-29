@@ -83,6 +83,17 @@ const RESOURCE_NOUN_PATTERNS: Readonly<Record<ActivityResourceType, RegExp>> = {
   file_object: /\bfile\b/i,
   conversation: /\bconversation\b/i,
   message: /\bmessage\b/i,
+  document: /\bdocument\b/i,
+  workflow_run: /\bworkflow run\b/i,
+  workflow_run_step: /\bworkflow step\b/i,
+  workflow_step_evidence: /\bproof\b/i,
+  intake_item: /\brequest\b/i,
+  scope_change: /\bscope change\b/i,
+  workspace_module: /\bmodule\b/i,
+  workflow: /\bworkflow\b/i,
+  client: /\bclient\b/i,
+  client_contact: /\bclient contact\b/i,
+  export: /\bexport\b/i,
 };
 
 describe("activity action sentences, resource-type nouns, and field labels", () => {

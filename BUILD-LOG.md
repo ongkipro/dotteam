@@ -459,3 +459,5 @@ starting `TASK-122`.
   `APPROVE` in round two. The new browser tests are red on the old code.
 - `TASK-197` (`RUN-20261229T153414Z-cb2a7456`, R3, `PASS`): who sees and who leads a record of the organization, a team or a project, as one predicate in
   SQL text and in Drizzle form, with a parity test over both. `gemini-4-neon`: `APPROVE`.
+- `TASK-199` (`RUN-20261229T154306Z-896c4133`, R3, `PASS`): eleven new event types in the activity log. A request that moves to a hidden project takes its
+  whole history with it; texts, amounts and e-mail addresses are never listed. `gemini-4-neon`: `APPROVE`.

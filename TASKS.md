@@ -77,26 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 1 (wave K.1).**
 
-### TASK-199: Activity types and fields for the new records
-- **Requirement:** AC-19 (constraints: AC-14, `DEC-025`, `DEC-027`)
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `application-security`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `packages/shared/src/contracts/activity.ts`, `apps/web/src/lib/integrations/activity-read.ts`, `apps/web/src/app/features/activity-log/**`, `docs/openapi.json`, `apps/web/tests/unit/integrations-contract*.test.ts`, `apps/web/tests/integration/activity-api.test.ts`, `apps/web/tests/e2e/activity-log-screen*.spec.ts`, `apps/web/tests/unit/activity-log-labels.test.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/public-journey.ts`, `apps/web/worker/auth.ts`, `apps/web/drizzle/**`, `apps/web/src/db/**`
-- **Canonical Contract Owners:** `api.activity-types`
-- **Accepted Invariants:** Before the guard, because its tests need every root to have a type. Project types: `document`, `workflow_run`, `workflow_run_step`, `workflow_step_evidence`, `intake_item`, `scope_change`; an event without a project is for the `owner` only. A request can change its project, so its events, their label, their project name and the project filter follow the live `intake_item.project_id`, not the one in the audit row: `projectVisibleToUserSql`, or the `owner` only when it is empty. Owner types: `workspace_module`, `workflow`, `client`, `client_contact`, `export`. `saved_view` gets no type: a view is personal, so its audit rows are kept and never listed, and the test that wants a type for every root names this one exception. `ACTIVITY_FIELDS` gets one allowlist per action: states, versions, dates and counts, never a name, text or amount (`KP-R5`). The label of a record is read from the live row and left out while its module is off; a contact has the name of its client, an export the name of its surface. An action without an entry shows no fields. The Activity page gets the labels and nothing else.
-- **Depends On:** TASK-135
-- **Done when:** (1) A Director sees `document` and `scope_change` events of a visible project, none of a hidden project, of a team or of the organization; the `owner` sees all except saved views; Staff and every token get `403`. After a request moves to a hidden project or to none, that Director finds none of its events, older ones included, also with the old project as filter (`int:activity-api`). (2) An audit row planted with a body, an e-mail address, a request text and an amount shows none of them (`int:activity-api`). (3) A test over all contract types finds a label for each, the 11 new ones included (`unit:activity-log-labels`); the present page still works at 390 and 1366 px (`e2e:activity-log-screen`). (4) Every new type shows its live label and at least one listed field, a removed contact the name of its client, and a document no name while `knowledge` is off (`int:activity-api`).
-- **Verification:** `unit:activity-log-labels`, `int:activity-api`, `int:activity-api-budget`, `unit:integrations-contract`, `e2e:activity-log-screen`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Regression Checks:** `activity-log-labels-unit`, `activity-api-tests`, `activity-api-budget-tests`, `integrations-contract-unit`, `activity-log-screen-e2e`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** An action of a later lane is missing: that lane reports it to `p1`.
-- **Rollback/Migration State:** Code only.
-- **Non-Scope:** Guard roots, audit rows, filters.
-- **Escalation Conditions:** `TASK-131` placed labels elsewhere: follow its files.
-
 ### TASK-136: The only guard change: new roots, one companion update, texts kept out of audit
 - **Requirement:** AC-INT-04 (constraints: AC-06, AC-10, AC-19, AC-INT-03, `DEC-020`, `DEC-027`)
 - **Risk Level:** R3

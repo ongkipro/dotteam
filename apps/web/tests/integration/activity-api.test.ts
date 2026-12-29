@@ -15,8 +15,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../../src/db/client";
 import { GUARDED_RESOURCE_TABLES } from "../../src/db/guarded-columns";
-import { ACTIVITY_FIELDS, activityChanges, listActivity } from "../../src/lib/integrations/activity-read";
-import { eventProjectSql } from "../../src/lib/jobs/outbox-dispatch";
+import { ACTIVITY_FIELDS, activityChanges, activityProjectSql, listActivity } from "../../src/lib/integrations/activity-read";
 import { loadActorScope } from "../../src/lib/permissions/actor-scope";
 import { expectApiError } from "../helpers/api-envelope";
 import {
@@ -31,6 +30,8 @@ import {
 } from "../helpers/coordination-fixture";
 import { resetConversationTables } from "../helpers/db-conversation-reset";
 import { resetIntegrationTables } from "../helpers/db-integrations-reset";
+import { resetProcessTables } from "../helpers/db-process-reset";
+import { VALID_ROWS, insertStatement, type Row, type StorageTable } from "../helpers/db-process-rows";
 import {
   ISOLATION_IDS,
   isolationApi,
@@ -51,12 +52,14 @@ const JOURNEYS = "DELETE FROM client_journey";
 let fixture: IsolationFixture;
 
 beforeAll(async () => {
+  await resetProcessTables();
   await resetConversationTables();
   await resetIntegrationTables();
   fixture = await setupIsolationFixture();
 }, 60_000);
 
 beforeEach(async () => {
+  await resetProcessTables();
   await env.DB.batch([env.DB.prepare(LINKS), env.DB.prepare(JOURNEYS)]);
   await resetConversationTables();
   await resetIntegrationTables();
@@ -96,6 +99,93 @@ async function read(member: CoordinationApiMember, query = "") {
 
 const ids = (items: readonly ActivityItem[]) => items.map(({ id }) => id);
 
+/** Every page of a list, for a test that plants more than one page. */
+async function readAll(member: CoordinationApiMember) {
+  const items: ActivityItem[] = [];
+  let text = "";
+  let cursor: string | null = null;
+  do {
+    const page: Awaited<ReturnType<typeof read>> = await read(
+      member,
+      `?limit=100${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`,
+    );
+    items.push(...page.items);
+    text += page.text;
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+  return { items, text };
+}
+
+/** Types of the records of Batch 06 that a project, a team or the organization has. */
+const SCOPED_TYPES = ["document", "workflow_run", "workflow_run_step", "workflow_step_evidence", "intake_item", "scope_change"] as const;
+type ScopedType = (typeof SCOPED_TYPES)[number];
+const scopedId = (type: ScopedType, key: string) => `${type}-${key}`;
+
+/** All modules on, one published workflow and one client with a contact. */
+async function seedModuleRecords(): Promise<void> {
+  const by = fixture.owner.userId;
+  const row = (table: StorageTable, values: Row) => insertStatement(table, { ...VALID_ROWS[table], ...values });
+  await env.DB.batch([
+    env.DB.prepare("UPDATE workspace_module SET enabled = 1"),
+    row("workflow", { id: "workflow", team_id: COORD_TEAMS.delivery, name: "Launch steps", created_by_user_id: by }),
+    row("workflow_version", { workflow_id: "workflow", version: 1, change_note: null, published_by_user_id: by }),
+    row("workflow_version_step", { id: "version-step", workflow_id: "workflow", position: 1, title: "Check the brief" }),
+    row("client", { id: "client", name: "Synthetic Client", created_by_user_id: by }),
+    row("client_contact", { id: "contact", client_id: "client", name: "Synthetic Contact" }),
+  ]);
+}
+
+/** One record of every scoped type in `scope`; a scope change needs a project. */
+async function seedScopedRecords(key: string, scope: Row): Promise<void> {
+  const by = fixture.owner.userId;
+  const row = (table: StorageTable, values: Row) => insertStatement(table, { ...VALID_ROWS[table], ...values });
+  const projectId = scope.project_id ?? null;
+  const columns = { project_id: null, team_id: null, ...scope };
+  await env.DB.batch([
+    row("document", { ...columns, id: scopedId("document", key), title: `Guide ${key}`, owner_user_id: by, created_by_user_id: by }),
+    row("workflow_run", {
+      ...columns,
+      id: scopedId("workflow_run", key),
+      workflow_id: "workflow",
+      name: `Run ${key}`,
+      owner_user_id: by,
+      started_by_user_id: by,
+    }),
+    row("workflow_run_step", {
+      id: scopedId("workflow_run_step", key),
+      run_id: scopedId("workflow_run", key),
+      version_step_id: "version-step",
+      step_key: "review",
+      assignee_user_id: by,
+    }),
+    row("workflow_step_evidence", {
+      id: scopedId("workflow_step_evidence", key),
+      run_step_id: scopedId("workflow_run_step", key),
+      label: `Proof ${key}`,
+      added_by_user_id: by,
+    }),
+    row("intake_item", {
+      id: scopedId("intake_item", key),
+      title: `Request ${key}`,
+      project_id: projectId,
+      captured_by_user_id: by,
+    }),
+    ...(projectId === null
+      ? []
+      : [
+          row("scope_change", {
+            id: scopedId("scope_change", key),
+            intake_item_id: scopedId("intake_item", key),
+            project_id: projectId,
+            base_baseline_version: null,
+            proposed_by_user_id: by,
+          }),
+        ]),
+  ]);
+}
+
+const projectScope = (projectId: string): Row => ({ scope_type: "project", project_id: projectId });
+
 /** One record of every project type, in the Shared and in the Design Private project. */
 async function seedProjectRecords(): Promise<Record<"shared" | "design", Record<string, string>>> {
   const owner = fixture.owner.userId;
@@ -112,8 +202,13 @@ async function seedProjectRecords(): Promise<Record<"shared" | "design", Record<
     ];
   });
   await env.DB.batch(statements);
+  await seedModuleRecords();
+  await seedScopedRecords("shared", projectScope(COORD_PROJECTS.shared));
+  await seedScopedRecords("design", projectScope(COORD_PROJECTS.designPrivate));
+  const scoped = (key: string) => Object.fromEntries(SCOPED_TYPES.map((type) => [type, scopedId(type, key)]));
   return {
     shared: {
+      ...scoped("shared"),
       project: COORD_PROJECTS.shared,
       milestone: COORD_MILESTONES.shared,
       project_period_kpi: ISOLATION_IDS.sharedKpi,
@@ -130,6 +225,7 @@ async function seedProjectRecords(): Promise<Record<"shared" | "design", Record<
       github_repo_mapping: "mapping-shared",
     },
     design: {
+      ...scoped("design"),
       project: COORD_PROJECTS.designPrivate,
       milestone: COORD_MILESTONES.designPrivate,
       project_period_kpi: ISOLATION_IDS.designKpi,
@@ -169,14 +265,16 @@ async function seedRooms(): Promise<void> {
 
 describe("who sees which events", () => {
   it("classifies every audited table with the contract's lists and one project map", () => {
-    for (const table of Object.keys(GUARDED_RESOURCE_TABLES)) {
+    // The one table without a type: a saved view is personal, so its events are never listed.
+    for (const table of Object.keys(GUARDED_RESOURCE_TABLES).filter((name) => name !== "saved_view")) {
       expect(ACTIVITY_RESOURCE_TYPES).toContain(table);
     }
+    expect(ACTIVITY_RESOURCE_TYPES).not.toContain("saved_view");
     for (const type of ACTIVITY_PROJECT_RESOURCE_TYPES) {
-      expect(eventProjectSql(type), type).not.toBeNull();
+      expect(activityProjectSql(type), type).not.toBeNull();
     }
     for (const type of ACTIVITY_OWNER_RESOURCE_TYPES) {
-      expect(eventProjectSql(type), type).toBeNull();
+      expect(activityProjectSql(type), type).toBeNull();
     }
   });
 
@@ -201,15 +299,26 @@ describe("who sees which events", () => {
       file_object: fixture.files.shared.fileId,
       conversation: "room-team",
       message: "message-team",
+      workspace_module: "knowledge",
+      workflow: "workflow",
+      client: "client",
+      client_contact: "contact",
+      export: "export-1",
     };
     const projectEvents = (key: "shared" | "design") =>
       ACTIVITY_PROJECT_RESOURCE_TYPES.map((type) => ({ id: `${key}:${type}`, type, resourceId: records[key][type] ?? "" }));
-    const ownerEvents = ACTIVITY_OWNER_RESOURCE_TYPES.map((type) => ({ id: `org:${type}`, type, resourceId: ownerRecords[type] }));
+    const ownerEvents = ACTIVITY_OWNER_RESOURCE_TYPES.map((type) => ({
+      id: `org:${type}`,
+      type,
+      resourceId: ownerRecords[type],
+      payload: type === "export" ? { surface: "projects" } : {},
+    }));
     await seedEvents([...projectEvents("shared"), ...projectEvents("design"), ...ownerEvents]);
     // A record that is gone has no project, and an unknown type has no reader.
     await seedEvents([
       { id: "gone", type: "task_checklist_item", resourceId: "deleted-item" },
       { id: "unknown", type: "future_table", resourceId: COORD_PROJECTS.shared },
+      { id: "view", type: "saved_view", resourceId: "view-1" },
     ]);
 
     const shared = projectEvents("shared").map(({ id }) => id);
@@ -262,7 +371,19 @@ describe("who sees which events", () => {
       file_object: { label: null, project: null, task: null },
       conversation: { label: "Launch channel", project: null, task: null },
       message: { label: null, project: null, task: null },
+      document: { label: "Guide shared", project, task: null },
+      workflow_run: { label: "Run shared", project, task: null },
+      workflow_run_step: { label: "Check the brief", project, task: null },
+      workflow_step_evidence: { label: "Proof shared", project, task: null },
+      intake_item: { label: "Request shared", project, task: null },
+      scope_change: { label: "Request shared", project, task: null },
+      workspace_module: { label: "knowledge", project: null, task: null },
+      workflow: { label: "Launch steps", project: null, task: null },
+      client: { label: "Synthetic Client", project: null, task: null },
+      client_contact: { label: "Synthetic Client", project: null, task: null },
+      export: { label: "Projects", project: null, task: null },
     });
+    expect(all.text).not.toContain("Synthetic Contact");
     expect(byId.get("gone")).toMatchObject({ resource: { label: null }, project: null, task: null });
   });
 
@@ -325,6 +446,73 @@ describe("who sees which events", () => {
     expect(ids((await read(fixture.designCto)).items)).toEqual(["event"]);
   });
 
+  it("keeps the events of a team, the organization and a request without a project with the owner (DEC-041)", async () => {
+    await seedModuleRecords();
+    // The Director belongs to this team and leads it.
+    await seedScopedRecords("team", { scope_type: "team", team_id: COORD_TEAMS.delivery });
+    await seedScopedRecords("organization", { scope_type: "organization" });
+    const events = ["team", "organization"].flatMap((key) =>
+      SCOPED_TYPES.filter((type) => type !== "scope_change").map((type) => ({
+        id: `${key}:${type}`,
+        type,
+        resourceId: scopedId(type, key),
+      })),
+    );
+    await seedEvents(events);
+    for (const leader of [fixture.deliveryDirector, fixture.designCto]) {
+      expect((await read(leader)).items).toEqual([]);
+      for (const type of SCOPED_TYPES) {
+        const { items, nextCursor } = await read(leader, `?resourceType=${type}`);
+        expect({ items, nextCursor }, type).toEqual({ items: [], nextCursor: null });
+      }
+    }
+    const { items } = await read(fixture.owner);
+    expect(ids(items).sort()).toEqual(events.map(({ id }) => id).sort());
+    expect(items.filter(({ project }) => project !== null)).toEqual([]);
+  });
+
+  it("moves every event of a request, older ones too, with the project it has now (DEC-041)", async () => {
+    await seedModuleRecords();
+    await seedScopedRecords("shared", projectScope(COORD_PROJECTS.shared));
+    const resourceId = scopedId("intake_item", "shared");
+    await env.DB.prepare("DELETE FROM scope_change").run();
+    // The payloads name the project the request had when they were written.
+    await seedEvents([
+      { id: "captured", type: "intake_item", resourceId, action: "intake_item.created", at: "2026-12-10T03:00:00Z", payload: { values: { project_id: COORD_PROJECTS.shared } } },
+      { id: "edited", type: "intake_item", resourceId, action: "intake_item.updated", at: "2026-12-10T03:01:00Z", payload: { changes: { project_id: COORD_PROJECTS.shared } } },
+    ]);
+    const seen = async (member: CoordinationApiMember, query = "") =>
+      (await read(member, query)).items.map(({ id, project, resource }) => [id, project?.id ?? null, resource.label]);
+    const listed = (project: string | null) => [["edited", project, "Request shared"], ["captured", project, "Request shared"]];
+    const move = (projectId: string | null) =>
+      env.DB.prepare("UPDATE intake_item SET project_id = ? WHERE id = ?").bind(projectId, resourceId).run();
+
+    expect(await seen(fixture.deliveryDirector)).toEqual(listed(COORD_PROJECTS.shared));
+    // The log has no project filter: naming the old project changes nothing.
+    const queries = ["", "?resourceType=intake_item", `?projectId=${COORD_PROJECTS.shared}`];
+    await move(COORD_PROJECTS.designPrivate);
+    for (const query of queries) {
+      expect(await seen(fixture.deliveryDirector, query)).toEqual([]);
+      expect(await seen(fixture.designCto, query)).toEqual(listed(COORD_PROJECTS.designPrivate));
+      expect(await seen(fixture.owner, query)).toEqual(listed(COORD_PROJECTS.designPrivate));
+    }
+    await move(null);
+    for (const query of queries) {
+      expect(await seen(fixture.deliveryDirector, query)).toEqual([]);
+      expect(await seen(fixture.designCto, query)).toEqual([]);
+      expect(await seen(fixture.owner, query)).toEqual(listed(null));
+    }
+  });
+
+  it("lists no event of a saved view, not even for the owner or by a filter (DEC-041)", async () => {
+    await seedEvents([
+      { id: "view", type: "saved_view", resourceId: "view-1", action: "saved_view.created" },
+      { id: "task", type: "task", resourceId: COORD_TASKS.shared },
+    ]);
+    expect(ids((await read(fixture.owner)).items)).toEqual(["task"]);
+    expect((await isolationApi(fixture.owner, "GET", `${ACTIVITY}?resourceType=saved_view`)).status).toBe(422);
+  });
+
   it("is 403 for Staff, before a parameter is read, and for every token", async () => {
     for (const member of [fixture.deliveryStaff, fixture.dualStaff]) {
       await expectApiError(await isolationApi(member, "GET", ACTIVITY), 403, "FORBIDDEN");
@@ -360,7 +548,110 @@ const NOT_ACTIONS = [
   "values.repo_full_name",
 ];
 
+/** Actions of Batch 06 whose routes come later; each lane writes the ones listed in `ACTIVITY_FIELDS`. */
+const LATER_ACTION = /^(?:document|workflow|workflow_run|intake_item|scope_change|workspace_module|client|client_contact|export)\.|^project\.client_changed$/;
+
+/** Every column of the new tables that holds typed text or an amount, and the new free-text payload keys. */
+const TYPED_COLUMNS = [
+  "title", "title_normalized", "name", "name_normalized", "description", "body_markdown", "search_text", "excerpt", "change_note",
+  "label", "url", "instructions", "expected_output", "draft_steps_json", "checklist_json", "step_key", "item_key", "reason",
+  "skip_reason", "decision_reason", "decided_reason", "source_ref", "filters_json", "add_milestones_json", "exclude_milestone_ids_json",
+  "contract_reference", "service_package", "scope_summary", "notes", "role_title", "email", "phone", "cost_impact_idr",
+  "filters", "search", "q", "projectIds",
+];
+
 describe("what a row shows", () => {
+  /** One realistic write per new type and the fields its row shows. */
+  const NEW_TYPE_EVENTS: readonly [type: ActivityResourceType, resourceId: string, action: string, payload: unknown, label: string | null, changes: object][] = [
+    ["document", scopedId("document", "shared"), "document.published", { changes: { published_version: 2, published_revision: 5 } }, "Guide shared", { publishedVersion: 2, revisionNumber: 5 }],
+    ["workflow_run", scopedId("workflow_run", "shared"), "workflow_run.started", { values: { status: "active", pinned_version: 3 }, children: ["a", "b"].map((step_key) => ({ kind: "insert", table: "workflow_run_step", values: { step_key } })) }, "Run shared", { status: "active", workflowVersion: 3, stepCount: 2 }],
+    ["workflow_run_step", scopedId("workflow_run_step", "shared"), "workflow_run.step_retried", { changes: { status: "active", attempt: 2, due_on: "2026-12-31" } }, "Check the brief", { status: "active", attempt: 2, dueDate: "2026-12-31" }],
+    ["workflow_step_evidence", scopedId("workflow_step_evidence", "shared"), "workflow_run.step_evidence_withdrawn", { changes: { status: "withdrawn", withdrawn_at: "2026-12-10T03:00:00Z" } }, "Proof shared", { status: "withdrawn", withdrawnAt: "2026-12-10T03:00:00Z" }],
+    ["intake_item", scopedId("intake_item", "shared"), "intake_item.rejected", { changes: { status: "rejected", decided_at: "2026-12-10T03:00:00Z" } }, "Request shared", { status: "rejected", decidedAt: "2026-12-10T03:00:00Z" }],
+    ["scope_change", scopedId("scope_change", "shared"), "scope_change.proposed", { values: { status: "proposed", schedule_impact_days: -3 } }, "Request shared", { status: "proposed", scheduleImpactDays: -3 }],
+    ["workspace_module", "knowledge", "workspace_module.enabled", { changes: { enabled: 1 } }, "knowledge", { enabled: true }],
+    ["workflow", "workflow", "workflow.published", { changes: { latest_version: 2 }, children: [{ kind: "insert", table: "workflow_version", values: { step_count: 4 } }] }, "Launch steps", { publishedVersion: 2, stepCount: 4 }],
+    ["client", "client", "client.created", { values: { status: "active", contract_start_on: "2026-01-01", contract_end_on: null } }, "Synthetic Client", { status: "active", contractStartDate: "2026-01-01", contractEndDate: null }],
+    ["client_contact", "contact", "client_contact.removed", { changes: { status: "removed" } }, "Synthetic Client", { status: "removed" }],
+    ["export", "export-1", "export.created", { surface: "projects", rowCount: 12, searchUsed: true }, "Projects", { rowCount: 12, searchUsed: true }],
+  ];
+  const seedNewTypes = async () => {
+    await seedModuleRecords();
+    await seedScopedRecords("shared", projectScope(COORD_PROJECTS.shared));
+    await env.DB.prepare(
+      "UPDATE client_contact SET status = 'removed', name = 'Removed contact', role_title = '', email = '', phone = ''",
+    ).run();
+    await seedEvents(NEW_TYPE_EVENTS.map(([type, resourceId, action, payload]) => ({ id: type, type, resourceId, action, payload })));
+  };
+  const labelsOf = async () =>
+    Object.fromEntries((await read(fixture.owner)).items.map(({ resource }) => [resource.type, resource.label]));
+
+  it("shows the live label and the listed fields of every new type (DEC-041)", async () => {
+    await seedNewTypes();
+    const { items, text } = await read(fixture.owner);
+    expect(
+      Object.fromEntries(
+        items.map(({ resource, changes }) => [
+          resource.type,
+          [resource.label, Object.fromEntries(changes.map(({ field, value }) => [field, value]))],
+        ]),
+      ),
+    ).toEqual(Object.fromEntries(NEW_TYPE_EVENTS.map(([type, , , , label, changes]) => [type, [label, changes]])));
+    expect(text).not.toContain("Removed contact");
+    await env.DB.batch([
+      env.DB.prepare("UPDATE document SET title = 'Renamed guide'"),
+      env.DB.prepare("UPDATE client SET name = 'Renamed client'"),
+    ]);
+    expect(await labelsOf()).toMatchObject({ document: "Renamed guide", client: "Renamed client", client_contact: "Renamed client" });
+  });
+
+  it("leaves out the name of a record while its module is off, and nothing else (KP-R5)", async () => {
+    await seedNewTypes();
+    const all = await labelsOf();
+    for (const [moduleId, types] of [
+      ["knowledge", ["document"]],
+      ["workflows", ["workflow", "workflow_run", "workflow_run_step", "workflow_step_evidence"]],
+      ["clients", ["client", "client_contact"]],
+      ["requests", ["intake_item", "scope_change"]],
+    ] as const) {
+      await env.DB.prepare("UPDATE workspace_module SET enabled = (id <> ?)").bind(moduleId).run();
+      expect(await labelsOf(), moduleId).toEqual({ ...all, ...Object.fromEntries(types.map((type) => [type, null])) });
+    }
+    // The other fields of the row stay: they hold no name.
+    const { items } = await read(fixture.owner, "?resourceType=intake_item");
+    expect(items[0]).toMatchObject({ project: { id: COORD_PROJECTS.shared }, changes: [{ field: "status" }, { field: "decidedAt" }] });
+  });
+
+  it("never shows a typed text or an amount planted in a write of the new records (KP-R5)", async () => {
+    await seedModuleRecords();
+    const amount = 987_654_321;
+    const planted = Object.fromEntries(
+      TYPED_COLUMNS.map((column) => [column, column === "cost_impact_idr" ? amount : `PLANTED-${column}@example.test`]),
+    );
+    const children = [
+      "document_revision", "document_publication", "document_task", "document_attachment", "workflow_version", "workflow_version_step",
+      "workflow_run_step", "workflow_run_event", "workflow_step_evidence", "workflow_run_step_check", "notification",
+    ].flatMap((table) => [
+      { kind: "insert", table, values: planted },
+      { kind: "delete", table, where: planted },
+    ]);
+    const actions = Object.keys(ACTIVITY_FIELDS).filter((action) => LATER_ACTION.test(action));
+    expect(actions.length).toBeGreaterThan(40);
+    await seedEvents(
+      actions.map((action, index) => ({
+        id: `plant-${String(index).padStart(3, "0")}`,
+        type: "client",
+        resourceId: "client",
+        action,
+        payload: { ...planted, values: planted, changes: planted, children },
+      })),
+    );
+    const { items, text } = await readAll(fixture.owner);
+    expect(items).toHaveLength(actions.length);
+    expect(text).not.toContain("PLANTED");
+    expect(text).not.toContain(String(amount));
+  });
+
   it("knows every audit action the code writes", () => {
     const sources = import.meta.glob<string>(
       [
@@ -377,8 +668,11 @@ describe("what a row shows", () => {
     const dotted = code.flatMap((source) =>
       [...source.matchAll(/(["'`])([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)\1/g)].map((match) => match[2] ?? ""),
     );
-    const actions = [...new Set(dotted)].filter((name) => !NOT_ACTIONS.includes(name));
-    expect(Object.keys(ACTIVITY_FIELDS).sort()).toEqual(actions.sort());
+    // The events of a saved view are kept and never listed, so its actions need no entry.
+    const actions = [...new Set(dotted)].filter((name) => !NOT_ACTIONS.includes(name) && !name.startsWith("saved_view."));
+    expect(actions.filter((action) => !Object.hasOwn(ACTIVITY_FIELDS, action))).toEqual([]);
+    const unwritten = Object.keys(ACTIVITY_FIELDS).filter((action) => !actions.includes(action));
+    expect(unwritten.filter((action) => !LATER_ACTION.test(action))).toEqual([]);
     // An action assembled from parts would escape the scan above.
     for (const source of code) {
       expect(source).not.toMatch(/(?:operation|action)\w*\s*[:=]\s*`[^`]*\$\{/i);
@@ -461,7 +755,7 @@ describe("what a row shows", () => {
         payload: { ...planted, values: planted, changes: planted, children },
       })),
     );
-    const { items, text } = await read(fixture.owner, "?limit=100");
+    const { items, text } = await readAll(fixture.owner);
     expect(items).toHaveLength(actions.length);
     expect(text).not.toContain("PLANTED");
     expect(text).not.toMatch(/"(?:payload|payloadJson|payload_json|values|children)"/);

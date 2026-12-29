@@ -631,7 +631,23 @@ describe("activity log", () => {
     expect(new Set(ACTIVITY_RESOURCE_TYPES).size).toBe(ACTIVITY_RESOURCE_TYPES.length);
     // The guarded root tables, and the three types written outside the guard.
     expect(ACTIVITY_RESOURCE_TYPES).toEqual(
-      expect.arrayContaining([...Object.keys(GUARDED_RESOURCE_TABLES), "file_object", "user", "invitation"]),
+      expect.arrayContaining([
+        // A saved view is personal: its events are kept and never listed (DEC-041).
+        ...Object.keys(GUARDED_RESOURCE_TABLES).filter((table) => table !== "saved_view"),
+        "file_object",
+        "user",
+        "invitation",
+      ]),
+    );
+    expect(accepts(activityListQuerySchema, { resourceType: "saved_view" })).toBe(false);
+  });
+
+  it("lists scoped records by project and module records for the owner (DEC-041)", () => {
+    expect(ACTIVITY_PROJECT_RESOURCE_TYPES).toEqual(
+      expect.arrayContaining(["document", "workflow_run", "workflow_run_step", "workflow_step_evidence", "intake_item", "scope_change"]),
+    );
+    expect(ACTIVITY_OWNER_RESOURCE_TYPES).toEqual(
+      expect.arrayContaining(["workspace_module", "workflow", "client", "client_contact", "export"]),
     );
   });
 

@@ -74,6 +74,17 @@ export const ACTIVITY_RESOURCE_LABELS: Readonly<Record<ActivityResourceType, str
   file_object: "File",
   conversation: "Conversation",
   message: "Message",
+  document: "Document",
+  workflow_run: "Workflow run",
+  workflow_run_step: "Workflow step",
+  workflow_step_evidence: "Workflow proof",
+  intake_item: "Request",
+  scope_change: "Scope change",
+  workspace_module: "Module",
+  workflow: "Workflow",
+  client: "Client",
+  client_contact: "Client contact",
+  export: "Export",
 };
 
 /** Record types whose events a role can actually receive from `GET /api/v1/activity`. */
@@ -213,7 +224,7 @@ export function groupActivityByWibDay(items: readonly ActivityItem[]): ActivityD
   return groups;
 }
 
-const INSTANT_FIELDS = new Set(["archivedAt", "expiresAt", "completedAt", "withdrawnAt"]);
+const INSTANT_FIELDS = new Set(["archivedAt", "expiresAt", "completedAt", "withdrawnAt", "pausedAt", "finishedAt", "decidedAt"]);
 const CALENDAR_DATE_FIELDS = new Set([
   "startDate",
   "targetDate",
@@ -224,6 +235,9 @@ const CALENDAR_DATE_FIELDS = new Set([
   "followUpDate",
   "approvedOnDate",
   "wibDate",
+  "reviewDueDate",
+  "contractStartDate",
+  "contractEndDate",
 ]);
 
 const REPORTING_MODE_LABELS: Readonly<Record<string, string>> = {
@@ -252,11 +266,28 @@ const STATUS_VALUE_LABELS: Readonly<Record<string, string>> = {
   expired: "Expired",
   suspended: "Suspended",
   removed: "Removed",
+  paused: "Paused",
+  completed: "Completed",
+  failed: "Failed",
+  pending: "Pending",
+  skipped: "Skipped",
+  superseded: "Replaced",
+  withdrawn: "Withdrawn",
+  captured: "Captured",
+  triage: "Triage",
+  in_scope: "In scope",
+  out_of_scope: "Out of scope",
+  proposed: "Proposed",
+  approved: "Approved",
+  rejected: "Rejected",
+  archived: "Archived",
 };
 
-const EVIDENCE_KIND_LABELS: Readonly<Record<string, string>> = {
+const KIND_LABELS: Readonly<Record<string, string>> = {
   external_url: "Link",
   file_revision: "File",
+  request: "Request",
+  idea: "Idea",
 };
 
 const APPROVAL_CHANNEL_LABELS: Readonly<Record<string, string>> = {
@@ -359,8 +390,8 @@ export function formatActivityChangeValue(
   if (field === "role" && Object.hasOwn(ROLE_LABELS, value)) {
     return { text: ROLE_LABELS[value as OrgRole] };
   }
-  if (field === "kind" && Object.hasOwn(EVIDENCE_KIND_LABELS, value)) {
-    return { text: EVIDENCE_KIND_LABELS[value]! };
+  if (field === "kind" && Object.hasOwn(KIND_LABELS, value)) {
+    return { text: KIND_LABELS[value]! };
   }
   if (field === "channel" && Object.hasOwn(APPROVAL_CHANNEL_LABELS, value)) {
     return { text: APPROVAL_CHANNEL_LABELS[value]! };
@@ -410,13 +441,26 @@ const TASK_PARENT_LABEL_TYPES = new Set<ActivityResourceType>([
   "task_evidence",
 ]);
 const PROJECT_PARENT_LABEL_TYPES = new Set<ActivityResourceType>(["project_update", "client_journey"]);
-/** Types that may have no name while they exist, so a missing one does not mean deleted; only a team channel has a name. */
+/**
+ * Types that may have no name while they exist, so a missing one does not mean
+ * deleted: only a team channel has a name, and the records of a module have
+ * none while the module is off.
+ */
 const UNLABELLED_TYPES = new Set<ActivityResourceType>([
   "invitation",
   "daily_checkin",
   "file_object",
   "conversation",
   "message",
+  "document",
+  "workflow_run",
+  "workflow_run_step",
+  "workflow_step_evidence",
+  "intake_item",
+  "scope_change",
+  "workflow",
+  "client",
+  "client_contact",
 ]);
 
 export interface RecordDisplay {
@@ -564,6 +608,17 @@ export function recordLink(item: ActivityItem, role: ActivityRole): ActivityReco
     case "file_object":
     case "conversation":
     case "message":
+    case "document":
+    case "workflow_run":
+    case "workflow_run_step":
+    case "workflow_step_evidence":
+    case "intake_item":
+    case "scope_change":
+    case "workspace_module":
+    case "workflow":
+    case "client":
+    case "client_contact":
+    case "export":
       return null;
   }
 }
