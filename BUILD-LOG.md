@@ -473,3 +473,5 @@ starting `TASK-122`.
   `gemini-4-neon`: `APPROVE`.
 - `TASK-202` (`RUN-20261229T164004Z-958e7c83`, R2, `PASS`): navigation entries that follow the module switches, a More menu on project pages, and the empty routes
   of the next screens. `gemini-4-neon`: `APPROVE` for the code and the pictures.
+- `TASK-205` (`RUN-20261229T165452Z-98238651`, R3, `PASS`): two lists for pickers: where a person may create a record, and who may be named there. Neither names a
+  hidden project or person. `gemini-4-neon`: `APPROVE`.
