@@ -15,6 +15,7 @@ import {
 import type { ProjectHealth } from "@dotteam/shared";
 import { MESSAGE_NOTIFICATION_KINDS } from "@dotteam/shared/contracts/conversations";
 import { user } from "./auth-schema";
+import { intakeItem, scopeChange } from "./business-records-schema";
 import { message } from "./conversation-schema";
 import { PROJECT_LIFECYCLES, project, team } from "./domain-schema";
 import {
@@ -22,6 +23,10 @@ import {
   ACTORLESS_NOTIFICATION_KIND,
   HANDOVER_NOTIFICATION_KINDS,
   NOTIFICATION_KINDS,
+  REQUEST_NOTIFICATION_KINDS,
+  SCOPE_CHANGE_NOTIFICATION_KINDS,
+  WORKFLOW_NOTIFICATION_KINDS,
+  WORKFLOW_STEP_NOTIFICATION_KINDS,
   blocker,
   comment,
   projectUpdate,
@@ -29,6 +34,7 @@ import {
 } from "./execution-schema";
 import { outboxEvent } from "./schema";
 import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
+import { workflowRun, workflowRunStep } from "./workflow-schema";
 
 // TASK-076 domain schema v3 for team coordination (migration 0006; docs/spec/06
 // §Logical data model, DEC-020, DEC-022, DEC-024, Batch 03 rules `B03-L1-03`,
@@ -39,8 +45,8 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // guarded batch as its root, or (`job_run`, `outbox_dispatch_receipt`) a
 // scheduled-job record. The Batch 02 `notification` table lives here since
 // 0006 rebuilt it with a `handover_id` reference; 0009 (TASK-111) rebuilt it
-// again for message alerts. Text lengths are SQLite
-// `length()` characters.
+// again for message alerts and 0010 (TASK-135) for workflow runs and requests.
+// Text lengths are SQLite `length()` characters.
 
 export const COORDINATION_REASON_MAX_LENGTH = 1000;
 export const MILESTONE_NAME_MAX_LENGTH = 120;
@@ -652,14 +658,24 @@ export const commentAssignment = sqliteTable(
   ],
 );
 
+/** Kinds whose project is read from their source, never stored (`HM-R4`, `KP-R6`). */
+const PROJECTLESS_NOTIFICATION_KINDS = [
+  ...MESSAGE_NOTIFICATION_KINDS,
+  ...WORKFLOW_NOTIFICATION_KINDS,
+  ...REQUEST_NOTIFICATION_KINDS,
+] as const;
+
 /**
  * In-app inbox item, a guarded child of its source write (`B02-L1-01`). Ids
  * only: titles and snippets are joined from live rows at read time. TASK-076
  * (0006) rebuilt this leaf table: handover kinds carry `handover_id`, and only
  * `handover_escalated` (written by the scheduled job) may have no actor.
  * TASK-111 (0009) rebuilt it once more: a message kind has a room and a
- * message and no project, every other kind a project and neither of them
- * (`HM-R4`), so an inner join on `project` hides message rows.
+ * message and no project (`HM-R4`). TASK-135 (0010) did so again: a workflow
+ * run kind has a run, for a step also that step, a request kind a request, for
+ * a scope change also that one, and both no project and no other source
+ * (`KP-R6`). Every other kind has a project, so an inner join on `project`
+ * hides message, run and request rows.
  */
 export const notification = sqliteTable(
   "notification",
@@ -678,6 +694,10 @@ export const notification = sqliteTable(
     handoverId: text("handover_id").references(() => handover.id),
     conversationId: text("conversation_id"),
     messageId: text("message_id"),
+    workflowRunId: text("workflow_run_id").references(() => workflowRun.id),
+    workflowRunStepId: text("workflow_run_step_id"),
+    intakeItemId: text("intake_item_id").references(() => intakeItem.id),
+    scopeChangeId: text("scope_change_id"),
     actorUserId: text("actor_user_id").references(() => user.id),
     /** Version of the source row the event produced; derives `resolved` at read time. */
     sourceVersion: integer("source_version"),
@@ -692,6 +712,17 @@ export const notification = sqliteTable(
       name: "notification_conversation_id_message_id_fk",
       columns: [table.conversationId, table.messageId],
       foreignColumns: [message.conversationId, message.id],
+    }),
+    /** A step of the named run only, and a scope change of the named request only. */
+    foreignKey({
+      name: "notification_workflow_run_id_workflow_run_step_id_fk",
+      columns: [table.workflowRunId, table.workflowRunStepId],
+      foreignColumns: [workflowRunStep.runId, workflowRunStep.id],
+    }),
+    foreignKey({
+      name: "notification_intake_item_id_scope_change_id_fk",
+      columns: [table.intakeItemId, table.scopeChangeId],
+      foreignColumns: [scopeChange.intakeItemId, scopeChange.id],
     }),
     uniqueIndex("notification_recipient_user_id_dedup_key_uq").on(
       table.recipientUserId,
@@ -727,7 +758,20 @@ export const notification = sqliteTable(
     ),
     check(
       "notification_message_check",
-      sql`(${inList(table.kind, MESSAGE_NOTIFICATION_KINDS)}) = (${column(table.messageId)} IS NOT NULL) AND (${column(table.conversationId)} IS NULL) = (${column(table.messageId)} IS NULL) AND (${column(table.projectId)} IS NULL) = (${column(table.messageId)} IS NOT NULL)`,
+      sql`(${inList(table.kind, MESSAGE_NOTIFICATION_KINDS)}) = (${column(table.messageId)} IS NOT NULL) AND (${column(table.conversationId)} IS NULL) = (${column(table.messageId)} IS NULL) AND (${column(table.projectId)} IS NULL) = (${inList(table.kind, PROJECTLESS_NOTIFICATION_KINDS)})`,
+    ),
+    check(
+      "notification_workflow_check",
+      sql`(${inList(table.kind, WORKFLOW_NOTIFICATION_KINDS)}) = (${column(table.workflowRunId)} IS NOT NULL) AND (${inList(table.kind, WORKFLOW_STEP_NOTIFICATION_KINDS)}) = (${column(table.workflowRunStepId)} IS NOT NULL)`,
+    ),
+    check(
+      "notification_request_check",
+      sql`(${inList(table.kind, REQUEST_NOTIFICATION_KINDS)}) = (${column(table.intakeItemId)} IS NOT NULL) AND (${inList(table.kind, SCOPE_CHANGE_NOTIFICATION_KINDS)}) = (${column(table.scopeChangeId)} IS NOT NULL)`,
+    ),
+    // Handover and message sources are bound to their own kinds above.
+    check(
+      "notification_process_source_check",
+      sql`(${column(table.workflowRunId)} IS NULL AND ${column(table.intakeItemId)} IS NULL) OR (${column(table.taskId)} IS NULL AND ${column(table.blockerId)} IS NULL AND ${column(table.commentId)} IS NULL AND ${column(table.projectUpdateId)} IS NULL)`,
     ),
     check(
       "notification_source_version_check",

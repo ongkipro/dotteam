@@ -287,7 +287,12 @@ describe("0007 client-journey tables, keys and indexes", () => {
         "project_id -> project.id",
         "published_by_user_id -> user.id",
       ],
-      project: ["archived_by_user_id -> user.id", "created_by_user_id -> user.id", "owner_user_id -> user.id"],
+      project: [
+        "archived_by_user_id -> user.id",
+        "client_id -> client.id",
+        "created_by_user_id -> user.id",
+        "owner_user_id -> user.id",
+      ],
     });
   });
 

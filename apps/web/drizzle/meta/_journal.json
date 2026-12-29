@@ -71,6 +71,13 @@
       "when": 1798381785474,
       "tag": "0009_conversations_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798389319326,
+      "tag": "0010_process_schema",
+      "breakpoints": true
     }
   ]
 }

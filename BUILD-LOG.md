@@ -443,3 +443,11 @@ starting `TASK-122`.
   and the module switch, before any table or route. A reader without draft rights gets another answer shape that never says a
   draft exists. The JSON body limit rises from 2 to 6 MiB, because a draft with 30 steps takes about 3.9 MiB when a client
   escapes every character. `gemini-4-neon`: `APPROVE` for source and tests after one round of findings.
+- `TASK-196` (`RUN-20261229T141321Z-ac9ec37a` `FAIL`, `RUN-20261229T142012Z-4dae34c6`, R3, `PASS`): the request and answer forms of clients, requests and scope changes, saved views
+  and the CSV export of projects. No route uses them yet. `gemini-4-neon`: `APPROVE` after two rounds; the last finding was a
+  test that also passed with an empty list of problems. The first run is `FAIL` for
+  procedure only: the commit was made before the checks ran, so the same content was checked again in a second run. Gotcha: a
+  pipe hides the exit code of the closing script; `commit.sh` now refuses while a run is open.
+- `TASK-135` (`RUN-20261229T142140Z-80ac770c`, R3, `PASS`): migration `0010` with 19 tables for documents, workflows, clients, requests, scope changes
+  and saved views, and `notification` rebuilt for the new kinds with order and content kept. Every check, unique key and foreign
+  key has a refused insert. `gemini-4-neon`: `APPROVE`; the findings of the test packets were closed in a second round.

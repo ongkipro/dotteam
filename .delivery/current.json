@@ -1,23 +1,14 @@
 {
-  "activeRun": "RUN-20261229T141321Z-ac9ec37a",
-  "activeTask": "TASK-196",
-  "capability": "full-stack-development",
-  "job": "implementation",
+  "activeRun": null,
   "lastRun": {
-    "finishedAt": "2026-12-29T14:13:09Z",
+    "finishedAt": "2026-12-29T14:51:48Z",
     "result": "PASS",
-    "runId": "RUN-20261229T141103Z-7f2e58b4"
+    "runId": "RUN-20261229T142140Z-80ac770c"
   },
-  "model": "claude-opus-5-6",
-  "observedHead": "650ef14fbdcceee75794a19334eefe7aa53abd0e",
+  "observedHead": "c4826f799386599b3b9d103389778dcf722cc8ad",
   "observedState": "READY",
   "project": "dotteam",
-  "provider": "anthropic",
-  "reasoningEffort": "medium",
-  "requirement": "AC-INT-04",
-  "risk": "R3",
   "schemaVersion": 1,
   "statusAuthority": "STATUS.md",
-  "updatedAt": "2026-12-29T14:15:21Z",
-  "worker": "claude-p1"
+  "updatedAt": "2026-12-29T14:51:48Z"
 }

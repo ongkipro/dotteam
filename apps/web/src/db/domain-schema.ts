@@ -10,6 +10,15 @@ import {
   type SQLiteColumn,
 } from "drizzle-orm/sqlite-core";
 import type { ProjectLifecycle } from "@dotteam/shared";
+import {
+  CLIENT_RECORD_CONTRACT_REFERENCE_MAX_LENGTH,
+  CLIENT_RECORD_NAME_MAX_LENGTH,
+  CLIENT_RECORD_NOTES_MAX_LENGTH,
+  CLIENT_RECORD_SCOPE_SUMMARY_MAX_LENGTH,
+  CLIENT_RECORD_SERVICE_PACKAGE_MAX_LENGTH,
+  CLIENT_RECORD_STATUSES,
+} from "@dotteam/shared/contracts/clients";
+import { RESOURCE_SCOPE_NAME_NORMALIZED_MAX_LENGTH } from "@dotteam/shared/contracts/resource-scope";
 import { user } from "./auth-schema";
 import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 
@@ -19,7 +28,9 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // team roles. Versioned rows carry `version` and `last_mutation_id` for the
 // guarded D1 mutation (TASK-006). TASK-076 (0006) adds the project's health
 // update cadence and on-hold review date as columns, never by a rebuild;
-// TASK-096 (0007) adds the archive stamp the same way.
+// TASK-096 (0007) adds the archive stamp and TASK-135 (0010) the client the
+// same way. `client` (DEC-040) lives here and not with the other business
+// records, because `project` points at it.
 
 export const PROJECT_LIFECYCLES = [
   "draft",
@@ -38,6 +49,11 @@ function inList(column: SQLiteColumn, values: readonly string[]): SQL {
 
 function isZeroOrOne(column: SQLiteColumn): SQL {
   return sql`${sql.identifier(column.name)} IN (0, 1)`;
+}
+
+/** NOT NULL text of min..max characters. */
+function lengthBetween(column: SQLiteColumn, min: number, max: number): SQL {
+  return sql`length(${sql.identifier(column.name)}) BETWEEN ${sql.raw(String(min))} AND ${sql.raw(String(max))}`;
 }
 
 /**
@@ -88,6 +104,62 @@ export const teamMembership = sqliteTable(
   ],
 );
 
+/** Guarded root: a client of the directory, which only leaders read; an active name is unique (TASK-135, 0010). */
+export const client = sqliteTable(
+  "client",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    nameNormalized: text("name_normalized").notNull(),
+    status: text("status", { enum: CLIENT_RECORD_STATUSES }).notNull().default("active"),
+    contractReference: text("contract_reference").notNull().default(""),
+    contractStartOn: text("contract_start_on"),
+    contractEndOn: text("contract_end_on"),
+    servicePackage: text("service_package").notNull().default(""),
+    scopeSummary: text("scope_summary").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id),
+    version: integer("version").notNull().default(1),
+    lastMutationId: text("last_mutation_id"),
+    createdAt: text("created_at").notNull().default(utcNowIsoSql),
+    updatedAt: text("updated_at").notNull().default(utcNowIsoSql),
+  },
+  (table) => [
+    uniqueIndex("client_name_normalized_active_uq")
+      .on(table.nameNormalized)
+      .where(sql`${sql.identifier(table.status.name)} = 'active'`),
+    index("client_status_name_normalized_id_idx").on(table.status, table.nameNormalized, table.id),
+    index("client_last_mutation_id_idx").on(table.lastMutationId),
+    check("client_name_check", lengthBetween(table.name, 1, CLIENT_RECORD_NAME_MAX_LENGTH)),
+    check(
+      "client_name_normalized_check",
+      lengthBetween(table.nameNormalized, 1, RESOURCE_SCOPE_NAME_NORMALIZED_MAX_LENGTH),
+    ),
+    check("client_status_check", inList(table.status, CLIENT_RECORD_STATUSES)),
+    check(
+      "client_contract_reference_check",
+      lengthBetween(table.contractReference, 0, CLIENT_RECORD_CONTRACT_REFERENCE_MAX_LENGTH),
+    ),
+    calendarDateCheck("client_contract_start_on_check", table.contractStartOn),
+    calendarDateCheck("client_contract_end_on_check", table.contractEndOn),
+    check(
+      "client_contract_date_order_check",
+      sql`${sql.identifier(table.contractStartOn.name)} IS NULL OR ${sql.identifier(table.contractEndOn.name)} IS NULL OR ${sql.identifier(table.contractStartOn.name)} <= ${sql.identifier(table.contractEndOn.name)}`,
+    ),
+    check("client_service_package_check", lengthBetween(table.servicePackage, 0, CLIENT_RECORD_SERVICE_PACKAGE_MAX_LENGTH)),
+    check("client_scope_summary_check", lengthBetween(table.scopeSummary, 0, CLIENT_RECORD_SCOPE_SUMMARY_MAX_LENGTH)),
+    check("client_notes_check", lengthBetween(table.notes, 0, CLIENT_RECORD_NOTES_MAX_LENGTH)),
+    check(
+      "client_version_check",
+      sql`typeof(${sql.identifier(table.version.name)}) = 'integer' AND ${sql.identifier(table.version.name)} >= 1`,
+    ),
+    utcIsoTimestampCheck("client_created_at_check", table.createdAt),
+    utcIsoTimestampCheck("client_updated_at_check", table.updatedAt),
+  ],
+);
+
 export const project = sqliteTable(
   "project",
   {
@@ -134,11 +206,14 @@ export const project = sqliteTable(
      */
     archivedAt: text("archived_at"),
     archivedByUserId: text("archived_by_user_id").references(() => user.id),
+    /** The client of the directory the project is for (`DEC-040`); 0010 adds it with `ALTER TABLE ... ADD COLUMN`. */
+    clientId: text("client_id").references(() => client.id),
   },
   (table) => [
     index("project_name_normalized_idx").on(table.nameNormalized),
     index("project_last_mutation_id_idx").on(table.lastMutationId),
     index("project_updated_at_idx").on(table.updatedAt),
+    index("project_client_id_idx").on(table.clientId),
     check("project_needs_owner_check", isZeroOrOne(table.needsOwner)),
     check("project_lifecycle_check", inList(table.lifecycle, PROJECT_LIFECYCLES)),
     check("project_reporting_mode_check", inList(table.reportingMode, PROJECT_REPORTING_MODES)),

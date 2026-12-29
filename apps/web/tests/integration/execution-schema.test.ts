@@ -135,7 +135,7 @@ async function listIndexes(table: string): Promise<{ name: string; unique: numbe
 
 async function listForeignKeys(table: string): Promise<string[]> {
   const { results } = await env.DB.prepare(
-    "SELECT \"from\", \"table\", \"to\" FROM pragma_foreign_key_list(?) ORDER BY \"from\"",
+    "SELECT \"from\", \"table\", \"to\" FROM pragma_foreign_key_list(?) ORDER BY \"from\", \"table\"",
   )
     .bind(table)
     .all<{ from: string; table: string; to: string }>();
@@ -268,11 +268,17 @@ describe("0005 execution tables, keys and indexes", () => {
         "comment_id -> comment.id",
         "conversation_id -> message.conversation_id",
         "handover_id -> handover.id",
+        "intake_item_id -> intake_item.id",
+        "intake_item_id -> scope_change.intake_item_id",
         "message_id -> message.id",
         "project_id -> project.id",
         "project_update_id -> project_update.id",
         "recipient_user_id -> user.id",
+        "scope_change_id -> scope_change.id",
         "task_id -> task.id",
+        "workflow_run_id -> workflow_run.id",
+        "workflow_run_id -> workflow_run_step.run_id",
+        "workflow_run_step_id -> workflow_run_step.id",
       ],
       comment_mention: ["comment_id -> comment.id", "user_id -> user.id"],
       comment: [

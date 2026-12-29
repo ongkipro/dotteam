@@ -24,7 +24,10 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // ./client-journey-schema; access tokens, repository mappings, webhook receipts
 // and evidence provenance (TASK-122) live in ./integrations-schema; rooms,
 // messages, personal message state and the message rate limit (TASK-111) live
-// in ./conversation-schema.
+// in ./conversation-schema; the module registry and documents, workflow
+// templates and runs, and clients, requests, scope changes and saved views
+// (TASK-135) live in ./knowledge-schema, ./workflow-schema and
+// ./business-records-schema.
 export * from "./auth-schema";
 export * from "./invitation-schema";
 export * from "./files-schema";
@@ -34,6 +37,9 @@ export * from "./coordination-schema";
 export * from "./client-journey-schema";
 export * from "./integrations-schema";
 export * from "./conversation-schema";
+export * from "./knowledge-schema";
+export * from "./workflow-schema";
+export * from "./business-records-schema";
 
 export const mutationReceipt = sqliteTable(
   "mutation_receipt",

@@ -613,10 +613,13 @@ const NOTIFICATION_CASES: [StorageTable, string, Row][] = [
     { ...PROJECT_ALERT, ...row },
   ]),
 ];
-/** CHECKs that 0009 copied unchanged and that say nothing about message kinds; the older schema tests probe them. */
+/** CHECKs that say nothing about message kinds: 0009 copied most of them, 0010 added three; other schema tests probe them. */
 const COPIED_NOTIFICATION_CHECKS = [
   "notification_not_actor_check",
   "notification_handover_check",
+  "notification_workflow_check",
+  "notification_request_check",
+  "notification_process_source_check",
   "notification_source_version_check",
   "notification_dedup_key_check",
   "notification_read_at_check",

@@ -40,7 +40,7 @@ import { visibilitySqlToDrizzle } from "../permissions/project-visibility-sql";
 export const INBOX_LIST_RESOURCE = "inbox";
 export const INBOX_LIST_SORT = "created_at:desc,id:desc";
 
-/** The contract's kinds are exactly the notification CHECK kinds of `0009`. */
+/** The contract's kinds are exactly the notification CHECK kinds of `0010`. */
 type SameKinds<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 const kindsMatch: SameKinds<InboxItemKind, NotificationKind> = true;
 void kindsMatch;

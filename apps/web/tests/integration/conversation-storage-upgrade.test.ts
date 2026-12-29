@@ -1,7 +1,12 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
-import { NOTIFICATION_KINDS, type NotificationKind } from "../../src/db/schema";
+import {
+  NOTIFICATION_KINDS,
+  REQUEST_NOTIFICATION_KINDS,
+  WORKFLOW_NOTIFICATION_KINDS,
+  type NotificationKind,
+} from "../../src/db/schema";
 import { CONVERSATION_TABLES_CHILD_FIRST } from "../helpers/db-conversation-reset";
 
 // TASK-111: 0008 -> 0009 on a database that already holds rows, on the
@@ -16,6 +21,12 @@ const MIGRATION = "0009_conversations_schema.sql";
 const OWNER = "user-owner";
 const STAFF = "user-staff";
 const AT = "2026-12-26T03:00:00Z";
+/** The kinds that existed once 0009 was applied; later migrations add more. */
+type KindOf0009 = Exclude<
+  NotificationKind,
+  (typeof WORKFLOW_NOTIFICATION_KINDS)[number] | (typeof REQUEST_NOTIFICATION_KINDS)[number]
+>;
+const LATER_KINDS: readonly string[] = [...WORKFLOW_NOTIFICATION_KINDS, ...REQUEST_NOTIFICATION_KINDS];
 const NEW_TABLES: readonly string[] = CONVERSATION_TABLES_CHILD_FIRST.filter((table) => table !== "notification");
 
 type Row = Record<string, string | number | null>;
@@ -38,7 +49,7 @@ function insert(table: string, values: Row) {
 }
 
 /** The source columns of every kind that 0008 knows, typed so a new project kind must be added here. */
-const OLD_KIND_SOURCES: Record<Exclude<NotificationKind, "message_mentioned" | "message_replied">, Row> = {
+const OLD_KIND_SOURCES: Record<Exclude<KindOf0009, "message_mentioned" | "message_replied">, Row> = {
   task_assigned: { action_required: 1, task_id: "task-1" },
   review_requested: { action_required: 1, task_id: "task-1" },
   changes_requested: { action_required: 1, task_id: "task-1" },
@@ -162,7 +173,9 @@ it("rebuilds only notification over a filled 0008 database, or nothing at all", 
   const older = env.TEST_D1_MIGRATIONS.filter((migration) => migration.name < MIGRATION);
   const upTo = env.TEST_D1_MIGRATIONS.filter((migration) => migration.name <= MIGRATION);
   expect(older.at(-1)?.name).toBe(PREVIOUS);
-  expect([...OLD_KINDS, "message_mentioned", "message_replied"].sort()).toEqual([...NOTIFICATION_KINDS].sort());
+  expect([...OLD_KINDS, "message_mentioned", "message_replied"].sort()).toEqual(
+    NOTIFICATION_KINDS.filter((kind) => !LATER_KINDS.includes(kind)).sort(),
+  );
 
   // No other table is dropped or altered; a rebuild with the same text would show nowhere else.
   const rebuilds = (upTo.at(-1)?.queries ?? []).flatMap((query) =>

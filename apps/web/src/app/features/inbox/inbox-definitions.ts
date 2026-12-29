@@ -52,6 +52,14 @@ export const INBOX_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = {
   handover_acknowledged: "Handover acknowledged",
   message_mentioned: "Mentioned you in a message",
   message_replied: "Replied in a thread",
+  workflow_step_assigned: "Workflow step assigned to you",
+  workflow_step_review_requested: "Workflow step waiting for approval",
+  workflow_step_returned: "Workflow step returned to you",
+  workflow_run_failed: "Workflow run failed",
+  request_triage_requested: "Request waiting for triage",
+  request_decided: "Your request was decided",
+  scope_change_decision_requested: "Scope change waiting for a decision",
+  scope_change_decided: "Your scope change was decided",
 };
 
 /** What a message item's conversation is, where other items name their project. */

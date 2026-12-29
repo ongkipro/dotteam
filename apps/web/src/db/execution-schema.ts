@@ -28,7 +28,8 @@ import { utcIsoTimestampCheck, utcNowIsoSql } from "./utc-timestamp";
 // TASK-076 (0006) adds the dependency activity kinds, the handover and
 // assigned-comment notification kinds and `project_update.summary_normalized`;
 // the `notification` table itself moved to ./coordination-schema with its
-// `handover_id` reference. TASK-111 (0009) adds the message kinds.
+// `handover_id` reference. TASK-111 (0009) adds the message kinds,
+// TASK-135 (0010) the workflow run and request kinds.
 // Text lengths are SQLite `length()` characters; the guard's column specs
 // bound the same fields in UTF-16 code units, which is never looser.
 
@@ -87,9 +88,27 @@ export type BlockerStatus = (typeof BLOCKER_STATUSES)[number];
 export const PROJECT_UPDATE_STATUSES = ["draft", "posted"] as const;
 export type ProjectUpdateStatus = (typeof PROJECT_UPDATE_STATUSES)[number];
 
+/** Kinds about one step of a workflow run: exactly these carry a run and its step (`KP-R6`, TASK-135). */
+export const WORKFLOW_STEP_NOTIFICATION_KINDS = [
+  "workflow_step_assigned",
+  "workflow_step_review_requested",
+  "workflow_step_returned",
+] as const;
+/** Every workflow run kind: exactly these carry a `workflow_run_id`. */
+export const WORKFLOW_NOTIFICATION_KINDS = [...WORKFLOW_STEP_NOTIFICATION_KINDS, "workflow_run_failed"] as const;
+/** Kinds about a scope change: exactly these carry a request and its scope change. */
+export const SCOPE_CHANGE_NOTIFICATION_KINDS = ["scope_change_decision_requested", "scope_change_decided"] as const;
+/** Every request kind: exactly these carry an `intake_item_id`. */
+export const REQUEST_NOTIFICATION_KINDS = [
+  "request_triage_requested",
+  "request_decided",
+  ...SCOPE_CHANGE_NOTIFICATION_KINDS,
+] as const;
+
 /**
  * Inbox "Action needed" kinds (`B02-L2-17`; handover and assigned-comment
- * kinds from TASK-076, `B03-L2-08`–`10`); `action_required` is 1 exactly for these.
+ * kinds from TASK-076, `B03-L2-08`–`10`; workflow run and request kinds from
+ * TASK-135, `KP-R6`); `action_required` is 1 exactly for these.
  */
 export const ACTION_REQUIRED_NOTIFICATION_KINDS = [
   "task_assigned",
@@ -100,8 +119,12 @@ export const ACTION_REQUIRED_NOTIFICATION_KINDS = [
   "handover_changes_requested",
   "handover_escalated",
   "comment_assigned",
+  // No writer uses the workflow run and request kinds before TASK-136.
+  ...WORKFLOW_NOTIFICATION_KINDS,
+  "request_triage_requested",
+  "scope_change_decision_requested",
 ] as const;
-/** Inbox "Updates" kinds (`B02-L2-17`; `handover_acknowledged` from TASK-076, message kinds from TASK-111). */
+/** Inbox "Updates" kinds (`B02-L2-17`; `handover_acknowledged` from TASK-076, message kinds from TASK-111, request kinds from TASK-135). */
 export const INFORMATIONAL_NOTIFICATION_KINDS = [
   "mentioned",
   "task_accepted",
@@ -109,6 +132,8 @@ export const INFORMATIONAL_NOTIFICATION_KINDS = [
   "handover_acknowledged",
   // Exactly these carry a room and a message and no project (`HM-R4`); no writer uses them before TASK-113.
   ...MESSAGE_NOTIFICATION_KINDS,
+  "request_decided",
+  "scope_change_decided",
 ] as const;
 /** Handover kinds: exactly these carry a `handover_id`. */
 export const HANDOVER_NOTIFICATION_KINDS = [

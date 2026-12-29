@@ -77,46 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 1 (wave K.1).**
 
-### TASK-196: Shared contracts for clients, requests, saved views and export
-- **Requirement:** AC-INT-04 (constraints: AC-06, AC-14, `DEC-023`, `DEC-025`, `DEC-029`)
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `full-stack-development`, `openapi-spec`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `packages/shared/src/contracts/{clients,requests,saved-views,exports}.ts`, `apps/web/tests/unit/records-contract*.test.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/src/**`, `apps/web/drizzle/**`, `packages/shared/src/contracts/integrations.ts`
-- **Canonical Contract Owners:** `shared.client-contracts`, `shared.request-contracts`, `shared.list-surfaces`
-- **Accepted Invariants:** One strict schema per route of `clients.ts`, `requests.ts`, `saved-views.ts` and `exports.ts` in Register D; limits, reasons and naming rules as in `TASK-195` with the nouns `clientRecord`, `clientContact`, `intakeItem`, `scopeChange`, `savedView`, `export` (`clientJourney` is taken). `costImpactIdr` is a signed JSON integer without coercion (negative for a lower cost); the web form reads the digits with `parseRupiah()` and takes the sign from a choice (`TASK-215`). In answers it is `number` with `costVisible: true`, or `null` with `costVisible: false`. `addMilestones` and `excludeMilestoneIds` reuse the item schemas of `createBaselineRequestSchema`, with at most 20 added milestones; the reason has at most 500 characters (`MAX_AUDIT_REASON_LENGTH`). A request answer has three shapes: leader; Staff, without a client and with scope changes of the `costVisible: false` variant only; and `projectHidden: true` without project, task, client, scope change and `planImpact`. The client of the leader shape is optional, because it is left out while `clients` is off. A removal answers `{id, status}`. The client of a project has a name-only shape for Staff. `LIST_SURFACES` (`projects`, `requests`, `workflow_runs`) has one filter schema per surface, built from the filters of the list without cursor and without defaults. Saved views use all three; the export accepts `projects` only.
-- **Depends On:** TASK-195
-- **Done when:** (1) For every request schema a valid sample passes and these fail: an unknown key, one character over each limit, `costImpactIdr` of `1.5`, `"1000"`, `1e21` and 2^53, 21 added milestones, one milestone ID twice, an empty reason (`unit:records-contract`). (2) An amount together with `costVisible: false` fails (`unit:records-contract`). (3) A filter of another surface, a cursor or an unknown filter fails in a saved view; `requests` and a `limit` fail in an export (`unit:records-contract`). (4) The document stays unchanged (`openapi-check`). (5) The hidden shape with any of its five missing parts, the Staff shape of a request with a client, with `costVisible: true` or with a number as cost, and the name-only shape with an ID, status or contract field each fail (`unit:records-contract`).
-- **Verification:** `unit:records-contract`, `unit:integrations-contract`, `openapi-check`, `typecheck`, `lint`
-- **Regression Checks:** `records-contract-unit`, `integrations-contract-unit`, `openapi-check`, `typecheck`, `lint`
-- **Reopen Conditions:** A lane needs a field, limit or reason that is not here.
-- **Rollback/Migration State:** Revert the commit; nothing uses the files yet.
-- **Non-Scope:** OpenAPI rows, contract value, invoices, import.
-- **Escalation Conditions:** `createBaselineRequestSchema` changed before promotion: follow the new item shape.
-
-### TASK-135: Migration `0010`: tables for documents, workflows, clients and requests
-- **Requirement:** AC-19 (constraints: AC-06, AC-10, `DEC-027`, `DEC-029`, `DEC-032` (6))
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `cloudflare` (D1), `testing-engineering`, official Drizzle D1 documentation
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/drizzle/**`, `apps/web/src/db/{knowledge-schema,workflow-schema,business-records-schema,schema,domain-schema,execution-schema,coordination-schema}.ts`, `packages/shared/src/contracts/inbox.ts`, `apps/web/src/lib/inbox/inbox-read.ts`, `apps/web/src/app/features/inbox/inbox-definitions.ts`, `apps/web/src/lib/dev-seed/seed-counts.ts`, `docs/openapi.json`, `apps/web/tests/helpers/db-process-reset.ts`, `apps/web/tests/integration/process-schema*.test.ts`, `apps/web/tests/integration/{d1-schema,d1-schema-upgrade,execution-schema,coordination-schema,integrations-schema-upgrade,seed-coordination}.test.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/src/db/guarded-columns.ts`, `apps/web/src/db/guarded-root-conditions.ts`
-- **Canonical Contract Owners:** `data.schema`, `data.migrations`
-- **Accepted Invariants:** The only migration of the batch: Register A, in one generated file edited by hand under the rules in the headers of `0006` and `0007`. It starts with `PRAGMA defer_foreign_keys = on`, creates 19 tables, adds `project.client_id` with `ALTER TABLE ... ADD COLUMN` and an inline reference, and rebuilds one leaf, `notification`, by copying `rowid` and every row, kind, check and index that `0009` left. No parent table is rebuilt; no virtual table, no `datetime(` and no `CURRENT_TIMESTAMP`. Four `workspace_module` rows (`knowledge`, `workflows`, `clients`, `requests`) are inserted with `enabled = 0`; later batches add rows, not tables. The 8 new kinds join the contract and their labels here, because the kind lists of schema and contract are compared at compile time; no writer uses them before `TASK-136`. New tables join `SEED_COUNTED_TABLES` (its one-row query stays below 100 columns) and `db-process-reset.ts` deletes them children first, except that it puts `workspace_module` back to its four rows as the migration leaves them.
-- **Depends On:** TASK-195, TASK-196
-- **Done when:** (1) All migrations apply to an empty database and to a filled `0009`; `PRAGMA foreign_key_check` returns no row; `notification` has the same IDs, `rowid` order and content before and after (`int:process-schema`, `int:d1-schema`). (2) Every `CHECK` and `UNIQUE` of Register A has one refused insert, among them: a team run with a project ID, two current steps in one run, `in_scope` without a task, `out_of_scope` without a project, a second open scope change, a removed contact with an e-mail address, `published_revision` above `current_revision`, version 2 without a note, a fractional rupiah amount, a `state_version` above `version`, a `javascript:` proof link, one character over each length limit; a negative amount and a draft of 30 full steps with every character escaped are accepted (`int:process-schema`). (3) Each new kind is refused without its source, with another one and with a `project_id` (`int:process-schema`). (4) The reset helper empties a database that has a row in every new table and leaves the four module rows, switched off, at version 1 (`int:process-schema`).
-- **Verification:** `int:process-schema`, `int:d1-schema`, `int:execution-schema`, `int:coordination-schema`, `int:integrations-schema`, `int:seed-coordination`, `int:inbox-api`, `unit:guard-sql-files`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Regression Checks:** `process-schema-tests`, `d1-schema-tests`, `execution-schema-tests`, `coordination-schema-tests`, `integrations-schema-tests`, `seed-coordination-tests`, `inbox-api-tests`, `guard-sql-files-unit`, `openapi-check`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** A later task needs a column or index that is missing.
-- **Rollback/Migration State:** Forward only on local synthetic D1. Resetting `apps/web/.wrangler/state` needs owner approval.
-- **Non-Scope:** Predicates, guard entries, Inbox reading, routes, seed rows.
-- **Escalation Conditions:** A table references `notification` after `0009`: do not rebuild it; put the new sources into a companion table (Lane 1). `drizzle-kit` wants to rebuild `project`: write the `ADD COLUMN` by hand.
-
 ### TASK-197: Access predicates for scopes, documents, runs and requests
 - **Requirement:** AC-14 (constraints: AC-01, AC-02, `DEC-020`, `DEC-028`)
 - **Risk Level:** R3

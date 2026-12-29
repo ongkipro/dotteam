@@ -15284,10 +15284,18 @@
                   "handover_changes_requested",
                   "handover_escalated",
                   "comment_assigned",
+                  "workflow_step_assigned",
+                  "workflow_step_review_requested",
+                  "workflow_step_returned",
+                  "workflow_run_failed",
+                  "request_triage_requested",
+                  "scope_change_decision_requested",
                   "mentioned",
                   "task_accepted",
                   "task_reopened",
-                  "handover_acknowledged"
+                  "handover_acknowledged",
+                  "request_decided",
+                  "scope_change_decided"
                 ]
               },
               "actionRequired": {

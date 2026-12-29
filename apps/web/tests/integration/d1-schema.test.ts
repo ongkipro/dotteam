@@ -17,6 +17,7 @@ import { CONVERSATION_TABLES_CHILD_FIRST } from "../helpers/db-conversation-rese
 import { COORDINATION_TABLES_CHILD_FIRST } from "../helpers/db-coordination-reset";
 import { EXECUTION_TABLES_CHILD_FIRST } from "../helpers/db-execution-reset";
 import { INTEGRATION_TABLES_CHILD_FIRST } from "../helpers/db-integrations-reset";
+import { PROCESS_TABLES_CHILD_FIRST } from "../helpers/db-process-reset";
 
 // TASK-005/006 mutation ledger tables (0000, actor FK moved to `user` by 0004).
 const MUTATION_LEDGER_TABLES = ["audit_event", "mutation_receipt", "outbox_event"];
@@ -58,6 +59,10 @@ const INTEGRATION_TABLES = [...INTEGRATION_TABLES_CHILD_FIRST];
 // rebuilt the 0006 `notification` leaf, listed in all three).
 const CONVERSATION_TABLES = [...CONVERSATION_TABLES_CHILD_FIRST];
 
+// TASK-135 document, workflow, client and request tables from
+// 0010_process_schema.sql (which also rebuilt the `notification` leaf again).
+const PROCESS_TABLES = [...PROCESS_TABLES_CHILD_FIRST];
+
 const ALL_TABLES = [
   ...new Set([
     ...MUTATION_LEDGER_TABLES,
@@ -70,6 +75,7 @@ const ALL_TABLES = [
     ...CLIENT_JOURNEY_TABLES,
     ...INTEGRATION_TABLES,
     ...CONVERSATION_TABLES,
+    ...PROCESS_TABLES,
   ]),
 ].sort();
 
@@ -166,6 +172,7 @@ describe("D1 schema migrations", () => {
       "0007_domain_schema_v4.sql",
       "0008_integrations_schema.sql",
       "0009_conversations_schema.sql",
+      "0010_process_schema.sql",
     ]);
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
@@ -181,6 +188,7 @@ describe("D1 schema migrations", () => {
   it("re-applies cleanly from scratch after dropping every table", async () => {
     await env.DB.batch(
       [
+        ...PROCESS_TABLES_CHILD_FIRST,
         ...CONVERSATION_TABLES_CHILD_FIRST,
         ...INTEGRATION_TABLES_CHILD_FIRST,
         ...CLIENT_JOURNEY_TABLES_CHILD_FIRST,
@@ -212,6 +220,10 @@ describe("D1 schema migrations", () => {
 
     expect(await listAppTables()).toEqual(ALL_TABLES);
     expect(await countTeams()).toBe(0);
+    const { results: modules } = await env.DB.prepare("SELECT id, enabled, version FROM workspace_module ORDER BY id").all();
+    expect(modules).toEqual(
+      ["clients", "knowledge", "requests", "workflows"].map((id) => ({ id, enabled: 0, version: 1 })),
+    );
   });
 
   it("declares the TASK-033 indexes", async () => {
@@ -223,6 +235,7 @@ describe("D1 schema migrations", () => {
       { name: "team_membership_user_id_idx", unique: 0 },
     ]);
     expect(await listIndexes("project")).toEqual([
+      { name: "project_client_id_idx", unique: 0 },
       { name: "project_last_mutation_id_idx", unique: 0 },
       { name: "project_name_normalized_idx", unique: 0 },
       { name: "project_updated_at_idx", unique: 0 },

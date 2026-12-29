@@ -17,6 +17,8 @@ import { taskListItemSchema } from "./tasks";
 /**
  * "Action needed" kinds (`B02-L2-17`; handover and assigned-comment kinds
  * since TASK-076, `B03-L2-08`–`10`); each item carries a derived `resolved`.
+ * The workflow run and request kinds of TASK-135 (`KP-R6`) are declared so a
+ * client knows them early; no item has one before TASK-198.
  */
 export const INBOX_ACTION_KINDS = [
   "task_assigned",
@@ -27,11 +29,25 @@ export const INBOX_ACTION_KINDS = [
   "handover_changes_requested",
   "handover_escalated",
   "comment_assigned",
+  "workflow_step_assigned",
+  "workflow_step_review_requested",
+  "workflow_step_returned",
+  "workflow_run_failed",
+  "request_triage_requested",
+  "scope_change_decision_requested",
 ] as const;
-const PROJECT_UPDATE_KINDS = ["mentioned", "task_accepted", "task_reopened", "handover_acknowledged"] as const;
+const PROJECT_UPDATE_KINDS = [
+  "mentioned",
+  "task_accepted",
+  "task_reopened",
+  "handover_acknowledged",
+  "request_decided",
+  "scope_change_decided",
+] as const;
 /**
  * "Updates" kinds (`B02-L2-17`; `handover_acknowledged` since TASK-076, the
- * message kinds since TASK-113); `resolved` is always `null`.
+ * message kinds since TASK-113); `resolved` is always `null`. The two request
+ * kinds of TASK-135 are declared early; no item has one before TASK-198.
  */
 export const INBOX_UPDATE_KINDS = [...PROJECT_UPDATE_KINDS, ...MESSAGE_NOTIFICATION_KINDS] as const;
 export const INBOX_ITEM_KINDS = [...INBOX_ACTION_KINDS, ...INBOX_UPDATE_KINDS] as const;

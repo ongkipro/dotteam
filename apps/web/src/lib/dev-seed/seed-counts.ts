@@ -1,5 +1,5 @@
 // Row counts the TASK-041/TASK-066/TASK-085 seed reports and its tests
-// compare: every table of migrations 0000-0009 (the 0000 spike tables were
+// compare: every table of migrations 0000-0010 (the 0000 spike tables were
 // dropped in 0004), so a second run proves it wrote no row anywhere. No
 // imports, so the Worker-typed seed and the Node-side CLI tests share one query.
 
@@ -67,6 +67,25 @@ export const SEED_COUNTED_TABLES = [
   "message_save",
   "message_task_source",
   "conversation_rate_limit",
+  "workspace_module",
+  "document",
+  "document_revision",
+  "document_publication",
+  "document_task",
+  "document_attachment",
+  "workflow",
+  "workflow_version",
+  "workflow_version_step",
+  "workflow_run",
+  "workflow_run_step",
+  "workflow_step_evidence",
+  "workflow_run_step_check",
+  "workflow_run_event",
+  "client",
+  "client_contact",
+  "intake_item",
+  "scope_change",
+  "saved_view",
 ] as const;
 
 export type SeedTableCounts = Record<(typeof SEED_COUNTED_TABLES)[number], number>;
