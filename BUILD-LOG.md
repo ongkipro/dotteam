@@ -434,3 +434,8 @@ starting `TASK-122`.
   is open while the flags change are not measured; the owner's look at a thread that opens at its end goes to `TASK-245`.
   Gotcha: run the full browser suite before the last task of a wave, not only its own specs. The computer lost power
   during the run; files written shortly before were zeroed in a worktree and restored from Git.
+- `TASK-134` (`RUN-20261229T140349Z-ca1ebf79`, R3, `PASS`): first task of Batch 06, rules only. Who decides, skips and
+  manages a workflow step, when its proof is complete, pause and resume dates in WIB days, and the move of a
+  running workflow to a newer version (at most 49 changed step rows); rejecting a request or a scope change with a reason;
+  a retainer without a plan version. No screen or route uses them yet. `gemini-4-neon`: `APPROVE` after three
+  rounds. Every mutation probe of both rounds went red.

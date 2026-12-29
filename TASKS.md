@@ -77,26 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 1 (wave K.1).**
 
-### TASK-134: Domain rules for workflows and requests
-- **Requirement:** AC-10 (constraints: AC-06, `DEC-020`, `DEC-023`, `DEC-028`)
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `full-stack-development`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `packages/shared/src/workflow/index.ts`, `packages/shared/src/triage/index.ts`, `apps/web/tests/helpers/domain-fixture.ts`, `apps/web/tests/unit/domain/workflow.test.ts`, `apps/web/tests/unit/domain/triage.test.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/src/**`, `apps/web/drizzle/**`, `packages/shared/src/contracts/**`
-- **Canonical Contract Owners:** `domain.workflow`, `domain.triage`
-- **Accepted Invariants:** Pure functions, no storage. Existing exports keep names and meaning. **Workflow:** run status `paused`; step fields `expected_output`, `checklist`, `due_in_days`; `workflowStepProofState` (`ready`, `missing_proof`, `open_checklist`: every tick is always required, and for the rule `any` a complete, non-empty checklist counts as proof); `canDecideWorkflowStep`, `canSkipWorkflowStep` and `canManageWorkflowRun` as in `KP-R1`; `complete` and `submit` as in Register C; `nextWorkflowStep` (first `pending` step by position); `resumeDueDate` (WIB calendar days). `planWorkflowMigration` takes a version newer than the pinned one, ignores rows that are already `superseded` and matches the others by key: every finished step keeps its status, text and proof, and takes the new position when the new version has its key; every open step becomes `superseded`; a new row, for each key without a finished step, starts at attempt 1 with the person of the old row of that key, otherwise the run owner; the fallback of `KP-R4` when a person cannot act, the run owner included; it returns the step that becomes current and refuses when nothing is left to do or more than 49 existing step rows would change, new rows not counted (Register C); a finished step whose position stays the same does not change. Only an `active` run is moved. **Triage:** state `rejected` and `rejectIntake` with a reason, from `captured` or `triage`; `rejectScopeChange` takes a reason and returns the request to `triage`; `base_baseline_version` may be `null` only for a retainer, where approval returns no baseline.
-- **Depends On:** TASK-121, TASK-133
-- **Done when:** (1) Migration is tested for a new first step, a removed finished and a removed skipped step (both keep status and reason), a key that comes back, 30 open steps to 30 new keys (accepted), 30 open steps while 29 finished ones of an older version come back at other positions (`MIGRATION_TOO_LARGE`), the same with 19 (49 changed rows, accepted), a run that is not `active` (refused), a changed order, a step waiting for approval, a second migration of the same run and "nothing left", each with the resulting position, attempt and person of every row (`unit:workflow`). (2) Deciding and skipping are tested for `owner`, Director, CTO and Staff as listed, not listed and submitting person, with a step that lists only `CTO` and was submitted by the only CTO, and for an approval step held by its own leader (`unit:workflow`). (3) Pausing for 3 WIB days across midnight UTC moves the due date by 3 days (`unit:workflow`). (4) Every allowed and refused change of a request and a scope change is tested for all four roles on a standard, a strategic and a retainer project; a stale base is refused (`unit:triage`). (5) The cases that existed before pass unchanged. (6) When neither the next person nor the run owner can act, the step becomes current, keeps its person and is marked (`unit:workflow`). (7) After a migration `nextWorkflowStep` returns the `pending` row, not a `superseded` one with a lower position (`unit:workflow`).
-- **Verification:** `unit:workflow`, `unit:triage`, `typecheck`, `lint`
-- **Regression Checks:** `workflow-unit`, `triage-unit`, `typecheck`, `lint`
-- **Reopen Conditions:** A service or screen writes a second copy of one of these rules.
-- **Rollback/Migration State:** No migration. Revert the commit; nothing uses the additions yet.
-- **Non-Scope:** Contracts, tables, routes, branches, recurring runs.
-- **Escalation Conditions:** An existing case must change its meaning: stop and report.
-
 ### TASK-195: Shared contracts for scopes, modules, documents and workflows
 - **Requirement:** AC-INT-04 (constraints: AC-10, AC-14, `DEC-023`, `DEC-028`, `DEC-029`)
 - **Risk Level:** R3
