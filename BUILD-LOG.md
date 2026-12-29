@@ -457,3 +457,5 @@ starting `TASK-122`.
 - `REPAIR-OFFLINE-COMMANDS` (`RUN-20261229T150405Z-cfb40d10`, R2, `PASS`): without a network a form stayed busy and its command was sent by itself later. Commands
   now fail at once with the text kept, and the retry uses the same key; read marks still wait for the network. `gemini-4-neon`:
   `APPROVE` in round two. The new browser tests are red on the old code.
+- `TASK-197` (`RUN-20261229T153414Z-cb2a7456`, R3, `PASS`): who sees and who leads a record of the organization, a team or a project, as one predicate in
+  SQL text and in Drizzle form, with a parity test over both. `gemini-4-neon`: `APPROVE`.
