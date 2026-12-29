@@ -45,7 +45,7 @@ test("no Discussion tab, no Start discussion, no Record decision and no Messages
       const tabs = page.getByRole("navigation", { name: "Project", exact: true });
       await expect(tabs.getByRole("link", { name: "Updates" })).toBeVisible();
       await expect(tabs.getByRole("link", { name: "Discussion" })).toHaveCount(0);
-      await expect(tabs.getByRole("button")).toHaveCount(0);
+      await expect(tabs.getByRole("button", { name: "Start discussion" })).toHaveCount(0);
       if (path.includes("/updates")) await expect(page.locator("[data-updates-state=ready]")).toBeVisible();
       await expect(page.locator("[data-slot=update-composer], [data-slot=decision-source]")).toHaveCount(0);
     }

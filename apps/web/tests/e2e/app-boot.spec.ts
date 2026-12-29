@@ -1,7 +1,19 @@
+import type { ModuleRegistryId } from "@dotteam/shared/contracts/modules";
 import { expect, test, type Locator, type Page, type Request } from "@playwright/test";
 import { E2E_ORIGIN, E2E_OWNER } from "../../playwright.config";
+import { ALL_MODULES, setModules } from "./helpers/modules";
 import { OWNER_PERSONA, openPersonaApi, signInPersona, useSyntheticClientIp } from "./helpers/session-personas";
 import { findProject } from "./project-overview-fixture";
+
+let modulesBefore: ModuleRegistryId[];
+
+test.beforeAll(async () => {
+  modulesBefore = await setModules(ALL_MODULES);
+});
+
+test.afterAll(async () => {
+  await setModules(modulesBefore);
+});
 
 /**
  * Tracks the page's in-flight `/api/` requests. The returned check resolves
@@ -293,6 +305,17 @@ const APP_ROUTES: readonly AppRoute[] = [
     hasScreen: true,
     ready: (main) => expect(main).toHaveAttribute("data-search-state", "initial"),
   },
+  // Batch 06 module pages (TASK-202), empty until their screens land.
+  { path: "/app/knowledge", routeId: "/app/knowledge/" },
+  { path: "/app/knowledge/synthetic-document-1", routeId: "/app/knowledge/$documentId" },
+  { path: "/app/workflows", routeId: "/app/workflows/" },
+  { path: "/app/workflows/synthetic-workflow-1", routeId: "/app/workflows/$workflowId" },
+  { path: "/app/workflows/runs/synthetic-run-1", routeId: "/app/workflows/runs/$runId" },
+  { path: "/app/clients", routeId: "/app/clients/" },
+  { path: "/app/clients/synthetic-client-1", routeId: "/app/clients/$clientId" },
+  { path: "/app/requests", routeId: "/app/requests" },
+  { path: "/app/projects/{projectId}/workflow", routeId: "/app/projects/$projectId/workflow", ready: projectTabsReady },
+  { path: "/app/projects/{projectId}/requests", routeId: "/app/projects/$projectId/requests", ready: projectTabsReady },
 ];
 
 /** The shell's inbox unread count request (TASK-070), fired once per page load inside `/app`. */
@@ -330,6 +353,8 @@ const UNKNOWN_PROJECT_PATHS = [
   "/app/projects/synthetic-project-1/handovers",
   "/app/projects/synthetic-project-1/client",
   "/app/projects/synthetic-project-1/client/sharing",
+  "/app/projects/synthetic-project-1/workflow",
+  "/app/projects/synthetic-project-1/requests",
 ] as const;
 
 async function seededProjectId(): Promise<string> {
@@ -341,7 +366,7 @@ async function seededProjectId(): Promise<string> {
   }
 }
 
-test("each declared Batch 01, Batch 02, Batch 03 and Batch 04 path mounts its own route", async ({ page }) => {
+test("each declared Batch 01, Batch 02, Batch 03, Batch 04 and Batch 06 path mounts its own route", async ({ page }) => {
   const routeIds = [...AUTH_ROUTES, ...APP_ROUTES].map((route) => route.routeId);
   expect(new Set(routeIds).size).toBe(routeIds.length);
   const errors = collectPageErrors(page, { allow404: true });
@@ -410,6 +435,11 @@ test("a signed-out visit to a private path lands on /sign-in?next= with that sam
     "/app/teams/synthetic-team-1",
     "/app/calendar",
     "/app/search",
+    "/app/knowledge/synthetic-document-1",
+    "/app/workflows/runs/synthetic-run-1",
+    "/app/clients",
+    "/app/requests",
+    "/app/projects/synthetic-project-1/workflow",
   ]) {
     await page.goto(path);
     await page.waitForURL((url) => url.pathname === "/sign-in");

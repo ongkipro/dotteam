@@ -1,5 +1,8 @@
 import type { OrgRole } from "@dotteam/shared";
+import type { ModuleRegistryId } from "@dotteam/shared/contracts/modules";
 import {
+  BookOpen,
+  Building2,
   CalendarDays,
   Ellipsis,
   FolderKanban,
@@ -7,11 +10,13 @@ import {
   Inbox,
   LayoutDashboard,
   ListChecks,
+  MessageSquarePlus,
   MessagesSquare,
   Newspaper,
   Search,
   Settings,
   UsersRound,
+  Workflow,
   type LucideIcon,
 } from "lucide-react";
 import { firstSettingsPathFor } from "../settings-nav/settings-sections";
@@ -23,13 +28,25 @@ import { firstSettingsPathFor } from "../settings-nav/settings-sections";
 // disabled module has no entry, so no surface can render it (DEC-018). Role
 // gates are allow-lists: a role not named in `roles` (including an unknown
 // one) never sees the item. An item with a `feature` also needs that server
-// flag (TASK-114): the list itself stays static and hides it by default.
+// flag (TASK-114): the list itself stays static and hides it by default. The
+// optional modules (TASK-202) are such features, in the labelled groups
+// Operations and Resources between Teams and Search.
 
-/** A server flag of `GET /api/v1/conversations/capabilities` that a destination depends on. */
-export type ShellFeature = "rooms";
+/** What a destination depends on: `rooms` of `GET /api/v1/conversations/capabilities`, or a module of `GET /api/v1/modules`. */
+export type ShellFeature = "rooms" | ModuleRegistryId;
 
 /** Where a registry item renders: the desktop sidebar / tablet rail, or the mobile More screen. */
 export type ShellNavPlacement = "sidebar" | "more";
+
+/** The sections of the navigation in order; one with a label holds optional modules only. */
+const SHELL_NAV_SECTIONS = [
+  { id: "daily", label: null },
+  { id: "operations", label: "Operations" },
+  { id: "resources", label: "Resources" },
+  { id: "tools", label: null },
+] as const;
+
+export type ShellNavSectionId = (typeof SHELL_NAV_SECTIONS)[number]["id"];
 
 /**
  * How a destination decides it is current. `exact`: only that path (with or
@@ -42,7 +59,18 @@ export interface ShellNavMatch {
 }
 
 export interface ShellNavItem {
-  id: "overview" | "work" | "inbox" | "messages" | "projects" | "updates" | "calendar" | "teams" | "search" | "settings";
+  id:
+    | "overview"
+    | "work"
+    | "inbox"
+    | "messages"
+    | "projects"
+    | "updates"
+    | "calendar"
+    | "teams"
+    | ModuleRegistryId
+    | "search"
+    | "settings";
   label: string;
   to:
     | "/app"
@@ -53,6 +81,10 @@ export interface ShellNavItem {
     | "/app/updates"
     | "/app/calendar"
     | "/app/teams"
+    | "/app/workflows"
+    | "/app/requests"
+    | "/app/clients"
+    | "/app/knowledge"
     | "/app/search"
     | "/app/settings/members"
     | "/app/settings/integrations";
@@ -60,6 +92,7 @@ export interface ShellNavItem {
   roles: readonly OrgRole[];
   /** Shown only while this feature is on; absent for a destination that is always enabled. */
   feature?: ShellFeature;
+  section: ShellNavSectionId;
   placements: readonly ShellNavPlacement[];
   /** Every one of these marks the item current. */
   activeOn: readonly ShellNavMatch[];
@@ -74,6 +107,7 @@ export interface ShellTab {
 }
 
 const EVERY_ROLE: readonly OrgRole[] = ["owner", "director", "cto", "staff"];
+const LEADERS: readonly OrgRole[] = ["owner", "director", "cto"];
 
 const SETTINGS_SECTION: ShellNavMatch = { kind: "section", path: "/app/settings" };
 const WORK_PAGE: ShellNavMatch = { kind: "exact", path: "/app/work" };
@@ -82,6 +116,10 @@ const MESSAGES_SECTION: ShellNavMatch = { kind: "section", path: "/app/messages"
 const UPDATES_PAGE: ShellNavMatch = { kind: "exact", path: "/app/updates" };
 const CALENDAR_PAGE: ShellNavMatch = { kind: "exact", path: "/app/calendar" };
 const TEAMS_SECTION: ShellNavMatch = { kind: "section", path: "/app/teams" };
+const WORKFLOWS_SECTION: ShellNavMatch = { kind: "section", path: "/app/workflows" };
+const REQUESTS_SECTION: ShellNavMatch = { kind: "section", path: "/app/requests" };
+const CLIENTS_SECTION: ShellNavMatch = { kind: "section", path: "/app/clients" };
+const KNOWLEDGE_SECTION: ShellNavMatch = { kind: "section", path: "/app/knowledge" };
 const SEARCH_PAGE: ShellNavMatch = { kind: "exact", path: "/app/search" };
 
 export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
@@ -91,6 +129,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     to: "/app",
     icon: LayoutDashboard,
     roles: EVERY_ROLE,
+    section: "daily",
     placements: ["sidebar"],
     activeOn: [{ kind: "exact", path: "/app" }],
   },
@@ -100,6 +139,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     to: "/app/work",
     icon: ListChecks,
     roles: EVERY_ROLE,
+    section: "daily",
     placements: ["sidebar"],
     activeOn: [WORK_PAGE],
   },
@@ -109,6 +149,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     to: "/app/inbox",
     icon: Inbox,
     roles: EVERY_ROLE,
+    section: "daily",
     placements: ["sidebar"],
     activeOn: [INBOX_PAGE],
   },
@@ -119,6 +160,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     icon: MessagesSquare,
     roles: EVERY_ROLE,
     feature: "rooms",
+    section: "daily",
     placements: ["sidebar", "more"],
     activeOn: [MESSAGES_SECTION],
   },
@@ -128,6 +170,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     to: "/app/projects",
     icon: FolderKanban,
     roles: EVERY_ROLE,
+    section: "daily",
     placements: ["sidebar"],
     activeOn: [{ kind: "section", path: "/app/projects" }],
   },
@@ -137,6 +180,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     to: "/app/updates",
     icon: Newspaper,
     roles: EVERY_ROLE,
+    section: "daily",
     placements: ["sidebar", "more"],
     activeOn: [UPDATES_PAGE],
   },
@@ -146,6 +190,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     to: "/app/calendar",
     icon: CalendarDays,
     roles: EVERY_ROLE,
+    section: "daily",
     placements: ["sidebar", "more"],
     activeOn: [CALENDAR_PAGE],
   },
@@ -155,8 +200,53 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     to: "/app/teams",
     icon: UsersRound,
     roles: EVERY_ROLE,
+    section: "daily",
     placements: ["sidebar", "more"],
     activeOn: [TEAMS_SECTION],
+  },
+  {
+    id: "workflows",
+    label: "Workflows",
+    to: "/app/workflows",
+    icon: Workflow,
+    roles: EVERY_ROLE,
+    feature: "workflows",
+    section: "operations",
+    placements: ["sidebar", "more"],
+    activeOn: [WORKFLOWS_SECTION],
+  },
+  {
+    id: "requests",
+    label: "Requests",
+    to: "/app/requests",
+    icon: MessageSquarePlus,
+    roles: EVERY_ROLE,
+    feature: "requests",
+    section: "operations",
+    placements: ["sidebar", "more"],
+    activeOn: [REQUESTS_SECTION],
+  },
+  {
+    id: "clients",
+    label: "Clients",
+    to: "/app/clients",
+    icon: Building2,
+    roles: LEADERS,
+    feature: "clients",
+    section: "operations",
+    placements: ["sidebar", "more"],
+    activeOn: [CLIENTS_SECTION],
+  },
+  {
+    id: "knowledge",
+    label: "Knowledge",
+    to: "/app/knowledge",
+    icon: BookOpen,
+    roles: EVERY_ROLE,
+    feature: "knowledge",
+    section: "resources",
+    placements: ["sidebar", "more"],
+    activeOn: [KNOWLEDGE_SECTION],
   },
   {
     id: "search",
@@ -164,6 +254,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     to: "/app/search",
     icon: Search,
     roles: EVERY_ROLE,
+    section: "tools",
     placements: ["sidebar", "more"],
     activeOn: [SEARCH_PAGE],
   },
@@ -172,7 +263,8 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
     label: "Settings",
     to: "/app/settings/members",
     icon: Settings,
-    roles: ["owner", "director", "cto"],
+    roles: LEADERS,
+    section: "tools",
     placements: ["sidebar", "more"],
     activeOn: [SETTINGS_SECTION],
   },
@@ -181,7 +273,7 @@ export const SHELL_NAV_ITEMS: readonly ShellNavItem[] = [
 /**
  * The five fixed mobile destinations (< 768 px), the same for every role
  * (docs/spec/03, docs/spec/09 Lane 2 row, DEC-018). More also stays current
- * on the Messages, Updates, Calendar, Teams, Search and Settings pages it leads to.
+ * on the Messages, Updates, Calendar, Teams, module, Search and Settings pages it leads to.
  */
 export const SHELL_MOBILE_TABS: readonly ShellTab[] = [
   { id: "home", label: "Home", to: "/app", icon: House, activeOn: [{ kind: "exact", path: "/app" }] },
@@ -205,6 +297,10 @@ export const SHELL_MOBILE_TABS: readonly ShellTab[] = [
       UPDATES_PAGE,
       CALENDAR_PAGE,
       TEAMS_SECTION,
+      WORKFLOWS_SECTION,
+      REQUESTS_SECTION,
+      CLIENTS_SECTION,
+      KNOWLEDGE_SECTION,
       SEARCH_PAGE,
       SETTINGS_SECTION,
     ],
@@ -239,6 +335,40 @@ export function shellNavItemsFor(
   ).map((item) => (item.id === "settings" ? { ...item, to: settingsLandingFor(role) } : item));
 }
 
+export interface ShellNavSection {
+  id: ShellNavSectionId;
+  label: string | null;
+  items: readonly ShellNavItem[];
+  /** Entries `role` could get here, to hold their place while the modules load; otherwise 0. */
+  pending: number;
+}
+
+/** `shellNavItemsFor` by section; a section without an entry, now or pending, is left out. */
+export function shellNavSectionsFor(
+  role: OrgRole,
+  placement: ShellNavPlacement,
+  features: ReadonlySet<ShellFeature>,
+  modulesLoading: boolean,
+): ShellNavSection[] {
+  const items = shellNavItemsFor(role, placement, features);
+  const possible = modulesLoading
+    ? SHELL_NAV_ITEMS.filter((item) => item.roles.includes(role) && item.placements.includes(placement))
+    : [];
+  return SHELL_NAV_SECTIONS.map(({ id, label }) => ({
+    id,
+    label,
+    items: items.filter((item) => item.section === id),
+    pending: label === null ? 0 : possible.filter((item) => item.section === id).length,
+  })).filter((section) => section.items.length + section.pending > 0);
+}
+
+/** The registry item of a module: its name and the roles that may open its pages. */
+export function shellModuleItem(module: ModuleRegistryId): ShellNavItem {
+  const item = SHELL_NAV_ITEMS.find(({ feature }) => feature === module);
+  if (item === undefined) throw new Error(`no navigation item for module ${module}`);
+  return item;
+}
+
 function withoutTrailingSlash(pathname: string): string {
   return pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
 }
@@ -265,6 +395,10 @@ const SECTION_TITLES: readonly { title: string; match: ShellNavMatch }[] = [
   { title: "Updates", match: UPDATES_PAGE },
   { title: "Calendar", match: CALENDAR_PAGE },
   { title: "Teams", match: TEAMS_SECTION },
+  { title: "Workflows", match: WORKFLOWS_SECTION },
+  { title: "Requests", match: REQUESTS_SECTION },
+  { title: "Clients", match: CLIENTS_SECTION },
+  { title: "Knowledge", match: KNOWLEDGE_SECTION },
   { title: "Search", match: SEARCH_PAGE },
   { title: "Task", match: { kind: "section", path: "/app/tasks" } },
   { title: "Settings", match: SETTINGS_SECTION },

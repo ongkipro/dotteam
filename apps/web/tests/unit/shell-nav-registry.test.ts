@@ -1,4 +1,6 @@
 import type { OrgRole } from "@dotteam/shared";
+import { MODULE_REGISTRY_IDS } from "@dotteam/shared/contracts/modules";
+import { BookOpen, Building2, MessageSquarePlus, Workflow } from "lucide-react";
 import { describe, expect, it } from "vitest";
 import {
   firstSettingsPathFor,
@@ -8,8 +10,11 @@ import {
   isShellNavActive,
   SHELL_MOBILE_TABS,
   SHELL_NAV_ITEMS,
+  shellModuleItem,
   shellNavItemsFor,
+  shellNavSectionsFor,
   shellSectionTitle,
+  type ShellFeature,
   type ShellNavItem,
 } from "../../src/app/features/shell/nav-registry";
 
@@ -130,6 +135,10 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
       ["Updates", "/app/updates"],
       ["Calendar", "/app/calendar"],
       ["Teams", "/app/teams"],
+      ["Workflows", "/app/workflows"],
+      ["Requests", "/app/requests"],
+      ["Clients", "/app/clients"],
+      ["Knowledge", "/app/knowledge"],
       ["Search", "/app/search"],
       ["Settings", "/app/settings/members"],
     ]);
@@ -142,7 +151,7 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
     }
   });
 
-  it("lists only enabled Batch 03 destinations (DEC-018: no disabled module)", () => {
+  it("lists the destinations in order, an optional module only behind its own switch (DEC-018)", () => {
     expect(ids(SHELL_NAV_ITEMS)).toEqual([
       "overview",
       "work",
@@ -152,10 +161,21 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
       "updates",
       "calendar",
       "teams",
+      "workflows",
+      "requests",
+      "clients",
+      "knowledge",
       "search",
       "settings",
     ]);
-    for (const item of SHELL_NAV_ITEMS) {
+    expect(SHELL_NAV_ITEMS.flatMap((item) => (item.feature === undefined ? [] : [[item.id, item.feature]]))).toEqual([
+      ["messages", "rooms"],
+      ["workflows", "workflows"],
+      ["requests", "requests"],
+      ["clients", "clients"],
+      ["knowledge", "knowledge"],
+    ]);
+    for (const item of SHELL_NAV_ITEMS.filter(({ feature }) => feature === undefined)) {
       expect(item.label, item.id).not.toMatch(
         /notification|command|finance|report|workflow|client|asset|knowledge|integration|operation|resource/i,
       );
@@ -243,6 +263,10 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
       "/app/calendar",
       "/app/teams",
       "/app/teams/t-1",
+      "/app/workflows/runs/r-1",
+      "/app/requests",
+      "/app/clients/c-1",
+      "/app/knowledge/d-1",
       "/app/search",
       "/app/settings/members",
     ]) {
@@ -275,6 +299,11 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
     expect(shellSectionTitle("/app/teams")).toBe("Teams");
     expect(shellSectionTitle("/app/teams/t-1")).toBe("Teams");
     expect(shellSectionTitle("/app/search")).toBe("Search");
+    expect(shellSectionTitle("/app/workflows/runs/r-1")).toBe("Workflows");
+    expect(shellSectionTitle("/app/requests")).toBe("Requests");
+    expect(shellSectionTitle("/app/clients/c-1")).toBe("Clients");
+    expect(shellSectionTitle("/app/knowledge")).toBe("Knowledge");
+    expect(shellSectionTitle("/app/projects/p-1/workflow")).toBe("Projects");
     expect(shellSectionTitle("/app/tasks/t-1")).toBe("Task");
     expect(shellSectionTitle("/app/settings/teams")).toBe("Settings");
     expect(shellSectionTitle("/app/settings/integrations")).toBe("Settings");
@@ -283,5 +312,74 @@ describe("shell navigation registry (TASK-038, TASK-055, TASK-077)", () => {
     expect(shellSectionTitle("/app/no-such-page")).toBeNull();
     expect(shellSectionTitle("/app/updatesx")).toBeNull();
     expect(shellSectionTitle("/app/searchx")).toBeNull();
+  });
+});
+
+describe("optional modules in the navigation (TASK-202, KP-R1, DEC-018)", () => {
+  const ALL: ReadonlySet<ShellFeature> = new Set<ShellFeature>(["rooms", ...MODULE_REGISTRY_IDS]);
+  const EVERY_ROLE = ["owner", "director", "cto", "staff"] as const;
+
+  function shape(role: OrgRole, placement: (typeof PLACEMENTS)[number], features: ReadonlySet<ShellFeature>, loading = false) {
+    return shellNavSectionsFor(role, placement, features, loading).map(({ label, items, pending }) => [label, ids(items), pending]);
+  }
+
+  it("groups them between Teams and Search, with Clients for leaders only", () => {
+    for (const role of EVERY_ROLE) {
+      const staff = role === "staff";
+      const groups = [
+        ["Operations", staff ? ["workflows", "requests"] : ["workflows", "requests", "clients"], 0],
+        ["Resources", ["knowledge"], 0],
+        [null, staff ? ["search"] : ["search", "settings"], 0],
+      ];
+      expect(shape(role, "sidebar", ALL), role).toEqual([
+        [null, ["overview", "work", "inbox", "messages", "projects", "updates", "calendar", "teams"], 0],
+        ...groups,
+      ]);
+      expect(shape(role, "more", ALL), role).toEqual([[null, ["messages", "updates", "calendar", "teams"], 0], ...groups]);
+    }
+    expect(shape("auditor" as OrgRole, "sidebar", ALL, true)).toEqual([]);
+  });
+
+  it("drops the entry of a module that is off, and a group without entries", () => {
+    for (const off of MODULE_REGISTRY_IDS) {
+      const features = new Set([...ALL].filter((feature) => feature !== off));
+      const shown = shellNavSectionsFor("owner", "sidebar", features, false).flatMap((section) => ids(section.items));
+      expect(shown, off).toEqual(ids(shellNavItemsFor("owner", "sidebar", ALL)).filter((id) => id !== off));
+    }
+    const labels = (role: OrgRole, features: ShellFeature[]) =>
+      shellNavSectionsFor(role, "sidebar", new Set(features), false).map(({ label }) => label);
+    expect(labels("owner", [])).toEqual([null, null]);
+    expect(labels("owner", ["clients"])).toEqual([null, "Operations", null]);
+    expect(labels("staff", ["clients"])).toEqual([null, null]);
+    expect(labels("staff", ["knowledge"])).toEqual([null, "Resources", null]);
+  });
+
+  it("holds as many places as the role could get while the modules load, and none afterwards", () => {
+    expect(shape("owner", "more", new Set()).map(([, , pending]) => pending)).toEqual([0, 0]);
+    expect(shape("owner", "more", new Set(), true).slice(1)).toEqual([
+      ["Operations", [], 3],
+      ["Resources", [], 1],
+      [null, ["search", "settings"], 0],
+    ]);
+    expect(shape("staff", "sidebar", new Set(), true).slice(1, 3)).toEqual([
+      ["Operations", [], 2],
+      ["Resources", [], 1],
+    ]);
+  });
+
+  it("gives each module its own icon", () => {
+    expect(shellModuleItem("workflows").icon).toBe(Workflow);
+    expect(shellModuleItem("requests").icon).toBe(MessageSquarePlus);
+    expect(shellModuleItem("clients").icon).toBe(Building2);
+    expect(shellModuleItem("knowledge").icon).toBe(BookOpen);
+  });
+
+  it("names the roles that may open the pages of each module", () => {
+    expect(MODULE_REGISTRY_IDS.map((id) => [id, shellModuleItem(id).label, shellModuleItem(id).roles])).toEqual([
+      ["knowledge", "Knowledge", EVERY_ROLE],
+      ["workflows", "Workflows", EVERY_ROLE],
+      ["clients", "Clients", ["owner", "director", "cto"]],
+      ["requests", "Requests", EVERY_ROLE],
+    ]);
   });
 });

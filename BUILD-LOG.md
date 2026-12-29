@@ -471,3 +471,5 @@ starting `TASK-122`.
   `gemini-4-neon`: `APPROVE` after two rounds.
 - `TASK-201` (`RUN-20261229T163131Z-d6c166ee`, R3, `PASS`): files belong to a document or prove a workflow step, and are read under the right of that record.
   `gemini-4-neon`: `APPROVE`.
+- `TASK-202` (`RUN-20261229T164004Z-958e7c83`, R2, `PASS`): navigation entries that follow the module switches, a More menu on project pages, and the empty routes
+  of the next screens. `gemini-4-neon`: `APPROVE` for the code and the pictures.

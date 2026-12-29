@@ -1,19 +1,25 @@
 import { Link } from "@tanstack/react-router";
+import { Fragment, useId } from "react";
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarSeparator,
 } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { useModules } from "../../api/modules";
 import type { MeResponse } from "../session/session-query";
 import { AccountMenu } from "./account-menu";
 import { InboxUnreadCount, unreadCountDescription, useUnreadCountDescription } from "./inbox-unread-count";
-import { isShellNavActive, shellNavItemsFor, type ShellNavItem } from "./nav-registry";
+import { isShellNavActive, shellNavSectionsFor, type ShellNavItem, type ShellNavSection } from "./nav-registry";
 import { useShellFeatures } from "./use-shell-features";
 
 // Navigation row (docs/spec/03 component table): text-secondary on the
@@ -67,6 +73,62 @@ function SidebarNavLink({
   );
 }
 
+/** Holds the place of a group while the modules load, in its final height (the rail shows no label). */
+function PendingGroup({ rows }: { rows: number }) {
+  return (
+    <SidebarGroupContent data-slot="shell-nav-pending" aria-hidden="true">
+      <div className="flex h-7 items-center px-2 group-data-[collapsible=icon]:hidden">
+        <Skeleton className="h-3 w-20 animate-none bg-border" />
+      </div>
+      <div className="flex flex-col gap-1">
+        {Array.from({ length: rows }, (_, index) => (
+          <div key={index} className="flex h-9 items-center px-2 group-data-[collapsible=icon]:h-8">
+            <Skeleton className="h-4 w-28 animate-none bg-border" />
+          </div>
+        ))}
+      </div>
+    </SidebarGroupContent>
+  );
+}
+
+/** One section of the registry; a labelled one names its list, also on the rail, which hides the label. */
+function SidebarSection({
+  section,
+  pathname,
+  inboxUnreadCount,
+}: {
+  section: ShellNavSection;
+  pathname: string;
+  inboxUnreadCount: number;
+}) {
+  const labelId = useId();
+  if (section.pending > 0) return <PendingGroup rows={section.pending} />;
+  return (
+    <>
+      {section.label === null ? null : (
+        <SidebarGroupLabel
+          id={labelId}
+          className="h-7 text-text-secondary group-data-[collapsible=icon]:-mt-7"
+        >
+          {section.label}
+        </SidebarGroupLabel>
+      )}
+      <SidebarGroupContent>
+        <SidebarMenu aria-labelledby={section.label === null ? undefined : labelId}>
+          {section.items.map((item) => (
+            <SidebarNavLink
+              key={item.id}
+              item={item}
+              active={isShellNavActive(item.activeOn, pathname)}
+              unreadCount={item.id === "inbox" ? inboxUnreadCount : 0}
+            />
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </>
+  );
+}
+
 /**
  * Desktop sidebar (256 px, collapsible to 48 px) and tablet rail (48 px): the
  * registry items the member's role may use, and the account menu in the
@@ -82,7 +144,13 @@ export function AppSidebar({
   pathname: string;
   inboxUnreadCount: number;
 }) {
-  const items = shellNavItemsFor(me.membership.role, "sidebar", useShellFeatures());
+  const sections = shellNavSectionsFor(
+    me.membership.role,
+    "sidebar",
+    useShellFeatures(),
+    useModules().state === "loading",
+  );
+  const grouped = sections.some((section) => section.label !== null);
   return (
     <Sidebar collapsible="icon" className="[&>[data-slot=sidebar-inner]]:bg-surface">
       <SidebarHeader className="h-16 justify-center border-b border-border px-4 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-2">
@@ -101,22 +169,22 @@ export function AppSidebar({
           className="hidden group-data-[collapsible=icon]:block"
         />
       </SidebarHeader>
-      <SidebarContent>
+      {/* The rail scrolls too: on a low screen its last destinations would be out of reach. */}
+      <SidebarContent className="group-data-[collapsible=icon]:overflow-x-hidden group-data-[collapsible=icon]:overflow-y-auto [scrollbar-width:thin] group-data-[collapsible=icon]:[scrollbar-width:none]">
         <nav aria-label="Primary">
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {items.map((item) => (
-                  <SidebarNavLink
-                    key={item.id}
-                    item={item}
-                    active={isShellNavActive(item.activeOn, pathname)}
-                    unreadCount={item.id === "inbox" ? inboxUnreadCount : 0}
-                  />
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+          {sections.map((section, index) => (
+            <Fragment key={section.id}>
+              {grouped && index > 0 ? (
+                // A label says where a group starts; the last section has none, so its line stays on the wide sidebar.
+                <SidebarSeparator
+                  className={section.label === null ? undefined : "hidden group-data-[collapsible=icon]:block"}
+                />
+              ) : null}
+              <SidebarGroup className={cn("py-1", index === 0 && "pt-2", !grouped && index > 0 && "pt-0")}>
+                <SidebarSection section={section} pathname={pathname} inboxUnreadCount={inboxUnreadCount} />
+              </SidebarGroup>
+            </Fragment>
+          ))}
         </nav>
       </SidebarContent>
       <SidebarFooter className="border-t border-border">

@@ -1,16 +1,19 @@
 import type { ProjectLifecycle } from "@dotteam/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft } from "lucide-react";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DataState } from "@/components/data-state/data-state";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { ApiError } from "../../api/client";
 import { openRoomAnew, useProjectDiscussion } from "../../api/conversations";
 import { useProject } from "../../api/projects";
 import { PROJECT_RETURN_TABS } from "../messages/messages-search";
 import { opensElsewhere } from "../messages/return-link";
+import { isProjectMoreSegment, projectMoreItemsFor } from "../shell/project-more-tabs";
 import { useShellNotFound } from "../shell/shell-not-found";
+import { useShellFeatures } from "../shell/use-shell-features";
 import { useShellMe } from "../shell/use-shell-me";
 import { useMessagesFeature } from "../workspace-overview/attention-state";
 import { StartDiscussionDialog } from "./start-discussion-dialog";
@@ -33,6 +36,7 @@ import { StartDiscussionDialog } from "./start-discussion-dialog";
 // project's room in Messages and back to the tab it was opened from. Before
 // there is a room, whoever may administer rooms gets Start discussion in its
 // place while the project is open; everyone else gets nothing.
+// TASK-202: the last item, More, holds the pages of the optional modules.
 
 /**
  * `data-route-id` of the project overview and of the project not-found: the
@@ -150,19 +154,16 @@ function useCurrentTabInView(tabs: readonly ProjectTab[]) {
   // the path, not from the links' active state, which can settle a render
   // after the list mounts.
   const segment = projectTabSegment(pathname);
-  const currentIndex = Math.max(
-    0,
-    tabs.findIndex((tab) => tab.segment === segment),
-  );
+  const currentTab = isProjectMoreSegment(segment) ? "more" : (tabs.find((tab) => tab.segment === segment)?.segment ?? "");
   const updateEdges = useCallback(() => {
     if (listRef.current) setEdges(stripEdgesOf(listRef.current));
   }, []);
   const revealCurrentTab = useCallback(() => {
     const list = listRef.current;
-    const current = list?.querySelectorAll<HTMLElement>("[data-project-tab]")[currentIndex];
+    const current = list?.querySelector<HTMLElement>(`[data-project-tab="${currentTab}"]`);
     if (list && current) revealTabInStrip(list, current);
     updateEdges();
-  }, [currentIndex, updateEdges]);
+  }, [currentTab, updateEdges]);
   useLayoutEffect(() => {
     revealCurrentTab();
   }, [revealCurrentTab, tabs.length]);
@@ -261,6 +262,55 @@ function returnTabOf(segment: string) {
   return (segment in PROJECT_RETURN_TABS ? PROJECT_RETURN_TABS[segment as keyof typeof PROJECT_RETURN_TABS] : PROJECT_RETURN_TABS[""]).from;
 }
 
+/** The open page has a check and heavier text; the highlight of the focused item is a background only. */
+const MORE_ITEM_CLASS = "min-h-11 md:min-h-8 aria-[current=page]:font-medium";
+
+/**
+ * "More" (TASK-202): Workflow and Requests of this project, and Documents, which
+ * opens Knowledge with the project chosen. On one of its own pages the trigger
+ * shows that page's name as the current tab. Absent while no module is on.
+ */
+function ProjectMoreTab({ projectId, onShown }: { projectId: string; onShown: () => void }) {
+  const items = projectMoreItemsFor(useShellFeatures());
+  const segment = useRouterState({ select: (state) => projectTabSegment(state.location.pathname) });
+  const current = items.find((item) => item.segment === segment);
+  const label = items.length === 0 ? null : (current?.label ?? "More");
+  // Its width follows the label, and it can take or leave its place after the strip was drawn.
+  useLayoutEffect(() => onShown(), [label, onShown]);
+  if (label === null) return null;
+  return (
+    <li>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          data-project-tab="more"
+          data-status={current ? "active" : undefined}
+          aria-current={current ? "page" : undefined}
+          className={cn(TAB_LINK_CLASS, "gap-1")}
+        >
+          {label}
+          <ChevronDown aria-hidden="true" className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-40">
+          {items.map((item) => (
+            <DropdownMenuItem key={item.label} asChild className={MORE_ITEM_CLASS}>
+              {item.segment === null ? (
+                <Link to="/app/knowledge" search={{ scopeType: "project", projectId }}>
+                  {item.label}
+                </Link>
+              ) : (
+                <Link to={`/app/projects/$projectId/${item.segment}`} params={{ projectId }}>
+                  {item.label}
+                  {item === current ? <Check aria-hidden="true" className="ms-auto size-4 text-brand" /> : null}
+                </Link>
+              )}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  );
+}
+
 function ProjectTabList({
   projectId,
   tabs,
@@ -276,7 +326,10 @@ function ProjectTabList({
     <ul
       ref={listRef}
       // A keyboard user tabbing into a partly hidden tab sees all of it.
-      onFocus={(event) => revealTabInStrip(event.currentTarget, event.target)}
+      // Focus in the More menu bubbles here too, from outside the strip.
+      onFocus={(event) => {
+        if (event.currentTarget.contains(event.target)) revealTabInStrip(event.currentTarget, event.target);
+      }}
       onScroll={updateEdges}
       data-slot="project-tabs"
       data-edge-fade={edges}
@@ -302,6 +355,7 @@ function ProjectTabList({
           {tab.segment === "" ? discussion(revealCurrentTab) : null}
         </Fragment>
       ))}
+      <ProjectMoreTab projectId={projectId} onShown={revealCurrentTab} />
     </ul>
   );
 }

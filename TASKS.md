@@ -77,27 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 2 (wave K.2).**
 
-### TASK-202: Navigation, project More menu and empty routes
-- **Requirement:** AC-17 (constraints: AC-14, `DEC-018`, `DEC-023`, `DEC-029`, `DEC-035`)
-- **Risk Level:** R2
-- **Job:** implementation
-- **Capability:** `admin-product-ux`, `admin-dashboard`, `shadcn-ui`, `ui-validation`
-- **Execution Class:** judgment
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `apps/web/src/app/api/modules.ts`, `apps/web/src/app/features/shell/**`, `apps/web/src/app/features/project-tabs/project-layout.tsx`, `apps/web/src/app/routes/{app.knowledge.index,app.knowledge.$documentId,app.workflows.index,app.workflows.$workflowId,app.workflows.runs.$runId,app.clients.index,app.clients.$clientId,app.requests,app.projects.$projectId.workflow,app.projects.$projectId.requests}.tsx`, `apps/web/src/app/routeTree.gen.ts`, `apps/web/tests/unit/{shell-nav-registry,project-more-tabs}.test.ts`, `apps/web/tests/e2e/{shell-navigation,client-layout-tabs,app-boot}.spec.ts`, `docs/evidence/task-202/**`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/src/db/**`, `apps/web/src/lib/**`, `apps/web/drizzle/**`, `packages/**`
-- **Canonical Contract Owners:** `ui.navigation`, `ui.project-tabs`
-- **Accepted Invariants:** The only writer of the route tree and the shell in this batch. Entries follow `GET /modules`; Clients is absent for Staff. A module that is off has no entry and sends no request for its records. The ten routes decide in this order: `GET /modules` loads: skeleton; it failed: error with `Retry`; module off: `ShellNotFound`, for Staff on client routes too; Staff on a client route: the `403` state of `KP-R8` without a client request; otherwise the page, `ShellNotAvailableYet` until its task lands. The entries of Hybrid Messages and the Discussion tab stay where they are.
-- **Depends On:** TASK-137
-- **Visual Contract:** **Sidebar:** after Teams the group "Operations" (Workflows, Requests, Clients), then "Resources" (Knowledge), then Search and Settings; `SidebarGroupLabel`, 12 px; on the 48 px rail a separator and a tooltip per icon. Icons `Workflow`, `MessageSquarePlus`, `Building2`, `BookOpen`. **390 px:** the five bottom tabs stay; the More screen lists the groups with 44 px rows. **Project tabs:** a last item "More" opens a `DropdownMenu` with Workflow, Requests, Documents (Knowledge with this project chosen); on Workflow or Requests the trigger shows that name and the active underline; Documents leaves the project for `/app/knowledge?scopeType=project&projectId=<id>`. Each item is absent while its module is off. An empty group or menu is not rendered. While `GET /modules` loads nothing jumps; if it fails the groups stay absent and an open module page shows the error state. **Rejected if** a second navigation, a new color or a sideways page scroll appears.
-- **Done when:** (1) `owner`, Director and Staff see exactly their entries at all four widths; switching a module off removes its entry at the next read and its direct URL is `ShellNotFound`; with all modules off no empty group and no `More` item is drawn; Staff on `/app/clients` read "You do not have access to clients.", and `ShellNotFound` while `clients` is off (`e2e:shell-navigation`). (2) `More` works with Enter, arrows and Escape, returns focus, holds only the items of modules that are on, and Documents opens the address above (`e2e:client-layout-tabs`). (3) A failed `GET /modules` keeps all older pages working, and an open module page shows the error with `Retry`, not `ShellNotFound` (`e2e:shell-navigation`). (4) Registry order and role lists are pinned (`unit:shell-nav-registry`, `unit:project-more-tabs`).
-- **Verification:** `unit:shell-nav-registry`, `unit:project-more-tabs`, `e2e:shell-navigation`, `e2e:client-layout-tabs`, `e2e:app-boot`, `gate:shell`, `gate:client-layout`, `typecheck`, `lint`, `project-check`
-- **Regression Checks:** `shell-nav-registry-unit`, `project-more-tabs-unit`, `shell-navigation-e2e`, `client-layout-tabs-e2e`, `app-boot-e2e`, `shell-ui-gate`, `client-layout-ui-gate`, `typecheck`, `lint`, `project-check`
-- **Reopen Conditions:** A later task must edit the shell or the route tree.
-- **Rollback/Migration State:** Not applicable: no data. Reverting the screen leaves records intact.
-- **Non-Scope:** Page content, badges, a module settings page.
-- **Escalation Conditions:** Messages changed the order of the groups: keep it and place Operations after Teams (Lane 2).
-
 ### TASK-205: Scope and people lists for pickers
 - **Requirement:** AC-14 (constraints: AC-01, `DEC-028`)
 - **Risk Level:** R3

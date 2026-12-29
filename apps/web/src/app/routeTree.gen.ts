@@ -19,9 +19,14 @@ import { Route as AppCalendarRouteImport } from "./routes/app.calendar";
 import { Route as AppInboxRouteImport } from "./routes/app.inbox";
 import { Route as AppMessagesRouteImport } from "./routes/app.messages";
 import { Route as AppMoreRouteImport } from "./routes/app.more";
+import { Route as AppRequestsRouteImport } from "./routes/app.requests";
 import { Route as AppSearchRouteImport } from "./routes/app.search";
 import { Route as AppUpdatesRouteImport } from "./routes/app.updates";
 import { Route as AppWorkRouteImport } from "./routes/app.work";
+import { Route as AppClientsIndexRouteImport } from "./routes/app.clients.index";
+import { Route as AppClientsClientIdRouteImport } from "./routes/app.clients.$clientId";
+import { Route as AppKnowledgeIndexRouteImport } from "./routes/app.knowledge.index";
+import { Route as AppKnowledgeDocumentIdRouteImport } from "./routes/app.knowledge.$documentId";
 import { Route as AppMessagesIndexRouteImport } from "./routes/app.messages.index";
 import { Route as AppMessagesConversationIdRouteImport } from "./routes/app.messages.$conversationId";
 import { Route as AppMessagesSavedRouteImport } from "./routes/app.messages.saved";
@@ -34,12 +39,17 @@ import { Route as AppSettingsTeamsRouteImport } from "./routes/app.settings.team
 import { Route as AppTasksTaskIdRouteImport } from "./routes/app.tasks.$taskId";
 import { Route as AppTeamsIndexRouteImport } from "./routes/app.teams.index";
 import { Route as AppTeamsTeamIdRouteImport } from "./routes/app.teams.$teamId";
+import { Route as AppWorkflowsIndexRouteImport } from "./routes/app.workflows.index";
+import { Route as AppWorkflowsWorkflowIdRouteImport } from "./routes/app.workflows.$workflowId";
 import { Route as AppProjectsProjectIdIndexRouteImport } from "./routes/app.projects.$projectId.index";
 import { Route as AppProjectsProjectIdClientRouteImport } from "./routes/app.projects.$projectId.client";
 import { Route as AppProjectsProjectIdHandoversRouteImport } from "./routes/app.projects.$projectId.handovers";
+import { Route as AppProjectsProjectIdRequestsRouteImport } from "./routes/app.projects.$projectId.requests";
 import { Route as AppProjectsProjectIdTasksRouteImport } from "./routes/app.projects.$projectId.tasks";
 import { Route as AppProjectsProjectIdTimelineRouteImport } from "./routes/app.projects.$projectId.timeline";
 import { Route as AppProjectsProjectIdUpdatesRouteImport } from "./routes/app.projects.$projectId.updates";
+import { Route as AppProjectsProjectIdWorkflowRouteImport } from "./routes/app.projects.$projectId.workflow";
+import { Route as AppWorkflowsRunsRunIdRouteImport } from "./routes/app.workflows.runs.$runId";
 import { Route as AppProjectsProjectIdClientIndexRouteImport } from "./routes/app.projects.$projectId.client.index";
 import { Route as AppProjectsProjectIdClientSharingRouteImport } from "./routes/app.projects.$projectId.client.sharing";
 
@@ -93,6 +103,11 @@ const AppMoreRoute = AppMoreRouteImport.update({
   path: "/more",
   getParentRoute: () => AppRoute,
 } as any);
+const AppRequestsRoute = AppRequestsRouteImport.update({
+  id: "/requests",
+  path: "/requests",
+  getParentRoute: () => AppRoute,
+} as any);
 const AppSearchRoute = AppSearchRouteImport.update({
   id: "/search",
   path: "/search",
@@ -106,6 +121,26 @@ const AppUpdatesRoute = AppUpdatesRouteImport.update({
 const AppWorkRoute = AppWorkRouteImport.update({
   id: "/work",
   path: "/work",
+  getParentRoute: () => AppRoute,
+} as any);
+const AppClientsIndexRoute = AppClientsIndexRouteImport.update({
+  id: "/clients/",
+  path: "/clients/",
+  getParentRoute: () => AppRoute,
+} as any);
+const AppClientsClientIdRoute = AppClientsClientIdRouteImport.update({
+  id: "/clients/$clientId",
+  path: "/clients/$clientId",
+  getParentRoute: () => AppRoute,
+} as any);
+const AppKnowledgeIndexRoute = AppKnowledgeIndexRouteImport.update({
+  id: "/knowledge/",
+  path: "/knowledge/",
+  getParentRoute: () => AppRoute,
+} as any);
+const AppKnowledgeDocumentIdRoute = AppKnowledgeDocumentIdRouteImport.update({
+  id: "/knowledge/$documentId",
+  path: "/knowledge/$documentId",
   getParentRoute: () => AppRoute,
 } as any);
 const AppMessagesIndexRoute = AppMessagesIndexRouteImport.update({
@@ -169,6 +204,16 @@ const AppTeamsTeamIdRoute = AppTeamsTeamIdRouteImport.update({
   path: "/teams/$teamId",
   getParentRoute: () => AppRoute,
 } as any);
+const AppWorkflowsIndexRoute = AppWorkflowsIndexRouteImport.update({
+  id: "/workflows/",
+  path: "/workflows/",
+  getParentRoute: () => AppRoute,
+} as any);
+const AppWorkflowsWorkflowIdRoute = AppWorkflowsWorkflowIdRouteImport.update({
+  id: "/workflows/$workflowId",
+  path: "/workflows/$workflowId",
+  getParentRoute: () => AppRoute,
+} as any);
 const AppProjectsProjectIdIndexRoute =
   AppProjectsProjectIdIndexRouteImport.update({
     id: "/",
@@ -185,6 +230,12 @@ const AppProjectsProjectIdHandoversRoute =
   AppProjectsProjectIdHandoversRouteImport.update({
     id: "/handovers",
     path: "/handovers",
+    getParentRoute: () => AppProjectsProjectIdRoute,
+  } as any);
+const AppProjectsProjectIdRequestsRoute =
+  AppProjectsProjectIdRequestsRouteImport.update({
+    id: "/requests",
+    path: "/requests",
     getParentRoute: () => AppProjectsProjectIdRoute,
   } as any);
 const AppProjectsProjectIdTasksRoute =
@@ -205,6 +256,17 @@ const AppProjectsProjectIdUpdatesRoute =
     path: "/updates",
     getParentRoute: () => AppProjectsProjectIdRoute,
   } as any);
+const AppProjectsProjectIdWorkflowRoute =
+  AppProjectsProjectIdWorkflowRouteImport.update({
+    id: "/workflow",
+    path: "/workflow",
+    getParentRoute: () => AppProjectsProjectIdRoute,
+  } as any);
+const AppWorkflowsRunsRunIdRoute = AppWorkflowsRunsRunIdRouteImport.update({
+  id: "/workflows/runs/$runId",
+  path: "/workflows/runs/$runId",
+  getParentRoute: () => AppRoute,
+} as any);
 const AppProjectsProjectIdClientIndexRoute =
   AppProjectsProjectIdClientIndexRouteImport.update({
     id: "/",
@@ -228,10 +290,13 @@ export interface FileRoutesByFullPath {
   "/app/inbox": typeof AppInboxRoute;
   "/app/messages": typeof AppMessagesRouteWithChildren;
   "/app/more": typeof AppMoreRoute;
+  "/app/requests": typeof AppRequestsRoute;
   "/app/search": typeof AppSearchRoute;
   "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
+  "/app/clients/$clientId": typeof AppClientsClientIdRoute;
+  "/app/knowledge/$documentId": typeof AppKnowledgeDocumentIdRoute;
   "/app/messages/$conversationId": typeof AppMessagesConversationIdRoute;
   "/app/messages/saved": typeof AppMessagesSavedRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
@@ -241,14 +306,21 @@ export interface FileRoutesByFullPath {
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
   "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
   "/app/teams/$teamId": typeof AppTeamsTeamIdRoute;
+  "/app/workflows/$workflowId": typeof AppWorkflowsWorkflowIdRoute;
+  "/app/clients/": typeof AppClientsIndexRoute;
+  "/app/knowledge/": typeof AppKnowledgeIndexRoute;
   "/app/messages/": typeof AppMessagesIndexRoute;
   "/app/projects/": typeof AppProjectsIndexRoute;
   "/app/teams/": typeof AppTeamsIndexRoute;
+  "/app/workflows/": typeof AppWorkflowsIndexRoute;
   "/app/projects/$projectId/client": typeof AppProjectsProjectIdClientRouteWithChildren;
   "/app/projects/$projectId/handovers": typeof AppProjectsProjectIdHandoversRoute;
+  "/app/projects/$projectId/requests": typeof AppProjectsProjectIdRequestsRoute;
   "/app/projects/$projectId/tasks": typeof AppProjectsProjectIdTasksRoute;
   "/app/projects/$projectId/timeline": typeof AppProjectsProjectIdTimelineRoute;
   "/app/projects/$projectId/updates": typeof AppProjectsProjectIdUpdatesRoute;
+  "/app/projects/$projectId/workflow": typeof AppProjectsProjectIdWorkflowRoute;
+  "/app/workflows/runs/$runId": typeof AppWorkflowsRunsRunIdRoute;
   "/app/projects/$projectId/": typeof AppProjectsProjectIdIndexRoute;
   "/app/projects/$projectId/client/sharing": typeof AppProjectsProjectIdClientSharingRoute;
   "/app/projects/$projectId/client/": typeof AppProjectsProjectIdClientIndexRoute;
@@ -261,10 +333,13 @@ export interface FileRoutesByTo {
   "/app/calendar": typeof AppCalendarRoute;
   "/app/inbox": typeof AppInboxRoute;
   "/app/more": typeof AppMoreRoute;
+  "/app/requests": typeof AppRequestsRoute;
   "/app/search": typeof AppSearchRoute;
   "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app": typeof AppIndexRoute;
+  "/app/clients/$clientId": typeof AppClientsClientIdRoute;
+  "/app/knowledge/$documentId": typeof AppKnowledgeDocumentIdRoute;
   "/app/messages/$conversationId": typeof AppMessagesConversationIdRoute;
   "/app/messages/saved": typeof AppMessagesSavedRoute;
   "/app/settings/activity": typeof AppSettingsActivityRoute;
@@ -273,13 +348,20 @@ export interface FileRoutesByTo {
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
   "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
   "/app/teams/$teamId": typeof AppTeamsTeamIdRoute;
+  "/app/workflows/$workflowId": typeof AppWorkflowsWorkflowIdRoute;
+  "/app/clients": typeof AppClientsIndexRoute;
+  "/app/knowledge": typeof AppKnowledgeIndexRoute;
   "/app/messages": typeof AppMessagesIndexRoute;
   "/app/projects": typeof AppProjectsIndexRoute;
   "/app/teams": typeof AppTeamsIndexRoute;
+  "/app/workflows": typeof AppWorkflowsIndexRoute;
   "/app/projects/$projectId/handovers": typeof AppProjectsProjectIdHandoversRoute;
+  "/app/projects/$projectId/requests": typeof AppProjectsProjectIdRequestsRoute;
   "/app/projects/$projectId/tasks": typeof AppProjectsProjectIdTasksRoute;
   "/app/projects/$projectId/timeline": typeof AppProjectsProjectIdTimelineRoute;
   "/app/projects/$projectId/updates": typeof AppProjectsProjectIdUpdatesRoute;
+  "/app/projects/$projectId/workflow": typeof AppProjectsProjectIdWorkflowRoute;
+  "/app/workflows/runs/$runId": typeof AppWorkflowsRunsRunIdRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdIndexRoute;
   "/app/projects/$projectId/client/sharing": typeof AppProjectsProjectIdClientSharingRoute;
   "/app/projects/$projectId/client": typeof AppProjectsProjectIdClientIndexRoute;
@@ -295,10 +377,13 @@ export interface FileRoutesById {
   "/app/inbox": typeof AppInboxRoute;
   "/app/messages": typeof AppMessagesRouteWithChildren;
   "/app/more": typeof AppMoreRoute;
+  "/app/requests": typeof AppRequestsRoute;
   "/app/search": typeof AppSearchRoute;
   "/app/updates": typeof AppUpdatesRoute;
   "/app/work": typeof AppWorkRoute;
   "/app/": typeof AppIndexRoute;
+  "/app/clients/$clientId": typeof AppClientsClientIdRoute;
+  "/app/knowledge/$documentId": typeof AppKnowledgeDocumentIdRoute;
   "/app/messages/$conversationId": typeof AppMessagesConversationIdRoute;
   "/app/messages/saved": typeof AppMessagesSavedRoute;
   "/app/projects/$projectId": typeof AppProjectsProjectIdRouteWithChildren;
@@ -308,14 +393,21 @@ export interface FileRoutesById {
   "/app/settings/teams": typeof AppSettingsTeamsRoute;
   "/app/tasks/$taskId": typeof AppTasksTaskIdRoute;
   "/app/teams/$teamId": typeof AppTeamsTeamIdRoute;
+  "/app/workflows/$workflowId": typeof AppWorkflowsWorkflowIdRoute;
+  "/app/clients/": typeof AppClientsIndexRoute;
+  "/app/knowledge/": typeof AppKnowledgeIndexRoute;
   "/app/messages/": typeof AppMessagesIndexRoute;
   "/app/projects/": typeof AppProjectsIndexRoute;
   "/app/teams/": typeof AppTeamsIndexRoute;
+  "/app/workflows/": typeof AppWorkflowsIndexRoute;
   "/app/projects/$projectId/client": typeof AppProjectsProjectIdClientRouteWithChildren;
   "/app/projects/$projectId/handovers": typeof AppProjectsProjectIdHandoversRoute;
+  "/app/projects/$projectId/requests": typeof AppProjectsProjectIdRequestsRoute;
   "/app/projects/$projectId/tasks": typeof AppProjectsProjectIdTasksRoute;
   "/app/projects/$projectId/timeline": typeof AppProjectsProjectIdTimelineRoute;
   "/app/projects/$projectId/updates": typeof AppProjectsProjectIdUpdatesRoute;
+  "/app/projects/$projectId/workflow": typeof AppProjectsProjectIdWorkflowRoute;
+  "/app/workflows/runs/$runId": typeof AppWorkflowsRunsRunIdRoute;
   "/app/projects/$projectId/": typeof AppProjectsProjectIdIndexRoute;
   "/app/projects/$projectId/client/sharing": typeof AppProjectsProjectIdClientSharingRoute;
   "/app/projects/$projectId/client/": typeof AppProjectsProjectIdClientIndexRoute;
@@ -332,10 +424,13 @@ export interface FileRouteTypes {
     | "/app/inbox"
     | "/app/messages"
     | "/app/more"
+    | "/app/requests"
     | "/app/search"
     | "/app/updates"
     | "/app/work"
     | "/app/"
+    | "/app/clients/$clientId"
+    | "/app/knowledge/$documentId"
     | "/app/messages/$conversationId"
     | "/app/messages/saved"
     | "/app/projects/$projectId"
@@ -345,14 +440,21 @@ export interface FileRouteTypes {
     | "/app/settings/teams"
     | "/app/tasks/$taskId"
     | "/app/teams/$teamId"
+    | "/app/workflows/$workflowId"
+    | "/app/clients/"
+    | "/app/knowledge/"
     | "/app/messages/"
     | "/app/projects/"
     | "/app/teams/"
+    | "/app/workflows/"
     | "/app/projects/$projectId/client"
     | "/app/projects/$projectId/handovers"
+    | "/app/projects/$projectId/requests"
     | "/app/projects/$projectId/tasks"
     | "/app/projects/$projectId/timeline"
     | "/app/projects/$projectId/updates"
+    | "/app/projects/$projectId/workflow"
+    | "/app/workflows/runs/$runId"
     | "/app/projects/$projectId/"
     | "/app/projects/$projectId/client/sharing"
     | "/app/projects/$projectId/client/";
@@ -365,10 +467,13 @@ export interface FileRouteTypes {
     | "/app/calendar"
     | "/app/inbox"
     | "/app/more"
+    | "/app/requests"
     | "/app/search"
     | "/app/updates"
     | "/app/work"
     | "/app"
+    | "/app/clients/$clientId"
+    | "/app/knowledge/$documentId"
     | "/app/messages/$conversationId"
     | "/app/messages/saved"
     | "/app/settings/activity"
@@ -377,13 +482,20 @@ export interface FileRouteTypes {
     | "/app/settings/teams"
     | "/app/tasks/$taskId"
     | "/app/teams/$teamId"
+    | "/app/workflows/$workflowId"
+    | "/app/clients"
+    | "/app/knowledge"
     | "/app/messages"
     | "/app/projects"
     | "/app/teams"
+    | "/app/workflows"
     | "/app/projects/$projectId/handovers"
+    | "/app/projects/$projectId/requests"
     | "/app/projects/$projectId/tasks"
     | "/app/projects/$projectId/timeline"
     | "/app/projects/$projectId/updates"
+    | "/app/projects/$projectId/workflow"
+    | "/app/workflows/runs/$runId"
     | "/app/projects/$projectId"
     | "/app/projects/$projectId/client/sharing"
     | "/app/projects/$projectId/client";
@@ -398,10 +510,13 @@ export interface FileRouteTypes {
     | "/app/inbox"
     | "/app/messages"
     | "/app/more"
+    | "/app/requests"
     | "/app/search"
     | "/app/updates"
     | "/app/work"
     | "/app/"
+    | "/app/clients/$clientId"
+    | "/app/knowledge/$documentId"
     | "/app/messages/$conversationId"
     | "/app/messages/saved"
     | "/app/projects/$projectId"
@@ -411,14 +526,21 @@ export interface FileRouteTypes {
     | "/app/settings/teams"
     | "/app/tasks/$taskId"
     | "/app/teams/$teamId"
+    | "/app/workflows/$workflowId"
+    | "/app/clients/"
+    | "/app/knowledge/"
     | "/app/messages/"
     | "/app/projects/"
     | "/app/teams/"
+    | "/app/workflows/"
     | "/app/projects/$projectId/client"
     | "/app/projects/$projectId/handovers"
+    | "/app/projects/$projectId/requests"
     | "/app/projects/$projectId/tasks"
     | "/app/projects/$projectId/timeline"
     | "/app/projects/$projectId/updates"
+    | "/app/projects/$projectId/workflow"
+    | "/app/workflows/runs/$runId"
     | "/app/projects/$projectId/"
     | "/app/projects/$projectId/client/sharing"
     | "/app/projects/$projectId/client/";
@@ -504,6 +626,13 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppMoreRouteImport;
       parentRoute: typeof AppRoute;
     };
+    "/app/requests": {
+      id: "/app/requests";
+      path: "/requests";
+      fullPath: "/app/requests";
+      preLoaderRoute: typeof AppRequestsRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     "/app/search": {
       id: "/app/search";
       path: "/search";
@@ -523,6 +652,34 @@ declare module "@tanstack/react-router" {
       path: "/work";
       fullPath: "/app/work";
       preLoaderRoute: typeof AppWorkRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    "/app/clients/": {
+      id: "/app/clients/";
+      path: "/clients";
+      fullPath: "/app/clients/";
+      preLoaderRoute: typeof AppClientsIndexRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    "/app/clients/$clientId": {
+      id: "/app/clients/$clientId";
+      path: "/clients/$clientId";
+      fullPath: "/app/clients/$clientId";
+      preLoaderRoute: typeof AppClientsClientIdRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    "/app/knowledge/": {
+      id: "/app/knowledge/";
+      path: "/knowledge";
+      fullPath: "/app/knowledge/";
+      preLoaderRoute: typeof AppKnowledgeIndexRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    "/app/knowledge/$documentId": {
+      id: "/app/knowledge/$documentId";
+      path: "/knowledge/$documentId";
+      fullPath: "/app/knowledge/$documentId";
+      preLoaderRoute: typeof AppKnowledgeDocumentIdRouteImport;
       parentRoute: typeof AppRoute;
     };
     "/app/messages/": {
@@ -609,6 +766,20 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof AppTeamsTeamIdRouteImport;
       parentRoute: typeof AppRoute;
     };
+    "/app/workflows/": {
+      id: "/app/workflows/";
+      path: "/workflows";
+      fullPath: "/app/workflows/";
+      preLoaderRoute: typeof AppWorkflowsIndexRouteImport;
+      parentRoute: typeof AppRoute;
+    };
+    "/app/workflows/$workflowId": {
+      id: "/app/workflows/$workflowId";
+      path: "/workflows/$workflowId";
+      fullPath: "/app/workflows/$workflowId";
+      preLoaderRoute: typeof AppWorkflowsWorkflowIdRouteImport;
+      parentRoute: typeof AppRoute;
+    };
     "/app/projects/$projectId/": {
       id: "/app/projects/$projectId/";
       path: "/";
@@ -628,6 +799,13 @@ declare module "@tanstack/react-router" {
       path: "/handovers";
       fullPath: "/app/projects/$projectId/handovers";
       preLoaderRoute: typeof AppProjectsProjectIdHandoversRouteImport;
+      parentRoute: typeof AppProjectsProjectIdRoute;
+    };
+    "/app/projects/$projectId/requests": {
+      id: "/app/projects/$projectId/requests";
+      path: "/requests";
+      fullPath: "/app/projects/$projectId/requests";
+      preLoaderRoute: typeof AppProjectsProjectIdRequestsRouteImport;
       parentRoute: typeof AppProjectsProjectIdRoute;
     };
     "/app/projects/$projectId/tasks": {
@@ -650,6 +828,20 @@ declare module "@tanstack/react-router" {
       fullPath: "/app/projects/$projectId/updates";
       preLoaderRoute: typeof AppProjectsProjectIdUpdatesRouteImport;
       parentRoute: typeof AppProjectsProjectIdRoute;
+    };
+    "/app/projects/$projectId/workflow": {
+      id: "/app/projects/$projectId/workflow";
+      path: "/workflow";
+      fullPath: "/app/projects/$projectId/workflow";
+      preLoaderRoute: typeof AppProjectsProjectIdWorkflowRouteImport;
+      parentRoute: typeof AppProjectsProjectIdRoute;
+    };
+    "/app/workflows/runs/$runId": {
+      id: "/app/workflows/runs/$runId";
+      path: "/workflows/runs/$runId";
+      fullPath: "/app/workflows/runs/$runId";
+      preLoaderRoute: typeof AppWorkflowsRunsRunIdRouteImport;
+      parentRoute: typeof AppRoute;
     };
     "/app/projects/$projectId/client/": {
       id: "/app/projects/$projectId/client/";
@@ -704,18 +896,22 @@ const AppProjectsProjectIdClientRouteWithChildren =
 interface AppProjectsProjectIdRouteChildren {
   AppProjectsProjectIdClientRoute: typeof AppProjectsProjectIdClientRouteWithChildren;
   AppProjectsProjectIdHandoversRoute: typeof AppProjectsProjectIdHandoversRoute;
+  AppProjectsProjectIdRequestsRoute: typeof AppProjectsProjectIdRequestsRoute;
   AppProjectsProjectIdTasksRoute: typeof AppProjectsProjectIdTasksRoute;
   AppProjectsProjectIdTimelineRoute: typeof AppProjectsProjectIdTimelineRoute;
   AppProjectsProjectIdUpdatesRoute: typeof AppProjectsProjectIdUpdatesRoute;
+  AppProjectsProjectIdWorkflowRoute: typeof AppProjectsProjectIdWorkflowRoute;
   AppProjectsProjectIdIndexRoute: typeof AppProjectsProjectIdIndexRoute;
 }
 
 const AppProjectsProjectIdRouteChildren: AppProjectsProjectIdRouteChildren = {
   AppProjectsProjectIdClientRoute: AppProjectsProjectIdClientRouteWithChildren,
   AppProjectsProjectIdHandoversRoute: AppProjectsProjectIdHandoversRoute,
+  AppProjectsProjectIdRequestsRoute: AppProjectsProjectIdRequestsRoute,
   AppProjectsProjectIdTasksRoute: AppProjectsProjectIdTasksRoute,
   AppProjectsProjectIdTimelineRoute: AppProjectsProjectIdTimelineRoute,
   AppProjectsProjectIdUpdatesRoute: AppProjectsProjectIdUpdatesRoute,
+  AppProjectsProjectIdWorkflowRoute: AppProjectsProjectIdWorkflowRoute,
   AppProjectsProjectIdIndexRoute: AppProjectsProjectIdIndexRoute,
 };
 
@@ -727,10 +923,13 @@ interface AppRouteChildren {
   AppInboxRoute: typeof AppInboxRoute;
   AppMessagesRoute: typeof AppMessagesRouteWithChildren;
   AppMoreRoute: typeof AppMoreRoute;
+  AppRequestsRoute: typeof AppRequestsRoute;
   AppSearchRoute: typeof AppSearchRoute;
   AppUpdatesRoute: typeof AppUpdatesRoute;
   AppWorkRoute: typeof AppWorkRoute;
   AppIndexRoute: typeof AppIndexRoute;
+  AppClientsClientIdRoute: typeof AppClientsClientIdRoute;
+  AppKnowledgeDocumentIdRoute: typeof AppKnowledgeDocumentIdRoute;
   AppProjectsProjectIdRoute: typeof AppProjectsProjectIdRouteWithChildren;
   AppSettingsActivityRoute: typeof AppSettingsActivityRoute;
   AppSettingsIntegrationsRoute: typeof AppSettingsIntegrationsRoute;
@@ -738,8 +937,13 @@ interface AppRouteChildren {
   AppSettingsTeamsRoute: typeof AppSettingsTeamsRoute;
   AppTasksTaskIdRoute: typeof AppTasksTaskIdRoute;
   AppTeamsTeamIdRoute: typeof AppTeamsTeamIdRoute;
+  AppWorkflowsWorkflowIdRoute: typeof AppWorkflowsWorkflowIdRoute;
+  AppClientsIndexRoute: typeof AppClientsIndexRoute;
+  AppKnowledgeIndexRoute: typeof AppKnowledgeIndexRoute;
   AppProjectsIndexRoute: typeof AppProjectsIndexRoute;
   AppTeamsIndexRoute: typeof AppTeamsIndexRoute;
+  AppWorkflowsIndexRoute: typeof AppWorkflowsIndexRoute;
+  AppWorkflowsRunsRunIdRoute: typeof AppWorkflowsRunsRunIdRoute;
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -747,10 +951,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppInboxRoute: AppInboxRoute,
   AppMessagesRoute: AppMessagesRouteWithChildren,
   AppMoreRoute: AppMoreRoute,
+  AppRequestsRoute: AppRequestsRoute,
   AppSearchRoute: AppSearchRoute,
   AppUpdatesRoute: AppUpdatesRoute,
   AppWorkRoute: AppWorkRoute,
   AppIndexRoute: AppIndexRoute,
+  AppClientsClientIdRoute: AppClientsClientIdRoute,
+  AppKnowledgeDocumentIdRoute: AppKnowledgeDocumentIdRoute,
   AppProjectsProjectIdRoute: AppProjectsProjectIdRouteWithChildren,
   AppSettingsActivityRoute: AppSettingsActivityRoute,
   AppSettingsIntegrationsRoute: AppSettingsIntegrationsRoute,
@@ -758,8 +965,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsTeamsRoute: AppSettingsTeamsRoute,
   AppTasksTaskIdRoute: AppTasksTaskIdRoute,
   AppTeamsTeamIdRoute: AppTeamsTeamIdRoute,
+  AppWorkflowsWorkflowIdRoute: AppWorkflowsWorkflowIdRoute,
+  AppClientsIndexRoute: AppClientsIndexRoute,
+  AppKnowledgeIndexRoute: AppKnowledgeIndexRoute,
   AppProjectsIndexRoute: AppProjectsIndexRoute,
   AppTeamsIndexRoute: AppTeamsIndexRoute,
+  AppWorkflowsIndexRoute: AppWorkflowsIndexRoute,
+  AppWorkflowsRunsRunIdRoute: AppWorkflowsRunsRunIdRoute,
 };
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren);

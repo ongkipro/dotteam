@@ -1,8 +1,11 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
+import process from "node:process";
+import { MODULE_REGISTRY_IDS, type ModuleRegistryId } from "@dotteam/shared/contracts/modules";
 import { expect, test, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { SIDEBAR_EXPANDED_STORAGE_KEY } from "../../src/app/features/shell/sidebar-preference";
+import { ALL_MODULES, setModules, withModules } from "./helpers/modules";
 import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
 import {
@@ -13,8 +16,8 @@ import {
   useSyntheticClientIp,
   type Persona,
 } from "./helpers/session-personas";
-import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
-import { capabilitiesAnswer, errorEnvelope, shown } from "./messages-fixture";
+import { captureEvidenceScreenshot, saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { capabilitiesAnswer, errorEnvelope, recordApi, shown } from "./messages-fixture";
 import { findProject } from "./project-overview-fixture";
 
 // TASK-038: the responsive three-tier `/app` shell and its navigation
@@ -28,10 +31,13 @@ import { findProject } from "./project-overview-fixture";
 // (B04-L2-12), with the strip's edge fade. TASK-114: Messages after Inbox in
 // the sidebar and first in More, hidden while its flag loads and on error.
 // TASK-120: the button of the command palette before the header Search link.
-// `gate:shell` gates the snapshots this suite writes to
+// TASK-202: the groups Operations and Resources follow `GET /modules`, and the
+// gate of the module pages. `gate:shell` gates the snapshots this suite writes to
 // `design/compare/ui-gate/shell`.
 
 const SHELL_GATE_GROUP = "shell";
+/** Module screenshots are written only on request, so a check changes no tracked file. */
+const EVIDENCE_DIR = process.env.SHELL_NAVIGATION_EVIDENCE_DIR;
 const TABS = { width: 390, height: 844 } as const;
 const RAIL = { width: 768, height: 1024 } as const;
 const RAIL_WIDEST = { width: 1023, height: 768 } as const;
@@ -51,10 +57,33 @@ const FOCUS_RING = "rgb(255, 255, 255) 0px 0px 0px 2px, rgb(79, 70, 229) 0px 0px
 const FOCUS_RING_EXTENT_PX = 4;
 /** Keyboard focus ring inset into the element where its strip scrolls (mobile tab bar, project tabs < 768 px). */
 const FOCUS_RING_INSET = "rgb(255, 255, 255) 0px 0px 0px 2px inset, rgb(79, 70, 229) 0px 0px 0px 4px inset";
-const OWNER_SIDEBAR = ["Overview", "My Work", "Inbox", "Messages", "Projects", "Updates", "Calendar", "Teams", "Search", "Settings"];
-const MEMBER_SIDEBAR = ["Overview", "My Work", "Inbox", "Messages", "Projects", "Updates", "Calendar", "Teams", "Search"];
-const OWNER_MORE = ["Messages", "Updates", "Calendar", "Teams", "Search", "Settings"];
-const MEMBER_MORE = ["Messages", "Updates", "Calendar", "Teams", "Search"];
+const DAILY = ["Overview", "My Work", "Inbox", "Messages", "Projects", "Updates", "Calendar", "Teams"];
+const LEADER_MODULES = ["Workflows", "Requests", "Clients", "Knowledge"];
+const STAFF_MODULES = ["Workflows", "Requests", "Knowledge"];
+const OWNER_SIDEBAR = [...DAILY, ...LEADER_MODULES, "Search", "Settings"];
+const MEMBER_SIDEBAR = [...DAILY, ...STAFF_MODULES, "Search"];
+const OWNER_MORE = ["Messages", "Updates", "Calendar", "Teams", ...LEADER_MODULES, "Search", "Settings"];
+const MEMBER_MORE = ["Messages", "Updates", "Calendar", "Teams", ...STAFF_MODULES, "Search"];
+const MODULES_API = "/api/v1/modules";
+/** Every page of a module (TASK-202); `{projectId}` is a seeded project. */
+const MODULE_PAGES: readonly { module: ModuleRegistryId; path: string; routeId: string; title: string }[] = [
+  { module: "workflows", path: "/app/workflows", routeId: "/app/workflows/", title: "Workflows" },
+  { module: "workflows", path: "/app/workflows/w-1", routeId: "/app/workflows/$workflowId", title: "Workflows" },
+  { module: "workflows", path: "/app/workflows/runs/r-1", routeId: "/app/workflows/runs/$runId", title: "Workflows" },
+  { module: "workflows", path: "/app/projects/{projectId}/workflow", routeId: "/app/projects/$projectId/workflow", title: "Projects" },
+  { module: "requests", path: "/app/requests", routeId: "/app/requests", title: "Requests" },
+  { module: "requests", path: "/app/projects/{projectId}/requests", routeId: "/app/projects/$projectId/requests", title: "Projects" },
+  { module: "clients", path: "/app/clients", routeId: "/app/clients/", title: "Clients" },
+  { module: "clients", path: "/app/clients/c-1", routeId: "/app/clients/$clientId", title: "Clients" },
+  { module: "knowledge", path: "/app/knowledge", routeId: "/app/knowledge/", title: "Knowledge" },
+  { module: "knowledge", path: "/app/knowledge/d-1", routeId: "/app/knowledge/$documentId", title: "Knowledge" },
+];
+const MODULE_LABELS: Readonly<Record<ModuleRegistryId, string>> = {
+  workflows: "Workflows",
+  requests: "Requests",
+  clients: "Clients",
+  knowledge: "Knowledge",
+};
 /** The project tabs `owner` sees: a leader also gets Client (TASK-099, B04-L2-12). */
 const PROJECT_TABS = ["Overview", "Tasks", "Updates", "Timeline", "Handovers", "Client"];
 type ScreenReady = (main: Locator) => Promise<void>;
@@ -126,7 +155,14 @@ type Viewport = { width: number; height: number };
 
 test.describe.configure({ mode: "serial" });
 
+let modulesBefore: ModuleRegistryId[];
+
+test.afterAll(async () => {
+  await setModules(modulesBefore);
+});
+
 test.beforeAll(async () => {
+  modulesBefore = await setModules(ALL_MODULES);
   // Only this run's snapshots may reach the gate.
   await rm(path.join(UI_GATE_DIR, SHELL_GATE_GROUP), { recursive: true, force: true });
 });
@@ -334,6 +370,8 @@ test("keyboard reaches skip link, every nav item, the account menu and the colla
   await expect(page.getByRole("banner")).toBeVisible();
   // Messages joins once the server says that rooms are on (TASK-114).
   await expect(primaryNav(page).getByRole("link", { name: "Messages" })).toBeVisible();
+  // So do the modules (TASK-202).
+  await expect(primaryNav(page).getByRole("link", { name: "Knowledge" })).toBeVisible();
   const navLinks = OWNER_SIDEBAR.map((name) => primaryNav(page).getByRole("link", { name, exact: true }));
   const order = [
     skipLink,
@@ -997,4 +1035,324 @@ test("six project tabs: Timeline and Handovers mount, the 390 px strip scrolls i
   expect(await page.locator("#app-content").evaluate((element) => element.outerHTML)).not.toContain(projectId);
   await page.unroute(toHidden, answerHidden);
   expect(errors).toEqual([]);
+});
+
+async function seededProjectId(): Promise<string> {
+  const owner = await openPersonaApi(OWNER_PERSONA);
+  try {
+    return (await findProject(owner, SEEDED_PROJECT_NAME)).id;
+  } finally {
+    await owner.dispose();
+  }
+}
+
+function modulesAnswer(page: Page): Promise<unknown> {
+  return shown(page, page.waitForResponse((response) => new URL(response.url()).pathname === MODULES_API));
+}
+
+const groupLabels = (page: Page) => primaryNav(page).locator("[data-slot=sidebar-group-label]");
+const separators = (page: Page) => primaryNav(page).locator("[data-slot=sidebar-separator]");
+const pendingNav = (page: Page) => page.locator("[data-slot=shell-nav-pending]");
+const modulePage = (page: Page, state: "loading" | "failed" | "no-access") => page.locator(`main[data-module-state=${state}]`);
+
+/** Gate snapshot, and on request an evidence PNG, at all four widths. */
+async function snapshotModules(page: Page, name: string, viewports: readonly Viewport[] = [TABS, RAIL, DESKTOP, WIDE]): Promise<void> {
+  for (const viewport of viewports) {
+    await page.setViewportSize(viewport);
+    await settle(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${name} ${viewport.width}`).toBe(0);
+    await saveUiGateSnapshot(page, SHELL_GATE_GROUP, name);
+    if (EVIDENCE_DIR) {
+      await captureEvidenceScreenshot(page, path.join(EVIDENCE_DIR, `${name}-${viewport.width}.png`), { fullPage: false });
+    }
+  }
+}
+
+test("owner, Director and Staff see exactly their entries, in labelled groups, at all four widths (TASK-202)", async ({ page }) => {
+  const errors = collectUnexpectedPageErrors(page);
+  for (const [persona, sidebar, more, operations] of [
+    [OWNER_PERSONA, OWNER_SIDEBAR, OWNER_MORE, ["Workflows", "Requests", "Clients"]],
+    [SEED_E2E_PERSONAS.directorDelivery, OWNER_SIDEBAR, OWNER_MORE, ["Workflows", "Requests", "Clients"]],
+    [await createInvitedMember("staff"), MEMBER_SIDEBAR, MEMBER_MORE, ["Workflows", "Requests"]],
+  ] as const) {
+    await openAs(page, persona, "/app/workflows", WIDE);
+    const nav = primaryNav(page);
+    for (const viewport of [WIDE, DESKTOP, RAIL]) {
+      await page.setViewportSize(viewport);
+      const label = `${persona.role} ${viewport.width}`;
+      await expect(nav.getByRole("link"), label).toHaveText([...sidebar]);
+      // The groups keep their names on the rail, where the label is not shown.
+      await expect(nav.getByRole("list", { name: "Operations" }).getByRole("link"), label).toHaveText([...operations]);
+      await expect(nav.getByRole("list", { name: "Resources" }).getByRole("link"), label).toHaveText(["Knowledge"]);
+      await expect(nav.getByRole("link", { name: "Workflows" }), label).toHaveAttribute("aria-current", "page");
+      const rail = viewport === RAIL;
+      await expectSidebarWidth(page, rail ? SIDEBAR_COLLAPSED_PX : SIDEBAR_EXPANDED_PX);
+      await expect(groupLabels(page), label).toHaveText(["Operations", "Resources"]);
+      for (const text of await groupLabels(page).all()) {
+        if (rail) await expect(text, label).toBeHidden();
+        else {
+          await expect(text, label).toBeVisible();
+          await expect(text, label).toHaveCSS("font-size", "12px");
+        }
+      }
+      // The wide sidebar needs a line only before Search, which has no label of its own.
+      const lines = separators(page).filter({ visible: true });
+      await expect(lines, label).toHaveCount(rail ? 3 : 1);
+      const lastLine = (await lines.last().boundingBox())!.y;
+      expect(lastLine, label).toBeGreaterThan((await nav.getByRole("link", { name: "Knowledge" }).boundingBox())!.y);
+      expect(lastLine, label).toBeLessThan((await nav.getByRole("link", { name: "Search" }).boundingBox())!.y);
+      // Every entry fits without scrolling at the gate sizes.
+      const hidden = await page.locator("[data-slot=sidebar-content]").evaluate((element) => element.scrollHeight - element.clientHeight);
+      expect(hidden, label).toBe(0);
+    }
+    for (const name of [...operations, "Knowledge"]) {
+      await nav.getByRole("link", { name }).hover();
+      await expect(page.getByRole("tooltip")).toHaveText(name);
+    }
+
+    await page.setViewportSize(TABS);
+    await page.goto("/app/more");
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Work", "Projects", "Inbox", "More"]);
+    const destinations = page.getByRole("navigation", { name: "More destinations" });
+    await expect(destinations.getByRole("link"), persona.role).toHaveText([...more]);
+    await expect(destinations.getByRole("heading", { level: 2 })).toHaveText(["Operations", "Resources"]);
+    await expect(destinations.getByRole("list", { name: "Operations" }).getByRole("link")).toHaveText([...operations]);
+    for (const link of await destinations.getByRole("link").all()) {
+      expect((await link.boundingBox())!.height, await link.innerText()).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+    }
+    await snapshotModules(page, `modules-more-${persona.role}`, [TABS]);
+    await page.setViewportSize(TABS);
+    await destinations.getByRole("link", { name: "Knowledge" }).click();
+    await expect(page).toHaveURL(`${E2E_ORIGIN}/app/knowledge`);
+    await expect(nav.getByRole("link", { name: "More" })).toHaveAttribute("aria-current", "page");
+    await expect(shellTitle(page)).toHaveText("Knowledge");
+    if (persona !== SEED_E2E_PERSONAS.directorDelivery) await snapshotModules(page, `modules-knowledge-${persona.role}`);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("the rail scrolls on a low screen, so its last destination stays in reach", async ({ page }) => {
+  await openAs(page, OWNER_PERSONA, "/app/work", { width: 1000, height: 480 });
+  await expect(primaryNav(page).getByRole("link")).toHaveText(OWNER_SIDEBAR);
+  await primaryNav(page).getByRole("link", { name: "Overview" }).hover();
+  await page.mouse.wheel(0, 2000);
+  await expect(primaryNav(page).getByRole("link", { name: "Settings" })).toBeInViewport({ ratio: 1 });
+});
+
+test("a module that is off has no entry, its pages are the neutral not-found and nothing asks for its records", async ({ page }) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const projectId = await seededProjectId();
+  const calls = recordApi(page);
+  await openAs(page, OWNER_PERSONA, "/app/work", DESKTOP);
+  for (const off of MODULE_REGISTRY_IDS) {
+    await withModules(ALL_MODULES.filter((id) => id !== off), async () => {
+      for (const target of MODULE_PAGES) {
+        await page.goto(target.path.replace("{projectId}", projectId));
+        if (target.module === off) {
+          await expect(page.locator("main[data-shell-state=not-found]"), target.path).toHaveText("This page is not available.");
+          await expect(shellTitle(page), target.path).toHaveCount(0);
+        } else {
+          await expect(page.locator(`main[data-route-id='${target.routeId}']`), target.path).toHaveText("Not available yet");
+          await expect(shellTitle(page), target.path).toHaveText(target.title);
+        }
+        await expect(page.locator("main"), target.path).toHaveCount(1);
+      }
+      await expect(primaryNav(page).getByRole("link")).toHaveText(OWNER_SIDEBAR.filter((label) => label !== MODULE_LABELS[off]));
+      // Resources holds Knowledge alone, so it goes with it.
+      await expect(groupLabels(page)).toHaveText(off === "knowledge" ? ["Operations"] : ["Operations", "Resources"]);
+    });
+  }
+
+  await withModules([], async () => {
+    const plain = [...DAILY, "Search", "Settings"];
+    await page.goto("/app/work");
+    await modulesSettled(page);
+    await expect(primaryNav(page).getByRole("link")).toHaveText(plain);
+    for (const viewport of [RAIL, DESKTOP]) {
+      await page.setViewportSize(viewport);
+      await expectSidebarWidth(page, viewport === RAIL ? SIDEBAR_COLLAPSED_PX : SIDEBAR_EXPANDED_PX);
+      await expect(groupLabels(page), `${viewport.width}`).toHaveCount(0);
+      await expect(separators(page), `${viewport.width}`).toHaveCount(0);
+      await snapshotModules(page, "modules-all-off-owner", [viewport]);
+    }
+    await page.setViewportSize(TABS);
+    await page.goto("/app/more");
+    await modulesSettled(page);
+    const destinations = page.getByRole("navigation", { name: "More destinations" });
+    await expect(destinations.getByRole("link")).toHaveText(["Messages", "Updates", "Calendar", "Teams", "Search", "Settings"]);
+    await expect(destinations.getByRole("heading")).toHaveCount(0);
+    await expect(destinations.getByRole("list")).toHaveCount(2);
+  });
+  expect(calls.filter((call) => MODULE_RECORDS.test(call))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+/** Any request for records of a module. */
+const MODULE_RECORDS = /\/(clients|client-record|documents|workflows|workflow-runs|requests|scope-changes)(\/|$)/;
+
+/** The page knows which modules are on: no place is held any more. */
+async function modulesSettled(page: Page): Promise<void> {
+  await expect(primaryNav(page)).toBeVisible();
+  await expect(pendingNav(page)).toHaveCount(0);
+}
+
+test("Staff read that they have no access to clients, and the neutral not-found once Clients is off", async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors = collectUnexpectedPageErrors(page);
+  const staff = await createInvitedMember("staff");
+  const calls = recordApi(page);
+  await openAs(page, staff, "/app/work", DESKTOP);
+  for (const path of ["/app/clients/c-1", "/app/clients"]) {
+    await page.goto(path);
+    await expect(modulePage(page, "no-access"), path).toContainText("You do not have access to clients.");
+    await expect(page.locator("main"), path).toHaveCount(1);
+    await expect(page.getByRole("heading", { level: 1 }), path).toHaveText("Clients");
+  }
+  await snapshotModules(page, "modules-clients-staff");
+  await withModules(ALL_MODULES.filter((id) => id !== "clients"), async () => {
+    for (const path of ["/app/clients/c-1", "/app/clients"]) {
+      await page.goto(path);
+      await expect(page.locator("main"), path).toHaveAttribute("data-shell-state", "not-found");
+      await expect(page.locator("main"), path).toHaveText("This page is not available.");
+    }
+  });
+
+  // Before the modules are known the role decides nothing: first the skeleton, then the error.
+  let answer = () => {};
+  let answered = Promise.resolve();
+  await page.route(`**${MODULES_API}`, async (route) => {
+    await answered;
+    await route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE"));
+  });
+  for (const path of ["/app/clients/c-1", "/app/clients"]) {
+    answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.goto(path);
+    await expect(modulePage(page, "loading"), path).toContainText("Loading Clients…");
+    await expect(page.locator("main"), path).toHaveCount(1);
+    answer();
+    await expect(modulePage(page, "failed"), path).toContainText("Clients could not be loaded.", { timeout: 20_000 });
+    await expect(modulePage(page, "failed").getByRole("button", { name: "Retry" }), path).toBeEnabled();
+    await expect(page.locator("main"), path).toHaveCount(1);
+  }
+  expect(calls.filter((call) => MODULE_RECORDS.test(call))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("while the modules load their places are held, so nothing moves when they arrive", async ({ page }) => {
+  const errors = collectUnexpectedPageErrors(page);
+  let release = () => {};
+  let released = Promise.resolve();
+  const hold = () => (released = new Promise<void>((resolve) => (release = resolve)));
+  await page.route(`**${MODULES_API}`, async (route) => {
+    await released;
+    await route.continue();
+  });
+  const topOf = async (link: Locator) => (await link.boundingBox())!.y;
+  await openAs(page, OWNER_PERSONA, "/app/work", DESKTOP);
+  for (const viewport of [DESKTOP, RAIL, TABS]) {
+    await page.setViewportSize(viewport);
+    hold();
+    await page.goto(viewport === TABS ? "/app/more" : "/app/clients");
+    const nav = viewport === TABS ? page.getByRole("navigation", { name: "More destinations" }) : primaryNav(page);
+    // Messages has its own flag and takes its place first.
+    await expect(nav.getByRole("link", { name: "Messages" })).toBeVisible();
+    await expect(pendingNav(page)).toHaveCount(2);
+    await expect(nav.getByRole("link", { name: /^(Workflows|Requests|Clients|Knowledge)$/ })).toHaveCount(0);
+    const settings = nav.getByRole("link", { name: "Settings" });
+    const before = await topOf(settings);
+    if (viewport !== TABS) {
+      await expect(modulePage(page, "loading")).toContainText("Loading Clients…");
+      if (viewport === DESKTOP) {
+        await snapshotModules(page, "modules-loading-owner");
+        await page.setViewportSize(viewport);
+      }
+    }
+    const answer = modulesAnswer(page);
+    release();
+    await answer;
+    await expect(nav.getByRole("link", { name: "Knowledge" })).toBeVisible();
+    await expect(pendingNav(page)).toHaveCount(0);
+    expect(await topOf(settings), `${viewport.width}`).toBe(before);
+    if (viewport !== TABS) await expect(page.locator("main[data-route-id='/app/clients/']")).toHaveText("Not available yet");
+  }
+  expect(errors).toEqual([]);
+});
+
+test("a failed read of the modules leaves every older page working, and a module page offers Retry", async ({ page }) => {
+  test.setTimeout(90_000);
+  let failing = true;
+  let held = Promise.resolve();
+  let failures = 0;
+  await page.route(`**${MODULES_API}`, async (route) => {
+    await held;
+    if (!failing) return route.continue();
+    failures += 1;
+    return route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE"));
+  });
+  await openAs(page, OWNER_PERSONA, "/app/clients", DESKTOP);
+  // Not before the last of the three retries.
+  const failed = modulePage(page, "failed");
+  await expect(failed).toContainText("Clients could not be loaded.", { timeout: 20_000 });
+  expect(failures).toBe(4);
+  await expect(page.locator("main[data-shell-state=not-found]")).toHaveCount(0);
+  const plain = [...DAILY, "Search", "Settings"];
+  await expect(primaryNav(page).getByRole("link")).toHaveText(plain);
+  await expect(pendingNav(page)).toHaveCount(0);
+  const retry = failed.getByRole("button", { name: "Retry" });
+  for (const viewport of [WIDE, DESKTOP, RAIL, TABS]) {
+    await page.setViewportSize(viewport);
+    if (viewport !== TABS) {
+      await expectSidebarWidth(page, viewport === RAIL ? SIDEBAR_COLLAPSED_PX : SIDEBAR_EXPANDED_PX);
+      await expect(groupLabels(page), `${viewport.width}`).toHaveCount(0);
+      await expect(separators(page), `${viewport.width}`).toHaveCount(0);
+    }
+    // At rest: the button says Retry, not Retrying….
+    await expect(retry, `${viewport.width}`).toBeEnabled({ timeout: 20_000 });
+    await snapshotModules(page, "modules-failed-owner", [viewport]);
+  }
+
+  // More draws no empty group either.
+  await page.goto("/app/more");
+  const destinations = page.getByRole("navigation", { name: "More destinations" });
+  await expect(destinations).toBeVisible();
+  await expect(pendingNav(page)).toHaveCount(0, { timeout: 20_000 });
+  await expect(destinations.getByRole("heading")).toHaveCount(0);
+  await expect(destinations.getByRole("link")).toHaveText(["Messages", "Updates", "Calendar", "Teams", "Search", "Settings"]);
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/app/clients");
+  await expect(retry).toBeEnabled({ timeout: 20_000 });
+
+  // Older pages work, and going there and back does not reset what is known.
+  await primaryNav(page).getByRole("link", { name: "Projects" }).click();
+  await expect(page.locator("main[data-route-id='/app/projects/'] [data-directory-state]")).toHaveAttribute("data-directory-state", "list");
+  await expect(primaryNav(page).getByRole("link")).toHaveText(plain);
+  await page.goBack();
+  await expect(retry).toBeEnabled({ timeout: 20_000 });
+
+  // A retry that fails too: the page stays, no place is held again, and focus is back on Retry.
+  let release = () => {};
+  held = new Promise<void>((resolve) => (release = resolve));
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(failed.getByRole("button", { name: "Retrying…" })).toBeDisabled();
+  await expect(pendingNav(page)).toHaveCount(0);
+  release();
+  await expect(retry).toBeEnabled({ timeout: 20_000 });
+  await expect(retry).toBeFocused();
+
+  failing = false;
+  await page.keyboard.press("Enter");
+  await expect(page.locator("main[data-route-id='/app/clients/']")).toHaveText("Not available yet");
+  await expect(primaryNav(page).getByRole("link")).toHaveText(OWNER_SIDEBAR);
+  await expect(page.locator("#app-content")).toBeFocused();
+
+  // A later refresh that fails keeps the open page and the entries.
+  failing = true;
+  const later = failures;
+  await page.clock.install();
+  await page.clock.fastForward(120_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect.poll(async () => (await page.clock.fastForward(10_000), failures - later)).toBeGreaterThanOrEqual(4);
+  await expect(page.locator("main[data-route-id='/app/clients/']")).toHaveText("Not available yet");
+  await expect(primaryNav(page).getByRole("link")).toHaveText(OWNER_SIDEBAR);
 });

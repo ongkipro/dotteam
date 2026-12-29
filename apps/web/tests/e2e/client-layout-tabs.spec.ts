@@ -1,11 +1,14 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import type { ModuleRegistryId } from "@dotteam/shared/contracts/modules";
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
+import { ALL_MODULES, setModules, withModules } from "./helpers/modules";
 import { collectUnexpectedPageErrors } from "./helpers/session-page-checks";
 import { createInvitedMember, OWNER_PERSONA, openPersonaApi, type Persona } from "./helpers/session-personas";
 import { captureEvidenceScreenshot, saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { errorEnvelope } from "./messages-fixture";
 import {
   addTeamMember,
   createProject,
@@ -30,7 +33,8 @@ import {
 // stays the current tab on both and stays in the strip's view at 390 px.
 // No `<header>` in content. The fixture team, members and project are
 // created through the API by `owner` for this file only; nothing seeded is
-// changed. `gate:client-layout` gates the snapshots in
+// changed. TASK-202: the last item, More, a menu with Workflow, Requests and
+// Documents of the modules that are on. `gate:client-layout` gates the snapshots in
 // `design/compare/ui-gate/client-layout`; with `CLIENT_LAYOUT_EVIDENCE_DIR`
 // set, each is also written as a PNG there.
 
@@ -51,12 +55,14 @@ interface ClientLayoutFixture {
 }
 
 let fixture: ClientLayoutFixture;
+let modulesBefore: ModuleRegistryId[];
 
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async () => {
   // Only this run's snapshots may reach the gate.
   await rm(path.join(UI_GATE_DIR, GATE_GROUP), { recursive: true, force: true });
+  modulesBefore = await setModules(ALL_MODULES);
   const director = await createInvitedMember("director");
   const staff = await createInvitedMember("staff");
   const owner = await openPersonaApi(OWNER_PERSONA);
@@ -76,12 +82,34 @@ test.beforeAll(async () => {
   }
 });
 
+test.afterAll(async () => {
+  await setModules(modulesBefore);
+});
+
 function projectPath(suffix = ""): string {
   return `/app/projects/${encodeURIComponent(fixture.projectId)}${suffix}`;
 }
 
 function projectTabs(page: Page): Locator {
   return page.getByRole("navigation", { name: "Project" }).locator("[data-slot=project-tabs]");
+}
+
+/** The trigger of the More menu, whatever name it shows. */
+function moreTab(page: Page): Locator {
+  return projectTabs(page).locator("button[data-project-tab=more]");
+}
+
+/** The strip at 390 px: how far the current tab is in view, its edge fade, and the page's own sideways scroll. */
+async function stripState(page: Page) {
+  return projectTabs(page).evaluate((element) => {
+    const strip = element.getBoundingClientRect();
+    const current = element.querySelector("[aria-current=page]")?.getBoundingClientRect();
+    return {
+      currentInView: current !== undefined && current.left >= strip.left - 1 && current.right <= strip.right + 1,
+      edgeFade: element.getAttribute("data-edge-fade"),
+      pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+    };
+  });
 }
 
 function clientNav(page: Page): Locator {
@@ -188,9 +216,11 @@ for (const reader of ["owner", "director"] as const) {
     await expectNoContentHeader(page);
     if (reader === "owner") await snapshot(page, "publication-owner");
 
-    // Keyboard: Client, then Publication and Sharing in reading order; Enter follows the link.
+    // Keyboard: Client, More, then Publication and Sharing in reading order; Enter follows the link.
     await page.setViewportSize(DESKTOP);
     await client.focus();
+    await page.keyboard.press("Tab");
+    await expect(moreTab(page)).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(sections.nth(0)).toBeFocused();
     await page.keyboard.press("Tab");
@@ -226,6 +256,7 @@ test("390 px: on /client/sharing the Client tab is scrolled into the strip's vie
   await expect(page.locator("main[data-client-page=sharing]")).toBeVisible();
   const client = projectTabs(page).getByRole("link", { name: "Client" });
   await expect(client).toHaveAttribute("aria-current", "page");
+  await expect(moreTab(page)).toBeVisible();
   const narrow = await projectTabs(page).evaluate((element) => {
     const strip = element.getBoundingClientRect();
     const current = element.querySelector("[aria-current=page]")!.getBoundingClientRect();
@@ -233,12 +264,12 @@ test("390 px: on /client/sharing the Client tab is scrolled into the strip's vie
       scrollable: element.scrollWidth > element.clientWidth,
       // Within a pixel: `scrollLeft` is whole, tab edges are not.
       currentInView: current.left >= strip.left - 1 && current.right <= strip.right + 1,
-      // The last tab is current: the strip is scrolled to its end and fades only at the start.
+      // More follows the current tab, so the strip hides tabs on both sides.
       edgeFade: element.getAttribute("data-edge-fade"),
       pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
     };
   });
-  expect(narrow).toEqual({ scrollable: true, currentInView: true, edgeFade: "start", pageOverflow: 0 });
+  expect(narrow).toEqual({ scrollable: true, currentInView: true, edgeFade: "both", pageOverflow: 0 });
   for (const link of [...(await projectTabs(page).getByRole("link").all()), ...(await clientNav(page).getByRole("link").all())]) {
     const box = (await link.boundingBox())!;
     expect(box.height, await link.innerText()).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
@@ -255,11 +286,12 @@ test("narrowing the window to 390 px scrolls the current Client tab back into th
   await openAs(page, OWNER_PERSONA, projectPath("/client"), DESKTOP);
   await expect(page.locator("main[data-client-page=publication]")).toBeVisible();
   const strip = projectTabs(page);
+  await expect(moreTab(page)).toBeVisible();
   await expect(strip.getByRole("link", { name: "Client" })).toHaveAttribute("aria-current", "page");
   await expect(strip).toHaveAttribute("data-edge-fade", "none");
   await page.setViewportSize(TABS);
-  // The last tab is current, so the strip ends up scrolled to its end.
-  await expect(strip).toHaveAttribute("data-edge-fade", "start");
+  // More still hides past the end.
+  await expect(strip).toHaveAttribute("data-edge-fade", "both");
   const currentInView = await strip.evaluate((element) => {
     const box = element.getBoundingClientRect();
     const current = element.querySelector("[aria-current=page]")!.getBoundingClientRect();
@@ -298,5 +330,150 @@ test("Staff: no Client tab, and a direct /client or /client/sharing URL is the n
     page.off("request", onRequest);
   }
   await snapshot(page, "not-found-staff");
+  expect(errors).toEqual([]);
+});
+
+test("More opens Workflow, Requests and Documents by keyboard, returns focus and shows the open page's name", async ({ page }) => {
+  const errors = collectUnexpectedPageErrors(page);
+  await openAs(page, OWNER_PERSONA, projectPath());
+  const more = moreTab(page);
+  await expect(more).toHaveText("More");
+  await expect(more).not.toHaveAttribute("aria-current");
+  expect(await more.evaluate((element) => element.closest("li")!.nextElementSibling)).toBeNull();
+  const items = page.getByRole("menu").getByRole("menuitem");
+
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(items).toHaveText(["Workflow", "Requests", "Documents"]);
+  await expect(items.nth(0)).toHaveAttribute("href", projectPath("/workflow"));
+  await expect(items.nth(1)).toHaveAttribute("href", projectPath("/requests"));
+  await expect(items.nth(0)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(items.nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(items.nth(0)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(items).toHaveCount(0);
+  await expect(more).toBeFocused();
+
+  // Requests, then Workflow: the trigger takes the page's name and is the one current tab.
+  for (const [steps, name, suffix] of [
+    [1, "Requests", "requests"],
+    [0, "Workflow", "workflow"],
+  ] as const) {
+    await page.keyboard.press("Enter");
+    await expect(items.nth(0)).toBeFocused();
+    for (let step = 0; step < steps; step += 1) await page.keyboard.press("ArrowDown");
+    await expect(items.nth(steps)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${E2E_ORIGIN}${projectPath(`/${suffix}`)}`);
+    await expect(page.locator(`main[data-route-id='/app/projects/$projectId/${suffix}']`)).toHaveText("Not available yet");
+    await expect(more).toHaveText(name);
+    await expect(more).toHaveAttribute("aria-current", "page");
+    await expect(projectTabs(page).locator("[aria-current]")).toHaveCount(1);
+    expect(
+      await more.evaluate((element) => {
+        const after = getComputedStyle(element, "::after");
+        return { color: after.backgroundColor, opacity: after.opacity };
+      }),
+    ).toEqual({ color: BRAND, opacity: "1" });
+    await expect(more).toBeFocused();
+  }
+  await snapshot(page, "more-workflow-owner");
+
+  // 390 px: the trigger is a 44 px target in view; so is each item, and opening the menu moves no strip.
+  // More comes last here, after Start discussion took its place, and still ends up in view.
+  await page.setViewportSize(TABS);
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/v1/modules", async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(projectTabs(page).getByRole("button", { name: "Start discussion" })).toBeVisible();
+  await expect(page.locator("main[data-module-state=loading]")).toContainText("Loading Workflows…");
+  await expect(more).toHaveCount(0);
+  release();
+  await expect(more).toHaveText("Workflow");
+  expect(await stripState(page)).toEqual({ currentInView: true, edgeFade: "start", pageOverflow: 0 });
+  expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  // By selector: an open menu hides the rest of the page from the roles.
+  const strip = page.locator("[data-slot=project-tabs]");
+  const scrolled = await strip.evaluate((element) => element.scrollLeft);
+  await more.click();
+  // The open page keeps its mark while another item has the focus highlight.
+  await expect(items.nth(0)).toHaveAttribute("aria-current", "page");
+  await expect(items.nth(0).locator("svg")).toBeVisible();
+  await expect(items.nth(0)).toHaveCSS("font-weight", "500");
+  await expect(page.getByRole("menu").locator("[aria-current]")).toHaveCount(1);
+  await expect(page.getByRole("menu").locator("svg")).toHaveCount(1);
+  for (const item of await items.all()) expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(items.nth(1)).toBeFocused();
+  expect(await strip.evaluate((element) => element.scrollLeft)).toBe(scrolled);
+  await saveUiGateSnapshot(page, GATE_GROUP, "more-menu-owner");
+  if (EVIDENCE_DIR) {
+    await captureEvidenceScreenshot(page, path.join(EVIDENCE_DIR, "client-layout-more-menu-owner-390.png"), { fullPage: false });
+  }
+  await page.keyboard.press("Escape");
+
+  // Documents leaves the project for Knowledge with this project chosen.
+  await page.setViewportSize(DESKTOP);
+  await more.click();
+  await items.filter({ hasText: "Documents" }).click();
+  await expect(page).toHaveURL(`${E2E_ORIGIN}/app/knowledge?scopeType=project&projectId=${encodeURIComponent(fixture.projectId)}`);
+  await expect(page.locator("main[data-route-id='/app/knowledge/']")).toHaveText("Not available yet");
+  expect(errors).toEqual([]);
+});
+
+test("More holds only the modules that are on and is not drawn without any", async ({ page }) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const items = page.getByRole("menu").getByRole("menuitem");
+  await signIn(page.context(), fixture.staff);
+  for (const [enabled, names] of [
+    [["requests", "clients"], ["Requests"]],
+    [["knowledge", "workflows"], ["Workflow", "Documents"]],
+  ] as const) {
+    await withModules(enabled, async () => {
+      await page.goto(projectPath());
+      await moreTab(page).click();
+      await expect(items).toHaveText([...names]);
+      await page.keyboard.press("Escape");
+    });
+  }
+
+  // Clients has no item of its own, so it alone draws no menu either.
+  for (const enabled of [["clients"], []] as const) {
+    await withModules(enabled, async () => {
+      const answer = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/modules");
+      await page.goto(projectPath("/workflow"));
+      expect(await (await answer).json()).toEqual({ ok: true, enabled });
+      await expect(page.locator("main")).toHaveAttribute("data-shell-state", "not-found");
+      await expect(projectTabs(page).getByRole("link")).toHaveText(STAFF_TABS);
+      await expect(moreTab(page)).toHaveCount(0);
+      await expect(projectTabs(page).locator("li")).toHaveCount(STAFF_TABS.length);
+    });
+  }
+  expect(errors).toEqual([]);
+});
+
+test("a failed read of the modules leaves the project without More, and its Workflow page offers Retry", async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors = collectUnexpectedPageErrors(page);
+  await page.route("**/api/v1/modules", (route) => route.fulfill(errorEnvelope(503, "TEMPORARILY_UNAVAILABLE")));
+  await openAs(page, OWNER_PERSONA, projectPath("/workflow"));
+  const failed = page.locator("main[data-module-state=failed]");
+  await expect(failed).toContainText("Workflows could not be loaded.", { timeout: 20_000 });
+  await expect(failed).toHaveAttribute("data-route-id", "/app/projects/$projectId/workflow");
+  await expect(failed.getByRole("button", { name: "Retry" })).toBeEnabled();
+  await expect(page.locator("main")).toHaveCount(1);
+  await expect(projectTabs(page).getByRole("link")).toHaveText(LEADER_TABS);
+  await expect(moreTab(page)).toHaveCount(0);
+
+  await projectTabs(page).getByRole("link", { name: "Overview" }).click();
+  await expect(page.locator("main[data-project-state=ready]")).toBeVisible();
+  await expect(moreTab(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
