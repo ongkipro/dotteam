@@ -11,6 +11,7 @@ import { myAssignedTasksQuery, myReviewQueueQuery, readMyWork } from "../../src/
 import { loadActorScope, type ActorScope } from "../../src/lib/permissions/actor-scope";
 import { resetDomainTables } from "../helpers/db-domain-reset";
 import { resetExecutionTables } from "../helpers/db-execution-reset";
+import { resetProcessTables } from "../helpers/db-process-reset";
 
 // TASK-065 read-time join plan and budget (A3, escalation clause): the inbox
 // list, the unread count and both My Work queries are index-backed (no full
@@ -19,12 +20,17 @@ import { resetExecutionTables } from "../helpers/db-execution-reset";
 // volume: 3,000 tasks on 3 projects (one hidden from the reader), 6,000
 // notifications for two recipients across every kind, and 2 audited status
 // changes per task. Measured in-Worker against local D1.
+// TASK-198 adds 500 runs, 500 requests and 3,000 items about them for the
+// reader, in the three projects and in the reader's team.
 
 const P95_BUDGET_MS = 750;
 const SAMPLES = 40;
 const TASKS = 3000;
 const NOTIFICATIONS = 6000;
 const READER = "inbox-budget-user-1";
+const PROCESS_RECORDS = 500;
+const PROCESS_NOTIFICATIONS = 3000;
+const EVERY_SOURCE = { messages: true, process: true };
 
 const SEED_SQL = [
   `INSERT INTO user (id, name, email) VALUES
@@ -87,11 +93,45 @@ const SEED_SQL = [
           CASE WHEN n % 3 = 0 THEN '2026-12-21T10:00:00Z' ELSE NULL END,
           strftime('%Y-%m-%dT%H:%M:%SZ', '2026-12-01T00:00:00Z', printf('+%d minutes', n / 2))
    FROM rows`,
+  `UPDATE workspace_module SET enabled = 1`,
+  `INSERT INTO workflow (id, scope_type, name, name_normalized, latest_version, published_draft_revision, created_by_user_id)
+   VALUES ('inbox-budget-flow', 'organization', 'Budget flow', 'budget flow', 1, 1, 'inbox-budget-user-0')`,
+  `INSERT INTO workflow_version (workflow_id, version, name, name_normalized, step_count, published_by_user_id)
+   VALUES ('inbox-budget-flow', 1, 'Budget flow', 'budget flow', 1, 'inbox-budget-user-0')`,
+  `INSERT INTO workflow_version_step (id, workflow_id, version, position, step_key, title, instructions, evidence_rule, approver_roles_json)
+   VALUES ('inbox-budget-text', 'inbox-budget-flow', 1, 1, 'check', 'Budget step', 'Check it', 'none', '["director"]')`,
+  // Run and request n: every fourth one in the team or without a project, otherwise in project n % 3.
+  `WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < ${PROCESS_RECORDS - 1})
+   INSERT INTO workflow_run (id, workflow_id, pinned_version, scope_type, project_id, team_id, name, name_normalized, owner_user_id, status, started_by_user_id)
+   SELECT printf('inbox-budget-run-%03d', n), 'inbox-budget-flow', 1, iif(n % 4 = 0, 'team', 'project'),
+          iif(n % 4 = 0, NULL, printf('inbox-budget-project-%d', n % 3)), iif(n % 4 = 0, 'inbox-budget-team', NULL),
+          printf('Budget run %03d', n), printf('budget run %03d', n), 'inbox-budget-user-1', 'active', 'inbox-budget-user-0'
+   FROM seq`,
+  `INSERT INTO workflow_run_step (id, run_id, version_step_id, step_key, position, status, assignee_user_id)
+   SELECT id || '-step', id, 'inbox-budget-text', 'check', 1, iif(substr(id, -1) < '5', 'active', 'in_review'), 'inbox-budget-user-1' FROM workflow_run`,
+  `WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < ${PROCESS_RECORDS - 1})
+   INSERT INTO intake_item (id, kind, title, title_normalized, project_id, status, captured_by_user_id)
+   SELECT printf('inbox-budget-request-%03d', n), 'request', printf('Budget request %03d', n), printf('budget request %03d', n),
+          iif(n % 4 = 0, NULL, printf('inbox-budget-project-%d', n % 3)), 'triage', 'inbox-budget-user-1'
+   FROM seq`,
+  `WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < ${PROCESS_NOTIFICATIONS - 1}),
+   rows AS (
+     SELECT n, printf('%03d', (n / 5) % ${PROCESS_RECORDS}) AS record,
+            CASE n % 5 WHEN 0 THEN 'workflow_step_assigned' WHEN 1 THEN 'workflow_step_review_requested' WHEN 2 THEN 'workflow_run_failed'
+              WHEN 3 THEN 'request_triage_requested' ELSE 'request_decided' END AS kind
+     FROM seq)
+   INSERT INTO notification (id, recipient_user_id, kind, action_required, workflow_run_id, workflow_run_step_id, intake_item_id, actor_user_id, source_version, dedup_key, created_at)
+   SELECT printf('inbox-budget-process-%05d', n), 'inbox-budget-user-1', kind, kind <> 'request_decided',
+          iif(n % 5 < 3, 'inbox-budget-run-' || record, NULL), iif(n % 5 < 2, 'inbox-budget-run-' || record || '-step', NULL),
+          iif(n % 5 < 3, NULL, 'inbox-budget-request-' || record), 'inbox-budget-user-3', 1, printf('process:%d', n),
+          strftime('%Y-%m-%dT%H:%M:%SZ', '2026-12-01T00:00:00Z', printf('+%d minutes', n))
+   FROM rows`,
 ];
 
 let readerScope: ActorScope;
 
 beforeAll(async () => {
+  await resetProcessTables();
   await resetExecutionTables();
   await resetDomainTables();
   await env.DB.batch(SEED_SQL.map((statement) => env.DB.prepare(statement)));
@@ -116,7 +156,7 @@ async function planOf(query: { toSQL(): { sql: string; params: unknown[] } }): P
 }
 
 /** Full scans of the read's tables (a `SCAN … USING INDEX` reads the whole index too). */
-const FULL_SCAN = /^SCAN (notification|task|project|project_team|team_membership|member|audit_event|blocker|comment|project_update|user)\b/;
+const FULL_SCAN = /^SCAN (notification|task|project|project_team|team_membership|member|audit_event|blocker|comment|project_update|user|workflow_run|workflow_run_step|workflow_version_step|intake_item|scope_change|team|item_\w+|source_\w+)\b/;
 
 async function measure(label: string, read: () => Promise<unknown>): Promise<number> {
   const samples: number[] = [];
@@ -141,6 +181,8 @@ describe("inbox and My Work read plans", () => {
         }),
       ),
       count: await planOf(unreadInboxCountQuery(db, readerScope)),
+      everyList: await planOf(inboxRowsQuery(db, readerScope, "action", { after: null, fetchLimit: 26 }, EVERY_SOURCE)),
+      everyCount: await planOf(unreadInboxCountQuery(db, readerScope, EVERY_SOURCE)),
       assigned: await planOf(myAssignedTasksQuery(db, readerScope, 201)),
       review: await planOf(myReviewQueueQuery(db, readerScope, 201)),
     };
@@ -167,6 +209,10 @@ describe("inbox and My Work read budget", () => {
     expect(firstPage).toHaveLength(26);
     expect(new Set(firstPage.map((item) => item.project?.id))).not.toContain("inbox-budget-project-2");
     expect((await countUnreadInboxItems(db, readerScope)).unreadCount).toBeGreaterThan(0);
+    const mixed = await listInboxItems(db, readerScope, "action", { after: null, fetchLimit: 101 }, EVERY_SOURCE);
+    expect(mixed).toHaveLength(101);
+    expect(mixed.some((item) => "run" in item)).toBe(true);
+    expect(mixed.some((item) => "request" in item)).toBe(true);
     const work = await readMyWork(db, readerScope, Date.parse("2026-12-21T09:00:00Z"));
     expect(work.truncated).toBe(true);
 
@@ -175,6 +221,8 @@ describe("inbox and My Work read budget", () => {
       list: await measure("list", () => listInboxItems(db, readerScope, "action", { after: null, fetchLimit: 26 })),
       updates: await measure("updates", () => listInboxItems(db, readerScope, "updates", { after: null, fetchLimit: 101 })),
       count: await measure("count", () => countUnreadInboxItems(db, readerScope)),
+      everyList: await measure("list with every source", () => listInboxItems(db, readerScope, "action", { after: null, fetchLimit: 101 }, EVERY_SOURCE)),
+      everyCount: await measure("count with every source", () => countUnreadInboxItems(db, readerScope, EVERY_SOURCE)),
       myWork: await measure("my-work", () => readMyWork(db, readerScope, nowMs)),
     };
     for (const measured of Object.values(budgets)) {

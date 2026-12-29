@@ -1,4 +1,12 @@
-import type { InboxFilter, InboxItem, InboxItemKind, InboxTab, InboxUnreadCountResponse } from "@dotteam/shared/contracts/inbox";
+import type {
+  InboxFilter,
+  InboxItem,
+  InboxItemKind,
+  InboxTab,
+  InboxUnreadCountResponse,
+  RequestInboxItem,
+  RunInboxItem,
+} from "@dotteam/shared/contracts/inbox";
 import { and, desc, eq, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { alias, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { DotteamDb } from "../../db/client";
@@ -9,12 +17,18 @@ import {
   commentAssignment,
   conversation,
   handover,
+  intakeItem,
   message,
   notification,
   project,
   projectUpdate,
+  scopeChange,
   task,
+  team,
   user,
+  workflowRun,
+  workflowRunStep,
+  workflowVersionStep,
   type NotificationKind,
 } from "../../db/schema";
 import type { CursorPosition } from "../api/cursor";
@@ -22,6 +36,12 @@ import type { ActorScope } from "../permissions/actor-scope";
 import { roomAccessSql } from "../permissions/conversation-access-sql";
 import { projectVisibility } from "../permissions/project-visibility";
 import { visibilitySqlToDrizzle } from "../permissions/project-visibility-sql";
+import {
+  PROCESS_ITEM_ALIASES,
+  itemProjectVisibleSql,
+  processItemVisibleSql,
+  processResolvedArmsSql,
+} from "./inbox-process-sql";
 
 // Inbox reads (`domain.inbox-read`, TASK-065, AC-04, AC-14, `B02-L2-17`).
 // A notification row holds ids only; every list and count joins its sources
@@ -35,6 +55,21 @@ import { visibilitySqlToDrizzle } from "../permissions/project-visibility-sql";
 // counted only when the caller asks for messages (a web session while `rooms`
 // is on) and only for a member of its room now, decided inside the statement.
 // Without that argument every reader leaves message items out.
+// TASK-198 (`KP-R6`): an item of a workflow run or a request has no stored
+// project either. A web session gets it while its module is on and its source
+// is readable (`inbox-process-sql.ts`); project and scope label come from the
+// live record.
+
+/** Kinds a request may see beside the older ones. */
+export interface InboxSources {
+  /** Message items: a web session while `rooms` is on. */
+  readonly messages: boolean;
+  /** Items of workflow runs and requests: a web session; the statement reads which modules are on. */
+  readonly process: boolean;
+}
+
+/** What a personal token gets: only the kinds about a record of a project. */
+export const PROJECT_ITEMS_ONLY: InboxSources = Object.freeze({ messages: false, process: false });
 
 /** Cursor binding of the inbox list (`api.pagination`); the tab is a bound filter. */
 export const INBOX_LIST_RESOURCE = "inbox";
@@ -46,6 +81,13 @@ const kindsMatch: SameKinds<InboxItemKind, NotificationKind> = true;
 void kindsMatch;
 
 const inboxActor = alias(user, "inbox_actor");
+const itemRun = alias(workflowRun, PROCESS_ITEM_ALIASES.run);
+const itemStep = alias(workflowRunStep, PROCESS_ITEM_ALIASES.step);
+const itemStepText = alias(workflowVersionStep, PROCESS_ITEM_ALIASES.stepText);
+const itemRequest = alias(intakeItem, PROCESS_ITEM_ALIASES.request);
+const itemChange = alias(scopeChange, PROCESS_ITEM_ALIASES.scopeChange);
+const itemProject = alias(project, PROCESS_ITEM_ALIASES.project);
+const itemTeam = alias(team, PROCESS_ITEM_ALIASES.team);
 
 /** Alias names `subqueryAlias` accepts: lowercase SQL identifiers only. */
 const SUBQUERY_ALIAS_PATTERN = /^[a-z][a-z0-9_]*$/;
@@ -122,6 +164,7 @@ const RESUBMITTED_STATUSES = ["in_review", "done", "canceled"] as const;
  * (a re-offer writes a new item), a changes request while it is still
  * `changes_requested` likewise, and an assigned comment while its assignment
  * is not `resolved` and still names the recipient (a reopen unresolves it).
+ * TASK-198 adds the run and request kinds of `KP-R6`.
  */
 export const inboxResolvedSql = sql<number | null>`CASE ${notification.kind}
   WHEN 'task_assigned' THEN (${task.assigneeUserId} IS NOT ${notification.recipientUserId} OR ${task.status} IN ('done', 'canceled'))
@@ -132,6 +175,7 @@ export const inboxResolvedSql = sql<number | null>`CASE ${notification.kind}
   WHEN 'handover_escalated' THEN (${handover.status} <> 'offered' OR (${notification.sourceVersion} IS NOT NULL AND ${handover.version} > ${notification.sourceVersion} AND ${laterStatusChangeSql(HANDOVER_SOURCE, "any")}))
   WHEN 'handover_changes_requested' THEN (${handover.status} <> 'changes_requested' OR (${notification.sourceVersion} IS NOT NULL AND ${handover.version} > ${notification.sourceVersion} AND ${laterStatusChangeSql(HANDOVER_SOURCE, "any")}))
   WHEN 'comment_assigned' THEN (${commentAssignment.status} = 'resolved' OR ${commentAssignment.assigneeUserId} IS NOT ${notification.recipientUserId})
+  ${sql.raw(processResolvedArmsSql)}
   ELSE NULL END`;
 
 /** The source task: the notification's task, a blocker's task, or a commented task. */
@@ -153,13 +197,22 @@ export const recipientIsRoomMemberSql: SQL = visibilitySqlToDrizzle(
   ),
 );
 
+/** `inProject`, or one of the rules of the other `sources`; each holds only for its own kinds. */
+export function inAnySource(inProject: SQL, sources: InboxSources): SQL {
+  return or(
+    inProject,
+    sources.messages ? recipientIsRoomMemberSql : undefined,
+    sources.process ? sql.raw(processItemVisibleSql) : undefined,
+  ) as SQL;
+}
+
 /** Notifications of `scope` the caller can see now, on one tab when given. */
-function visibleInboxConditions(scope: ActorScope, tab: InboxTab | null, includeMessages: boolean): SQL[] {
-  // `project` is left joined, so the `owner` predicate alone would hold for a message row too.
+function visibleInboxConditions(scope: ActorScope, tab: InboxTab | null, sources: InboxSources): SQL[] {
+  // `project` is left joined, so the `owner` predicate alone would hold for every other row too.
   const projectVisible = and(isNotNull(project.id), projectVisibility(scope)) as SQL;
   const conditions = [
     eq(notification.recipientUserId, scope.userId),
-    includeMessages ? (or(projectVisible, recipientIsRoomMemberSql) as SQL) : projectVisible,
+    inAnySource(projectVisible, sources),
     notificationSourceOpenSql,
   ];
   if (tab !== null) {
@@ -188,11 +241,11 @@ export function inboxRowsQuery(
   scope: ActorScope,
   tab: InboxTab,
   page: { after: InboxListAfter | null; fetchLimit: number },
-  includeMessages = false,
+  sources: InboxSources = PROJECT_ITEMS_ONLY,
   filter?: InboxFilter,
 ) {
-  const conditions = visibleInboxConditions(scope, tab, includeMessages);
-  // It only narrows what is visible: without `includeMessages` it leaves nothing.
+  const conditions = visibleInboxConditions(scope, tab, sources);
+  // It only narrows what is visible: without `sources.messages` it leaves nothing.
   if (filter === "messages") {
     conditions.push(isNotNull(notification.messageId));
   }
@@ -225,10 +278,22 @@ export function inboxRowsQuery(
       conversationName: conversationNameSql,
       messageId: message.id,
       messageRootId: message.rootMessageId,
+      runId: itemRun.id,
+      runName: itemRun.name,
+      runScopeType: itemRun.scopeType,
+      runStepId: itemStep.id,
+      runStepTitle: itemStepText.title,
+      requestId: itemRequest.id,
+      requestTitle: itemRequest.title,
+      requestProjectId: itemRequest.projectId,
+      sourceProjectId: itemProject.id,
+      sourceProjectName: itemProject.name,
+      sourceTeamId: itemTeam.id,
+      sourceTeamName: itemTeam.name,
       resolved: inboxResolvedSql,
     })
     .from(notification)
-    // Left join: a message alert has no project.
+    // Left join: an alert of a message, run or request has no project.
     .leftJoin(project, eq(project.id, notification.projectId))
     // Left join: the scheduled `handover_escalated` alert has no actor (0006).
     .leftJoin(inboxActor, eq(inboxActor.id, notification.actorUserId))
@@ -240,6 +305,16 @@ export function inboxRowsQuery(
     .leftJoin(commentAssignment, eq(commentAssignment.commentId, notification.commentId))
     .leftJoin(conversation, eq(conversation.id, notification.conversationId))
     .leftJoin(message, eq(message.id, notification.messageId))
+    .leftJoin(itemRun, eq(itemRun.id, notification.workflowRunId))
+    .leftJoin(itemStep, eq(itemStep.id, notification.workflowRunStepId))
+    .leftJoin(itemStepText, eq(itemStepText.id, itemStep.versionStepId))
+    .leftJoin(itemRequest, eq(itemRequest.id, notification.intakeItemId))
+    .leftJoin(itemChange, eq(itemChange.id, notification.scopeChangeId))
+    .leftJoin(
+      itemProject,
+      and(eq(itemProject.id, sql`COALESCE(${itemRun.projectId}, ${itemRequest.projectId})`), sql.raw(itemProjectVisibleSql)),
+    )
+    .leftJoin(itemTeam, eq(itemTeam.id, itemRun.teamId))
     .where(and(...conditions))
     .orderBy(desc(notification.createdAt), desc(notification.id))
     .limit(page.fetchLimit);
@@ -247,8 +322,98 @@ export function inboxRowsQuery(
 
 type InboxRow = Awaited<ReturnType<typeof inboxRowsQuery>>[number];
 
+/** `null` when the row names none, or one its reader does not see. */
+function sourceProjectOf(row: InboxRow): { id: string; name: string } | null {
+  return row.sourceProjectId === null || row.sourceProjectName === null
+    ? null
+    : { id: row.sourceProjectId, name: row.sourceProjectName };
+}
+
+/** The fields that every item of a run or a request has. */
+function processItemBase({ id, readAt, createdAt, actorId, actorName }: InboxRow) {
+  if (actorId === null || actorName === null) {
+    throw new Error("run or request notification without its actor");
+  }
+  return {
+    id,
+    readAt,
+    createdAt,
+    actor: { id: actorId, name: actorName },
+    task: null,
+    update: null,
+    handover: null,
+    blockerId: null,
+    commentId: null,
+  };
+}
+
+function toRunItem(row: InboxRow, kind: RunInboxItem["kind"]): RunInboxItem {
+  const { runId, runName, runScopeType, runStepId, runStepTitle, sourceTeamId, sourceTeamName } = row;
+  const project = sourceProjectOf(row);
+  let scope: RunInboxItem["scope"] | null = null;
+  if (runScopeType === "organization") {
+    scope = { scopeType: "organization" };
+  } else if (runScopeType === "project" && project !== null) {
+    scope = { scopeType: "project", project };
+  } else if (runScopeType === "team" && sourceTeamId !== null && sourceTeamName !== null) {
+    scope = { scopeType: "team", team: { id: sourceTeamId, name: sourceTeamName } };
+  }
+  // The statement lists a run item only for a reader of the run's scope.
+  if (runId === null || runName === null || scope === null || row.resolved === null) {
+    throw new Error("run notification without its run or scope");
+  }
+  return {
+    ...processItemBase(row),
+    kind,
+    actionRequired: true,
+    run: {
+      id: runId,
+      name: runName,
+      step: runStepId === null || runStepTitle === null ? null : { id: runStepId, title: runStepTitle },
+    },
+    scope,
+    project,
+    resolved: Number(row.resolved) === 1,
+  };
+}
+
+function toRequestItem(row: InboxRow, kind: RequestInboxItem["kind"]): RequestInboxItem {
+  if (row.requestId === null || row.requestTitle === null) {
+    throw new Error("request notification without its request");
+  }
+  const base = { ...processItemBase(row), request: { id: row.requestId, title: row.requestTitle } };
+  const project = sourceProjectOf(row);
+  if (row.requestProjectId !== null && project === null) {
+    if (kind !== "request_decided") {
+      throw new Error("request notification about a hidden project");
+    }
+    return { ...base, kind, actionRequired: false, projectHidden: true, scope: null, project: null, resolved: null };
+  }
+  return {
+    ...base,
+    kind,
+    actionRequired: row.actionRequired,
+    projectHidden: false,
+    scope: project === null ? { scopeType: "organization" } : { scopeType: "project", project },
+    project,
+    resolved: row.resolved === null ? null : Number(row.resolved) === 1,
+  };
+}
+
 function toInboxItem(row: InboxRow): InboxItem {
   const { id, kind, readAt, createdAt } = row;
+  switch (kind) {
+    case "workflow_step_assigned":
+    case "workflow_step_review_requested":
+    case "workflow_step_returned":
+    case "workflow_run_failed":
+      return toRunItem(row, kind);
+    case "request_triage_requested":
+    case "scope_change_decision_requested":
+    case "request_decided":
+    case "scope_change_decided":
+      return toRequestItem(row, kind);
+  }
   const actor = row.actorId === null || row.actorName === null ? null : { id: row.actorId, name: row.actorName };
   if (kind === "message_mentioned" || kind === "message_replied") {
     const { conversationId, conversationKind, conversationName, messageId } = row;
@@ -314,10 +479,10 @@ export async function listInboxItems(
   scope: ActorScope,
   tab: InboxTab,
   page: { after: InboxListAfter | null; fetchLimit: number },
-  includeMessages = false,
+  sources: InboxSources = PROJECT_ITEMS_ONLY,
   filter?: InboxFilter,
 ): Promise<InboxItem[]> {
-  const rows = await inboxRowsQuery(db, scope, tab, page, includeMessages, filter);
+  const rows = await inboxRowsQuery(db, scope, tab, page, sources, filter);
   return rows.map(toInboxItem);
 }
 
@@ -327,7 +492,7 @@ export function inboxItemPosition(item: InboxItem): CursorPosition {
 }
 
 /** The unread-count query of `countUnreadInboxItems`, exposed for the plan test. */
-export function unreadInboxCountQuery(db: DotteamDb, scope: ActorScope, includeMessages = false) {
+export function unreadInboxCountQuery(db: DotteamDb, scope: ActorScope, sources: InboxSources = PROJECT_ITEMS_ONLY) {
   return db
     .select({
       unreadCount: sql<number>`count(*)`,
@@ -335,16 +500,16 @@ export function unreadInboxCountQuery(db: DotteamDb, scope: ActorScope, includeM
     })
     .from(notification)
     .leftJoin(project, eq(project.id, notification.projectId))
-    .where(and(...visibleInboxConditions(scope, null, includeMessages), isNull(notification.readAt)));
+    .where(and(...visibleInboxConditions(scope, null, sources), isNull(notification.readAt)));
 }
 
 /** Unread items the caller can see now, both tabs together and each: exactly what the lists show unread. */
 export async function countUnreadInboxItems(
   db: DotteamDb,
   scope: ActorScope,
-  includeMessages = false,
+  sources: InboxSources = PROJECT_ITEMS_ONLY,
 ): Promise<Pick<InboxUnreadCountResponse, "unreadCount" | "byTab">> {
-  const [row] = await unreadInboxCountQuery(db, scope, includeMessages);
+  const [row] = await unreadInboxCountQuery(db, scope, sources);
   const unreadCount = Number(row?.unreadCount ?? 0);
   const action = Number(row?.action ?? 0);
   return { unreadCount, byTab: { action, updates: unreadCount - action } };

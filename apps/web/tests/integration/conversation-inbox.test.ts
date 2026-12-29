@@ -43,6 +43,8 @@ const roomRead = (roomId: string) => `${LIST}/${roomId}/read`;
 const threadRead = (rootId: string) => `/api/v1/messages/${rootId}/read`;
 const subscription = (rootId: string) => `/api/v1/messages/${rootId}/subscription`;
 const OFF = { HYBRID_MESSAGES: "saves,taskLinking,messageSearch" };
+/** What a web session may see of the rooms alone. */
+const SOURCES = { messages: true, process: false };
 /** The first statement of a batch that writes personal state. */
 const ROOM_PROGRESS = /^INSERT INTO "conversation_read_state"/;
 const THREAD_STATE = /^INSERT INTO "thread_subscription"/;
@@ -103,7 +105,7 @@ const updates = async (member: CoordinationApiMember, overrides: Partial<Env> = 
   (await ok(await conversationApi(member, "/api/v1/inbox?tab=updates&limit=100", overrides), inboxListResponseSchema)).items;
 /** The message items of the member, newest first. */
 const messageItems = async (member: CoordinationApiMember, overrides: Partial<Env> = {}) =>
-  (await updates(member, overrides)).filter((item) => item.project === null);
+  (await updates(member, overrides)).filter((item) => "message" in item);
 const unreadCount = async (member: CoordinationApiMember, overrides: Partial<Env> = {}) =>
   (await ok(await conversationApi(member, "/api/v1/inbox/unread-count", overrides), inboxUnreadCountResponseSchema)).unreadCount;
 const alertRows = () => all<{ who: string; kind: string; message: string }>(
@@ -190,7 +192,7 @@ describe("an Inbox item of a message", () => {
     expect(await messageItems(dual)).toEqual([{ ...base, kind: "message_replied" }]);
     expect(await messageItems(staff)).toEqual([]);
     const action = await ok(await conversationApi(director, "/api/v1/inbox?tab=action"), inboxListResponseSchema);
-    expect(action.items.filter((item) => item.project === null)).toEqual([]);
+    expect(action.items.filter((item) => "message" in item)).toEqual([]);
   });
 
   it("shows a discussion under the current name of its project, and a top-level message without a thread", async () => {
@@ -430,7 +432,7 @@ describe("the Messages filter of the Inbox", () => {
     do {
       const next = await page(director, `&limit=3${cursor === null ? "" : `&cursor=${encodeURIComponent(cursor)}`}`);
       sizes.push(next.items.length);
-      seen.push(...next.items.map((item) => (item.project === null ? item.message.id : `project item ${item.id}`)));
+      seen.push(...next.items.map((item) => ("message" in item ? item.message.id : `project item ${item.id}`)));
       cursor = next.nextCursor;
     } while (cursor !== null);
     expect(sizes).toEqual([3, 3, 1]);
@@ -438,14 +440,14 @@ describe("the Messages filter of the Inbox", () => {
     const tied = [channel[1]!, channel[2]!];
     expect(seen.toSpliced(2, 2, ...seen.slice(2, 4).toSorted())).toEqual([discussion[0], channel[0], ...tied.toSorted(), channel[3], channel[4], discussion[1]]);
     // Without the filter the same tab has the other items too, where they belong.
-    const everything = (await updates(director)).map((item) => (item.project === null ? "message" : item.id));
+    const everything = (await updates(director)).map((item) => ("message" in item ? "message" : item.id));
     expect(everything).toEqual(["other-0", "message", "other-1", "message", "message", "message", "other-2", "message", "message", "message", "other-3"]);
   });
 
   it("shows on a later page only what the person may read by then", async () => {
     // A member of both teams of the shared project, who still sees it after losing one.
     const { channel, discussion } = await alerts(dual);
-    const idsOf = ({ items }: Awaited<ReturnType<typeof page>>) => items.map((item) => (item.project === null ? item.message.id : item.id));
+    const idsOf = ({ items }: Awaited<ReturnType<typeof page>>) => items.map((item) => ("message" in item ? item.message.id : item.id));
     const first = await page(dual, "&limit=2");
     expect(idsOf(first)).toEqual([discussion[0], channel[0]]);
     await removeTeamMembership(COORD_TEAMS.delivery, dual.userId);
@@ -871,10 +873,11 @@ describe("offboarding and restore", () => {
 it("reads the Inbox with messages through the recipient index", async () => {
   const db = createDb(env.DB);
   const scope = { userId: director.userId, role: "director" as const, teamIds: [COORD_TEAMS.delivery] };
-  for (const query of [inboxRowsQuery(db, scope, "updates", { after: null, fetchLimit: 51 }, true), inboxRowsQuery(db, scope, "updates", { after: null, fetchLimit: 51 }, true, "messages"), unreadInboxCountQuery(db, scope, true)]) {
+  for (const query of [inboxRowsQuery(db, scope, "updates", { after: null, fetchLimit: 51 }, SOURCES), inboxRowsQuery(db, scope, "updates", { after: null, fetchLimit: 51 }, SOURCES, "messages"), unreadInboxCountQuery(db, scope, SOURCES)]) {
     const { sql, params } = query.toSQL();
     const plan = (await all<{ detail: string }>(`EXPLAIN QUERY PLAN ${sql}`, ...params)).map(({ detail }) => detail);
     expect(plan.some((detail) => /^SEARCH notification USING INDEX notification_recipient_user_id_\w+ \(recipient_user_id=\?/.test(detail))).toBe(true);
-    expect(plan.filter((detail) => /^SCAN (?!CONSTANT ROW)/.test(detail))).toEqual([]);
+    // `inbox_listed` is the short JSON list of approver roles of one step (TASK-198), not a table.
+    expect(plan.filter((detail) => /^SCAN (?!CONSTANT ROW|inbox_listed VIRTUAL TABLE)/.test(detail))).toEqual([]);
   }
 });

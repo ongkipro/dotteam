@@ -1,5 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
+import { inboxListResponseSchema, type InboxItem } from "@dotteam/shared/contracts/inbox";
 import { expect, test, type Locator, type Page, type Route, type TestInfo } from "@playwright/test";
 import { E2E_ORIGIN } from "../../playwright.config";
 import { collectUnexpectedPageErrors, holdNextRequest } from "./helpers/session-page-checks";
@@ -11,7 +12,8 @@ import {
   useSyntheticClientIp,
   type Persona,
 } from "./helpers/session-personas";
-import { saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
+import { withModules } from "./helpers/modules";
+import { captureEvidenceScreenshot, saveUiGateSnapshot, UI_GATE_DIR } from "./helpers/ui-gate-snapshot";
 import { SEED_E2E_PERSONAS } from "./helpers/seed-personas";
 import {
   acknowledgeFixtureHandover,
@@ -48,6 +50,9 @@ import {
 // TASK-113: message items (a followed reply in a channel, a mention in a
 // project discussion) with no link, marked read in place by keyboard without
 // losing focus, a failure shown at the row, and gone after removal.
+// TASK-198: the eight kinds of workflow runs and requests with their labels,
+// their place and their links, above the older rows of a real answer. No API
+// makes them yet, so they are put into the answer after passing the contract.
 
 const GATE_GROUP = "inbox";
 const EVIDENCE_DIR = process.env.INBOX_EVIDENCE_DIR;
@@ -160,7 +165,7 @@ async function snapshotInbox(
     await saveUiGateSnapshot(page, GATE_GROUP, name);
     await page.screenshot({ path: testInfo.outputPath(`${name}-${viewport.width}.png`), fullPage: true });
     if (EVIDENCE_DIR && evidenceWidths.has(viewport.width)) {
-      await page.screenshot({ path: path.join(EVIDENCE_DIR, `inbox-${name}-${viewport.width}.png`), fullPage: true });
+      await captureEvidenceScreenshot(page, path.join(EVIDENCE_DIR, `inbox-${name}-${viewport.width}.png`), { fullPage: true });
     }
   }
 }
@@ -691,5 +696,116 @@ test("message items: a followed reply and a mention name their conversation, are
   await expect(inboxMain(page)).not.toContainText(fixture.channel.name);
   await expect(inboxMain(page)).not.toContainText(fixture.project.name);
   await expectShellCount(page, 0);
+  expect(errors).toEqual([]);
+});
+
+test("items of workflow runs and requests: labels, the project, team or company they belong to, Resolved, and links to the run and the request", async ({
+  page,
+}, testInfo) => {
+  const errors = collectUnexpectedPageErrors(page);
+  const fixture = await createInboxFixture();
+  const shared = {
+    readAt: null,
+    createdAt: "2026-12-28T03:15:00Z",
+    actor: { id: "e2e-actor", name: "Synthetic Studio Lead" },
+    ...{ task: null, update: null, handover: null, blockerId: null, commentId: null },
+  };
+  const project = { id: "e2e-project", name: "Synthetic Studio Launch" };
+  const inProject = { scope: { scopeType: "project", project }, project } as const;
+  const inTeam = { scope: { scopeType: "team", team: { id: "e2e-team", name: "Studio" } }, project: null } as const;
+  const inCompany = { scope: { scopeType: "organization" }, project: null } as const;
+  const step = { id: "e2e step/1", title: "Check the final files" };
+  const longName = "Onboarding of a new print partner with contracts, sample sheets, delivery slots and the first two production weeks";
+  const action: InboxItem[] = [
+    { ...shared, ...inProject, id: "e2e-assigned", kind: "workflow_step_assigned", actionRequired: true, run: { id: "e2e run/1", name: "Launch checklist", step }, resolved: false },
+    { ...shared, ...inTeam, id: "e2e-review", kind: "workflow_step_review_requested", actionRequired: true, run: { id: "e2e-run-2", name: longName, step }, resolved: false },
+    { ...shared, ...inCompany, id: "e2e-returned", kind: "workflow_step_returned", actionRequired: true, run: { id: "e2e-run-3", name: "Yearly safety round", step }, resolved: true },
+    { ...shared, ...inTeam, id: "e2e-failed", kind: "workflow_run_failed", actionRequired: true, run: { id: "e2e-run-4", name: "Weekly backup check", step: null }, resolved: false },
+    { ...shared, ...inCompany, id: "e2e-triage", kind: "request_triage_requested", actionRequired: true, request: { id: "e2e request/1", title: "Add a page for partners" }, projectHidden: false, resolved: false },
+    { ...shared, ...inProject, id: "e2e-change", kind: "scope_change_decision_requested", actionRequired: true, request: { id: "e2e-request-2", title: "Print a second language" }, projectHidden: false, resolved: false },
+  ];
+  const updates: InboxItem[] = [
+    { ...shared, id: "e2e-answered", kind: "request_decided", actionRequired: false, request: { id: "e2e-request-3", title: "Move the opening date" }, projectHidden: true, scope: null, project: null, resolved: null },
+    { ...shared, ...inProject, id: "e2e-decided", kind: "scope_change_decided", actionRequired: false, request: { id: "e2e-request-2", title: "Print a second language" }, projectHidden: false, resolved: null },
+  ];
+  const read = new Set<string>();
+  await page.route(
+    (url) => url.pathname === "/api/v1/inbox",
+    async (route) => {
+      const response = await route.fetch();
+      const real = inboxListResponseSchema.parse(await response.json());
+      const added = new URL(route.request().url()).searchParams.get("tab") === "action" ? action : updates;
+      const items = [...added.map((item) => (read.has(item.id) ? { ...item, readAt: "2026-12-28T04:00:00Z" } : item)), ...real.items];
+      await route.fulfill({ response, json: inboxListResponseSchema.parse({ ...real, items }) });
+    },
+  );
+  await page.route(
+    (url) => /^\/api\/v1\/inbox\/e2e-[^/]+\/read$/.test(url.pathname),
+    async (route) => {
+      const id = new URL(route.request().url()).pathname.split("/")[4]!;
+      read.add(id);
+      await route.fulfill({ json: { ok: true, id, readAt: "2026-12-28T04:00:00Z" } });
+    },
+  );
+
+  const rowById = (id: string) => rows(page).and(page.locator(`[data-inbox-item-id="${id}"]`));
+  async function expectRow(id: string, label: string, title: string, place: string | null, href: string): Promise<void> {
+    const row = rowById(id);
+    await expect(row.locator("[data-slot=inbox-kind]")).toHaveText(label);
+    await expect(row.locator("[data-slot=inbox-title]")).toHaveText(title);
+    if (place === null) await expect(row.locator("[data-slot=inbox-scope]")).toHaveCount(0);
+    // The whole line, so a hidden project leaves no separator behind.
+    await expect(row.locator("p").last()).toHaveText(`${place === null ? "" : `${place} · `}Synthetic Studio Lead · Dec 28, 2026, 10:15 WIB`);
+    await expect(row.getByRole("link")).toHaveAttribute("href", href);
+    await expect(row.getByRole("button")).toHaveCount(0);
+  }
+
+  await withModules(["workflows", "requests"], async () => {
+    await openInboxAs(page, fixture.recipient, DESKTOP);
+    await expect(rows(page)).toHaveCount(action.length + 1);
+    const stepQuery = "?step=e2e+step%2F1";
+    await expectRow("e2e-assigned", "Step assigned", `Launch checklist: ${step.title}`, project.name, `/app/workflows/runs/e2e%20run%2F1${stepQuery}`);
+    await expectRow("e2e-review", "Approval requested", `${longName}: ${step.title}`, "Team Studio", `/app/workflows/runs/e2e-run-2${stepQuery}`);
+    await expectRow("e2e-returned", "Step returned", `Yearly safety round: ${step.title}`, "Whole company", `/app/workflows/runs/e2e-run-3${stepQuery}`);
+    await expectRow("e2e-failed", "Run failed", "Weekly backup check", "Team Studio", "/app/workflows/runs/e2e-run-4");
+    await expectRow("e2e-triage", "New request", "Add a page for partners", "Whole company", "/app/requests?request=e2e+request%2F1");
+    await expectRow("e2e-change", "Scope change to decide", "Print a second language", project.name, "/app/requests?request=e2e-request-2");
+    await expect(rows(page).locator("[data-slot=inbox-resolved]")).toHaveCount(1);
+    await expect(rowById("e2e-returned").locator("[data-slot=inbox-resolved]")).toHaveText("Resolved");
+    // The older row beside them is what it was.
+    const older = rowTitled(page, fixture.task.title);
+    await expect(older.locator("[data-slot=inbox-kind]")).toHaveText("Review requested");
+    await expect(older.locator("[data-slot=inbox-project]")).toHaveText(fixture.project.name);
+    await expect(older.getByRole("link")).toHaveAttribute("href", `/app/tasks/${fixture.task.id}`);
+    const every = [TABS, RAIL, DESKTOP, WIDE];
+    await snapshotInbox(page, testInfo, "process-action", every, every);
+    await page.setViewportSize(TABS);
+    await settle(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.setViewportSize(DESKTOP);
+
+    // Opening the run marks the item read and reaches its route with the step; Back finds the row.
+    await rowById("e2e-assigned").getByRole("link").click();
+    await expect(page.locator("main[data-route-id='/app/workflows/runs/$runId']")).toBeVisible();
+    await expect(page).toHaveURL(`${E2E_ORIGIN}/app/workflows/runs/e2e%20run%2F1${stepQuery}`);
+    await page.goBack();
+    await expect(rowById("e2e-assigned")).toHaveAttribute("data-read", "true");
+    await expect(rowById("e2e-assigned").getByRole("link")).toBeFocused();
+    await expect(rowById("e2e-review")).toHaveAttribute("data-read", "false");
+
+    // By keyboard, to the request.
+    await rowById("e2e-triage").getByRole("link").focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("main[data-route-id='/app/requests']")).toBeVisible();
+    await expect(page).toHaveURL(`${E2E_ORIGIN}/app/requests?request=e2e+request%2F1`);
+    await page.goBack();
+    await expect(rowById("e2e-triage").getByRole("link")).toBeFocused();
+
+    await tab(page, "Updates").click();
+    await expectRow("e2e-answered", "Request answered", "Move the opening date", null, "/app/requests?request=e2e-request-3");
+    await expectRow("e2e-decided", "Scope change decided", "Print a second language", project.name, "/app/requests?request=e2e-request-2");
+    await expect(rowTitled(page, fixture.task.title).locator("[data-slot=inbox-kind]")).toHaveText("Mentioned you");
+    await snapshotInbox(page, testInfo, "process-updates", every, every);
+  });
   expect(errors).toEqual([]);
 });

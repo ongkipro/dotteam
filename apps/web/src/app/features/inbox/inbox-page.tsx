@@ -27,7 +27,9 @@ import {
   inboxEscalatedAt,
   inboxItemTarget,
   inboxItemTitle,
-  type ProjectInboxItem,
+  inboxScopeLabel,
+  isMessageItem,
+  type RecordInboxItem,
 } from "./inbox-definitions";
 
 // Inbox (`ui.inbox`, TASK-070, AC-04, AC-14, DEC-032 (6)): the caller's
@@ -43,6 +45,9 @@ import {
 // TASK-113: a message item names its conversation. TASK-190: it opens the
 // message in Messages, and its own Mark read button does without opening.
 // Going back finds the tab, the Messages filter and the row again.
+// TASK-198: an item of a workflow run opens the run at its step, one of a
+// request opens it on the request list. The second line names the project, the
+// team or the whole company, and nothing when the project is hidden.
 
 const TAB_ORDER: readonly InboxTab[] = ["action", "updates"];
 
@@ -66,7 +71,7 @@ const ITEM_LINK_CLASS =
 
 type OnOpen = (event: MouseEvent) => void;
 
-function InboxItemLink({ item, onOpen, children }: { item: ProjectInboxItem; onOpen: OnOpen; children: ReactNode }) {
+function InboxItemLink({ item, onOpen, children }: { item: RecordInboxItem; onOpen: OnOpen; children: ReactNode }) {
   const className = ITEM_LINK_CLASS;
   const target = inboxItemTarget(item);
   switch (target.kind) {
@@ -105,7 +110,36 @@ function InboxItemLink({ item, onOpen, children }: { item: ProjectInboxItem; onO
           {children}
         </Link>
       );
+    case "run":
+      return (
+        <Link
+          to="/app/workflows/runs/$runId"
+          params={{ runId: target.runId }}
+          search={{ step: target.stepId }}
+          onClick={onOpen}
+          className={className}
+        >
+          {children}
+        </Link>
+      );
+    case "request":
+      return (
+        <Link to="/app/requests" search={{ request: target.requestId }} onClick={onOpen} className={className}>
+          {children}
+        </Link>
+      );
   }
+}
+
+/** What the item belongs to: the kind of conversation, the project, or the scope of a run or request. */
+function InboxItemPlace({ item }: { item: InboxItem }) {
+  if (isMessageItem(item)) {
+    return <span data-slot="inbox-conversation-kind">{INBOX_CONVERSATION_LABELS[item.conversation.kind]}</span>;
+  }
+  if ("scope" in item) {
+    return item.scope === null ? null : <span data-slot="inbox-scope">{inboxScopeLabel(item.scope)}</span>;
+  }
+  return <span data-slot="inbox-project">{item.project.name}</span>;
 }
 
 function InboxItemSummary({ item }: { item: InboxItem }) {
@@ -141,12 +175,8 @@ function InboxItemSummary({ item }: { item: InboxItem }) {
         {inboxItemTitle(item)}
       </p>
       <p className="text-sm text-text-secondary">
-        {item.project === null ? (
-          <span data-slot="inbox-conversation-kind">{INBOX_CONVERSATION_LABELS[item.conversation.kind]}</span>
-        ) : (
-          <span data-slot="inbox-project">{item.project.name}</span>
-        )}
-        {" · "}
+        <InboxItemPlace item={item} />
+        {"scope" in item && item.scope === null ? null : " · "}
         <span data-slot="inbox-actor">{inboxActorName(item)}</span>
         {" · "}
         <time dateTime={item.createdAt} className="tabular-nums">
@@ -219,10 +249,10 @@ function InboxItemRow({
       data-kind={item.kind}
       data-read={item.readAt === null ? "false" : "true"}
       data-resolved={item.resolved === true ? "true" : undefined}
-      tabIndex={item.project === null ? -1 : undefined}
+      tabIndex={isMessageItem(item) ? -1 : undefined}
       className="outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
-      {item.project === null ? (
+      {isMessageItem(item) ? (
         <MessageItemBody item={item} filter={filter} onOpen={(event) => onOpen(item, event)} />
       ) : (
         <InboxItemLink item={item} onOpen={(event) => onOpen(item, event)}>
@@ -320,7 +350,7 @@ function InboxList({
       // Written before the link adds its own entry, so Back finds the row.
       router.history.replace(href, { ...entry, inboxRow: item.id });
       router.history.flush();
-      if (item.project === null) {
+      if (isMessageItem(item)) {
         // Held as denied from before, perhaps; the item shows that the person is a member. The room first, it drops its threads.
         openRoomAnew(queryClient, item.conversation.id, "member");
         if (item.message.rootId !== null) openThreadAnew(queryClient, item.conversation.id, item.message.rootId);

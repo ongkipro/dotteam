@@ -262,7 +262,7 @@ describe("0010 workflow and request alerts", () => {
     await expectForeignKeyRefusal("notification", overrides);
   });
 
-  it("shows no such alert in the inbox yet, even to an owner", async () => {
+  it("leaves such alerts out of an inbox read that does not ask for them, even for an owner", async () => {
     for (const kind of PROCESS_KINDS) {
       await insertRow("notification", {
         ...alertRow(kind, PROCESS_KIND_SOURCES[kind]),

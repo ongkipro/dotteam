@@ -23004,18 +23004,10 @@
                   "handover_changes_requested",
                   "handover_escalated",
                   "comment_assigned",
-                  "workflow_step_assigned",
-                  "workflow_step_review_requested",
-                  "workflow_step_returned",
-                  "workflow_run_failed",
-                  "request_triage_requested",
-                  "scope_change_decision_requested",
                   "mentioned",
                   "task_accepted",
                   "task_reopened",
-                  "handover_acknowledged",
-                  "request_decided",
-                  "scope_change_decided"
+                  "handover_acknowledged"
                 ]
               },
               "actionRequired": {
@@ -23331,6 +23323,427 @@
               "resolved"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "readAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+              },
+              "actor": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "task": {
+                "type": "null"
+              },
+              "update": {
+                "type": "null"
+              },
+              "handover": {
+                "type": "null"
+              },
+              "blockerId": {
+                "type": "null"
+              },
+              "commentId": {
+                "type": "null"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "workflow_step_assigned",
+                  "workflow_step_review_requested",
+                  "workflow_step_returned",
+                  "workflow_run_failed"
+                ]
+              },
+              "actionRequired": {
+                "type": "boolean",
+                "const": true
+              },
+              "run": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "step": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "step"
+                ],
+                "additionalProperties": false
+              },
+              "scope": {
+                "$ref": "#/components/schemas/ResourceScopeLabel"
+              },
+              "project": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "resolved": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "readAt",
+              "createdAt",
+              "actor",
+              "task",
+              "update",
+              "handover",
+              "blockerId",
+              "commentId",
+              "kind",
+              "actionRequired",
+              "run",
+              "scope",
+              "project",
+              "resolved"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "readAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+                  },
+                  "actor": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "task": {
+                    "type": "null"
+                  },
+                  "update": {
+                    "type": "null"
+                  },
+                  "handover": {
+                    "type": "null"
+                  },
+                  "blockerId": {
+                    "type": "null"
+                  },
+                  "commentId": {
+                    "type": "null"
+                  },
+                  "request": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "request_triage_requested",
+                      "scope_change_decision_requested",
+                      "request_decided",
+                      "scope_change_decided"
+                    ]
+                  },
+                  "actionRequired": {
+                    "type": "boolean"
+                  },
+                  "projectHidden": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "scope": {
+                    "$ref": "#/components/schemas/ResourceScopeLabel"
+                  },
+                  "project": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "resolved": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "readAt",
+                  "createdAt",
+                  "actor",
+                  "task",
+                  "update",
+                  "handover",
+                  "blockerId",
+                  "commentId",
+                  "request",
+                  "kind",
+                  "actionRequired",
+                  "projectHidden",
+                  "scope",
+                  "project",
+                  "resolved"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "readAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "createdAt": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+                  },
+                  "actor": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "task": {
+                    "type": "null"
+                  },
+                  "update": {
+                    "type": "null"
+                  },
+                  "handover": {
+                    "type": "null"
+                  },
+                  "blockerId": {
+                    "type": "null"
+                  },
+                  "commentId": {
+                    "type": "null"
+                  },
+                  "request": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "kind": {
+                    "type": "string",
+                    "const": "request_decided"
+                  },
+                  "actionRequired": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "projectHidden": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "scope": {
+                    "type": "null"
+                  },
+                  "project": {
+                    "type": "null"
+                  },
+                  "resolved": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "id",
+                  "readAt",
+                  "createdAt",
+                  "actor",
+                  "task",
+                  "update",
+                  "handover",
+                  "blockerId",
+                  "commentId",
+                  "request",
+                  "kind",
+                  "actionRequired",
+                  "projectHidden",
+                  "scope",
+                  "project",
+                  "resolved"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
         ]
       },

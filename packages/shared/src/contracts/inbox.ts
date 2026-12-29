@@ -7,20 +7,17 @@
 // project the caller cannot see now is never listed or counted. A message item
 // (TASK-113, `HM-R4`) has a conversation in place of a project; only a web
 // session of a current member of that conversation ever gets one, so an answer
-// to a personal token has the shape it always had.
+// to a personal token has the shape it always had. The same holds for an item
+// of a workflow run or a request (TASK-198, `KP-R6`), which has its source and
+// a scope label, and a project only when the reader sees one.
 import { z } from "zod";
 import { pageSchema } from "./common";
 import { conversationRefSchema, MESSAGE_NOTIFICATION_KINDS } from "./conversations";
 import { calendarDateSchema } from "./projects";
+import { resourceScopeLabelSchema } from "./resource-scope";
 import { taskListItemSchema } from "./tasks";
 
-/**
- * "Action needed" kinds (`B02-L2-17`; handover and assigned-comment kinds
- * since TASK-076, `B03-L2-08`–`10`); each item carries a derived `resolved`.
- * The workflow run and request kinds of TASK-135 (`KP-R6`) are declared so a
- * client knows them early; no item has one before TASK-198.
- */
-export const INBOX_ACTION_KINDS = [
+const PROJECT_ACTION_KINDS = [
   "task_assigned",
   "review_requested",
   "changes_requested",
@@ -29,27 +26,29 @@ export const INBOX_ACTION_KINDS = [
   "handover_changes_requested",
   "handover_escalated",
   "comment_assigned",
+] as const;
+const RUN_KINDS = [
   "workflow_step_assigned",
   "workflow_step_review_requested",
   "workflow_step_returned",
   "workflow_run_failed",
-  "request_triage_requested",
-  "scope_change_decision_requested",
 ] as const;
-const PROJECT_UPDATE_KINDS = [
-  "mentioned",
-  "task_accepted",
-  "task_reopened",
-  "handover_acknowledged",
-  "request_decided",
-  "scope_change_decided",
-] as const;
+const REQUEST_ACTION_KINDS = ["request_triage_requested", "scope_change_decision_requested"] as const;
+/**
+ * "Action needed" kinds (`B02-L2-17`; handover and assigned-comment kinds
+ * since TASK-076, `B03-L2-08`–`10`; workflow run and request kinds since
+ * TASK-198, `KP-R6`); each item carries a derived `resolved`.
+ */
+export const INBOX_ACTION_KINDS = [...PROJECT_ACTION_KINDS, ...RUN_KINDS, ...REQUEST_ACTION_KINDS] as const;
+
+const PROJECT_UPDATE_KINDS = ["mentioned", "task_accepted", "task_reopened", "handover_acknowledged"] as const;
+const REQUEST_UPDATE_KINDS = ["request_decided", "scope_change_decided"] as const;
 /**
  * "Updates" kinds (`B02-L2-17`; `handover_acknowledged` since TASK-076, the
- * message kinds since TASK-113); `resolved` is always `null`. The two request
- * kinds of TASK-135 are declared early; no item has one before TASK-198.
+ * message kinds since TASK-113, the request kinds since TASK-198); `resolved`
+ * is always `null`.
  */
-export const INBOX_UPDATE_KINDS = [...PROJECT_UPDATE_KINDS, ...MESSAGE_NOTIFICATION_KINDS] as const;
+export const INBOX_UPDATE_KINDS = [...PROJECT_UPDATE_KINDS, ...REQUEST_UPDATE_KINDS, ...MESSAGE_NOTIFICATION_KINDS] as const;
 export const INBOX_ITEM_KINDS = [...INBOX_ACTION_KINDS, ...INBOX_UPDATE_KINDS] as const;
 export type InboxItemKind = (typeof INBOX_ITEM_KINDS)[number];
 
@@ -76,10 +75,12 @@ const utcInstantSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z
 /** A member shown with an item: user id and display name, never the email. */
 const inboxPersonSchema = z.strictObject({ id: z.string().min(1), name: z.string() });
 
-/** An item about a record of a project: every kind but the message kinds. */
+const namedRefSchema = z.strictObject({ id: z.string().min(1), name: z.string() });
+
+/** An item about a record of a project: a task, blocker, comment, project update or handover. */
 const projectInboxItemSchema = z.strictObject({
   id: z.string().min(1),
-  kind: z.enum([...INBOX_ACTION_KINDS, ...PROJECT_UPDATE_KINDS]),
+  kind: z.enum([...PROJECT_ACTION_KINDS, ...PROJECT_UPDATE_KINDS]),
   /** `true` for the "Action needed" kinds. */
   actionRequired: z.boolean(),
   /** When the caller marked the item read; read is never resolved. */
@@ -91,7 +92,7 @@ const projectInboxItemSchema = z.strictObject({
    */
   actor: inboxPersonSchema.nullable(),
   /** The source's project (current name). */
-  project: z.strictObject({ id: z.string().min(1), name: z.string() }),
+  project: namedRefSchema,
   /** The source task (current title): the task, a blocker's task or a commented task. */
   task: z.strictObject({ id: z.string().min(1), title: z.string().min(1) }).nullable(),
   /** The commented project update of a mention on an update (deep link to the project's Updates). */
@@ -137,7 +138,77 @@ const messageInboxItemSchema = z.strictObject({
 });
 export type MessageInboxItem = z.infer<typeof messageInboxItemSchema>;
 
-export const inboxItemSchema = z.discriminatedUnion("kind", [projectInboxItemSchema, messageInboxItemSchema]);
+/** What the items of a run and of a request share; the record fields of the older items are `null`. */
+const processInboxItemShape = {
+  id: z.string().min(1),
+  readAt: utcInstantSchema.nullable(),
+  createdAt: utcInstantSchema,
+  actor: inboxPersonSchema,
+  task: z.null(),
+  update: z.null(),
+  handover: z.null(),
+  blockerId: z.null(),
+  commentId: z.null(),
+};
+
+/** A step that waits for the caller, or a run of theirs that failed. */
+const runInboxItemSchema = z.strictObject({
+  ...processInboxItemShape,
+  kind: z.enum(RUN_KINDS),
+  actionRequired: z.literal(true),
+  /** The run with its current name; `step` is `null` for `workflow_run_failed`. */
+  run: z.strictObject({
+    id: z.string().min(1),
+    name: z.string().min(1),
+    step: z.strictObject({ id: z.string().min(1), title: z.string().min(1) }).nullable(),
+  }),
+  scope: resourceScopeLabelSchema,
+  /** The project of a run in a project. */
+  project: namedRefSchema.nullable(),
+  resolved: z.boolean(),
+});
+export type RunInboxItem = z.infer<typeof runInboxItemSchema>;
+
+const requestInboxItemShape = {
+  ...processInboxItemShape,
+  /** The request with its current title, also for an item about its scope change. */
+  request: z.strictObject({ id: z.string().min(1), title: z.string().min(1) }),
+};
+
+/**
+ * A request or its scope change. Whoever captured a request reads the answer
+ * after it moved to a project they cannot see: then nothing names the project.
+ */
+const requestInboxItemSchema = z.discriminatedUnion("projectHidden", [
+  z.strictObject({
+    ...requestInboxItemShape,
+    kind: z.enum([...REQUEST_ACTION_KINDS, ...REQUEST_UPDATE_KINDS]),
+    actionRequired: z.boolean(),
+    projectHidden: z.literal(false),
+    /** The organization for a request without a project. */
+    scope: resourceScopeLabelSchema,
+    project: namedRefSchema.nullable(),
+    /** `null` for an update kind. */
+    resolved: z.boolean().nullable(),
+  }),
+  z.strictObject({
+    ...requestInboxItemShape,
+    kind: z.literal("request_decided"),
+    actionRequired: z.literal(false),
+    projectHidden: z.literal(true),
+    scope: z.null(),
+    project: z.null(),
+    resolved: z.null(),
+  }),
+]);
+export type RequestInboxItem = z.infer<typeof requestInboxItemSchema>;
+
+export const inboxItemSchema = z.discriminatedUnion("kind", [
+  projectInboxItemSchema,
+  messageInboxItemSchema,
+  runInboxItemSchema,
+  requestInboxItemSchema,
+]);
 export type InboxItem = z.infer<typeof inboxItemSchema>;
 
 /** Newest first by `createdAt`, then `id`. */

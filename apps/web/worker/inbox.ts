@@ -14,9 +14,11 @@ import { readConversationFlags } from "../src/lib/conversations/conversation-fla
 import {
   INBOX_LIST_RESOURCE,
   INBOX_LIST_SORT,
+  PROJECT_ITEMS_ONLY,
   countUnreadInboxItems,
   inboxItemPosition,
   listInboxItems,
+  type InboxSources,
 } from "../src/lib/inbox/inbox-read";
 import {
   isInboxNotificationPathId,
@@ -41,12 +43,16 @@ import { readTextKeyedPage, withActorScope } from "./teams";
 // request and page, so an item, title or count never outlives access. Mark
 // read is an unaudited recipient-scoped conditional update (`B02-L1-02`);
 // another user's, a hidden and an absent id are the same 404. Message items
-// (TASK-113) exist only for a web session while `rooms` is on.
+// (TASK-113) exist only for a web session while `rooms` is on, items of runs
+// and requests (TASK-198, `KP-R5`) only for a web session.
 export const inboxApi = new Hono<WorkerEnv>();
 
-/** Whether this request may see message items: never for a personal token, and never while `rooms` is off. */
-function includesMessages(c: Context<WorkerEnv>): boolean {
-  return c.get("principal").authKind === "session" && readConversationFlags(c.env.HYBRID_MESSAGES).has("rooms");
+/** What this request may see beside the older kinds: nothing for a personal token, and no message item while `rooms` is off. */
+function sourcesOf(c: Context<WorkerEnv>): InboxSources {
+  if (c.get("principal").authKind !== "session") {
+    return PROJECT_ITEMS_ONLY;
+  }
+  return { messages: readConversationFlags(c.env.HYBRID_MESSAGES).has("rooms"), process: true };
 }
 
 /** Relative to `/api/v1`. */
@@ -82,7 +88,7 @@ inboxApi.get(
       scope,
       tab,
       { after: page.after, fetchLimit: page.page.fetchLimit },
-      includesMessages(c),
+      sourcesOf(c),
       filter,
     );
     const body: InboxListResponse = await page.page.toPage(items, inboxItemPosition);
@@ -94,7 +100,7 @@ inboxApi.get(
 inboxApi.get(
   API_INBOX_UNREAD_COUNT_PATH,
   withActorScope(async (c, db, scope) => {
-    const body: InboxUnreadCountResponse = { ok: true, ...(await countUnreadInboxItems(db, scope, includesMessages(c))) };
+    const body: InboxUnreadCountResponse = { ok: true, ...(await countUnreadInboxItems(db, scope, sourcesOf(c))) };
     return c.json(body, 200);
   }),
 );
@@ -112,7 +118,7 @@ inboxApi.post(API_INBOX_READ_ALL_PATH, async (c) => {
   }
   const body: InboxMarkAllReadResponse = {
     ok: true,
-    markedCount: await markAllInboxItemsRead(db, actorId, includesMessages(c)),
+    markedCount: await markAllInboxItemsRead(db, actorId, sourcesOf(c)),
   };
   return c.json(body, 200);
 });
@@ -132,7 +138,7 @@ inboxApi.post(API_INBOX_ITEM_READ_PATH, async (c) => {
   if (!parsed.ok) {
     return apiError(c, "VALIDATION_FAILED", { fieldErrors: parsed.fieldErrors });
   }
-  const marked = await markInboxItemRead(db, actorId, notificationId, includesMessages(c));
+  const marked = await markInboxItemRead(db, actorId, notificationId, sourcesOf(c));
   if (marked === null) {
     return apiError(c, "NOT_FOUND");
   }

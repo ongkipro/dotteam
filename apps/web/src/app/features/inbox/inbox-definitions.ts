@@ -6,7 +6,10 @@ import {
   type InboxItemKind,
   type InboxTab,
   type MessageInboxItem,
+  type RequestInboxItem,
+  type RunInboxItem,
 } from "@dotteam/shared/contracts/inbox";
+import type { ResourceScopeLabel } from "@dotteam/shared/contracts/resource-scope";
 import { formatCalendarDate } from "../../lib/format";
 
 // Labels, search and link rules of the Inbox screen (`ui.inbox`, TASK-070,
@@ -16,7 +19,9 @@ import { formatCalendarDate } from "../../lib/format";
 // handover and assigned-comment kinds (`B03-L2-08`–`10`) link to the
 // project's Handovers tab with the handover open, or to the commented task or
 // update. TASK-113: a message item names its conversation; since TASK-190 it
-// opens the message there, with this tab and filter as the way back.
+// opens the message there, with this tab and filter as the way back. TASK-198:
+// an item of a workflow run or a request (`KP-R6`) opens that record and names
+// its scope in place of a project.
 
 /** Tab labels in display order ("Action needed" first). */
 export const INBOX_TAB_LABELS: Readonly<Record<InboxTab, string>> = {
@@ -52,14 +57,14 @@ export const INBOX_KIND_LABELS: Readonly<Record<InboxItemKind, string>> = {
   handover_acknowledged: "Handover acknowledged",
   message_mentioned: "Mentioned you in a message",
   message_replied: "Replied in a thread",
-  workflow_step_assigned: "Workflow step assigned to you",
-  workflow_step_review_requested: "Workflow step waiting for approval",
-  workflow_step_returned: "Workflow step returned to you",
-  workflow_run_failed: "Workflow run failed",
-  request_triage_requested: "Request waiting for triage",
-  request_decided: "Your request was decided",
-  scope_change_decision_requested: "Scope change waiting for a decision",
-  scope_change_decided: "Your scope change was decided",
+  workflow_step_assigned: "Step assigned",
+  workflow_step_review_requested: "Approval requested",
+  workflow_step_returned: "Step returned",
+  workflow_run_failed: "Run failed",
+  request_triage_requested: "New request",
+  request_decided: "Request answered",
+  scope_change_decision_requested: "Scope change to decide",
+  scope_change_decided: "Scope change decided",
 };
 
 /** What a message item's conversation is, where other items name their project. */
@@ -68,8 +73,26 @@ export const INBOX_CONVERSATION_LABELS: Readonly<Record<ConversationKind, string
   project: "Project discussion",
 };
 
-/** Every item about a record of a project. */
-export type ProjectInboxItem = Exclude<InboxItem, MessageInboxItem>;
+/** Every item that opens a record; a message item opens its conversation. */
+export type RecordInboxItem = Exclude<InboxItem, MessageInboxItem>;
+/** An item about a record of a project. */
+type ProjectInboxItem = Exclude<RecordInboxItem, RunInboxItem | RequestInboxItem>;
+
+export function isMessageItem(item: InboxItem): item is MessageInboxItem {
+  return "conversation" in item;
+}
+
+/** Where the record of a run or request belongs, in the place of the project name. */
+export function inboxScopeLabel(scope: ResourceScopeLabel): string {
+  switch (scope.scopeType) {
+    case "project":
+      return scope.project.name;
+    case "team":
+      return `Team ${scope.team.name}`;
+    case "organization":
+      return "Whole company";
+  }
+}
 
 /** Who caused the item; the scheduled handover escalation has no actor. */
 export function inboxActorName(item: InboxItem): string {
@@ -94,15 +117,28 @@ export function inboxTabOf(search: InboxSearch): InboxTab {
 
 /**
  * Where opening an item leads: the handover (open on the project's Handovers
- * tab), the source task, the project's Updates tab, else the project.
+ * tab), the source task, the project's Updates tab, else the project; for a
+ * run its page at the step, and for a request the list with it open.
  */
 export type InboxItemTarget =
   | { kind: "handover"; projectId: string; handoverId: string }
   | { kind: "task"; taskId: string }
   | { kind: "update"; projectId: string }
-  | { kind: "project"; projectId: string };
+  | { kind: "project"; projectId: string }
+  | { kind: "run"; runId: string; stepId: string | undefined }
+  | { kind: "request"; requestId: string };
 
-export function inboxItemTarget(item: ProjectInboxItem): InboxItemTarget {
+export function inboxItemTarget(item: RecordInboxItem): InboxItemTarget {
+  if ("run" in item) {
+    return { kind: "run", runId: item.run.id, stepId: item.run.step?.id };
+  }
+  if ("request" in item) {
+    return { kind: "request", requestId: item.request.id };
+  }
+  return projectItemTarget(item);
+}
+
+function projectItemTarget(item: ProjectInboxItem): InboxItemTarget {
   if (item.handover !== null) {
     return { kind: "handover", projectId: item.project.id, handoverId: item.handover.id };
   }
@@ -115,10 +151,16 @@ export function inboxItemTarget(item: ProjectInboxItem): InboxItemTarget {
   return { kind: "project", projectId: item.project.id };
 }
 
-/** The current source title: the conversation, the handover or task title, the update's period, else the project name. */
+/** The current source title: the conversation, the run with its step, the request, the handover or task title, the update's period, else the project name. */
 export function inboxItemTitle(item: InboxItem): string {
-  if (item.project === null) {
+  if (isMessageItem(item)) {
     return item.conversation.name;
+  }
+  if ("run" in item) {
+    return item.run.step === null ? item.run.name : `${item.run.name}: ${item.run.step.title}`;
+  }
+  if ("request" in item) {
+    return item.request.title;
   }
   if (item.handover !== null) {
     return item.handover.title;

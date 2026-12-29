@@ -475,3 +475,5 @@ starting `TASK-122`.
   of the next screens. `gemini-4-neon`: `APPROVE` for the code and the pictures.
 - `TASK-205` (`RUN-20261229T165452Z-98238651`, R3, `PASS`): two lists for pickers: where a person may create a record, and who may be named there. Neither names a
   hidden project or person. `gemini-4-neon`: `APPROVE`.
+- `TASK-198` (`RUN-20261229T171524Z-d6348f78`, R3, `PASS`): Inbox items of workflow runs and requests, closed when their step or decision is done and absent once
+  access is lost. `gemini-4-neon`: `APPROVE` after two rounds. Gotcha: an item without a project is no longer always a message.
