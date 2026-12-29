@@ -8,7 +8,9 @@ import {
   isGuardedResourceTable,
   quoteIdentifier,
   validateGuardedActorBinding,
+  validateGuardedCompanion,
   validateGuardedCreate,
+  validateGuardedStateVersion,
   validateGuardedUpdate,
   type GuardedChildStatement,
   type GuardedColumnValue,
@@ -62,6 +64,9 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 //    insert is the sentinel: `result_json` (NOT NULL) is `CASE WHEN <rows
 //    stamped with this mutation id> = <step count> THEN ? END`, so one stale
 //    step makes the receipt NULL, the constraint fails and nothing commits.
+//    A create may carry one companion update of another row (TASK-136): the
+//    companion runs after the created row and its children, also requires that
+//    row stamped with this mutation id, and the sentinel counts both rows.
 // 4. The unique (actor, idempotency key) index stays as a backstop: a
 //    violation aborts the whole batch and is detected through `error.cause`.
 //
@@ -132,6 +137,8 @@ export interface GuardedCreateBatchInput<TTable extends GuardedResourceTable>
   children?: readonly GuardedChildStatement<TTable>[];
   /** Extra conditions the root INSERT must satisfy; rendered and bound by the guard. */
   rootConditions?: readonly GuardedRootCondition[];
+  /** One update of another row in the same batch, with the created id already in its changes. */
+  companion?: AnyGuardedUpdateStep;
   auditPayloadJson: string;
   outboxPayloadJson: string;
 }
@@ -214,6 +221,8 @@ export interface GuardedResourceRef {
 export interface GuardedStepRootCondition {
   resourceTable: GuardedResourceTable;
   resourceId: string;
+  /** The columns the step sets, for a condition about a new value. */
+  changes?: Readonly<Record<string, unknown>>;
   condition: GuardedRootCondition;
 }
 
@@ -296,6 +305,7 @@ function assertUpdateStep(step: AnyGuardedUpdateStep, actorId: string): void {
   assertFieldErrors([
     ...validateGuardedUpdate(step.resourceTable, step.changes, step.children),
     ...validateGuardedActorBinding(step.resourceTable, step.changes, step.children, actorId, "changes"),
+    ...validateGuardedStateVersion(step.changes, step.expectedVersion),
   ]);
 }
 
@@ -466,7 +476,8 @@ function addChildStatements(
         prepareBound(
           d1,
           `DELETE FROM ${childTable}
-           WHERE ${[parentColumn, ...where.map(([column]) => quoteIdentifier(column))].map((column) => `${column} = ?`).join(" AND ")}
+           WHERE ${[parentColumn, ...where.map(([column]) => quoteIdentifier(column))].map((column) => `${column} = ?`).join(" AND ")}${spec.deleteWhere === undefined ? "" : `
+             AND ${spec.deleteWhere}`}
              AND EXISTS (SELECT 1 ${stampedRowSql(table)})`,
           [resourceId, ...where.map(([, value]) => value), resourceId, mutationId],
         ),
@@ -553,7 +564,7 @@ function gatedReceiptInsert(
 function compositeSentinelReceiptInsert(
   d1: D1Database,
   identity: GuardedMutationIdentity,
-  steps: readonly AnyGuardedUpdateStep[],
+  steps: readonly GuardedResourceRef[],
   result: StoredMutationResult,
 ): D1PreparedStatement {
   const idsByTable = new Map<GuardedResourceTable, string[]>();
@@ -592,20 +603,33 @@ function rootUpdate(
   identity: GuardedMutationIdentity,
   step: AnyGuardedUpdateStep,
   rootConditions: readonly GuardedRootCondition[] = [],
+  created?: GuardedResourceRef,
 ): D1PreparedStatement {
   const conditions = orderGuardedRootConditions(rootConditions).map((condition) =>
     renderGuardedRootCondition(condition, identity.actorId, {
       table: step.resourceTable,
       rowId: step.resourceId,
+      changes: step.changes,
     }),
   );
+  if (created !== undefined) {
+    // A refused create leaves no stamped row, so its companion changes nothing either.
+    conditions.unshift({
+      sql: `EXISTS (SELECT 1 ${stampedRowSql(created.resourceTable)})`,
+      params: [created.resourceId, identity.mutationId],
+    });
+  }
   const spec = guardedTableSpec(step.resourceTable);
   const changes = orderedColumns(
     spec.updateColumns,
     step.changes as Record<string, GuardedColumnValue | undefined>,
   );
+  const derived = Object.entries(spec.derivedUpdateColumns ?? {}).map(
+    ([column, derivedColumn]) => [column, renderDerivedColumn(derivedColumn, identity.actorId, {})] as const,
+  );
   const assignments = [
     ...changes.map(([column]) => `${quoteIdentifier(column)} = ?`),
+    ...derived.map(([column, rendered]) => `${quoteIdentifier(column)} = ${rendered.sql}`),
     `"version" = "version" + 1`,
     `"last_mutation_id" = ?`,
     `"updated_at" = ${UTC_ISO_NOW_SQL_TEXT}`,
@@ -619,6 +643,7 @@ function rootUpdate(
        AND ${condition.sql}`).join("")}`,
     [
       ...changes.map(([, value]) => value),
+      ...derived.flatMap(([, rendered]) => rendered.params),
       identity.mutationId,
       step.resourceId,
       step.expectedVersion,
@@ -634,9 +659,10 @@ function addUpdateStep(
   identity: GuardedMutationIdentity,
   step: AnyGuardedUpdateStep,
   rootConditions?: readonly GuardedRootCondition[],
+  { children = step.children, created }: { children?: AnyGuardedUpdateStep["children"]; created?: GuardedResourceRef } = {},
 ): void {
-  plan.add(rootUpdate(d1, identity, step, rootConditions), "root");
-  addChildStatements(plan, d1, step.resourceTable, step.resourceId, identity, step.children);
+  plan.add(rootUpdate(d1, identity, step, rootConditions, created), "root");
+  addChildStatements(plan, d1, step.resourceTable, step.resourceId, identity, children);
   plan.add(auditInsert(d1, identity, step.resourceTable, step.resourceId, step.auditPayloadJson), "dependent_insert");
 }
 
@@ -669,6 +695,8 @@ export function buildGuardedMutationBatch(
  * an active `owner` when an owner-only flag is 1, and an unused key), then
  * gated child inserts, audit, receipt and outbox, and the receipt read-back.
  * Every `rootConditions` entry must also hold, or the root writes nothing.
+ * A `companion` follows with its own children, audit and outbox; its receipt
+ * is the sentinel, so both rows are written or neither.
  */
 export function buildGuardedCreateBatch<TTable extends GuardedResourceTable>(
   d1: D1Database,
@@ -682,6 +710,14 @@ export function buildGuardedCreateBatch<TTable extends GuardedResourceTable>(
     ...validateGuardedRootConditions(table, input.rootConditions),
     ...validateGuardedActorBinding(table, input.values, input.children, input.actorId, "values"),
   ]);
+  const { companion } = input;
+  if (companion !== undefined) {
+    assertUpdateStep(companion, input.actorId);
+    assertFieldErrors([
+      ...validateGuardedCompanion(table, input.values, input.children, companion, input.resourceId),
+      ...validateCompositeStepRootConditions(companion.resourceTable, companion.rootConditions, "companion.rootConditions"),
+    ]);
+  }
   const callerValues = input.values as Record<string, GuardedColumnValue | undefined>;
   const conditions = orderGuardedRootConditions(input.rootConditions).map((condition) =>
     renderGuardedRootCondition(condition, input.actorId, { table, createValues: callerValues }),
@@ -723,9 +759,27 @@ export function buildGuardedCreateBatch<TTable extends GuardedResourceTable>(
   );
   addChildStatements(plan, d1, table, input.resourceId, input, input.children);
   plan.add(auditInsert(d1, input, table, input.resourceId, input.auditPayloadJson), "dependent_insert");
-  plan.add(gatedReceiptInsert(d1, input, table, input.resourceId), "dependent_insert");
-  plan.add(outboxInsert(d1, input, table, input.resourceId, input.outboxPayloadJson), "dependent_insert");
-  return plan.finish(d1, input.mutationId, false);
+  const outbox = outboxInsert(d1, input, table, input.resourceId, input.outboxPayloadJson);
+  if (companion === undefined) {
+    plan.add(gatedReceiptInsert(d1, input, table, input.resourceId), "dependent_insert");
+    plan.add(outbox, "dependent_insert");
+    return plan.finish(d1, input.mutationId, false);
+  }
+  const created: GuardedResourceRef = { resourceTable: table, resourceId: input.resourceId };
+  plan.add(outbox, "dependent_insert");
+  addUpdateStep(plan, d1, input, companion, companion.rootConditions, { created });
+  plan.add(outboxInsert(d1, input, companion.resourceTable, companion.resourceId, companion.outboxPayloadJson), "dependent_insert");
+  const createdResult: StoredMutationStepResult = { resourceType: table, resourceId: input.resourceId, version: 1 };
+  const result: StoredMutationResult = {
+    mutationId: input.mutationId,
+    ...createdResult,
+    steps: [
+      createdResult,
+      { resourceType: companion.resourceTable, resourceId: companion.resourceId, version: companion.expectedVersion + 1 },
+    ],
+  };
+  plan.add(compositeSentinelReceiptInsert(d1, input, [created, companion], result), "dependent_insert");
+  return plan.finish(d1, input.mutationId, true);
 }
 
 /**
@@ -771,9 +825,19 @@ export function buildGuardedCompositeBatch(
   const result: StoredMutationResult = { mutationId: input.mutationId, ...first, steps: stepResults };
 
   const plan = new PlanBuilder();
+  // Children marked `afterSteps` need what a later step changes, so they follow every step.
+  const waits = (step: AnyGuardedUpdateStep, child: { table: string }) =>
+    guardedChildTableSpec(step.resourceTable, child.table)?.afterSteps === true;
+  const childrenOf = (step: AnyGuardedUpdateStep, waiting: boolean) =>
+    ((step.children ?? []) as readonly { kind: string; table: string }[]).filter((child) => waits(step, child) === waiting);
   for (const step of input.steps) {
-    addUpdateStep(plan, d1, input, step, step.rootConditions);
+    addUpdateStep(plan, d1, input, step, step.rootConditions, {
+      children: childrenOf(step, false) as AnyGuardedUpdateStep["children"],
+    });
     plan.add(outboxInsert(d1, input, step.resourceTable, step.resourceId, step.outboxPayloadJson), "dependent_insert");
+  }
+  for (const step of input.steps) {
+    addChildStatements(plan, d1, step.resourceTable, step.resourceId, input, childrenOf(step, true));
   }
   plan.add(compositeSentinelReceiptInsert(d1, input, input.steps, result), "dependent_insert");
   return plan.finish(d1, input.mutationId, true);
@@ -927,6 +991,7 @@ export async function readGuardedMutationState(
       renderGuardedRootCondition(step.condition, query.actorId, {
         table: step.resourceTable,
         rowId: step.resourceId,
+        changes: step.changes,
       }),
     ),
   ];

@@ -27,9 +27,13 @@ type CommandOutcome =
   | { ok: true; replayed: boolean; mutationId: string }
   | { ok: false; code: string; reason?: string };
 
+/** A saved view is personal: no route dry-runs it and no answer names its type (`KP-R5`). */
+type DryRunResource = Exclude<GuardedResourceTable, "saved_view">;
+const isDryRunResource = (value: unknown): value is DryRunResource => isGuardedResourceTable(value) && value !== "saved_view";
+
 interface PlannedWrite {
   action: string;
-  resourceType: GuardedResourceTable;
+  resourceType: DryRunResource;
   resourceId: string;
   payload: Record<string, unknown>;
 }
@@ -96,7 +100,7 @@ function plannedWriteOf({ params }: DryRunStatement): PlannedWrite {
   const payload: unknown = typeof payloadJson === "string" ? JSON.parse(payloadJson) : null;
   if (
     typeof action !== "string" ||
-    !isGuardedResourceTable(resourceType) ||
+    !isDryRunResource(resourceType) ||
     typeof resourceId !== "string" ||
     !isPlainRecord(payload)
   ) {
@@ -189,7 +193,7 @@ async function replayAnswer(d1: D1Database, mutationId: string): Promise<DryRunR
     )
     .bind(mutationId)
     .first<{ operation: string; resource_type: string; resource_id: string; payload_json: string }>();
-  if (committed === null || !isGuardedResourceTable(committed.resource_type)) {
+  if (committed === null || !isDryRunResource(committed.resource_type)) {
     throw new Error("a dry run could not read the replayed write");
   }
   const { operation, resource_type: resourceType, resource_id: resourceId } = committed;

@@ -1,9 +1,12 @@
 import { JOB_BATCH_LIMIT, OUTBOX_MAX_ATTEMPTS } from "@dotteam/shared/contracts/jobs";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resetClientJourneyTables } from "../helpers/db-client-journey-reset";
 import { resetConversationTables } from "../helpers/db-conversation-reset";
 import { resetIntegrationTables } from "../helpers/db-integrations-reset";
+import { STEP_1, create, harmless, newRow, run, seedProcessGuardFixture, stepOf, update } from "../helpers/db-mutation-process-fixture";
+import { resetProcessTables } from "../helpers/db-process-reset";
+import type { GuardedMutationResult } from "../../src/lib/guarded-mutation";
 import {
   countJobsRows,
   insertJobsOutboxEvent,
@@ -379,5 +382,76 @@ describe("outbox_dispatch idempotency and bounds", () => {
     const runs = await readJobsRuns("outbox_dispatch");
     expect(runs.map((run) => run.status)).toEqual([...Array(OUTBOX_MAX_ATTEMPTS).fill("failed"), "succeeded"]);
     expect(runs[0]?.errorMessage).toBe("1 item(s) failed; see the Worker log.");
+  });
+});
+
+// TASK-136 (`KP-R4`, Register B): the actor of an event about a document, a
+// template, a run, a client, a request or a saved view must still have the
+// right that the write needed.
+describe("outbox_dispatch authority of Batch 06", () => {
+  beforeEach(seedProcessGuardFixture);
+  // The next test deletes the projects and people that these rows name.
+  afterEach(resetProcessTables);
+
+  const outcomeOf = async (eventId: string) => {
+    const { receipts } = await readJobsOutboxState(eventId);
+    expect(receipts).toHaveLength(1);
+    return receipts[0]?.outcome;
+  };
+
+  it.each([
+    ["workspace_module", "knowledge", ["owner"], ["directorA", "staffA"]],
+    ["document", "projectA_draft", ["staffA", "owner"], ["author", "staffB"]],
+    ["document", "organization_published", ["author", "directorB"], ["staffB"]],
+    ["workflow", "teamA_published", ["directorA", "owner"], ["staffA", "directorB", "suspended"]],
+    ["workflow_run", "projectA", ["staffA", "accountable"], ["staffB", "removed"]],
+    ["workflow_run_step", STEP_1, ["staffA", "both"], ["staffB", "suspended"]],
+    ["workflow_step_evidence", "proof-1", ["staffA", "ctoA"], ["staffB", "author"]],
+    ["client", "acme", ["directorB", "owner"], ["staffA", "suspended"]],
+    ["client_contact", "contact", ["ctoA"], ["both", "removed"]],
+    ["intake_item", "triage", ["author", "staffA"], ["staffB", "suspended"]],
+    ["scope_change", "change", ["directorA", "owner"], ["staffA", "directorB", "accountable"]],
+    ["saved_view", "view", ["staffA"], ["owner", "directorA"]],
+  ])("%s %s", async (resourceType, resourceId, allowed, denied) => {
+    const events = await Promise.all([...allowed, ...denied].map((actorId) => insertJobsOutboxEvent({ resourceType, resourceId, actorId })));
+    await runJobsScheduledTick();
+    expect(await Promise.all(events.map(outcomeOf))).toEqual([...allowed.map(() => "dispatched"), ...denied.map(() => "skipped_unauthorized")]);
+  });
+
+  it("skips the view of a person who was suspended", async () => {
+    const eventId = await insertJobsOutboxEvent({ resourceType: "saved_view", resourceId: "view", actorId: "staffA" });
+    await run("UPDATE member SET status = 'suspended' WHERE user_id = 'staffA'");
+    await runJobsScheduledTick();
+    expect(await outcomeOf(eventId)).toBe("skipped_unauthorized");
+  });
+
+  const leavesTeam = "DELETE FROM team_membership WHERE user_id = ?";
+  const demoted = "UPDATE member SET role = 'staff' WHERE user_id = ?";
+  const lost: [string, string, () => Promise<GuardedMutationResult>, string][] = [
+    ["a document of a project they left", "staffA", () => update("staffA", "document", "projectA_draft", harmless("document", "staffA")), leavesTeam],
+    ["a run of a project they left", "staffA", () => update("staffA", "workflow_run", "projectA", harmless("workflow_run", "staffA")), leavesTeam],
+    ["the draft of a published document of the organization", "directorA", () => update("directorA", "document", "organization_published", { title: "Draft", title_normalized: "draft" }), demoted],
+    ["a template", "directorA", () => update("directorA", "workflow", "teamA_published", harmless("workflow", "directorA")), demoted],
+    [
+      "a proposed scope change",
+      "directorA",
+      () =>
+        create("directorA", "scope_change", newRow("scope_change", "projectA", { intake_item_id: "triage" }), {
+          companion: stepOf("intake_item", "triage", { status: "out_of_scope" }),
+        }),
+      demoted,
+    ],
+  ];
+  it.each(lost)("skips %s after the actor lost the right", async (_title, actorId, write, revoke) => {
+    const kept = await write();
+    if (!kept.ok) throw new Error(JSON.stringify(kept));
+    const { mutationId, resourceType } = kept.result;
+    const eventId = await env.DB.prepare("SELECT id FROM outbox_event WHERE mutation_id = ? AND resource_type = ?")
+      .bind(mutationId, resourceType).first<string>("id");
+    await run(revoke, actorId);
+    const before = await effectCounts();
+    await runJobsScheduledTick();
+    expect(await outcomeOf(eventId ?? "")).toBe("skipped_unauthorized");
+    expect(await effectCounts()).toEqual(before);
   });
 });

@@ -31,6 +31,16 @@ import {
   type GuardedFieldError,
   type GuardedResourceTable,
 } from "./guarded-columns";
+import {
+  PROCESS_CONDITION_KEYS,
+  PROCESS_CONDITION_KINDS,
+  PROCESS_CONDITION_TARGETS,
+  isProcessCondition,
+  isProcessConditionKind,
+  renderProcessCondition,
+  validateProcessCondition,
+  type ProcessRootCondition,
+} from "./guarded-process-conditions";
 
 // Allowlisted root conditions of a guarded create, single update or composite
 // step (TASK-036, reopened for TASK-039 creates, TASK-040 team updates and
@@ -187,6 +197,8 @@ export const GUARDED_ROOT_CONDITION_KINDS = [
   "project_active_share_links_listed",
   "client_sources_unchanged",
   ...CONVERSATION_STATE_CONDITION_KINDS,
+  // TASK-136: reported by the steps of `KP-R2`, see `processConditionRank()`.
+  ...PROCESS_CONDITION_KINDS,
 ] as const;
 
 /**
@@ -226,6 +238,7 @@ export type GuardedRootConditionShape = "create" | "update" | "composite";
 
 export type GuardedRootCondition =
   | ConversationRootCondition
+  | ProcessRootCondition
   /** The acting user is an active `owner`, read at write time. */
   | { kind: "actor_is_owner" }
   /** The acting user is an active `owner`, or belongs to every listed team. */
@@ -441,7 +454,12 @@ export type GuardedRootCondition =
  * validated values of a create (whose row does not exist yet).
  */
 export type GuardedConditionSubject =
-  | { table: GuardedResourceTable; rowId: string }
+  | {
+      table: GuardedResourceTable;
+      rowId: string;
+      /** The columns the update sets, for a condition about a new value (TASK-136). */
+      changes?: Readonly<Record<string, unknown>>;
+    }
   | { table: GuardedResourceTable; createValues: Readonly<Record<string, unknown>> };
 
 const TASK_ROW_TABLES = ["task_checklist_item", "task_evidence", "blocker"] as const;
@@ -464,7 +482,7 @@ const PROJECT_UPDATE_TABLES = [...TASK_WRITE_TABLES, "project", ...PROJECT_ROW_T
 const ROOT_CONDITION_TARGETS: Readonly<
   Record<GuardedRootConditionKind, Partial<Record<GuardedRootConditionShape, readonly GuardedResourceTable[]>>>
 > = {
-  actor_is_owner: { create: ["personal_access_token"], update: ["personal_access_token"] },
+  actor_is_owner: { create: ["personal_access_token"], update: ["personal_access_token", "workspace_module"] },
   // TASK-078: on a project update, `teamIds` is the team delta (`B03-L2-02`).
   actor_in_teams: { create: ["project"], update: ["project"] },
   integration_active: { update: ["personal_access_token", "github_repo_mapping"] },
@@ -505,7 +523,7 @@ const ROOT_CONDITION_TARGETS: Readonly<
   // TASK-097: also a publish step and a retained `Final Handover` link.
   project_owner_approval_satisfied: {
     update: ["project", "client_journey", "share_link"],
-    composite: ["project", "share_link"],
+    composite: ["project", "share_link", "scope_change"],
   },
   milestone_tasks_done: { update: ["milestone"], composite: ["milestone"] },
   milestone_in_statuses: { update: ["milestone"], composite: ["milestone"] },
@@ -546,6 +564,7 @@ const ROOT_CONDITION_TARGETS: Readonly<
   project_active_share_links_listed: { update: ["project", "share_link"], composite: ["project", "share_link"] },
   share_link_count_below: { create: ["share_link"] },
   ...CONVERSATION_CONDITION_TARGETS,
+  ...PROCESS_CONDITION_TARGETS,
 };
 
 const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly string[]>> = {
@@ -595,6 +614,7 @@ const ROOT_CONDITION_KEYS: Readonly<Record<GuardedRootConditionKind, readonly st
   project_active_share_links_listed: ["kind", "linkIds"],
   share_link_count_below: ["kind"],
   ...CONVERSATION_CONDITION_KEYS,
+  ...PROCESS_CONDITION_KEYS,
 };
 
 /** Kinds rendered against a `GuardedConditionSubject` (the written row's project or task). */
@@ -638,6 +658,7 @@ const SUBJECT_CONDITION_KINDS: readonly GuardedRootConditionKind[] = [
   "integration_active",
   "evidence_is_candidate",
   ...CONVERSATION_CONDITION_KINDS,
+  ...PROCESS_CONDITION_KINDS,
 ];
 
 /** Kinds rendered against the updated root row's id. */
@@ -739,6 +760,10 @@ export function validateGuardedRootConditions(
       if (!ROOT_CONDITION_KEYS[kind].includes(key)) {
         errors.push({ field: `${at}.${key}`, message: "is not a field of this condition" });
       }
+    }
+    if (isProcessConditionKind(kind)) {
+      errors.push(...validateProcessCondition(kind, condition, table, at));
+      continue;
     }
     const keys = ROOT_CONDITION_KEYS[kind];
     if (keys.includes("userId") && !isBoundedIdentifier(condition.userId)) {
@@ -935,7 +960,7 @@ function projectAnchor(subject: GuardedConditionSubject | undefined): RenderedAn
     if (table === "project") {
       return { sql: "?", params: [subject.rowId] };
     }
-    if (isProjectRowTable(table)) {
+    if (isProjectRowTable(table) || table === "scope_change") {
       return {
         sql: `(SELECT "anchor_row"."project_id" FROM ${quoteIdentifier(table)} AS "anchor_row" WHERE "anchor_row"."id" = ?)`,
         params: [subject.rowId],
@@ -1197,6 +1222,12 @@ export function renderGuardedRootCondition(
       throw new TypeError(`root condition ${condition.kind} needs the written row's table`);
     }
     return renderConversationCondition(condition, actorId, target);
+  }
+  if (isProcessCondition(condition)) {
+    if (target === undefined) {
+      throw new TypeError(`root condition ${condition.kind} needs the written row's table`);
+    }
+    return renderProcessCondition(condition, actorId, target);
   }
   switch (condition.kind) {
     case "actor_is_owner":

@@ -1,10 +1,27 @@
 import { CLIENT_DELIVERABLES_MAX, PUBLICATION_CADENCE_DAYS_MAX } from "@dotteam/shared/contracts/client-journey";
 import {
+  CLIENT_CONTACT_EMAIL_MAX_LENGTH,
+  CLIENT_CONTACT_PHONE_MAX_LENGTH,
+  CLIENT_CONTACT_ROLE_TITLE_MAX_LENGTH,
+  CLIENT_RECORD_CONTRACT_REFERENCE_MAX_LENGTH,
+  CLIENT_RECORD_NOTES_MAX_LENGTH,
+  CLIENT_RECORD_SCOPE_SUMMARY_MAX_LENGTH,
+  CLIENT_RECORD_SERVICE_PACKAGE_MAX_LENGTH,
+  CLIENT_RECORD_STATUSES,
+} from "@dotteam/shared/contracts/clients";
+import {
   CONVERSATION_KINDS,
   CONVERSATION_NAME_MAX_LENGTH,
   MESSAGE_MENTIONS_MAX,
   MESSAGE_TEXT_MAX_CODE_POINTS,
 } from "@dotteam/shared/contracts/conversations";
+import {
+  DOCUMENT_ATTACHMENT_LABEL_MAX_LENGTH,
+  DOCUMENT_BODY_MAX_LENGTH,
+  DOCUMENT_CHANGE_NOTE_MAX_LENGTH,
+  DOCUMENT_EXCERPT_MAX_LENGTH,
+  DOCUMENT_SEARCH_TEXT_MAX_LENGTH,
+} from "@dotteam/shared/contracts/documents";
 import { GITHUB_REPO_FULL_NAME_MAX_LENGTH } from "@dotteam/shared/contracts/github-evidence";
 import {
   INTEGRATION_REVOKE_REASON_MAX_LENGTH,
@@ -13,6 +30,42 @@ import {
   PAT_TRANSPORT_SCOPES,
   type IntegrationStatus,
 } from "@dotteam/shared/contracts/integrations";
+import {
+  INTAKE_ITEM_DESCRIPTION_MAX_LENGTH,
+  INTAKE_ITEM_KINDS,
+  INTAKE_ITEM_REASON_MAX_LENGTH,
+  INTAKE_ITEM_SOURCE_REF_MAX_LENGTH,
+  INTAKE_ITEM_STATUSES,
+  SCOPE_CHANGE_REASON_MAX_LENGTH,
+  SCOPE_CHANGE_SCHEDULE_DAYS_MAX,
+} from "@dotteam/shared/contracts/requests";
+import {
+  RESOURCE_SCOPE_NAME_MAX_LENGTH,
+  RESOURCE_SCOPE_NAME_NORMALIZED_MAX_LENGTH,
+  RESOURCE_SCOPE_TYPES,
+} from "@dotteam/shared/contracts/resource-scope";
+import { LIST_SURFACES, SAVED_VIEW_FILTERS_JSON_MAX_LENGTH, SAVED_VIEW_NAME_MAX_LENGTH } from "@dotteam/shared/contracts/saved-views";
+import {
+  WORKFLOW_RUN_EVENT_KINDS,
+  WORKFLOW_RUN_EVIDENCE_KINDS,
+  WORKFLOW_RUN_EVIDENCE_LABEL_MAX_LENGTH,
+  WORKFLOW_RUN_REASON_MAX_LENGTH,
+  WORKFLOW_RUN_STATUSES,
+  WORKFLOW_RUN_STEP_STATUSES,
+} from "@dotteam/shared/contracts/workflow-runs";
+import {
+  WORKFLOW_CHANGE_NOTE_MAX_LENGTH,
+  WORKFLOW_DESCRIPTION_MAX_LENGTH,
+  WORKFLOW_DRAFT_STEPS_JSON_MAX_LENGTH,
+  WORKFLOW_DUE_IN_DAYS_MAX,
+  WORKFLOW_EVIDENCE_RULES,
+  WORKFLOW_EXPECTED_OUTPUT_MAX_LENGTH,
+  WORKFLOW_INSTRUCTIONS_MAX_LENGTH,
+  WORKFLOW_KEY_MAX_LENGTH,
+  WORKFLOW_SCOPE_TYPES,
+  WORKFLOW_STEPS_MAX,
+  WORKFLOW_STEP_TITLE_MAX_LENGTH,
+} from "@dotteam/shared/contracts/workflows";
 import { roomAccessSql } from "../lib/permissions/conversation-access-sql";
 import { MEMBER_ROLES, MEMBER_STATUSES } from "./auth-schema";
 import {
@@ -67,6 +120,8 @@ import {
   TASK_PRIORITIES,
   TASK_STATUSES,
   TASK_TITLE_MAX_LENGTH,
+  SCOPE_CHANGE_NOTIFICATION_KINDS,
+  WORKFLOW_NOTIFICATION_KINDS,
 } from "./execution-schema";
 import {
   COUNT_MESSAGE_SEND,
@@ -85,7 +140,8 @@ import { UTC_ISO_FORMAT_SQL_TEXT, UTC_ISO_NOW_SQL_TEXT } from "./utc-timestamp";
 // 0008 integration roots `personal_access_token` and `github_repo_mapping` and
 // the set-based token revocation of a suspended or removed member; TASK-188
 // adds the 0009 roots `conversation` and `message` with their set-based
-// inserts and the message a task came from). Every SQL
+// inserts and the message a task came from; TASK-136 adds the 0010 roots for
+// modules, documents, workflows, clients, requests and saved views). Every SQL
 // identifier the guard writes comes from this file, never from caller input, and every value is checked against
 // its column spec before any SQL runs, so a bad value is a field error instead
 // of a raw SQLite constraint error. Every SQL fragment in a spec here is fixed
@@ -407,6 +463,29 @@ function setInsertChild(setInsert: GuardedSetInsert) {
   return { parentColumn: null, columns: {}, setInsert, createOnly: true, maxStatementsPerKind: 1 } as const;
 }
 
+// TASK-136: columns of the 0010 tables, whose CHECKs count code points.
+const pointText = (minLength: number, maxLength: number) => ({ ...textColumn(minLength, maxLength), codePoints: true }) as const;
+const nullablePointText = (maxLength: number) => ({ ...textColumn(1, maxLength, true), codePoints: true }) as const;
+const scopeNameColumn = pointText(1, RESOURCE_SCOPE_NAME_MAX_LENGTH);
+const scopeNameKeyColumn = pointText(1, RESOURCE_SCOPE_NAME_NORMALIZED_MAX_LENGTH);
+const nullablePositiveIntegerColumn = { ...positiveIntegerColumn, nullable: true } as const satisfies GuardedColumnSpec;
+const NULL_COLUMN: GuardedDerivedColumn = { sql: "NULL", params: [] };
+const ONE: GuardedDerivedColumn = { sql: "1", params: [] };
+const scopeColumns = { team_id: nullableIdentifierColumn, project_id: nullableIdentifierColumn } as const;
+
+/** A column of the version step that a new run step starts from. */
+const versionStepColumn = (name: "step_key" | "position"): GuardedDerivedColumn => ({
+  sql: `(SELECT "source_step"."${name}" FROM "workflow_version_step" AS "source_step" WHERE "source_step"."id" = ?)`,
+  params: [{ column: "version_step_id" }],
+});
+
+/** `runSql` for a failed run, otherwise `stepSql` about the named step `"alert_step"`; a foreign key holds it to the stamped run. */
+const runAlertColumn = (runSql: string, stepSql: string): GuardedDerivedColumn => ({
+  sql: `(CASE WHEN ? = 'workflow_run_failed' THEN ${runSql} ELSE (SELECT ${stepSql} FROM "workflow_run_step" AS "alert_step"
+      WHERE "alert_step"."id" = ?) END)`,
+  params: [{ column: "kind" }, { column: "workflow_run_step_id" }],
+});
+
 interface GuardedChildTableSpec {
   /**
    * Child column that always holds the root row's key; bound by the guard.
@@ -422,6 +501,8 @@ interface GuardedChildTableSpec {
   rootKeyColumn?: string;
   /** Columns a child insert sets or a child delete matches on. */
   columns: Record<string, GuardedColumnSpec>;
+  /** Caller columns whose value never enters an audit payload (typed text, its keys and amounts). */
+  unauditedColumns?: readonly string[];
   /**
    * Columns every child insert gets from the guard (ids, the actor, the
    * root's project and version); a caller can never set them.
@@ -461,6 +542,22 @@ interface GuardedChildTableSpec {
   createOnly?: true;
   /** Upper bound of inserts, and separately of deletes, of this child table in one root write. */
   maxStatementsPerKind?: number;
+  /** Fixed SQL over unqualified child columns that every delete must also match. */
+  deleteWhere?: string;
+  /**
+   * In a composite, rows of this child are written after every step, in the
+   * caller's order: a new run step takes a place that an old one gives up in a
+   * later step, and an event or alert may name that new step.
+   */
+  afterSteps?: true;
+}
+
+/** What a create may do to the one other row that it updates in the same batch. */
+interface GuardedCompanionSpec {
+  /** Update column of the companion that the guard sets to the id of the created row. */
+  createdIdColumn?: string;
+  /** Create column that must name the companion row. */
+  companionIdColumn?: string;
 }
 
 interface GuardedResourceTableSpec {
@@ -489,13 +586,37 @@ interface GuardedResourceTableSpec {
   actorColumns?: readonly string[];
   /** Columns every guarded update must set, so a table can allow exactly one kind of update (a revocation). */
   requiredUpdateColumns?: readonly string[];
-  /** Create columns the guard writes but keeps out of the audit and outbox payloads (a credential hash). */
+  /**
+   * Columns the guard writes, on create and update, but keeps out of the audit
+   * and outbox payloads (a credential hash, typed text, an amount).
+   */
   unauditedColumns?: readonly string[];
+  /**
+   * The outbox payload holds only the names of the written columns and child
+   * tables: for every write (`true`), or for one that writes a listed column.
+   */
+  outboxNamesOnly?: true | readonly string[];
+  /** Columns every guarded update gets from the guard; a caller can never set them. */
+  derivedUpdateColumns?: Record<string, GuardedDerivedColumn>;
+  /** Tables of which a create of this root may update exactly one row in its batch. */
+  companions?: Readonly<Record<string, GuardedCompanionSpec>>;
   /** Calendar-date pair that must satisfy `start <= end` when both are set. */
   dateOrder?: readonly [start: string, end: string];
   /** Child tables whose rows belong to one root row through `parentColumn`. */
   children: Record<string, GuardedChildTableSpec>;
 }
+
+const scopeChangeAlert = notificationChild(
+  "scope_change_id",
+  SCOPE_CHANGE_NOTIFICATION_KINDS,
+  NULL_COLUMN,
+  VERSIONED_SOURCE_DEDUP_KEY,
+);
+/** `notification` child of a scope change, which also names its request. */
+const scopeChangeNotification = {
+  ...scopeChangeAlert,
+  derivedColumns: { ...scopeChangeAlert.derivedColumns, intake_item_id: rootColumn("intake_item_id") },
+} as const;
 
 /**
  * Versioned root tables the guard may create or update. Every table listed
@@ -542,6 +663,8 @@ export const GUARDED_RESOURCE_TABLES = {
       publication_cadence_days: { type: "integer_range", nullable: false, min: 1, max: PUBLICATION_CADENCE_DAYS_MAX },
       archived_at: utcTimestampColumn,
       archived_by_user_id: nullableIdentifierColumn,
+      // TASK-136 (0010): the client directory.
+      client_id: nullableIdentifierColumn,
     },
     createColumns: [
       "name",
@@ -563,7 +686,9 @@ export const GUARDED_RESOURCE_TABLES = {
       "publication_cadence_days",
       "archived_at",
       "archived_by_user_id",
+      "client_id",
     ],
+    outboxNamesOnly: ["client_id"],
     createdByColumn: "created_by_user_id",
     ownerOnlyCreateFlags: ["requires_owner_approval"],
     actorColumns: ["archived_by_user_id"],
@@ -606,6 +731,8 @@ export const GUARDED_RESOURCE_TABLES = {
       project_baseline: {
         parentColumn: "project_id",
         columns: { id: identifierColumn, reason: nullableReasonColumn },
+        // An approved scope change copies its reason here (`B06-L1-04`).
+        unauditedColumns: ["reason"],
         derivedColumns: {
           baseline_version: {
             sql: `(SELECT COALESCE(MAX("prior_baseline"."baseline_version"), 0) + 1 FROM "project_baseline" AS "prior_baseline" WHERE "prior_baseline"."project_id" = "root"."id")`,
@@ -734,6 +861,8 @@ export const GUARDED_RESOURCE_TABLES = {
       "status_changed_at",
     ],
     createdByColumn: "created_by_user_id",
+    // TASK-136: accepting a request creates its task (`B06-L1-08`).
+    companions: { intake_item: { createdIdColumn: "task_id" } },
     dateOrder: ["start_date", "due_date"],
     children: {
       task_activity: {
@@ -1398,6 +1527,507 @@ export const GUARDED_RESOURCE_TABLES = {
       thread_subscription: setInsertChild(FOLLOW_OWN_THREAD),
     },
   },
+  // TASK-136 (0010): modules, documents, workflows, clients, requests and saved
+  // views (Register B, DEC-040 to DEC-042). Typed text, its normalized form,
+  // every JSON column and the amount stay out of the audit log, and an outbox
+  // row names columns and child tables only. A scope and a creator are set at
+  // create only. The limits are those of the table CHECKs, in code points.
+  workspace_module: {
+    columns: { enabled: zeroOrOneColumn },
+    createColumns: [],
+    requiredCreateColumns: [],
+    updateColumns: ["enabled"],
+    requiredUpdateColumns: ["enabled"],
+    derivedUpdateColumns: { updated_by_user_id: ACTOR_ID },
+    outboxNamesOnly: true,
+    children: {},
+  },
+  document: {
+    columns: {
+      scope_type: textEnumColumn(RESOURCE_SCOPE_TYPES),
+      ...scopeColumns,
+      parent_document_id: nullableIdentifierColumn,
+      title: scopeNameColumn,
+      title_normalized: scopeNameKeyColumn,
+      owner_user_id: identifierColumn,
+      review_due_on: nullableCalendarDateColumn,
+      current_revision: positiveIntegerColumn,
+      published_version: positiveIntegerColumn,
+      published_revision: positiveIntegerColumn,
+      archived_at: utcTimestampColumn,
+      archived_by_user_id: nullableIdentifierColumn,
+    },
+    createColumns: ["scope_type", "team_id", "project_id", "parent_document_id", "title", "title_normalized"],
+    requiredCreateColumns: ["scope_type", "title", "title_normalized"],
+    updateColumns: [
+      "parent_document_id",
+      "title",
+      "title_normalized",
+      "owner_user_id",
+      "review_due_on",
+      "current_revision",
+      "published_version",
+      "published_revision",
+      "archived_at",
+      "archived_by_user_id",
+    ],
+    createdByColumn: "created_by_user_id",
+    // The creator is the first document owner of revision 1.
+    derivedCreateColumns: { owner_user_id: ACTOR_ID, current_revision: ONE },
+    actorColumns: ["archived_by_user_id"],
+    unauditedColumns: ["title", "title_normalized"],
+    outboxNamesOnly: true,
+    children: {
+      document_revision: {
+        parentColumn: "document_id",
+        columns: {
+          revision: positiveIntegerColumn,
+          title: scopeNameColumn,
+          body_markdown: pointText(0, DOCUMENT_BODY_MAX_LENGTH),
+          restored_from_version: nullablePositiveIntegerColumn,
+        },
+        derivedColumns: { created_by_user_id: ACTOR_ID },
+        unauditedColumns: ["title", "body_markdown"],
+        insertOnly: true,
+        maxStatementsPerKind: 1,
+      },
+      document_publication: {
+        parentColumn: "document_id",
+        columns: {
+          version: positiveIntegerColumn,
+          revision: positiveIntegerColumn,
+          title: scopeNameColumn,
+          title_normalized: scopeNameKeyColumn,
+          change_note: nullablePointText(DOCUMENT_CHANGE_NOTE_MAX_LENGTH),
+          search_text: pointText(0, DOCUMENT_SEARCH_TEXT_MAX_LENGTH),
+          excerpt: pointText(0, DOCUMENT_EXCERPT_MAX_LENGTH),
+        },
+        derivedColumns: { published_by_user_id: ACTOR_ID },
+        unauditedColumns: ["title", "title_normalized", "change_note", "search_text", "excerpt"],
+        insertOnly: true,
+        maxStatementsPerKind: 1,
+      },
+      document_task: {
+        parentColumn: "document_id",
+        columns: { task_id: identifierColumn },
+        derivedColumns: { added_by_user_id: ACTOR_ID },
+        maxStatementsPerKind: 1,
+      },
+      document_attachment: {
+        parentColumn: "document_id",
+        columns: {
+          id: identifierColumn,
+          file_revision_id: identifierColumn,
+          label: pointText(0, DOCUMENT_ATTACHMENT_LABEL_MAX_LENGTH),
+        },
+        derivedColumns: { added_by_user_id: ACTOR_ID },
+        unauditedColumns: ["label"],
+        maxStatementsPerKind: 1,
+      },
+    },
+  },
+  workflow: {
+    columns: {
+      scope_type: textEnumColumn(WORKFLOW_SCOPE_TYPES),
+      team_id: nullableIdentifierColumn,
+      name: scopeNameColumn,
+      name_normalized: scopeNameKeyColumn,
+      description: pointText(0, WORKFLOW_DESCRIPTION_MAX_LENGTH),
+      draft_steps_json: pointText(2, WORKFLOW_DRAFT_STEPS_JSON_MAX_LENGTH),
+      draft_revision: positiveIntegerColumn,
+      published_draft_revision: positiveIntegerColumn,
+      latest_version: positiveIntegerColumn,
+      archived_at: utcTimestampColumn,
+      archived_by_user_id: nullableIdentifierColumn,
+    },
+    createColumns: ["scope_type", "team_id", "name", "name_normalized", "description", "draft_steps_json"],
+    requiredCreateColumns: ["scope_type", "name", "name_normalized"],
+    updateColumns: [
+      "name",
+      "name_normalized",
+      "description",
+      "draft_steps_json",
+      "draft_revision",
+      "published_draft_revision",
+      "latest_version",
+      "archived_at",
+      "archived_by_user_id",
+    ],
+    createdByColumn: "created_by_user_id",
+    actorColumns: ["archived_by_user_id"],
+    unauditedColumns: ["name", "name_normalized", "description", "draft_steps_json"],
+    outboxNamesOnly: true,
+    children: {
+      workflow_version: {
+        parentColumn: "workflow_id",
+        columns: {
+          version: positiveIntegerColumn,
+          name: scopeNameColumn,
+          name_normalized: scopeNameKeyColumn,
+          description: pointText(0, WORKFLOW_DESCRIPTION_MAX_LENGTH),
+          change_note: nullablePointText(WORKFLOW_CHANGE_NOTE_MAX_LENGTH),
+          step_count: { type: "integer_range", nullable: false, min: 1, max: WORKFLOW_STEPS_MAX },
+        },
+        derivedColumns: { published_by_user_id: ACTOR_ID },
+        unauditedColumns: ["name", "name_normalized", "description", "change_note"],
+        insertOnly: true,
+        maxStatementsPerKind: 1,
+      },
+      workflow_version_step: {
+        parentColumn: "workflow_id",
+        columns: {
+          id: identifierColumn,
+          version: positiveIntegerColumn,
+          position: { type: "integer_range", nullable: false, min: 1, max: WORKFLOW_STEPS_MAX },
+          step_key: pointText(1, WORKFLOW_KEY_MAX_LENGTH),
+          title: pointText(1, WORKFLOW_STEP_TITLE_MAX_LENGTH),
+          instructions: pointText(1, WORKFLOW_INSTRUCTIONS_MAX_LENGTH),
+          expected_output: pointText(0, WORKFLOW_EXPECTED_OUTPUT_MAX_LENGTH),
+          evidence_rule: textEnumColumn(WORKFLOW_EVIDENCE_RULES),
+          checklist_json: pointText(2, WORKFLOW_DRAFT_STEPS_JSON_MAX_LENGTH),
+          approver_roles_json: pointText(2, MAX_IDENTIFIER_LENGTH),
+          due_in_days: { type: "integer_range", nullable: true, min: 0, max: WORKFLOW_DUE_IN_DAYS_MAX },
+          doc_id: nullableIdentifierColumn,
+        },
+        unauditedColumns: ["step_key", "title", "instructions", "expected_output", "checklist_json", "approver_roles_json"],
+        insertOnly: true,
+        maxStatementsPerKind: WORKFLOW_STEPS_MAX,
+      },
+    },
+  },
+  workflow_run: {
+    columns: {
+      state_version: positiveIntegerColumn,
+      workflow_id: identifierColumn,
+      pinned_version: positiveIntegerColumn,
+      scope_type: textEnumColumn(RESOURCE_SCOPE_TYPES),
+      ...scopeColumns,
+      name: scopeNameColumn,
+      name_normalized: scopeNameKeyColumn,
+      owner_user_id: identifierColumn,
+      status: textEnumColumn(WORKFLOW_RUN_STATUSES),
+      paused_at: utcTimestampColumn,
+      finished_at: utcTimestampColumn,
+    },
+    createColumns: [
+      "workflow_id",
+      "pinned_version",
+      "scope_type",
+      "team_id",
+      "project_id",
+      "name",
+      "name_normalized",
+      "owner_user_id",
+    ],
+    requiredCreateColumns: ["workflow_id", "pinned_version", "scope_type", "name", "name_normalized", "owner_user_id"],
+    updateColumns: [
+      "state_version",
+      "pinned_version",
+      "name",
+      "name_normalized",
+      "owner_user_id",
+      "status",
+      "paused_at",
+      "finished_at",
+    ],
+    createdByColumn: "started_by_user_id",
+    unauditedColumns: ["name", "name_normalized"],
+    outboxNamesOnly: true,
+    children: {
+      // The key and the place come from the version step, which must belong to the version the run now pins.
+      workflow_run_step: {
+        parentColumn: "run_id",
+        columns: {
+          id: identifierColumn,
+          version_step_id: identifierColumn,
+          status: textEnumColumn(["pending", "active"]),
+          assignee_user_id: identifierColumn,
+          activated_at: utcTimestampColumn,
+          due_on: nullableCalendarDateColumn,
+        },
+        scopedInsertColumns: {
+          version_step_id: `(SELECT "pinned_step"."id" FROM "workflow_version_step" AS "pinned_step" WHERE "pinned_step"."id" = ? AND "pinned_step"."workflow_id" = "root"."workflow_id" AND "pinned_step"."version" = "root"."pinned_version")`,
+        },
+        derivedColumns: { step_key: versionStepColumn("step_key"), position: versionStepColumn("position") },
+        insertOnly: true,
+        afterSteps: true,
+        maxStatementsPerKind: WORKFLOW_STEPS_MAX,
+      },
+      workflow_run_event: {
+        parentColumn: "run_id",
+        columns: {
+          run_step_id: nullableIdentifierColumn,
+          kind: textEnumColumn(WORKFLOW_RUN_EVENT_KINDS),
+          reason: nullablePointText(WORKFLOW_RUN_REASON_MAX_LENGTH),
+          from_version: nullablePositiveIntegerColumn,
+          to_version: nullablePositiveIntegerColumn,
+        },
+        derivedColumns: { id: NEW_ID, actor_user_id: ACTOR_ID },
+        unauditedColumns: ["reason"],
+        insertOnly: true,
+        afterSteps: true,
+      },
+      // A step alert carries the version of its step, a failed run its own (`KP-R6`).
+      notification: {
+        parentColumn: "workflow_run_id",
+        columns: {
+          recipient_user_id: identifierColumn,
+          kind: textEnumColumn(WORKFLOW_NOTIFICATION_KINDS),
+          workflow_run_step_id: nullableIdentifierColumn,
+        },
+        derivedColumns: {
+          id: NEW_ID,
+          action_required: NOTIFICATION_ACTION_REQUIRED,
+          project_id: NULL_COLUMN,
+          actor_user_id: ACTOR_ID,
+          source_version: runAlertColumn(`"root"."version"`, `"alert_step"."version"`),
+          dedup_key: {
+            sql: `? || ':' || ${runAlertColumn(`"root"."id" || ':' || "root"."version"`, `"alert_step"."id" || ':' || "alert_step"."version"`).sql}`,
+            params: [{ column: "kind" }, { column: "kind" }, { column: "workflow_run_step_id" }],
+          },
+        },
+        notActorColumns: ["recipient_user_id"],
+        insertOnly: true,
+        afterSteps: true,
+      },
+    },
+  },
+  // Rows of a run: inserted as children of `workflow_run`, changed as roots.
+  workflow_run_step: {
+    columns: {
+      state_version: positiveIntegerColumn,
+      position: { type: "integer_range", nullable: false, min: 1, max: WORKFLOW_STEPS_MAX },
+      status: textEnumColumn(WORKFLOW_RUN_STEP_STATUSES),
+      attempt: positiveIntegerColumn,
+      assignee_user_id: identifierColumn,
+      activated_at: utcTimestampColumn,
+      due_on: nullableCalendarDateColumn,
+      submitted_at: utcTimestampColumn,
+      submitted_by_user_id: nullableIdentifierColumn,
+      finished_at: utcTimestampColumn,
+      finished_by_user_id: nullableIdentifierColumn,
+      approved_by_user_id: nullableIdentifierColumn,
+      skip_reason: nullablePointText(WORKFLOW_RUN_REASON_MAX_LENGTH),
+    },
+    createColumns: [],
+    requiredCreateColumns: [],
+    updateColumns: [
+      "state_version",
+      "position",
+      "status",
+      "attempt",
+      "assignee_user_id",
+      "activated_at",
+      "due_on",
+      "submitted_at",
+      "submitted_by_user_id",
+      "finished_at",
+      "finished_by_user_id",
+      "approved_by_user_id",
+      "skip_reason",
+    ],
+    actorColumns: ["submitted_by_user_id", "finished_by_user_id", "approved_by_user_id"],
+    unauditedColumns: ["skip_reason"],
+    outboxNamesOnly: true,
+    // Proof and ticks always belong to the attempt the step is in.
+    children: {
+      workflow_step_evidence: {
+        parentColumn: "run_step_id",
+        columns: {
+          id: identifierColumn,
+          kind: textEnumColumn(WORKFLOW_RUN_EVIDENCE_KINDS),
+          file_revision_id: nullableIdentifierColumn,
+          url: nullablePointText(TASK_EVIDENCE_URL_MAX_LENGTH),
+          label: pointText(0, WORKFLOW_RUN_EVIDENCE_LABEL_MAX_LENGTH),
+        },
+        derivedColumns: { attempt: rootColumn("attempt"), added_by_user_id: ACTOR_ID },
+        unauditedColumns: ["url", "label"],
+        insertOnly: true,
+        maxStatementsPerKind: 1,
+      },
+      workflow_run_step_check: {
+        parentColumn: "run_step_id",
+        columns: { item_key: pointText(1, WORKFLOW_KEY_MAX_LENGTH) },
+        derivedColumns: { attempt: rootColumn("attempt"), checked_by_user_id: ACTOR_ID },
+        unauditedColumns: ["item_key"],
+        deleteWhere: `"attempt" = (SELECT "ticked_step"."attempt" FROM "workflow_run_step" AS "ticked_step" WHERE "ticked_step"."id" = "workflow_run_step_check"."run_step_id")`,
+      },
+    },
+  },
+  workflow_step_evidence: {
+    columns: {
+      status: textEnumColumn(["withdrawn"]),
+      withdrawn_at: { type: "utc_timestamp", nullable: false },
+      withdrawn_by_user_id: identifierColumn,
+    },
+    createColumns: [],
+    requiredCreateColumns: [],
+    updateColumns: ["status", "withdrawn_at", "withdrawn_by_user_id"],
+    requiredUpdateColumns: ["status", "withdrawn_at", "withdrawn_by_user_id"],
+    actorColumns: ["withdrawn_by_user_id"],
+    outboxNamesOnly: true,
+    children: {},
+  },
+  client: {
+    columns: {
+      name: scopeNameColumn,
+      name_normalized: scopeNameKeyColumn,
+      status: textEnumColumn(CLIENT_RECORD_STATUSES),
+      contract_reference: pointText(0, CLIENT_RECORD_CONTRACT_REFERENCE_MAX_LENGTH),
+      contract_start_on: nullableCalendarDateColumn,
+      contract_end_on: nullableCalendarDateColumn,
+      service_package: pointText(0, CLIENT_RECORD_SERVICE_PACKAGE_MAX_LENGTH),
+      scope_summary: pointText(0, CLIENT_RECORD_SCOPE_SUMMARY_MAX_LENGTH),
+      notes: pointText(0, CLIENT_RECORD_NOTES_MAX_LENGTH),
+    },
+    createColumns: [
+      "name",
+      "name_normalized",
+      "contract_reference",
+      "contract_start_on",
+      "contract_end_on",
+      "service_package",
+      "scope_summary",
+      "notes",
+    ],
+    requiredCreateColumns: ["name", "name_normalized"],
+    updateColumns: [
+      "name",
+      "name_normalized",
+      "status",
+      "contract_reference",
+      "contract_start_on",
+      "contract_end_on",
+      "service_package",
+      "scope_summary",
+      "notes",
+    ],
+    createdByColumn: "created_by_user_id",
+    unauditedColumns: ["name", "name_normalized", "contract_reference", "service_package", "scope_summary", "notes"],
+    outboxNamesOnly: true,
+    dateOrder: ["contract_start_on", "contract_end_on"],
+    children: {},
+  },
+  client_contact: {
+    columns: {
+      client_id: identifierColumn,
+      name: scopeNameColumn,
+      role_title: pointText(0, CLIENT_CONTACT_ROLE_TITLE_MAX_LENGTH),
+      email: pointText(0, CLIENT_CONTACT_EMAIL_MAX_LENGTH),
+      phone: pointText(0, CLIENT_CONTACT_PHONE_MAX_LENGTH),
+      status: textEnumColumn(["removed"]),
+    },
+    createColumns: ["client_id", "name", "role_title", "email", "phone"],
+    requiredCreateColumns: ["client_id", "name"],
+    updateColumns: ["name", "role_title", "email", "phone", "status"],
+    unauditedColumns: ["name", "role_title", "email", "phone"],
+    outboxNamesOnly: true,
+    children: {},
+  },
+  intake_item: {
+    columns: {
+      state_version: positiveIntegerColumn,
+      kind: textEnumColumn(INTAKE_ITEM_KINDS),
+      title: scopeNameColumn,
+      title_normalized: scopeNameKeyColumn,
+      description: pointText(0, INTAKE_ITEM_DESCRIPTION_MAX_LENGTH),
+      source_ref: nullablePointText(INTAKE_ITEM_SOURCE_REF_MAX_LENGTH),
+      project_id: nullableIdentifierColumn,
+      client_id: nullableIdentifierColumn,
+      status: textEnumColumn(INTAKE_ITEM_STATUSES),
+      task_id: identifierColumn,
+      decision_reason: nullablePointText(INTAKE_ITEM_REASON_MAX_LENGTH),
+      decided_at: utcTimestampColumn,
+      decided_by_user_id: nullableIdentifierColumn,
+    },
+    createColumns: ["kind", "title", "title_normalized", "description", "source_ref", "project_id", "client_id"],
+    requiredCreateColumns: ["kind", "title", "title_normalized"],
+    updateColumns: [
+      "state_version",
+      "kind",
+      "title",
+      "title_normalized",
+      "description",
+      "source_ref",
+      "project_id",
+      "client_id",
+      "status",
+      "task_id",
+      "decision_reason",
+      "decided_at",
+      "decided_by_user_id",
+    ],
+    createdByColumn: "captured_by_user_id",
+    actorColumns: ["decided_by_user_id"],
+    unauditedColumns: ["title", "title_normalized", "description", "source_ref", "decision_reason"],
+    outboxNamesOnly: true,
+    children: {
+      notification: notificationChild(
+        "intake_item_id",
+        ["request_triage_requested", "request_decided"],
+        NULL_COLUMN,
+        VERSIONED_SOURCE_DEDUP_KEY,
+      ),
+    },
+  },
+  scope_change: {
+    columns: {
+      intake_item_id: identifierColumn,
+      project_id: identifierColumn,
+      status: textEnumColumn(["approved", "rejected"]),
+      base_baseline_version: nullablePositiveIntegerColumn,
+      schedule_impact_days: {
+        type: "integer_range",
+        nullable: false,
+        min: -SCOPE_CHANGE_SCHEDULE_DAYS_MAX,
+        max: SCOPE_CHANGE_SCHEDULE_DAYS_MAX,
+      },
+      cost_impact_idr: { type: "integer_range", nullable: false, min: Number.MIN_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER },
+      reason: pointText(1, SCOPE_CHANGE_REASON_MAX_LENGTH),
+      // The table bounds the number of items; 20 milestones with every character escaped fit.
+      add_milestones_json: pointText(2, WORKFLOW_DRAFT_STEPS_JSON_MAX_LENGTH),
+      exclude_milestone_ids_json: pointText(2, WORKFLOW_DRAFT_STEPS_JSON_MAX_LENGTH),
+      decided_at: { type: "utc_timestamp", nullable: false },
+      decided_by_user_id: identifierColumn,
+      decided_reason: nullablePointText(SCOPE_CHANGE_REASON_MAX_LENGTH),
+      approved_baseline_version: nullablePositiveIntegerColumn,
+    },
+    createColumns: [
+      "intake_item_id",
+      "project_id",
+      "base_baseline_version",
+      "schedule_impact_days",
+      "cost_impact_idr",
+      "reason",
+      "add_milestones_json",
+      "exclude_milestone_ids_json",
+    ],
+    requiredCreateColumns: ["intake_item_id", "project_id", "schedule_impact_days", "cost_impact_idr", "reason"],
+    updateColumns: ["status", "decided_at", "decided_by_user_id", "decided_reason", "approved_baseline_version"],
+    requiredUpdateColumns: ["status", "decided_at", "decided_by_user_id"],
+    createdByColumn: "proposed_by_user_id",
+    actorColumns: ["decided_by_user_id"],
+    unauditedColumns: ["cost_impact_idr", "reason", "add_milestones_json", "exclude_milestone_ids_json", "decided_reason"],
+    outboxNamesOnly: true,
+    companions: { intake_item: { companionIdColumn: "intake_item_id" } },
+    children: { notification: scopeChangeNotification },
+  },
+  saved_view: {
+    columns: {
+      surface: textEnumColumn(LIST_SURFACES),
+      name: pointText(1, SAVED_VIEW_NAME_MAX_LENGTH),
+      name_normalized: scopeNameKeyColumn,
+      filters_json: pointText(2, SAVED_VIEW_FILTERS_JSON_MAX_LENGTH),
+      status: textEnumColumn(["deleted"]),
+    },
+    createColumns: ["surface", "name", "name_normalized", "filters_json"],
+    requiredCreateColumns: ["surface", "name", "name_normalized", "filters_json"],
+    updateColumns: ["name", "name_normalized", "filters_json", "status"],
+    createdByColumn: "user_id",
+    unauditedColumns: ["name", "name_normalized", "filters_json"],
+    outboxNamesOnly: true,
+    children: {},
+  },
 } as const satisfies Record<string, GuardedResourceTableSpec>;
 
 type Tables = typeof GUARDED_RESOURCE_TABLES;
@@ -1845,6 +2475,89 @@ export function validateGuardedCreate(
     }
   }
   return errors;
+}
+
+/** `state_version` (`KP-R6`) names the write that began a state, so an update may set it only to the version it makes. */
+export function validateGuardedStateVersion(changes: unknown, expectedVersion: number, path = ""): GuardedFieldError[] {
+  return isPlainRecord(changes) && changes.state_version !== undefined && changes.state_version !== expectedVersion + 1
+    ? [{ field: fieldPath(fieldPath(path, "changes"), "state_version"), message: "must be the version this write makes" }]
+    : [];
+}
+
+/**
+ * Checks the pair of a create and its one companion update (TASK-136): only a
+ * listed table, in the listed relation. `createdId` is the id of the new row
+ * once the guard has set it; before that, the companion must leave it out.
+ */
+export function validateGuardedCompanion(
+  table: GuardedResourceTable,
+  values: unknown,
+  children: unknown,
+  companion: { resourceTable: unknown; resourceId: unknown; changes: unknown; children?: unknown },
+  createdId?: string,
+): GuardedFieldError[] {
+  const allowed = guardedTableSpec(table).companions ?? {};
+  const relation =
+    typeof companion.resourceTable === "string" && Object.hasOwn(allowed, companion.resourceTable)
+      ? allowed[companion.resourceTable]
+      : undefined;
+  if (relation === undefined) {
+    return [{ field: "companion.resourceTable", message: `is not updated together with a new ${table}` }];
+  }
+  const errors: GuardedFieldError[] = [];
+  const { createdIdColumn, companionIdColumn } = relation;
+  if (createdIdColumn !== undefined && isPlainRecord(companion.changes) && companion.changes[createdIdColumn] !== createdId) {
+    errors.push({ field: `companion.changes.${createdIdColumn}`, message: "is set by the guard" });
+  }
+  if (companionIdColumn !== undefined && isPlainRecord(values) && values[companionIdColumn] !== companion.resourceId) {
+    errors.push({ field: "companion.resourceId", message: `must be the row that values.${companionIdColumn} names` });
+  }
+  const count = (list: unknown) => (Array.isArray(list) ? list.length : 0);
+  if (count(children) + count(companion.children) > MAX_CHILD_STATEMENTS) {
+    errors.push({ field: fieldPath("companion", "children"), message: `must leave at most ${MAX_CHILD_STATEMENTS} child statements in total` });
+  }
+  return errors;
+}
+
+/** The changes of a companion with the id of the created row in the column its pair names. */
+export function withCreatedId(table: GuardedResourceTable, companionTable: string, changes: object, createdId: string): object {
+  const column = guardedTableSpec(table).companions?.[companionTable]?.createdIdColumn;
+  return column === undefined ? changes : { ...changes, [column]: createdId };
+}
+
+const withoutColumns = (record: object, hidden: readonly string[] = []): object =>
+  Object.fromEntries(Object.entries(record).filter(([column]) => !hidden.includes(column)));
+
+type ChildEntry = { table: string; values?: object; where?: object };
+
+/** The written columns of a root row that an audit payload may hold: without `unauditedColumns`. */
+export function auditedColumns(table: GuardedResourceTable, record: object): object {
+  return withoutColumns(record, guardedTableSpec(table).unauditedColumns);
+}
+
+/** The child statements an audit payload may hold: every entry, without the `unauditedColumns` of its table. */
+export function auditedChildren(table: GuardedResourceTable, children: readonly unknown[] | undefined): readonly unknown[] | undefined {
+  return (children as readonly ChildEntry[] | undefined)?.map((child) => {
+    const hidden = guardedChildTableSpec(table, child.table)?.unauditedColumns;
+    return {
+      ...child,
+      ...(child.values === undefined ? {} : { values: withoutColumns(child.values, hidden) }),
+      ...(child.where === undefined ? {} : { where: withoutColumns(child.where, hidden) }),
+    };
+  });
+}
+
+/** The names-only outbox payload of a write, or `null` for a write whose payload holds its audited values. */
+export function outboxNames(
+  table: GuardedResourceTable,
+  record: object,
+  children: readonly unknown[] | undefined,
+): { columns: string[]; children: string[] } | null {
+  const rule = guardedTableSpec(table).outboxNamesOnly;
+  const columns = definedEntries(record as Record<string, unknown>).map(([column]) => column).sort();
+  return rule === undefined || (rule !== true && !rule.some((column) => columns.includes(column)))
+    ? null
+    : { columns, children: [...new Set((children as readonly ChildEntry[] | undefined)?.map((child) => child.table))].sort() };
 }
 
 /**

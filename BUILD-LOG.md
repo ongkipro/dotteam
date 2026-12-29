@@ -461,3 +461,5 @@ starting `TASK-122`.
   SQL text and in Drizzle form, with a parity test over both. `gemini-4-neon`: `APPROVE`.
 - `TASK-199` (`RUN-20261229T154306Z-896c4133`, R3, `PASS`): eleven new event types in the activity log. A request that moves to a hidden project takes its
   whole history with it; texts, amounts and e-mail addresses are never listed. `gemini-4-neon`: `APPROVE`.
+- `TASK-136` (`RUN-20261229T155449Z-473e7487`, R3, `PASS`): the guarded write learns the new roots, one companion update in the same batch and the conditions
+  of the process records; free text and amounts stay out of audit, outbox and receipt. `gemini-4-neon`: `APPROVE` after two rounds.

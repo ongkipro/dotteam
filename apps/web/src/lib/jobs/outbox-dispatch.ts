@@ -2,7 +2,15 @@ import { JOB_BATCH_LIMIT, OUTBOX_MAX_ATTEMPTS } from "@dotteam/shared/contracts/
 import { isGuardedResourceTable, type GuardedResourceTable } from "../../db/guarded-columns";
 import { UTC_ISO_NOW_SQL_TEXT } from "../../db/utc-timestamp";
 import { roomAccessSql } from "../permissions/conversation-access-sql";
-import { activeMemberSeesProjectSql } from "../permissions/project-visibility-sql";
+import { intakeReadableSql } from "../permissions/intake-visibility-sql";
+import { activeMemberSeesProjectSql, type RenderedVisibilitySql } from "../permissions/project-visibility-sql";
+import {
+  documentDraftReadableSql,
+  leaderRoleSql,
+  namedScopeSql,
+  scopeLedSql,
+  scopeReadableSql,
+} from "../permissions/scope-visibility-sql";
 import type { JobContext, JobOutcome } from "./job-run";
 
 // TASK-080 `outbox_dispatch` (`B03-L1-04`, AC-02, AC-INT-02, AC-INT-12,
@@ -40,6 +48,15 @@ type OutboxAuthority =
   | { kind: "project"; joins: string; projectIdColumn: string }
   /** Administrator or member (`HM-R1`) of the room `roomIdColumn` (`conversation-access-sql.ts`). */
   | { kind: "room"; access: "administrator" | "member"; joins: string; roomIdColumn: string }
+  /** The right the write needed on a record of Batch 06 (TASK-136), by a `KP-R1` predicate over the row `alias`. */
+  | {
+      kind: "record";
+      joins: string;
+      alias: string;
+      holds: (alias: string, user: RenderedVisibilitySql, aliasPrefix: string) => RenderedVisibilitySql;
+    }
+  /** Active `owner`, Director or CTO (the client directory). */
+  | { kind: "leader" }
   /** Active workspace `owner` (team and member administration). */
   | { kind: "owner" }
   /** Any active member (the actor's own daily check-in). */
@@ -64,6 +81,20 @@ function projectOfTaskChild(table: string): OutboxAuthority {
     projectIdColumn: `${RESOURCE}."project_id"`,
   };
 }
+
+const joinResource = (table: string) => `LEFT JOIN "${table}" AS ${RESOURCE} ON ${RESOURCE}."id" = ${EVENT}."resource_id"`;
+
+type RecordRight = Extract<OutboxAuthority, { kind: "record" }>["holds"];
+const recordOf = (table: string, holds: RecordRight): OutboxAuthority => ({
+  kind: "record",
+  joins: joinResource(table),
+  alias: "dispatch_resource",
+  holds,
+});
+
+/** A reader of the scope of the run that a row belongs to; `joins` reach that run. */
+const runOf = (joins: string): OutboxAuthority => ({ kind: "record", joins, alias: "dispatch_run", holds: scopeReadableSql });
+const RUN_OF_STEP = `LEFT JOIN "workflow_run" AS "dispatch_run" ON "dispatch_run"."id" = "dispatch_step"."run_id"`;
 
 /**
  * Every guarded root table writes outbox events (`guarded-mutation-batch.ts`),
@@ -101,6 +132,29 @@ const OUTBOX_AUTHORITY: Readonly<Record<GuardedResourceTable, OutboxAuthority>> 
     joins: `LEFT JOIN "message" AS ${RESOURCE} ON ${RESOURCE}."id" = ${EVENT}."resource_id"`,
     roomIdColumn: `${RESOURCE}."conversation_id"`,
   },
+  // TASK-136 (Register B): who saved a draft must still read drafts, a template
+  // or scope change needs a leader, and run work a reader of the run.
+  workspace_module: { kind: "owner" },
+  document: recordOf("document", documentDraftReadableSql),
+  workflow: recordOf("workflow", scopeLedSql),
+  workflow_run: runOf(`LEFT JOIN "workflow_run" AS "dispatch_run" ON "dispatch_run"."id" = ${EVENT}."resource_id"`),
+  workflow_run_step: runOf(`LEFT JOIN "workflow_run_step" AS "dispatch_step" ON "dispatch_step"."id" = ${EVENT}."resource_id"
+      ${RUN_OF_STEP}`),
+  workflow_step_evidence: runOf(`${joinResource("workflow_step_evidence")}
+      LEFT JOIN "workflow_run_step" AS "dispatch_step" ON "dispatch_step"."id" = ${RESOURCE}."run_step_id"
+      ${RUN_OF_STEP}`),
+  client: { kind: "leader" },
+  client_contact: { kind: "leader" },
+  intake_item: recordOf("intake_item", intakeReadableSql),
+  scope_change: recordOf("scope_change", (alias, user, prefix) => {
+    const scope = namedScopeSql("project", { sql: `"${alias}"."project_id"`, params: [] }, "change_scope");
+    const led = scopeLedSql("change_scope", user, prefix);
+    return { sql: `EXISTS (SELECT 1 FROM ${scope.sql} WHERE ${led.sql})`, params: led.params };
+  }),
+  saved_view: recordOf("saved_view", (alias) => ({
+    sql: activeMemberSql(` AND "dispatch_actor"."user_id" = "${alias}"."user_id"`),
+    params: [],
+  })),
 };
 
 /**
@@ -145,6 +199,13 @@ function authorizedSql(authority: OutboxAuthority): { joins: string; predicate: 
           "dispatch",
         ).sql,
       };
+    case "record":
+      return {
+        joins: authority.joins,
+        predicate: authority.holds(authority.alias, { sql: ACTOR, params: [] }, "recheck").sql,
+      };
+    case "leader":
+      return { joins: "", predicate: activeMemberSql(` AND ${leaderRoleSql("dispatch_actor")}`) };
     case "owner":
       return { joins: "", predicate: activeMemberSql(` AND "dispatch_actor"."role" = 'owner'`) };
     case "active_member":

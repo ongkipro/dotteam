@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 // TASK-034 `delivery.static-guards`: every migrated `*_at` text column carries
 // the DEC-029 round-trip CHECK (`"x_at" IS strftime('%Y-%m-%dT%H:%M:%SZ',
-// "x_at")`) and every `*_date` column the calendar CHECK (`date("x_date") IS
+// "x_at")`) and every `*_date` and `*_on` column the calendar CHECK (`date("x_date") IS
 // "x_date"`), read from the schema the migrations actually produce.
 const PROBE_TABLE = "guard_probe_columns";
 
@@ -56,7 +56,7 @@ function checkKindOf(column: string): ColumnCheckKind | null {
   if (column.endsWith("_at")) {
     return "utc-second";
   }
-  if (column.endsWith("_date")) {
+  if (column.endsWith("_date") || column.endsWith("_on")) {
     return "calendar-date";
   }
   return null;
@@ -101,8 +101,8 @@ async function scanColumnChecks(tables: string[]): Promise<ColumnCheckScan> {
   return scan;
 }
 
-describe("migrated *_at and *_date column CHECKs (TASK-034)", () => {
-  it("finds the DEC-029 CHECK on every migrated *_at and *_date column", async () => {
+describe("migrated *_at, *_date and *_on column CHECKs (TASK-034, TASK-136)", () => {
+  it("finds the DEC-029 CHECK on every migrated *_at, *_date and *_on column", async () => {
     const tables = await listMigratedTables();
     expect(tables).toEqual(expect.arrayContaining(["project", "session", "file_object", "invitation"]));
     const scan = await scanColumnChecks(tables);
@@ -114,6 +114,9 @@ describe("migrated *_at and *_date column CHECKs (TASK-034)", () => {
         { table: "project", column: "updated_at", kind: "utc-second" },
         { table: "session", column: "expires_at", kind: "utc-second" },
         { table: "invitation", column: "accepted_at", kind: "utc-second" },
+        { table: "document", column: "review_due_on", kind: "calendar-date" },
+        { table: "workflow_run_step", column: "due_on", kind: "calendar-date" },
+        { table: "client", column: "contract_end_on", kind: "calendar-date" },
       ]),
     );
     expect(scan.gaps).toEqual([]);
@@ -130,6 +133,7 @@ describe("migrated *_at and *_date column CHECKs (TASK-034)", () => {
         lower_at text check(lower_at is STRFTIME('%Y-%m-%dT%H:%M:%SZ', lower_at)),
         swapped_at text CHECK(swapped_at IS strftime('%Y-%M-%dT%H:%m:%sZ', swapped_at)),
         due_date text,
+        review_on text,
         start_date text,
         CONSTRAINT "probe_kept_at_check" CHECK("kept_at" IS strftime('%Y-%m-%dT%H:%M:%SZ', "kept_at")),
         CONSTRAINT "probe_start_date_check" CHECK(date("start_date") IS "start_date")
@@ -144,6 +148,7 @@ describe("migrated *_at and *_date column CHECKs (TASK-034)", () => {
         "lower_at",
         "swapped_at",
         "due_date",
+        "review_on",
         "start_date",
       ]);
       // `lower_at` passes (keywords are case-insensitive); `swapped_at` fails
@@ -153,6 +158,7 @@ describe("migrated *_at and *_date column CHECKs (TASK-034)", () => {
         { table: PROBE_TABLE, column: "legacy_at", missing: "utc-second" },
         { table: PROBE_TABLE, column: "swapped_at", missing: "utc-second" },
         { table: PROBE_TABLE, column: "due_date", missing: "calendar-date" },
+        { table: PROBE_TABLE, column: "review_on", missing: "calendar-date" },
       ]);
     } finally {
       await env.DB.prepare(`DROP TABLE IF EXISTS ${PROBE_TABLE}`).run();

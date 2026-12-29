@@ -73,8 +73,8 @@ beforeEach(async () => {
   await seedTeam(TEAM, "Original");
 });
 
-describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078, TASK-097, TASK-123)", () => {
-  it("allows only the Batch 01–05 update columns", () => {
+describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078, TASK-097, TASK-123, TASK-136)", () => {
+  it("allows only the Batch 01–06 update columns", () => {
     expect(
       Object.fromEntries(
         Object.entries(GUARDED_RESOURCE_TABLES).map(([table, spec]) => [table, spec.updateColumns]),
@@ -90,6 +90,7 @@ describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078, TASK-097, TA
         "publication_cadence_days",
         "archived_at",
         "archived_by_user_id",
+        "client_id",
       ],
       member: ["role", "status"],
       task: [
@@ -183,6 +184,85 @@ describe("guarded mutation allowlist (TASK-033, TASK-057, TASK-078, TASK-097, TA
       github_repo_mapping: ["status", "revoked_at", "revoked_by_user_id", "revoke_reason"],
       conversation: ["name", "name_normalized", "archived_at", "archived_by_user_id"],
       message: [],
+      workspace_module: ["enabled"],
+      document: [
+        "parent_document_id",
+        "title",
+        "title_normalized",
+        "owner_user_id",
+        "review_due_on",
+        "current_revision",
+        "published_version",
+        "published_revision",
+        "archived_at",
+        "archived_by_user_id",
+      ],
+      workflow: [
+        "name",
+        "name_normalized",
+        "description",
+        "draft_steps_json",
+        "draft_revision",
+        "published_draft_revision",
+        "latest_version",
+        "archived_at",
+        "archived_by_user_id",
+      ],
+      workflow_run: [
+        "state_version",
+        "pinned_version",
+        "name",
+        "name_normalized",
+        "owner_user_id",
+        "status",
+        "paused_at",
+        "finished_at",
+      ],
+      workflow_run_step: [
+        "state_version",
+        "position",
+        "status",
+        "attempt",
+        "assignee_user_id",
+        "activated_at",
+        "due_on",
+        "submitted_at",
+        "submitted_by_user_id",
+        "finished_at",
+        "finished_by_user_id",
+        "approved_by_user_id",
+        "skip_reason",
+      ],
+      workflow_step_evidence: ["status", "withdrawn_at", "withdrawn_by_user_id"],
+      client: [
+        "name",
+        "name_normalized",
+        "status",
+        "contract_reference",
+        "contract_start_on",
+        "contract_end_on",
+        "service_package",
+        "scope_summary",
+        "notes",
+      ],
+      client_contact: ["name", "role_title", "email", "phone", "status"],
+      intake_item: [
+        "state_version",
+        "kind",
+        "title",
+        "title_normalized",
+        "description",
+        "source_ref",
+        "project_id",
+        "client_id",
+        "status",
+        "task_id",
+        "decision_reason",
+        "decided_at",
+        "decided_by_user_id",
+      ],
+      scope_change: ["status", "decided_at", "decided_by_user_id", "decided_reason", "approved_baseline_version"],
+      saved_view: ["name", "name_normalized", "filters_json", "status"],
     });
   });
 
