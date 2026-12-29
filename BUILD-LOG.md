@@ -477,3 +477,5 @@ starting `TASK-122`.
   hidden project or person. `gemini-4-neon`: `APPROVE`.
 - `TASK-198` (`RUN-20261229T171524Z-d6348f78`, R3, `PASS`): Inbox items of workflow runs and requests, closed when their step or decision is done and absent once
   access is lost. `gemini-4-neon`: `APPROVE` after two rounds. Gotcha: an item without a project is no longer always a message.
+- `TASK-138` (`RUN-20261229T174118Z-bfd1a123`, R3, `PASS`): the documents API: outline, reading, creating, saving and moving. Who may not see drafts gets the
+  published version and no sign of a draft. `gemini-4-neon`: `APPROVE` after two rounds.
