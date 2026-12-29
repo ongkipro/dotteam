@@ -34,12 +34,12 @@ export const API_ERROR_STATUS = {
 } as const satisfies Record<ApiErrorCode, number>;
 
 /**
- * Largest JSON body of an `/api/v1` command in bytes (2 MiB); a larger one is
- * `413 PAYLOAD_TOO_LARGE` before it is parsed. The largest valid body is a
- * message with 1,000 mention ids, about 1.5 MiB when a client escapes every
+ * Largest JSON body of an `/api/v1` command in bytes (6 MiB); a larger one is
+ * `413 PAYLOAD_TOO_LARGE` before it is parsed. The largest valid body is the
+ * draft of a workflow with 30 steps, about 3.9 MiB when a client escapes every
  * character (`\uXXXX`); `body-limit.test.ts` computes it for every command.
  */
-export const API_BODY_MAX_BYTES = 2_097_152;
+export const API_BODY_MAX_BYTES = 6_291_456;
 
 export const apiErrorCodeSchema = z.enum(API_ERROR_CODES);
 

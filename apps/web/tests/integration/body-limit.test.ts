@@ -439,9 +439,9 @@ describe("the largest valid body", () => {
   it("is far below the limit in every contract, even with every character escaped", () => {
     const requests = measure();
     expect(requests.slice(0, 3)).toEqual([
+      { name: "workflowUpdateRequestSchema", bytes: 4_083_349 },
       { name: "sendMessageRequestSchema", bytes: 1_588_700 },
       { name: "createBaselineRequestSchema", bytes: 1_248_295 },
-      { name: "saveClientDraftRequestSchema", bytes: 474_073 },
     ]);
     // A quarter of the largest body stays free.
     expect(requests[0]!.bytes * 1.25).toBeLessThan(API_BODY_MAX_BYTES);
@@ -476,7 +476,8 @@ describe("the largest valid body", () => {
     const body = `{${escaped("text")}:${escaped(text)},${escaped("rootId")}:${escaped(ids[0]!)},${escaped("mentionUserIds")}:[${ids.map(escaped).join()}]}`;
     expect(sendMessageRequestSchema.parse(JSON.parse(body)).mentionUserIds).toHaveLength(20);
     // The computed bound is reached, so it is not an estimate.
-    const unused = measure()[0]!.bytes - body.length;
+    const { bytes } = measure().find(({ name }) => name === "sendMessageRequestSchema")!;
+    const unused = bytes - body.length;
     expect(unused).toBeGreaterThanOrEqual(0);
     expect(unused).toBeLessThan(10);
   });

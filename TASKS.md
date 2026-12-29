@@ -77,26 +77,6 @@ and browser suites never run together (A7).
 
 **Batch 06, part 1 (wave K.1).**
 
-### TASK-195: Shared contracts for scopes, modules, documents and workflows
-- **Requirement:** AC-INT-04 (constraints: AC-10, AC-14, `DEC-023`, `DEC-028`, `DEC-029`)
-- **Risk Level:** R3
-- **Job:** implementation
-- **Capability:** `full-stack-development`, `openapi-spec`, `testing-engineering`
-- **Execution Class:** precision
-- **Model / Provider / Reasoning:** resolved at run start
-- **Allowed Paths:** `packages/shared/src/contracts/{resource-scope,modules,documents,workflows,workflow-runs}.ts`, `apps/web/tests/unit/process-contract*.test.ts`
-- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/worker/**`, `apps/web/src/**`, `apps/web/drizzle/**`, `packages/shared/src/contracts/integrations.ts`
-- **Canonical Contract Owners:** `shared.resource-scope`, `shared.knowledge-contracts`, `shared.workflow-contracts`
-- **Accepted Invariants:** One strict Zod request and response schema for each route of `modules.ts`, `resource-scopes.ts`, `documents.ts`, `workflows.ts` and `workflow-runs.ts` in Register D, with the limits of Register A as exported constants and the reasons of Register C as constants of their file, like `PLAN_REJECTION_REASONS`. Wire names are camelCase. `resourceScopeSchema` is a union on `scopeType` that cannot carry a foreign ID; `POST /workflows` and `GET /workflows` use a narrower one with team and organization only. A step of a draft carries `linkedDocument` as `{documentId}`, `null` or `"keep"`. A draft template may be incomplete; `workflowStepPublishSchema` is the strict form. Approver roles are `Director` and `CTO` only; the `owner` may always approve and is not listed. Every export starts with its own noun (`document`, `workflow`, `workflowRun`, `moduleRegistry`, `resourceScope`), because `scripts/generate-openapi.mjs` refuses two different values under one name. Files run in plain Node (no `enum`, no parameter properties). A shape with a default or a transform that is used in both directions gets two names. A linked document that the reader cannot open is `{state: "restricted"}` without ID or title. Proof links reuse `evidenceUrlSchema`.
-- **Depends On:** TASK-134
-- **Done when:** (1) For every request schema a valid sample passes and these fail: an unknown key, one character over each limit, a project scope with a team ID, an organization scope with any ID, a project scope on a workflow template, 31 steps, a repeated step key, a `checklist` rule without items in the strict form, a restore without a note, a `javascript:` and a `data:` proof link (`unit:process-contract`). (2) Answers for draft readers and other readers are two shapes, the second without `version` and without a time of the working row; a published-only answer with a draft field or a revision number fails (`unit:process-contract`). (3) The generator loads all files and the document stays unchanged (`openapi-check`).
-- **Verification:** `unit:process-contract`, `unit:integrations-contract`, `openapi-check`, `typecheck`, `lint`
-- **Regression Checks:** `process-contract-unit`, `integrations-contract-unit`, `openapi-check`, `typecheck`, `lint`
-- **Reopen Conditions:** A lane needs a field, limit or reason that is not here: it reports the exact change to `p1`.
-- **Rollback/Migration State:** Revert the commit; nothing uses the files yet.
-- **Non-Scope:** OpenAPI rows (`TASK-137`), Inbox, search and Activity contracts, screens.
-- **Escalation Conditions:** Two exports need the same name: rename the new one.
-
 ### TASK-196: Shared contracts for clients, requests, saved views and export
 - **Requirement:** AC-INT-04 (constraints: AC-06, AC-14, `DEC-023`, `DEC-025`, `DEC-029`)
 - **Risk Level:** R3

@@ -439,3 +439,7 @@ starting `TASK-122`.
   running workflow to a newer version (at most 49 changed step rows); rejecting a request or a scope change with a reason;
   a retainer without a plan version. No screen or route uses them yet. `gemini-4-neon`: `APPROVE` after three
   rounds. Every mutation probe of both rounds went red.
+- `TASK-195` (`RUN-20261229T141103Z-7f2e58b4`, R3, `PASS`): the request and answer forms of documents, workflow templates, runs, scopes
+  and the module switch, before any table or route. A reader without draft rights gets another answer shape that never says a
+  draft exists. The JSON body limit rises from 2 to 6 MiB, because a draft with 30 steps takes about 3.9 MiB when a client
+  escapes every character. `gemini-4-neon`: `APPROVE` for source and tests after one round of findings.
