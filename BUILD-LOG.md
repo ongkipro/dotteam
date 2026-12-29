@@ -265,3 +265,8 @@ Older entries: [`docs/archive/BUILD-LOG-2026-12-15-to-2026-12-17.md`](docs/archi
 - `REPAIR-SEARCH-ORDER` (`RUN-20261229T183318Z-98d9ce91`, R3, `PASS`): the global search and the project list compared the search word with texts of hidden records
   before judging the right; no row or count showed them, only the answer time could. Both now judge the right first. Invariant: a new search
   puts the right before the text in the SQL itself (`MATERIALIZED`, `CASE`), never in the order of conditions. `gemini-4-neon`: `APPROVE`
+- `TASK-141` (`RUN-20261229T184157Z-8bec99ea`, R3, `PASS`): the client directory with contacts, and the client of a project. Only leaders read it; a removed contact
+  leaves no personal data behind, and the public client page does not change. `gemini-4-neon`: `APPROVE` after two rounds.
+  The check of the 413 answers in `openapi-parity.test.ts` ran over its 5 s on a loaded machine. Every route but the MCP one and the webhook
+  now declares the size instead of sending it, and one command still sends the bytes uncounted; `body-limit.test.ts` sends the real bytes.
+  A hook of `integrations-contract-routes.test.ts` that compiles the whole Worker has a limit of 60 s in place of 10 s, for the same reason.

@@ -52,6 +52,7 @@ const described = Object.entries(paths).flatMap(([path, item]) =>
 /** Every `METHOD /path` with a handler of its own; Better Auth serves `/api/auth/*` itself. */
 let served: string[];
 
+// Compiles and loads the whole Worker: on a busy machine that can take longer than the 10 s of a hook.
 beforeAll(async () => {
   // `as string` keeps the Worker and its runtime types out of this Node type check.
   await import("../../worker/index" as string);
@@ -63,7 +64,7 @@ beforeAll(async () => {
         .map((route) => `${route.method} ${route.path}`),
     ),
   ];
-});
+}, 60_000);
 
 describe("the Worker's own route list", () => {
   it("is read from the mounted app, sub-apps included", () => {

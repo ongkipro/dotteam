@@ -1166,11 +1166,17 @@ describe("errors", () => {
 
   it("413 for a body over the limit, before anything else is read", async () => {
     const { token } = await insertPat({ userId: fixture.owner.userId, transportScope: "mcp" });
+    const tooLarge = "x".repeat(GITHUB_WEBHOOK_BODY_MAX_BYTES + 1);
+    // The commands share one limit. Here each declares its size, which is refused at once; body-limit.test.ts sends each the real bytes.
     await expectDocumented(413, async (route) =>
       route === MCP || route === WEBHOOK
-        ? withHeaders(route, route === MCP ? bearer(token) : {}, { body: "x".repeat(GITHUB_WEBHOOK_BODY_MAX_BYTES + 1) })
-        : withHeaders(route, await credentialOf(route, "owner"), { body: "x".repeat(API_BODY_MAX_BYTES + 1) }),
+        ? withHeaders(route, route === MCP ? bearer(token) : {}, { body: tooLarge })
+        : withHeaders(route, { ...(await credentialOf(route, "owner")), "Content-Length": String(API_BODY_MAX_BYTES + 1) }, { body: "x" }),
     );
+    // A size nobody declared is counted, and the answer has the same documented form.
+    const team = "POST /api/v1/teams";
+    const counted = await withHeaders(team, await credentialOf(team, "owner"), { body: "x".repeat(API_BODY_MAX_BYTES + 1) });
+    expect(await mismatches(team, counted, 413)).toEqual([]);
   });
 
   it("429 above the limits of new team channels and of messages, with the time to wait", async () => {
