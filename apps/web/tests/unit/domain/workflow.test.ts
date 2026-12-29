@@ -16,6 +16,8 @@ import {
   resumeDueDate,
   startWorkflowRun,
   submitWorkflowStep,
+  workflowRunCommandRefusal,
+  workflowStepCommandRefusal,
   workflowStepProofState,
   type WorkflowEvidenceRule,
   type WorkflowMigrationInput,
@@ -286,6 +288,40 @@ describe("completing and submitting a step (Register C)", () => {
     for (const step_status of others) {
       expect(completeWorkflowStep({ ...work, step_status })).toMatchObject({ ok: false, error: { reason: "STEP_NOT_CURRENT" } });
       expect(submitWorkflowStep({ ...gated, step_status })).toMatchObject({ ok: false, error: { reason: "STEP_NOT_CURRENT" } });
+    }
+  });
+});
+
+describe("commands by status (Register C)", () => {
+  const RUN_STATUSES: WorkflowRunStatus[] = ["active", "paused", "failed", "completed", "canceled"];
+  const STEP_STATUSES: WorkflowRunStepStatus[] = ["pending", "active", "in_review", "failed", "completed", "skipped", "superseded"];
+
+  it.each([
+    ["rename", ["active", "paused", "failed"]],
+    ["change_owner", ["active", "paused", "failed"]],
+    ["pause", ["active"]],
+    ["resume", ["paused"]],
+    ["cancel", ["active", "paused", "failed"]],
+    ["migrate", ["active"]],
+  ] as const)("a run takes %s while it is %j", (command, taken) => {
+    for (const status of RUN_STATUSES) {
+      expect(workflowRunCommandRefusal(command, status), status).toBe((taken as readonly string[]).includes(status) ? null : "RUN_NOT_ACTIVE");
+    }
+  });
+
+  const [CURRENT, ACTION] = ["STEP_NOT_CURRENT", "STEP_ACTION_NOT_ALLOWED"] as const;
+  it.each([
+    //                 pending, active, in_review, failed, completed, skipped, superseded
+    ["work", ["active"], [CURRENT, null, CURRENT, CURRENT, CURRENT, CURRENT, CURRENT]],
+    ["approve", ["active"], [CURRENT, ACTION, null, ACTION, CURRENT, CURRENT, CURRENT]],
+    ["return", ["active"], [CURRENT, ACTION, null, ACTION, CURRENT, CURRENT, CURRENT]],
+    ["skip", ["active"], [CURRENT, null, ACTION, ACTION, CURRENT, CURRENT, CURRENT]],
+    ["retry", ["active", "failed"], [CURRENT, ACTION, ACTION, null, CURRENT, CURRENT, CURRENT]],
+    ["change_person", ["active", "paused", "failed"], [null, null, null, null, ACTION, ACTION, ACTION]],
+  ] as const)("a step takes %s in a run that is %j, by its own status", (command, runs, answers) => {
+    for (const run of RUN_STATUSES) {
+      const refusals = STEP_STATUSES.map((step) => workflowStepCommandRefusal(command, run, step));
+      expect(refusals, run).toEqual((runs as readonly string[]).includes(run) ? answers : STEP_STATUSES.map(() => "RUN_NOT_ACTIVE"));
     }
   });
 });

@@ -1,8 +1,9 @@
-import { activationDueDate, epochMsToInstant } from "@dotteam/shared";
+import { WORKFLOW_RUN_COMMAND_STATUSES, activationDueDate, epochMsToInstant, resumeDueDate } from "@dotteam/shared";
 import { normalizeName, type FieldErrors } from "@dotteam/shared/contracts/common";
 import {
   WORKFLOW_RUN_REJECTION_REASONS,
   workflowRunCreateRequestSchema,
+  workflowRunTransitionRequestSchema,
   workflowRunUpdateRequestSchema,
   type WorkflowRunCommandResponse,
   type WorkflowRunCreateRequest,
@@ -30,11 +31,13 @@ import {
   parseCommandRequest,
   type ParsedCommandRequest,
 } from "../updates/update-request";
-import { readRun, readRunRows, type RunRows } from "./run-read";
+import { isCurrentStep } from "./run-actions";
+import { readRun, readRunRows, type RunRows, type RunStepRow } from "./run-read";
 
-// Workflow run commands (TASK-140, `domain.workflow-run-commands`, FR-08,
-// AC-10, AC-INT-03, AC-INT-04, DEC-023, DEC-028): starting a run, its name and
-// its owner, and the one path every later command takes. A start is one guarded
+// Workflow run commands (TASK-140, TASK-207, `domain.workflow-run-commands`,
+// FR-08, AC-10, AC-INT-03, AC-INT-04, DEC-023, DEC-028): starting a run, its
+// name and its owner, pausing, resuming and canceling it, and the one path
+// every later command takes. A start is one guarded
 // create with all its steps. Any other command is one guarded composite: the
 // rows it changes first and the run last, whose version therefore protects
 // steps, proof and ticks. The guard decides access, right, receipt, version and
@@ -44,8 +47,17 @@ import { readRun, readRunRows, type RunRows } from "./run-read";
 export const WORKFLOW_RUN_OPERATIONS = {
   started: "workflow_run.started",
   updated: "workflow_run.updated",
+  paused: "workflow_run.paused",
+  resumed: "workflow_run.resumed",
+  canceled: "workflow_run.canceled",
   stepCompleted: "workflow_run.step_completed",
   stepSubmitted: "workflow_run.step_submitted",
+  stepApproved: "workflow_run.step_approved",
+  stepReturned: "workflow_run.step_returned",
+  stepFailed: "workflow_run.step_failed",
+  stepRetried: "workflow_run.step_retried",
+  stepSkipped: "workflow_run.step_skipped",
+  stepPersonChanged: "workflow_run.step_person_changed",
   checksChanged: "workflow_run.step_checks_changed",
   evidenceAdded: "workflow_run.step_evidence_added",
   evidenceWithdrawn: "workflow_run.step_evidence_withdrawn",
@@ -93,8 +105,12 @@ const scopeNotFound = () => invalid(fieldError("scope", RUN_SCOPE_NOT_FOUND_MESS
 /** The schema counts characters, the guard UTF-16 units; no stored id is longer, so a longer one becomes an id of nothing. */
 export const guardId = (id: string): string => (id.length > MAX_IDENTIFIER_LENGTH ? crypto.randomUUID() : id);
 
-/** The answer of `KP-R2` to a refused write of a run. */
-function refusalOf(failure: GuardedMutationFailure): WorkflowRunRefusal {
+/**
+ * The answer of `KP-R2` to a refused write of a run. `onStep` says that the
+ * refused row is a step or its proof, not the run; `personField` is where the
+ * request names a person.
+ */
+function refusalOf(failure: GuardedMutationFailure, { onStep = false, personField = "ownerUserId" } = {}): WorkflowRunRefusal {
   switch (failure.code) {
     case "FORBIDDEN":
     case "NOT_FOUND":
@@ -115,14 +131,16 @@ function refusalOf(failure: GuardedMutationFailure): WorkflowRunRefusal {
         case "actor_leads_scope":
         case "actor_manages_run":
         case "actor_works_on_run":
+        case "actor_decides_step":
+        case "actor_skips_step":
           return { ok: false, code: "FORBIDDEN" };
         case "workflow_version_is_latest":
           return VERSION_CONFLICT;
         case "scope_open":
           return rejected("projectClosed");
-        // Only a run row carries the first, and only a step or its proof the second.
         case "row_in_statuses":
-          return rejected("runNotActive");
+          return rejected(onStep ? "stepActionNotAllowed" : "runNotActive");
+        // Only a step or its proof carries this one.
         case "run_accepts_work":
           return rejected("stepNotCurrent");
         case "step_evidence_present":
@@ -130,7 +148,7 @@ function refusalOf(failure: GuardedMutationFailure): WorkflowRunRefusal {
         case "step_checklist_closed":
           return rejected("stepChecklistOpen");
         case "scope_members_eligible":
-          return invalid(fieldError("ownerUserId", RUN_PERSON_NOT_ELIGIBLE_MESSAGE));
+          return invalid(fieldError(personField, RUN_PERSON_NOT_ELIGIBLE_MESSAGE));
         case "file_revision_linkable":
           return invalid(fieldError("fileRevisionId", RUN_FILE_NOT_LINKABLE_MESSAGE));
         case "below_limit":
@@ -158,10 +176,14 @@ async function answer(
 }
 
 /** The one event of a command (`workflow_run_event`). */
-export const runEvent = (kind: WorkflowRunEventKind, runStepId: string | null = null): GuardedChildStatement<"workflow_run"> => ({
+export const runEvent = (
+  kind: WorkflowRunEventKind,
+  runStepId: string | null = null,
+  reason: string | null = null,
+): GuardedChildStatement<"workflow_run"> => ({
   kind: "insert",
   table: "workflow_run_event",
-  values: { kind, run_step_id: runStepId, reason: null, from_version: null, to_version: null },
+  values: { kind, run_step_id: runStepId, reason, from_version: null, to_version: null },
 });
 
 /** The alert of a `failed` run for its run owner (`KP-R6`); the guard gives it the version of the run. */
@@ -173,7 +195,7 @@ export const runFailedAlert = (recipientId: string): GuardedChildStatement<"work
 
 /** The alert of a step for one person (`KP-R6`); the guard gives it the version of that step. */
 export const stepAlert = (
-  kind: "workflow_step_assigned" | "workflow_step_review_requested",
+  kind: "workflow_step_assigned" | "workflow_step_review_requested" | "workflow_step_returned",
   runStepId: string,
   recipientId: string,
 ): GuardedChildStatement<"workflow_run"> => ({
@@ -330,6 +352,8 @@ export interface RunChange {
   problem?: WorkflowRunRefusal | null;
   /** The plan names a person that the request does not, so a refusal of them needs another plan. */
   picksPerson?: boolean;
+  /** The field of the request that names a person, when it is not the run owner. */
+  personField?: string;
 }
 
 /** The run as the last row of a command. `startsState` marks a new status or owner (`KP-R6`). */
@@ -347,6 +371,17 @@ export function runRow(
     ...row,
   };
 }
+
+/** A step as a changed row of a command, at the version the plan was made from. */
+export const stepRow = (
+  step: RunStepRow,
+  row: Pick<GuardedUpdateCommandStep<"workflow_run_step">, "changes" | "children" | "rootConditions">,
+): GuardedUpdateCommandStep<"workflow_run_step"> => ({
+  resourceTable: "workflow_run_step",
+  resourceId: step.id,
+  expectedVersion: step.version,
+  ...row,
+});
 
 /** Plans tried when the picked person of the next step loses access in between. */
 const MAX_PLANS = 2;
@@ -376,7 +411,7 @@ export async function changeRun<Request extends { expectedVersion: number }>(
     if (rows === null || change === null) {
       return NOT_FOUND;
     }
-    const { operation, steps, unchanged = false, problem = null, picksPerson = false } = change;
+    const { operation, steps, unchanged = false, problem = null, picksPerson = false, personField } = change;
     const prepared = await prepareGuardedComposite(d1, {
       actorId,
       transport,
@@ -407,7 +442,9 @@ export async function changeRun<Request extends { expectedVersion: number }>(
       return (await answer(d1, actorId, runId, run.version, mutationId)) ?? NOT_FOUND;
     }
     if (!picksPerson || !isIneligiblePerson(result)) {
-      return refusalOf(result);
+      // The run is the last row of every command.
+      const onStep = "stepIndex" in result && result.stepIndex !== undefined && result.stepIndex < steps.length - 1;
+      return refusalOf(result, { onStep, personField });
     }
     if (plans === MAX_PLANS) {
       return VERSION_CONFLICT;
@@ -427,7 +464,7 @@ export function updateWorkflowRun(d1: D1Database, command: WorkflowRunCommand): 
       { kind: "actor_reads_scope" },
       { kind: ownerUserId === undefined ? "actor_manages_run" : "actor_leads_scope" },
       { kind: "scope_open" },
-      { kind: "row_in_statuses", statuses: ["active", "paused", "failed"] },
+      { kind: "row_in_statuses", statuses: WORKFLOW_RUN_COMMAND_STATUSES.rename },
       ...(ownerUserId === undefined ? [] : [{ kind: "scope_members_eligible" as const, userIds: [ownerUserId] }]),
     ];
     return {
@@ -449,5 +486,62 @@ export function updateWorkflowRun(d1: D1Database, command: WorkflowRunCommand): 
       ],
       unchanged: !renames && !changesOwner,
     };
+  });
+}
+
+/**
+ * `POST /api/v1/workflow-runs/:runId/transitions`: `pause`, `resume` or
+ * `cancel`. The steps keep their status; resuming moves the due date of the
+ * current one by the paused days. `migrate` answers the neutral `404` of an
+ * unfinished route until TASK-208.
+ */
+export async function transitionRun(d1: D1Database, command: WorkflowRunCommand): Promise<WorkflowRunOutcome> {
+  const parsed = parseCommandRequest(command, workflowRunTransitionRequestSchema);
+  if (parsed.ok && parsed.request.action === "migrate") {
+    return NOT_FOUND;
+  }
+  return changeRun(d1, command, {}, parsed, (rows, request) => {
+    const { action, expectedVersion } = request;
+    if (action === "migrate") {
+      return null;
+    }
+    const now = epochMsToInstant(Date.now());
+    const row = (changes: GuardedUpdateCommandStep<"workflow_run">["changes"], event: GuardedChildStatement<"workflow_run">) =>
+      runRow(rows, expectedVersion, {
+        changes,
+        startsState: true,
+        children: [event],
+        rootConditions: [
+          { kind: "actor_reads_scope" },
+          { kind: "actor_manages_run" },
+          { kind: "scope_open" },
+          { kind: "row_in_statuses", statuses: WORKFLOW_RUN_COMMAND_STATUSES[action] },
+        ],
+      });
+    switch (action) {
+      case "pause":
+        return {
+          operation: WORKFLOW_RUN_OPERATIONS.paused,
+          steps: [row({ status: "paused", paused_at: now }, runEvent("run_paused", null, request.reason))],
+        };
+      case "resume": {
+        const step = rows.steps.find(isCurrentStep);
+        const { paused_at: pausedAt } = rows.run;
+        const dueOn = step === undefined || pausedAt === null ? null : resumeDueDate(step.due_on, pausedAt, now);
+        return {
+          operation: WORKFLOW_RUN_OPERATIONS.resumed,
+          steps: [
+            // Another due date begins no new state of the step (`KP-R6`).
+            ...(step === undefined || dueOn === null || dueOn === step.due_on ? [] : [stepRow(step, { changes: { due_on: dueOn } })]),
+            row({ status: "active", paused_at: null }, runEvent("run_resumed")),
+          ],
+        };
+      }
+      case "cancel":
+        return {
+          operation: WORKFLOW_RUN_OPERATIONS.canceled,
+          steps: [row({ status: "canceled", paused_at: null, finished_at: now }, runEvent("run_canceled", null, request.reason))],
+        };
+    }
   });
 }

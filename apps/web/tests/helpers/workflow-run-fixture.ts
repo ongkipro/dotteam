@@ -92,9 +92,13 @@ export interface RunRequest {
 }
 export const RUN_COMMANDS = ["rename", "changeOwner", "check", "addEvidence", "withdrawEvidence", "complete", "submit"] as const;
 export type RunCommandName = (typeof RUN_COMMANDS)[number];
+/** The commands of TASK-207. */
+export const FLOW_COMMANDS = ["pause", "resume", "cancel", "approve", "return", "fail", "retry", "skip", "changePerson"] as const;
+export type FlowCommandName = (typeof FLOW_COMMANDS)[number];
+const WITH_REASON: readonly string[] = ["pause", "cancel", "return", "fail", "skip"];
 
-/** One valid request of each command on `step`, or the current step, of `run`; `userId` is a new run owner. */
-export function requestOf(name: RunCommandName, run: WorkflowRunDetail, userId = "", step = currentStep(run)): RunRequest {
+/** One valid request of each command on `step`, or the current step, of `run`; `userId` is a new run owner or step person. */
+export function requestOf(name: RunCommandName | FlowCommandName, run: WorkflowRunDetail, userId = "", step = currentStep(run)): RunRequest {
   const path = `${RUNS}/${run.id}`;
   const expectedVersion = run.version;
   switch (name) {
@@ -116,14 +120,19 @@ export function requestOf(name: RunCommandName, run: WorkflowRunDetail, userId =
       };
     case "withdrawEvidence":
       return { method: "POST", path: `${path}/evidence/${step.evidence.at(-1)?.id ?? "absent"}/withdraw`, body: { expectedVersion } };
-    default:
-      return { method: "POST", path: `${path}/steps/${step.id}/transitions`, body: { action: name, expectedVersion } };
+    case "changePerson":
+      return { method: "PUT", path: `${path}/steps/${step.id}/assignee`, body: { userId, expectedVersion } };
+    default: {
+      const target = name === "pause" || name === "resume" || name === "cancel" ? path : `${path}/steps/${step.id}`;
+      const reason = WITH_REASON.includes(name) ? { reason: "Private reason" } : {};
+      return { method: "POST", path: `${target}/transitions`, body: { action: name, ...reason, expectedVersion } };
+    }
   }
 }
 export const sendRequest = (member: CoordinationApiMember, { method, path, body }: RunRequest, options?: SendOptions) =>
   sendRun(member, method, path, body, options);
 /** One command on the current step that must succeed. */
-export const act = async (member: CoordinationApiMember, run: WorkflowRunDetail, name: RunCommandName, body: object = {}, userId = "") => {
+export const act = async (member: CoordinationApiMember, run: WorkflowRunDetail, name: RunCommandName | FlowCommandName, body: object = {}, userId = "") => {
   const request = requestOf(name, run, userId);
   return ran(await sendRequest(member, { ...request, body: { ...request.body, ...body } }));
 };

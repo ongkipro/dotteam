@@ -689,14 +689,11 @@ describe("submitting", () => {
     expect((await act(people.deliveryStaff, run, "complete")).status).toBe("completed");
   });
 
-  it("answers the actions of a later task like an unfinished route", async () => {
+  it("needs a known action, and a reason where the action asks for one", async () => {
     const template = await publishedTemplate(people.owner, DELIVERY, "Later", APPROVAL);
     const run = await start(people.owner, template, DELIVERY);
     const { path } = requestOf("complete", run);
     await writesNothing(async () => {
-      for (const body of [{ action: "approve" }, { action: "return", reason: "Why" }, { action: "fail", reason: "Why" }, { action: "retry" }, { action: "skip", reason: "Why" }]) {
-        await expectApiError(await sendRun(people.owner, "POST", path, { ...body, expectedVersion: 1 }), 404, "NOT_FOUND");
-      }
       await expectApiError(await sendRun(people.owner, "POST", path, { action: "fail", expectedVersion: 1 }), 422, "VALIDATION_FAILED", { fieldErrors: { reason: messages } });
       await expectApiError(await sendRun(people.owner, "POST", path, { action: "finish", expectedVersion: 1 }), 422, "VALIDATION_FAILED", { fieldErrors: { action: messages } });
     });

@@ -8,13 +8,14 @@ import { z } from "zod";
 import { requestFieldErrors } from "../src/lib/updates/update-request";
 import {
   startWorkflowRun,
+  transitionRun,
   updateWorkflowRun,
   type WorkflowRunCommand,
   type WorkflowRunCreateCommand,
   type WorkflowRunOutcome,
 } from "../src/lib/workflows/run-commands";
 import { RUN_EVENTS_RESOURCE, RUN_EVENTS_SORT, listRunEvents, readRun } from "../src/lib/workflows/run-read";
-import { addStepEvidence, setStepChecks, transitionStep, withdrawEvidence } from "../src/lib/workflows/run-step-commands";
+import { addStepEvidence, changeStepPerson, setStepChecks, transitionStep, withdrawEvidence } from "../src/lib/workflows/run-step-commands";
 import { apiError } from "./api-error";
 import type { WorkerEnv } from "./auth";
 import { unfinishedRoute, withModule, type ModuleRouteHandler } from "./module-gate";
@@ -25,9 +26,9 @@ import { readTextKeyedPage } from "./teams";
 // `withModule("workflows", ...)`; none calls `use()`, and none is in
 // `PAT_SCOPE_ROUTES`. Then each answers in the order of `KP-R2`: request `422`,
 // run `404`. The statements of `run-read.ts` decide what the actor reads, and
-// each command is one guarded write (TASK-140). A route that still has
-// `unfinishedRoute` answers the neutral `404`; TASK-207 and TASK-208 replace
-// those handlers here.
+// each command is one guarded write (TASK-140, TASK-207). The list still has
+// `unfinishedRoute`, which answers the neutral `404`, and so does the action
+// `migrate`; TASK-208 replaces both.
 
 export const workflowRunsApi = new Hono<WorkerEnv>();
 
@@ -125,12 +126,14 @@ const runCommand = (
 /** `PATCH /api/v1/workflow-runs/:runId` with `{ name?, ownerUserId?, expectedVersion }`. */
 workflowRunsApi.patch(WORKFLOW_RUN_PATH, runCommand(updateWorkflowRun));
 
-workflowRunsApi.post(WORKFLOW_RUN_TRANSITIONS_PATH, withModule("workflows", unfinishedRoute));
+/** `POST /api/v1/workflow-runs/:runId/transitions` with `{ action: "pause" | "resume" | "cancel", reason?, expectedVersion }`. */
+workflowRunsApi.post(WORKFLOW_RUN_TRANSITIONS_PATH, runCommand(transitionRun));
 
-/** `POST .../steps/:stepId/transitions` with `{ action: "complete" | "submit", expectedVersion }`. */
+/** `POST .../steps/:stepId/transitions` with `{ action, reason?, expectedVersion }`; `return`, `fail` and `skip` need the reason. */
 workflowRunsApi.post(WORKFLOW_RUN_STEP_TRANSITIONS_PATH, runCommand(transitionStep));
 
-workflowRunsApi.put(WORKFLOW_RUN_STEP_ASSIGNEE_PATH, withModule("workflows", unfinishedRoute));
+/** `PUT .../steps/:stepId/assignee` with `{ userId, expectedVersion }`. */
+workflowRunsApi.put(WORKFLOW_RUN_STEP_ASSIGNEE_PATH, runCommand(changeStepPerson));
 
 /** `PUT .../steps/:stepId/checks` with `{ checkedItemKeys, expectedVersion }`. */
 workflowRunsApi.put(WORKFLOW_RUN_STEP_CHECKS_PATH, runCommand(setStepChecks));

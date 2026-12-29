@@ -5,8 +5,12 @@ import {
   canWorkOnWorkflowRun,
   completeWorkflowStep,
   submitWorkflowStep,
+  workflowRunCommandRefusal,
+  workflowStepCommandRefusal,
   type Actor,
   type WorkflowResult,
+  type WorkflowRunCommandName,
+  type WorkflowStepCommandName,
   type WorkflowStepWork,
 } from "@dotteam/shared";
 import {
@@ -19,7 +23,7 @@ import {
 import type { WorkflowStep } from "@dotteam/shared/contracts/workflows";
 import type { RunRows, RunStepRow } from "./run-read";
 
-// What a reader of a run may do now (TASK-140, `KP-R1`, Register C): the
+// What a reader of a run may do now (TASK-140, TASK-207, `KP-R1`, Register C): the
 // `allowedActions` of its detail. The rights and the state of a step are the
 // shared rules of `domain.workflow`; a blocked action names the reason that the
 // command itself would answer, in the same order. An action without a right has
@@ -38,8 +42,8 @@ const action = (right: boolean, reason: Reason | null): WorkflowRunAction => ({
 /** The shared rules of a run read none of its own capabilities. */
 const actorOf = (actorId: string, { run }: RunRows): Actor => ({ id: actorId, role: run.actor_role, capabilities: [] });
 
-const isOneOf = (values: readonly string[], value: string): boolean => values.includes(value);
-const isCurrent = ({ status }: RunStepRow): boolean => isOneOf(WORKFLOW_RUN_CURRENT_STEP_STATUSES, status);
+/** The one step of a run that is `active`, `in_review` or `failed`. */
+export const isCurrentStep = ({ status }: RunStepRow): boolean => (WORKFLOW_RUN_CURRENT_STEP_STATUSES as readonly string[]).includes(status);
 
 const rolesOf = (step: RunStepRow) => JSON.parse(step.approver_roles_json) as WorkflowStep["approverRoles"];
 
@@ -50,19 +54,17 @@ export function runActions(actorId: string, rows: RunRows): WorkflowRunActions {
   const { run } = rows;
   const leads = run.actor_leads === 1;
   const manages = canManageWorkflowRun(actorOf(actorId, rows), { leads_scope: leads, run_owner_id: run.owner_id });
-  const inRun = (...statuses: RunRows["run"]["status"][]): Reason | null => {
-    if (isProjectClosed(rows)) return BLOCKED.projectClosed;
-    return isOneOf(statuses, run.status) ? null : BLOCKED.runNotActive;
-  };
+  const refusal = (command: WorkflowRunCommandName): Reason | null =>
+    isProjectClosed(rows) ? BLOCKED.projectClosed : workflowRunCommandRefusal(command, run.status);
   // Without a newer version there is nothing to move to, which is no refusal.
   const canMove = leads && run.template_readable === 1 && run.latest_version > run.pinned_version;
   return {
-    rename: action(manages, inRun("active", "paused", "failed")),
-    changeOwner: action(leads, inRun("active", "paused", "failed")),
-    pause: action(manages, inRun("active")),
-    resume: action(manages, inRun("paused")),
-    cancel: action(manages, inRun("active", "paused", "failed")),
-    migrate: action(canMove, inRun("active")),
+    rename: action(manages, refusal("rename")),
+    changeOwner: action(leads, refusal("change_owner")),
+    pause: action(manages, refusal("pause")),
+    resume: action(manages, refusal("resume")),
+    cancel: action(manages, refusal("cancel")),
+    migrate: action(canMove, refusal("migrate")),
   };
 }
 
@@ -72,21 +74,14 @@ export function stepActions(actorId: string, rows: RunRows, step: RunStepRow): W
   const approver_roles = rolesOf(step);
   const scope = { leads_scope: run.actor_leads === 1, run_owner_id: run.owner_id };
   const manages = canManageWorkflowRun(actor, scope);
-  const works = canWorkOnWorkflowRun(actor, { ...scope, current_assignee_id: steps.find(isCurrent)?.assignee_id ?? null });
+  const works = canWorkOnWorkflowRun(actor, { ...scope, current_assignee_id: steps.find(isCurrentStep)?.assignee_id ?? null });
 
   const closed = isProjectClosed(rows) ? BLOCKED.projectClosed : null;
   const finish = (result: WorkflowResult<unknown>): Reason | null => closed ?? (result.ok ? null : (result.error.reason ?? null));
   const work = stepWork(rows, step);
-  const running = closed ?? (run.status === "active" ? null : BLOCKED.runNotActive);
-  /** For ticks, proof and failing, which touch the `active` step only. */
-  const active = running ?? (step.status === "active" ? null : BLOCKED.stepNotCurrent);
-  /** For an action that the current step takes in one other status only. */
-  const currentIn = (status: RunStepRow["status"]): Reason | null => {
-    if (step.status === status) return null;
-    return isCurrent(step) ? BLOCKED.stepActionNotAllowed : BLOCKED.stepNotCurrent;
-  };
+  const refusal = (command: WorkflowStepCommandName): Reason | null => closed ?? workflowStepCommandRefusal(command, run.status, step.status);
 
-  const reviewed = running ?? currentIn("in_review");
+  const reviewed = refusal("approve");
   const judged = { leads_scope: scope.leads_scope, approver_roles };
   const decides = canDecideWorkflowStep(actor, { ...judged, submitted_by: step.submitter_id });
   // A listed leader who submitted the step themselves is told why somebody else decides.
@@ -94,21 +89,19 @@ export function stepActions(actorId: string, rows: RunRows, step: RunStepRow): W
     !decides && reviewed === null && step.submitter_id === actorId && canDecideWorkflowStep(actor, { ...judged, submitted_by: null });
   const decide = action(decides || ownSubmission, ownSubmission ? BLOCKED.submittedByReader : reviewed);
 
-  const halted = closed ?? (isOneOf(["active", "failed"], run.status) ? null : BLOCKED.runNotActive);
-  const ended = closed ?? (isOneOf(["completed", "canceled"], run.status) ? BLOCKED.runNotActive : null);
-  const takesPerson = step.status === "pending" || isCurrent(step);
+  const working = action(works, refusal("work"));
   return {
     complete: action(works, finish(completeWorkflowStep(work))),
     submit: action(works, finish(submitWorkflowStep(work))),
     approve: decide,
     return: decide,
-    fail: action(works, active),
-    retry: action(manages, halted ?? currentIn("failed")),
-    skip: action(canSkipWorkflowStep(actor, { ...judged, assignee_id: step.assignee_id }), running ?? currentIn("active")),
-    changePerson: action(manages, ended ?? (takesPerson ? null : BLOCKED.stepActionNotAllowed)),
-    check: action(works, active),
-    addEvidence: action(works, active),
-    withdrawEvidence: action(works, active),
+    fail: working,
+    retry: action(manages, refusal("retry")),
+    skip: action(canSkipWorkflowStep(actor, { ...judged, assignee_id: step.assignee_id }), refusal("skip")),
+    changePerson: action(manages, refusal("change_person")),
+    check: working,
+    addEvidence: working,
+    withdrawEvidence: working,
   };
 }
 

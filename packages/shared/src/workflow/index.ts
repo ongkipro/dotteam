@@ -371,6 +371,59 @@ export function nextWorkflowStep<S extends { readonly status: WorkflowRunStepSta
     .reduce<S | null>((first, step) => (first === null || step.position < first.position ? step : first), null);
 }
 
+const UNFINISHED_RUN = ["active", "paused", "failed"] as const satisfies readonly WorkflowRunStatus[];
+
+/** The run statuses that take each command on the run itself (Register C). */
+export const WORKFLOW_RUN_COMMAND_STATUSES = {
+  rename: UNFINISHED_RUN,
+  change_owner: UNFINISHED_RUN,
+  pause: ["active"],
+  resume: ["paused"],
+  cancel: UNFINISHED_RUN,
+  migrate: ["active"],
+} as const satisfies Record<string, readonly WorkflowRunStatus[]>;
+export type WorkflowRunCommandName = keyof typeof WORKFLOW_RUN_COMMAND_STATUSES;
+
+/**
+ * The statuses of run and step that take each command on a step. `work` is what
+ * its person does: ticks, proof and failing; `complete` and `submit` ask for
+ * more. A step that failed made its run `failed` too, so only a retry of that
+ * step and `cancel` lead out of there.
+ */
+export const WORKFLOW_STEP_COMMAND_STATUSES = {
+  work: { run: ["active"], step: ["active"] },
+  approve: { run: ["active"], step: ["in_review"] },
+  return: { run: ["active"], step: ["in_review"] },
+  skip: { run: ["active"], step: ["active"] },
+  retry: { run: ["active", "failed"], step: ["failed"] },
+  change_person: { run: UNFINISHED_RUN, step: ["pending", "active", "in_review", "failed"] },
+} as const satisfies Record<string, { run: readonly WorkflowRunStatus[]; step: readonly WorkflowRunStepStatus[] }>;
+export type WorkflowStepCommandName = keyof typeof WORKFLOW_STEP_COMMAND_STATUSES;
+
+const isOneOf = (values: readonly string[], value: string): boolean => values.includes(value);
+
+/** Why a run of this status refuses the command; `null` when it takes it. */
+export function workflowRunCommandRefusal(command: WorkflowRunCommandName, run_status: WorkflowRunStatus): WorkflowRefusalReason | null {
+  return isOneOf(WORKFLOW_RUN_COMMAND_STATUSES[command], run_status) ? null : "RUN_NOT_ACTIVE";
+}
+
+/**
+ * Why a step refuses the command; `null` when it takes it. The run comes first.
+ * Work needs the `active` step; any other command is one the current step does
+ * not take now, or one for a step that is not current.
+ */
+export function workflowStepCommandRefusal(
+  command: WorkflowStepCommandName,
+  run_status: WorkflowRunStatus,
+  step_status: WorkflowRunStepStatus,
+): WorkflowRefusalReason | null {
+  const { run, step } = WORKFLOW_STEP_COMMAND_STATUSES[command];
+  if (!isOneOf(run, run_status)) return "RUN_NOT_ACTIVE";
+  if (isOneOf(step, step_status)) return null;
+  const isCurrent = isOneOf(["active", "in_review", "failed"], step_status);
+  return command === "change_person" || (command !== "work" && isCurrent) ? "STEP_ACTION_NOT_ALLOWED" : "STEP_NOT_CURRENT";
+}
+
 export interface CurrentStepPerson {
   readonly assignee_id: string;
   /** Neither the person nor the run owner can act: shown as "Needs reassignment". */

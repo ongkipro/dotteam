@@ -483,3 +483,5 @@ starting `TASK-122`.
   with. `gemini-4-neon`: `APPROVE` after four rounds.
 - `TASK-140` (`RUN-20261229T181120Z-49a8e3bc`, R3, `PASS`): workflow runs: start, proof, ticks and finishing a step, each as one guarded write on the version of the
   run. Runbook entry `workflow-runs` added. `gemini-4-neon`: `APPROVE` after four rounds.
+- `TASK-207` (`RUN-20261229T182039Z-67e54464`, R3, `PASS`): approval, return, failure, retry, skip, pause and cancel of a run, and a new person for a step. A person
+  never approves their own proof; only the owner may. `gemini-4-neon`: `APPROVE` after two rounds.
