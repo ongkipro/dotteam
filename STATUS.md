@@ -11,15 +11,16 @@ Independent-Review-Head: UNSET
 
 ## Now
 
-**Hybrid Messages closed `PASS` with its gate `TASK-121` on 2026-12-29; Batch 06 is next.**
+**Batch 06 is in progress; Hybrid Messages closed `PASS` with `TASK-121` on 2026-12-29.**
 The owner's start command of 2026-12-27 covers Batches 06, 07 and 08 up to the local
 Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`; all Messages flags stay off in
 `wrangler.jsonc`. The owner asked for one push of `main` on 2026-12-28; any further
 `git push`, hosted deploy or provisioning, real credentials and `sudo` are not authorized.
 
 - Hybrid evidence: [`docs/evidence/task-121/summary.md`](docs/evidence/task-121/summary.md); 638 browser
-  tests, all UI gates and `project-check` passed.
-- Two repairs come before Batch 06: search text made of digits, and commands sent while offline.
+  tests, all UI gates and `project-check` passed; `ci-local` passed on `66247f6`.
+- Batch 06, part 1: `TASK-134`, `TASK-195`, `TASK-196` and `TASK-135` (migration `0010`) are `PASS`.
+- Two repairs come next: search text made of digits, and commands sent while offline.
 - Work ahead of its batch stands in worktrees, not in `main`: patches for the first 17 tasks of
   Batch 06, and unfinished or untested work for later tasks of Batches 06, 07 and 08 and for the UI refinement.
   Nothing of it counts as done before its own ledger run.
@@ -47,7 +48,7 @@ Batch 08 gate. `TASK-117` (DMs) stays `DEFERRED`; all Messages flags stay off in
 Handoff for any device: `git pull` only after the owner pushes; otherwise
 continue on this workstation with `resume-brief`.
 
-1. The two repairs named above as soon as their review closes, and part 1 of Batch 06 (`TASK-134`, `TASK-195`, `TASK-196`, `TASK-135` …).
+1. The two repairs named above as soon as their review closes, and the rest of part 1 of Batch 06 (`TASK-197`, `TASK-199`, `TASK-136`, `TASK-137`).
 2. UI refinement ([`DEC-052`](DECISIONS.md), [queue](docs/research/2026-12-28-ui-refinement-queue.md)):
    `TASK-240` and `TASK-241` first, so the screens of the next batches start on the new parts.
 3. Batch 06: 42 contracts in the [queue](docs/research/2026-12-27-batch-06-queue.md)
