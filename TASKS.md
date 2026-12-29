@@ -77,6 +77,26 @@ and browser suites never run together (A7).
 
 **Batch 06, part 3 (wave K.3).**
 
+### REPAIR-SEARCH-ORDER: A search judges the right to a record before its text
+- **Requirement:** AC-14 (constraints: AC-INT-02; `docs/spec/12` scenario 11: hidden records contribute no result count)
+- **Risk Level:** R3
+- **Job:** repair
+- **Capability:** `application-security`, `testing-engineering`
+- **Execution Class:** precision
+- **Model / Provider / Reasoning:** resolved at run start
+- **Allowed Paths:** `apps/web/src/lib/projects/project-read.ts`, `apps/web/src/lib/search/search-read.ts`, `apps/web/tests/integration/project-api-search-budget.test.ts`, `apps/web/tests/integration/search-api-scope.test.ts`, `ARCHITECTURE.md`, `CODEMAP.md`
+- **Protected Paths:** `apps/web/wrangler.jsonc`, `.github/**`, `apps/web/drizzle/**`, `apps/web/src/db/**`, `apps/web/src/lib/permissions/**`, `apps/web/worker/**`, `packages/shared/src/contracts/**`, `docs/openapi.json`
+- **Canonical Contract Owners:** `domain.search`, `domain.projects`
+- **Accepted Invariants:** The global search (items and counts) and the project list with a search word compare a text only after the statement has judged that the reader sees its project; an update also only once it is posted. The order stands in the SQL itself (`MATERIALIZED`, `CASE`) and does not depend on the plan that SQLite chooses. Rows, counts, order, cursors, bound parameters and the visibility predicate stay as they are.
+- **Depends On:** TASK-039, TASK-084
+- **Regression Checks:** `project-api-tests`, `search-api-tests`, `message-search-tests`, `mcp-endpoint-tests`, `cross-team-isolation-tests`, `typecheck`, `lint`, `codemap-check`, `project-check`
+- **Done when:** The two new tests fail on the old statements and pass with the repair: every `instr()` of both searches stands behind the judged right, and the plan of the global search reads the visible projects once. The local p95 budget of the project search still holds, and the other search, MCP and isolation tests stay green.
+- **Verification:** `int:project-api`, `int:search-api`, `int:message-search`, `int:mcp-endpoint`, `int:cross-team-isolation`, `typecheck`, `lint`, `codemap-check`, `project-check`
+- **Reopen Conditions:** A search compares the text of a record that the reader may not see, or returns other rows than before.
+- **Rollback/Migration State:** Revert the files; no data and no migration.
+- **Non-Scope:** Message search and the task list of a project, new search kinds, indexes, a rate limit, equal answer times in general.
+- **Escalation Conditions:** The repair needs a change to the visibility predicate, an index or a contract, or the search budget no longer holds.
+
 **Deferred hosted work (unchanged).**
 
 ### TASK-013: Staging environment, deploy workflow and smoke script
